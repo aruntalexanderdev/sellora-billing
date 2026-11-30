@@ -24,3 +24,12 @@
   font-weight: 600;
   font-size: 13px;
 }
+
+// FI-D52: read-only source availability under the quantity.
+.availability {
+  font-size: 12px;
+  margin-top: 4px;
+  &.good { color: var(--color-accent-soft-fg); }
+  &.warn { color: #9a6700; } // no warning token in the theme yet
+  &.bad { color: var(--color-danger); }
+}

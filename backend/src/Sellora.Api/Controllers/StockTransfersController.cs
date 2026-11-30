@@ -8,6 +8,7 @@ using Sellora.Api.Contracts;
 using Sellora.Api.Validation;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
+using Sellora.Domain.Inventory;
 using Sellora.Domain.Stock;
 using Sellora.Infrastructure.Data;
 
@@ -254,6 +255,57 @@ public class StockTransfersController(IStockTransferService transfers, SelloraDb
         var input = new ApproveStockTransferInput(
             request?.Lines?.Select(l => new ApproveStockTransferLineInput(l.LineId!.Value, l.Quantity!.Value)).ToList(), request?.Reason);
         return await RunAsync(async () => await RespondAsync(await transfers.ApproveAsync(id, input, UserId(), HttpContext.TraceIdentifier, ct), ct));
+    }
+
+    /// <summary>
+    /// FI-D52: while a request is composed, how much the source can spare per product (on hand − reserved, the FI-D23 availability).
+    /// Read-only and advisory (stock can change before approval; submitting is never blocked). Exact quantities only for callers who may see
+    /// the source's stock (member of its branch, or company-level for a company-level source); everyone else gets Enough / Partial / None.
+    /// POST because the body carries the requested lines; nothing is written.
+    /// </summary>
+    [HttpPost("source-availability")]
+    [Authorize(Policy = "StockTransfers.Create")]
+    public async Task<ActionResult<SourceAvailabilityDto>> SourceAvailability(SourceAvailabilityRequest request, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+        var companyId = db.CompanyContext.RequireCompanyId();
+        var sourceId = request.SourceLocationId!.Value;
+        var source = await db.StockLocations.AsNoTracking()
+            .Where(l => l.CompanyId == companyId && l.Id == sourceId && l.IsActive && l.LocationType != StockLocationType.Transit)
+            .Select(l => new { l.Id, l.BranchId, l.LocationType })
+            .SingleOrDefaultAsync(ct);
+        if (source is null)
+        {
+            ModelState.AddModelError("sourceLocationId", "Select a valid, active source location.");
+            return ValidationProblem(ModelState);
+        }
+
+        // Effective owner: the location's branch, or the branch a vehicle is assigned to (as the transfer rules).
+        var owner = source.BranchId;
+        if (owner is null && source.LocationType == StockLocationType.Vehicle)
+        {
+            owner = await db.Vehicles.AsNoTracking().Where(v => v.CompanyId == companyId && v.StockLocationId == source.Id)
+                .Select(v => v.AssignedBranchId).SingleOrDefaultAsync(ct);
+        }
+        var exact = owner is { } b
+            ? branchContext.CanAccess(b)
+            : branchContext.AllowedBranchIds is null && (await effectivePermissions.GetCurrentAsync(ct)).PermittedBranches("StockTransfers.Create") is null;
+
+        var requested = request.Lines.GroupBy(l => l.ProductId!.Value)
+            .Select(g => (ProductId: g.Key, Qty: g.Sum(x => x.RequestedBaseQty))).ToList();
+        var productIds = requested.Select(r => r.ProductId).ToList();
+        var stock = await db.StockItems.AsNoTracking()
+            .Where(i => i.StockLocationId == source.Id && productIds.Contains(i.ProductId))
+            .Select(i => new { i.ProductId, i.QuantityOnHand, i.ReservedQuantity })
+            .ToDictionaryAsync(i => i.ProductId, i => Math.Max(0m, i.QuantityOnHand - i.ReservedQuantity), ct);
+
+        var lines = requested.Select(r =>
+        {
+            var available = stock.TryGetValue(r.ProductId, out var a) ? a : 0m;
+            var status = available <= 0m ? "None" : available >= r.Qty ? "Enough" : "Partial";
+            return new SourceAvailabilityLineDto(r.ProductId, r.Qty, status, exact ? available : null);
+        }).ToList();
+        return Ok(new SourceAvailabilityDto(source.Id, exact, lines));
     }
 
     // FI-D48 level 1: the requesting (destination) branch confirms or rejects a request that reached the value threshold.

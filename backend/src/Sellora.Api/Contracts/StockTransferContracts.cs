@@ -149,3 +149,18 @@ public record StockTransferHistoryEntryDto(
 
 /// <summary>Response of POST receipts / resolve: the id of the receipt it created, and the transfer after posting.</summary>
 public record StockTransferReceiptResultDto(Guid ReceiptId, StockTransferDto Transfer);
+
+// ---- Source availability while composing a request (FI-D52) ----
+
+/// <summary>One product the request asks for, in base units (the client converts with the chosen unit's factor). Same product twice is summed.</summary>
+public record SourceAvailabilityLineRequest([Required] Guid? ProductId, [Range(typeof(decimal), "0", "999999999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] decimal RequestedBaseQty);
+
+public record SourceAvailabilityRequest([Required] Guid? SourceLocationId, [Required, MinLength(1), MaxLength(200)] IReadOnlyList<SourceAvailabilityLineRequest> Lines);
+
+/// <summary>
+/// Per product: Status Enough / Partial / None against available = on hand − reserved at the source. AvailableBaseQty is only filled when the
+/// caller may see the source's stock (a member of the source branch, or company-level for a company-level source); otherwise null (FI-D52).
+/// </summary>
+public record SourceAvailabilityLineDto(Guid ProductId, decimal RequestedBaseQty, string Status, decimal? AvailableBaseQty);
+
+public record SourceAvailabilityDto(Guid SourceLocationId, bool ExactQuantities, IReadOnlyList<SourceAvailabilityLineDto> Lines);

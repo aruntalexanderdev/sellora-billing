@@ -1,11 +1,14 @@
 import { Component, DestroyRef, OnInit, inject, input, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { Subject, catchError, debounceTime, map, merge, of, switchMap } from 'rxjs';
 import { FormArray, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { quantityStep, quantityValidators } from '../../../../shared/forms/quantity-input';
 import { formatQuantity } from '../../../../shared/units/unit-conversion';
 import { ProductsService } from '../../products/products.service';
 import { ProductUnitsLookup, toUnitRefs } from '../product-units-lookup';
-import type { UnitRef } from '../stock-transfer-rules';
+import { sourceAvailabilityHint, type UnitRef } from '../stock-transfer-rules';
+import type { SourceAvailabilityLine } from '../stock-transfers.models';
+import { StockTransfersService } from '../stock-transfers.service';
 
 export type TransferLineGroup = FormGroup<{
   productId: FormControl<string>;
@@ -45,7 +48,15 @@ export class TransferLinesEditor implements OnInit {
   private readonly lookup = inject(ProductUnitsLookup);
   private readonly destroyRef = inject(DestroyRef);
 
+  private readonly transfers = inject(StockTransfersService);
+
   readonly lines = input.required<TransferLines>();
+  /** FI-D52: when set (the transfer form), each line shows read-only what the source can spare. The van wizard leaves it unset. */
+  readonly sourceLocationId = input<string | null>(null);
+  private readonly source$ = toObservable(this.sourceLocationId);
+  private readonly availability = signal<Record<string, SourceAvailabilityLine>>({});
+  /** Units load asynchronously (and repair the unit without emitting): re-ask once they arrive so prefilled lines get their hints. */
+  private readonly unitsLoaded = new Subject<void>();
   readonly pickerProducts = signal<PickerProduct[]>([]);
   private readonly unitsByProduct = signal<Record<string, UnitRef[]>>({});
   private readonly baseUnitByProduct = new Map<string, string>();
@@ -56,6 +67,44 @@ export class TransferLinesEditor implements OnInit {
     this.products.list().subscribe({ next: (res) => this.pickerProducts.set(res.items.filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name, sku: p.sku }))) });
     this.sync();
     this.lines().valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.sync());
+    // FI-D52: refresh the source availability (debounced) when the lines or the source change; a failure just hides the hints.
+    merge(this.lines().valueChanges, this.source$, this.unitsLoaded)
+      .pipe(
+        debounceTime(300),
+        map(() => this.availabilityRequest()),
+        switchMap((req) => (req ? this.transfers.sourceAvailability(req).pipe(map((r) => r.lines), catchError(() => of([]))) : of([]))),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((lines) => this.availability.set(Object.fromEntries(lines.map((l) => [l.productId, l]))));
+  }
+
+  /** Read-only availability hint for a row (null when unknown: no source, no product, or no quantity yet). */
+  availabilityHint(row: TransferLineGroup): { text: string; tone: 'good' | 'warn' | 'bad' } | null {
+    const productId = row.controls.productId.value;
+    const qty = row.controls.quantity.value;
+    if (!productId || qty === null || !(qty > 0)) return null;
+    const line = this.availability()[productId];
+    if (!line) return null;
+    // Only an answer for what is on screen now (same product total): a stale status is hidden until the debounced refresh lands.
+    const asked = this.lines().controls
+      .filter((r) => r.controls.productId.value === productId)
+      .reduce((sum, r) => sum + (r.controls.quantity.value ?? 0) * (this.selectedUnit(r)?.conversionFactorToBase ?? 0), 0);
+    if (Math.abs(asked - line.requestedBaseQty) > 1e-9) return null;
+    const units = this.unitsFor(row);
+    const base = units.find((u) => u.id === this.baseUnitByProduct.get(productId)) ?? units.find((u) => u.conversionFactorToBase === 1) ?? null;
+    return sourceAvailabilityHint(line, this.selectedUnit(row), base);
+  }
+
+  private availabilityRequest() {
+    const source = this.sourceLocationId();
+    if (!source) return null;
+    const lines = this.lines().controls.flatMap((row) => {
+      const unit = this.selectedUnit(row);
+      const qty = row.controls.quantity.value;
+      const productId = row.controls.productId.value;
+      return productId && unit && qty !== null && qty > 0 ? [{ productId, requestedBaseQty: qty * unit.conversionFactorToBase }] : [];
+    });
+    return lines.length > 0 ? { sourceLocationId: source, lines } : null;
   }
 
   add(): void {
@@ -115,6 +164,7 @@ export class TransferLinesEditor implements OnInit {
             const keep = this.lines().controls.map((r) => r.controls.productUnitId.value);
             this.unitsByProduct.update((m) => ({ ...m, [productId]: toUnitRefs(all, keep) }));
             this.sync();
+            this.unitsLoaded.next();
           },
           error: () => this.requested.delete(productId),
         });
