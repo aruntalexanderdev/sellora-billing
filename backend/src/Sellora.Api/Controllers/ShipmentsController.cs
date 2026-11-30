@@ -157,8 +157,28 @@ public class ShipmentsController(IShipmentService shipments, SelloraDbContext db
     public async Task<ActionResult<ShipmentDto>> AddVehicle(Guid id, AddShipmentVehicleRequest request, CancellationToken ct)
     {
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
-        var input = new ShipmentVehicleInput(request.VehicleId, request.ExternalVehicleNumber, request.ExternalDescription, request.DriverName, request.DriverPhone);
+        var input = new ShipmentVehicleInput(request.VehicleId, request.ExternalVehicleNumber, request.ExternalDescription, request.DriverName, request.DriverPhone, request.SealNumber);
         return await RunAsync(async () => await RespondAsync(await shipments.AddVehicleAsync(id, input, UserId(), HttpContext.TraceIdentifier, ct), ct));
+    }
+
+    /// <summary>FI-D54: driver / seal details of a leg until dispatch. Planners and loaders (any-of; the service checks the source fit).</summary>
+    [HttpPut("{id:guid}/vehicles/{shipmentVehicleId:guid}")]
+    [Authorize(Policy = "Shipments.Plan|Shipments.Load")]
+    public async Task<ActionResult<ShipmentDto>> UpdateVehicle(Guid id, Guid shipmentVehicleId, UpdateShipmentVehicleRequest request, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+        var input = new UpdateShipmentVehicleInput(request.DriverName, request.DriverPhone, request.SealNumber);
+        return await RunAsync(async () => await RespondAsync(await shipments.UpdateVehicleAsync(id, shipmentVehicleId, input, UserId(), HttpContext.TraceIdentifier, ct), ct));
+    }
+
+    /// <summary>FI-D54: sets or clears a consignment's expected arrival, until it has arrived (also while in transit, to report a delay).</summary>
+    [HttpPut("{id:guid}/consignments/{consignmentId:guid}/expected-arrival")]
+    [Authorize(Policy = "Shipments.Plan")]
+    public async Task<ActionResult<ShipmentDto>> SetExpectedArrival(Guid id, Guid consignmentId, SetExpectedArrivalRequest request, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+        return await RunAsync(async () => await RespondAsync(
+            await shipments.SetExpectedArrivalAsync(id, consignmentId, request.ExpectedArrivalAt, UserId(), HttpContext.TraceIdentifier, ct), ct));
     }
 
     [HttpDelete("{id:guid}/vehicles/{shipmentVehicleId:guid}")]

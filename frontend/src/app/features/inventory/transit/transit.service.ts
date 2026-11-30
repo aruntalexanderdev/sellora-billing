@@ -12,6 +12,7 @@ const BASE_URL = `${environment.apiBaseUrl}/transit`;
 export function transitParams(query: TransitQuery, companyView: boolean): Record<string, string> {
   const params: Record<string, string> = { view: query.view, page: String(query.page ?? 1), pageSize: String(query.pageSize ?? 20) };
   if (query.search) params['search'] = query.search;
+  if (query.vehicle) params['vehicle'] = query.vehicle;
   if (companyView) params['scope'] = 'company';
   return params;
 }

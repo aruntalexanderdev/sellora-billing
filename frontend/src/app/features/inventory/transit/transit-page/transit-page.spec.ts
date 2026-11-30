@@ -3,6 +3,9 @@ import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { provideScopeStubs } from '../../../../shared/scope/scope-testing';
 import type { TransitItem } from '../../shipments/shipments.models';
+import { ContextService } from '../../../../core/context/context.service';
+import { ToastService } from '../../../../shared/ui/toast/toast.service';
+import { ConsignmentsService } from '../../consignments/consignments.service';
 import { TransitService } from '../transit.service';
 import { TransitPage } from './transit-page';
 
@@ -79,5 +82,55 @@ describe('TransitPage', () => {
   it('shows an empty state per view', () => {
     const { el } = setup([]);
     expect(el.querySelector('[data-testid="empty"]')?.textContent).toContain('current');
+  });
+});
+
+describe('TransitPage vehicle tracking (FI-D55)', () => {
+  function withContext(items: TransitItem[], permissions: string[] = [], companyLevel: string[] = []) {
+    const list = vi.fn((_q: unknown) => of({ items, total: items.length, page: 1, pageSize: 20 }));
+    const arrive = vi.fn(() => of({ arrived: { userId: 'u', userName: 'x', at: '2026-11-30T09:00:00Z' } }));
+    TestBed.configureTestingModule({
+      imports: [TransitPage],
+      providers: [
+        provideRouter([]), ...provideScopeStubs(), { provide: TransitService, useValue: { list } },
+        { provide: ConsignmentsService, useValue: { arrive } },
+        { provide: ToastService, useValue: { show: vi.fn() } },
+      ],
+    });
+    const ctx = TestBed.inject(ContextService) as unknown as Record<string, unknown>;
+    ctx['hasPermission'] = (c: string) => permissions.includes(c);
+    ctx['canCompanyView'] = (c: string) => companyLevel.includes(c);
+    const fixture = TestBed.createComponent(TransitPage);
+    fixture.detectChanges();
+    return { fixture, el: fixture.nativeElement as HTMLElement, list, arrive };
+  }
+  const leg = { vehicleNumber: 'VAN-1', vehicleName: 'Van', driverName: 'Ravi', driverPhone: '999', sealNumber: 'S-1' };
+
+  it('shows the vehicle, driver and seal, and clicking the vehicle filters by it', () => {
+    const { el, list, fixture } = withContext([item({ leg })]);
+    const cell = el.querySelector('[data-testid="vehicle"]')!;
+    expect(cell.textContent).toContain('VAN-1');
+    expect(cell.textContent).toContain('Ravi');
+    expect(cell.querySelector('[data-testid="seal"]')?.textContent).toContain('S-1');
+    (el.querySelector('[data-testid="vehicle-link"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect((list.mock.calls.at(-1)![0] as { vehicle?: string }).vehicle).toBe('VAN-1');
+  });
+
+  it('shows Late / Arrived and lets the destination mark an in-transit row arrived', () => {
+    const { el, arrive, fixture } = withContext(
+      [item({ status: 'InTransit', direction: 'incoming', late: true, leg })], ['StockTransfers.Receive']);
+    expect(el.querySelector('[data-testid="arrival-badge"]')?.textContent).toContain('Late');
+    (el.querySelector('[data-testid="mark-arrived"] button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(arrive).toHaveBeenCalledWith('c1');
+    expect(el.querySelector('[data-testid="arrival-badge"]')?.textContent).toContain('Arrived');
+    expect(el.querySelector('[data-testid="mark-arrived"]')).toBeNull();
+  });
+
+  it('no Mark arrived without Receive, or for an outgoing row without company-level Receive', () => {
+    expect(withContext([item({ status: 'InTransit', direction: 'incoming' })]).el.querySelector('[data-testid="mark-arrived"]')).toBeNull();
+    TestBed.resetTestingModule();
+    expect(withContext([item({ status: 'InTransit', direction: 'outgoing' })], ['StockTransfers.Receive']).el.querySelector('[data-testid="mark-arrived"]')).toBeNull();
   });
 });

@@ -126,7 +126,7 @@ public class ConsignmentsController(SelloraDbContext db, IEffectivePermissionSer
                 var master = sv.VehicleId is { } vid
                     ? await db.Vehicles.AsNoTracking().Where(v => v.Id == vid).Select(v => new { v.VehicleNumber, v.VehicleName }).SingleOrDefaultAsync(ct)
                     : null;
-                leg = new ConsignmentLegDto(master?.VehicleNumber ?? sv.ExternalVehicleNumber, master?.VehicleName ?? sv.ExternalDescription, sv.DriverName, sv.DriverPhone);
+                leg = new ConsignmentLegDto(master?.VehicleNumber ?? sv.ExternalVehicleNumber, master?.VehicleName ?? sv.ExternalDescription, sv.DriverName, sv.DriverPhone, sv.SealNumber);
             }
         }
 
@@ -145,7 +145,27 @@ public class ConsignmentsController(SelloraDbContext db, IEffectivePermissionSer
             raw.s.TransportMode, raw.s.TransportVia, raw.s.ProviderName, raw.s.TransportReference, raw.s.PlannedDispatchDate,
             lookups.Location(raw.s.SourceLocationId), lookups.Location(raw.c.DestinationLocationId), lookups.Branch(raw.c.DestinationBranchId),
             leg, raw.c.LoadedAt, detailLines, raw.c.DispatchedAt, receiptCount,
-            dispositionCount, lines.Any(l => ShipmentReads.OpenDiscrepancy(l) > 0)));
+            dispositionCount, lines.Any(l => ShipmentReads.OpenDiscrepancy(l) > 0),
+            raw.c.ExpectedArrivalAt, raw.c.ArrivedAt is null ? null : new StockTransferActorDto(raw.c.ArrivedByUserId, await UserNameAsync(raw.c.ArrivedByUserId, ct), raw.c.ArrivedAt),
+            ShipmentReads.IsLate(raw.c, DateTimeOffset.UtcNow)));
+    }
+
+    /// <summary>FI-D53: marks an in-transit consignment arrived at its destination (gate-in, before counting). StockTransfers.Receive at the destination; idempotent by state.</summary>
+    [HttpPost("{id:guid}/arrive")]
+    [Authorize(Policy = "StockTransfers.Receive")]
+    public async Task<ActionResult<ConsignmentDetailDto>> Arrive(Guid id, CancellationToken ct)
+    {
+        try
+        {
+            var consignment = await receiving.ArriveAsync(id, UserId(), HttpContext.TraceIdentifier, ct);
+            if (consignment is null) return NotFound();
+        }
+        catch (DomainValidationException ex)
+        {
+            ModelState.AddModelError(ex.Field, ex.Message);
+            return ValidationProblem(ModelState);
+        }
+        return await Get(id, ct);
     }
 
     // ---- receipts (FI-D35) ----
@@ -287,6 +307,9 @@ public class ConsignmentsController(SelloraDbContext db, IEffectivePermissionSer
     }
 
     private Guid UserId() => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")!);
+
+    private async Task<string?> UserNameAsync(Guid? userId, CancellationToken ct) => userId is not { } uid ? null
+        : await db.Users.AsNoTracking().Where(u => u.Id == uid).Select(u => (u.FirstName + " " + u.LastName).Trim()).SingleOrDefaultAsync(ct);
 
     private async Task<bool> CanReadAsync(Guid consignmentId, CancellationToken ct)
     {

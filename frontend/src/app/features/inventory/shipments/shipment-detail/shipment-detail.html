@@ -92,7 +92,12 @@
           <strong>{{ c.consignmentNo }}</strong> → {{ place(c.destination) }}
           <div class="sub">{{ c.destinationBranch.code || c.destinationBranch.name || 'Company' }} · {{ loadedSummary(c) }}@if (c.dispatchedAt) { · <span data-testid="cons-dispatched">dispatched {{ c.dispatchedAt | date: 'medium' }}</span> }</div>
         </div>
-        <ui-badge [text]="c.status" [tone]="consignmentTone(c.status)" />
+        <div>
+          <ui-badge [text]="c.status" [tone]="consignmentTone(c.status)" />
+          @if (arrival(c); as a) {
+            <ui-badge [text]="a.text" [tone]="a.tone" [attr.data-testid]="'arrival-' + c.consignmentNo" />
+          }
+        </div>
       </div>
 
       @if (isPanel('cancelConsignment', c.id)) {
@@ -112,6 +117,14 @@
               }
             </select>
           </label>
+        }
+        @if (etaEditable(c)) {
+          <label class="inline-label">Expected arrival
+            <input type="datetime-local" class="field-input" [attr.data-testid]="'eta-' + c.consignmentNo" [value]="etaInput(c.expectedArrivalAt)" [disabled]="busy()"
+              (change)="setExpectedArrival(c, $any($event.target).value)" />
+          </label>
+        } @else if (c.expectedArrivalAt || c.arrived) {
+          <span class="sub" [attr.data-testid]="'eta-text-' + c.consignmentNo">Expected {{ when(c.expectedArrivalAt) }}@if (c.arrived) { · arrived {{ when(c.arrived.at) }} }</span>
         }
         @if (caps().load) {
           <ui-button variant="primary" [attr.data-testid]="'load-' + c.consignmentNo" (onClick)="open({ kind: 'load', id: c.id })">Load</ui-button>

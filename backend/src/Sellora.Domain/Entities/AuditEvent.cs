@@ -97,6 +97,9 @@ public static class AuditActions
     public const string ShipmentVehicleAssigned = "shipment.vehicle_assigned";
     public const string ShipmentLoaded = "shipment.loaded";
     public const string ConsignmentCancelled = "consignment.cancelled";
+    public const string ConsignmentArrived = "consignment.arrived";
+    public const string ConsignmentEtaChanged = "consignment.eta_changed";
+    public const string ShipmentVehicleUpdated = "shipment.vehicle_updated";
     public const string StockReservationReleased = "stock_reservation.released";
     // Phase 05 (FI-D34/D35).
     public const string ShipmentDispatched = "shipment.dispatched";

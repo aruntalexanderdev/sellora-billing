@@ -18,7 +18,7 @@ import { ShipmentAllocatePanel } from '../shipment-allocate-panel/shipment-alloc
 import { ShipmentForm } from '../shipment-form/shipment-form';
 import { ShipmentVehiclesPanel } from '../shipment-vehicles-panel/shipment-vehicles-panel';
 import {
-  activeLines, consignmentStatusTone, liveConsignments, missingLegs, modeLabel, plannerProblemMessage, referenceLabel, shipmentCapabilities,
+  activeLines, arrivalBadge, canChangeExpectedArrival, fromLocalInput, shortDateTime, toLocalInput, consignmentStatusTone, liveConsignments, missingLegs, modeLabel, plannerProblemMessage, referenceLabel, shipmentCapabilities,
   shipmentStatusLabel, shipmentStatusTone, validateAllocationTotal, vehicleLabel, TRANSPORT_VIA_LABELS,
 } from '../shipment-rules';
 import type { Consignment, ConsignmentLine, Shipment } from '../shipments.models';
@@ -208,6 +208,21 @@ export class ShipmentDetail implements OnInit {
     const s = this.shipment();
     if (!s || this.busy()) return;
     this.run(this.service.assignVehicle(s.id, c.id, shipmentVehicleId || null), 'Vehicle leg updated.');
+  }
+
+  // ---- FI-D54 expected arrival (planner, until the consignment has arrived) ----
+
+  readonly arrival = (c: Consignment) => arrivalBadge({ arrivedAt: c.arrived?.at, late: c.late });
+  readonly when = shortDateTime;
+  readonly etaInput = toLocalInput;
+  readonly etaEditable = (c: Consignment) => canChangeExpectedArrival(c) && this.auth.hasPermission('Shipments.Plan');
+
+  setExpectedArrival(c: Consignment, value: string): void {
+    const s = this.shipment();
+    if (!s || this.busy()) return;
+    const iso = fromLocalInput(value);
+    if ((iso ?? null) === (c.expectedArrivalAt ?? null)) return;
+    this.run(this.service.setExpectedArrival(s.id, c.id, iso), iso ? 'Expected arrival saved.' : 'Expected arrival cleared.');
   }
 
   removeAllocation(l: ConsignmentLine): void {

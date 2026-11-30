@@ -114,6 +114,7 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
         var driverPhone = Text(input.DriverPhone, "driverPhone", false, 30);
         var externalNumber = Text(input.ExternalVehicleNumber, "externalVehicleNumber", false, 40);
         var externalDescription = Text(input.ExternalDescription, "externalDescription", false);
+        var sealNumber = Text(input.SealNumber, "sealNumber", false, 40);
 
         await using var transaction = await StockLocks.BeginAsync(db, ct);
         var shipment = await LockAndLoadAsync(id, ct);
@@ -158,6 +159,7 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
             ExternalDescription = shipment.TransportVia == TransportVia.OwnFleet ? null : externalDescription,
             DriverName = driverName,
             DriverPhone = driverPhone,
+            SealNumber = sealNumber,
             CreatedAt = now,
         };
         db.ShipmentVehicles.Add(row);
@@ -165,6 +167,38 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
         RecomputeShipment(shipment, userId, now);
         Audit(userId, correlationId, AuditActions.ShipmentVehicleAdded, AuditTargets.Shipment, shipment.Id, null, null,
             new { shipmentNo = shipment.ShipmentNo, shipmentVehicleId = row.Id, row.Sequence, row.VehicleId, row.ExternalVehicleNumber });
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return Finish(shipment);
+    }
+
+    public async Task<Shipment?> UpdateVehicleAsync(Guid id, Guid shipmentVehicleId, UpdateShipmentVehicleInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
+    {
+        var driverName = Text(input.DriverName, "driverName", false);
+        var driverPhone = Text(input.DriverPhone, "driverPhone", false, 30);
+        var sealNumber = Text(input.SealNumber, "sealNumber", false, 40);
+
+        await using var transaction = await StockLocks.BeginAsync(db, ct);
+        var shipment = await LockAndLoadAsync(id, ct);
+        if (shipment is null) return null;
+        EnsureStatus(shipment, ShipmentStatus.Draft, ShipmentStatus.Loading, ShipmentStatus.ReadyToDispatch);
+        // Planners and loaders both maintain the leg (the loader applies the seal): the company-level code that is held wins, else the working branch must fit.
+        var code = await StockLocationRules.HasCompanyLevelAsync(permissions, "Shipments.Plan", ct) ? "Shipments.Plan"
+            : await StockLocationRules.HasCompanyLevelAsync(permissions, "Shipments.Load", ct) ? "Shipments.Load" : "Shipments.Plan";
+        await EnsureFitAsync(code, await LoadSourceAsync(shipment, ct), ct);
+
+        var row = shipment.Vehicles.SingleOrDefault(v => v.Id == shipmentVehicleId)
+            ?? throw new DomainValidationException("shipmentVehicleId", "This vehicle is not on the shipment.");
+        var before = new { row.DriverName, row.DriverPhone, row.SealNumber };
+        if (before.DriverName == driverName && before.DriverPhone == driverPhone && before.SealNumber == sealNumber) return shipment;
+
+        var now = DateTimeOffset.UtcNow;
+        row.DriverName = driverName;
+        row.DriverPhone = driverPhone;
+        row.SealNumber = sealNumber;
+        Touch(shipment, userId, now);
+        Audit(userId, correlationId, AuditActions.ShipmentVehicleUpdated, AuditTargets.Shipment, shipment.Id, null, before,
+            new { shipmentNo = shipment.ShipmentNo, shipmentVehicleId = row.Id, row.DriverName, row.DriverPhone, row.SealNumber });
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return Finish(shipment);
@@ -510,6 +544,42 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
         RecomputeShipment(shipment, userId, now);
         Audit(userId, correlationId, AuditActions.ShipmentVehicleAssigned, AuditTargets.Shipment, shipment.Id, null, null,
             new { shipmentNo = shipment.ShipmentNo, consignmentId = consignment.Id, consignment.ConsignmentNo, shipmentVehicleId, consignmentStatus = consignment.Status.ToString() });
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return Finish(shipment);
+    }
+
+    public async Task<Shipment?> SetExpectedArrivalAsync(Guid id, Guid consignmentId, DateTimeOffset? expectedArrivalAt, Guid userId, string? correlationId = null, CancellationToken ct = default)
+    {
+        await using var transaction = await StockLocks.BeginAsync(db, ct);
+        var shipment = await LockAndLoadAsync(id, ct);
+        if (shipment is null) return null;
+        EnsureStatus(shipment, ShipmentStatus.Draft, ShipmentStatus.Loading, ShipmentStatus.ReadyToDispatch, ShipmentStatus.Dispatched, ShipmentStatus.PartiallyDelivered);
+        await EnsureFitAsync("Shipments.Plan", await LoadSourceAsync(shipment, ct), ct);
+
+        var consignment = FindConsignment(shipment, consignmentId);
+        if (consignment.Status is not (ConsignmentStatus.Planned or ConsignmentStatus.Loaded or ConsignmentStatus.InTransit) || consignment.ArrivedAt is not null)
+        {
+            throw new DomainValidationException("expectedArrivalAt", "The expected arrival can only change until the consignment has arrived.");
+        }
+        if (expectedArrivalAt is { } eta && consignment.DispatchedAt is { } dispatched && eta < dispatched)
+        {
+            throw new DomainValidationException("expectedArrivalAt", "The expected arrival cannot be before the dispatch time.");
+        }
+        // A new estimate is about the future; a minute of grace covers clock skew between the browser and the server.
+        if (expectedArrivalAt is { } future && future < DateTimeOffset.UtcNow.AddMinutes(-1))
+        {
+            throw new DomainValidationException("expectedArrivalAt", "The expected arrival cannot be in the past.");
+        }
+        if (consignment.ExpectedArrivalAt == expectedArrivalAt) return shipment;
+
+        var now = DateTimeOffset.UtcNow;
+        var before = new { expectedArrivalAt = consignment.ExpectedArrivalAt };
+        consignment.ExpectedArrivalAt = expectedArrivalAt;
+        Touch(consignment, userId, now);
+        Touch(shipment, userId, now);
+        Audit(userId, correlationId, AuditActions.ConsignmentEtaChanged, AuditTargets.Shipment, shipment.Id, null, before,
+            new { shipmentNo = shipment.ShipmentNo, consignmentId = consignment.Id, consignment.ConsignmentNo, expectedArrivalAt });
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return Finish(shipment);
