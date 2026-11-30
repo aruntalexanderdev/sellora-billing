@@ -36,6 +36,9 @@
         @if (preview(row); as p) {
           <div class="field-hint">{{ p }}</div>
         }
+        @if (availabilityHint(row); as a) {
+          <div class="availability" [class]="'availability ' + a.tone" [attr.data-testid]="'line-availability-' + i">{{ a.text }}</div>
+        }
         @if (error(row, 'quantity'); as msg) {
           <div class="field-error" [attr.data-testid]="'line-qty-error-' + i">{{ msg }}</div>
         }

@@ -35,7 +35,7 @@
       </div>
 
       <h3 class="section">Lines</h3>
-      <app-transfer-lines-editor [lines]="form.controls.lines" />
+      <app-transfer-lines-editor [lines]="form.controls.lines" [sourceLocationId]="form.controls.sourceLocationId.value || null" />
       @if (form.controls.lines.errors?.['server']; as e) {
         <div class="field-error" data-testid="lines-error">{{ e }}</div>
       }

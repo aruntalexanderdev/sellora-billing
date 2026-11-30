@@ -286,6 +286,35 @@ export function buildApproveRequest(rows: readonly ApproveRow[], reason: string 
   };
 }
 
+// ---- Source availability (FI-D52) ----
+
+/**
+ * Read-only hint under a request line. Exact (source-branch / company-level reader): "Available at source: 48 pc = 4 box", plus a warning
+ * when less than requested. Otherwise only sufficiency. Whole units only on the right-hand side (never rounds up what is not there).
+ */
+export function sourceAvailabilityHint(
+  line: { status: 'Enough' | 'Partial' | 'None'; availableBaseQty: number | null },
+  unit: { unitCode: string; conversionFactorToBase: number; decimalPlaces: number } | null,
+  base: { unitCode: string; decimalPlaces: number } | null,
+): { text: string; tone: 'good' | 'warn' | 'bad' } {
+  const tone = line.status === 'Enough' ? 'good' : line.status === 'Partial' ? 'warn' : 'bad';
+  if (line.availableBaseQty === null) {
+    const text = line.status === 'Enough' ? '✓ Enough stock at the source'
+      : line.status === 'Partial' ? '⚠ Only part of this quantity is available at the source'
+        : '✗ None available at the source';
+    return { text, tone };
+  }
+  const baseText = `${formatQuantity(line.availableBaseQty, base?.decimalPlaces ?? 3)} ${base?.unitCode ?? ''}`.trim();
+  let text = `Available at source: ${baseText}`;
+  if (unit && base && unit.conversionFactorToBase !== 1 && unit.conversionFactorToBase > 0) {
+    const scale = 10 ** Math.max(0, unit.decimalPlaces);
+    const inUnit = Math.floor((line.availableBaseQty / unit.conversionFactorToBase) * scale + 1e-9) / scale;
+    text += ` = ${formatQuantity(inUnit, unit.decimalPlaces)} ${unit.unitCode}`;
+  }
+  if (line.status === 'Partial') text += ' — less than requested';
+  return { text, tone };
+}
+
 // ---- Server problem -> row errors ----
 
 /**

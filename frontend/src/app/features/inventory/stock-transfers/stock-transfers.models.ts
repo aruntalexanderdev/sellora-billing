@@ -292,3 +292,25 @@ export interface ApproveStockTransferRequest {
   lines: { lineId: string; quantity: number }[];
   reason: string | null;
 }
+
+/** FI-D52: POST /stock-transfers/source-availability. Requested quantities are in base units; same product twice is summed server-side. */
+export interface SourceAvailabilityRequest {
+  sourceLocationId: string;
+  lines: { productId: string; requestedBaseQty: number }[];
+}
+
+export type SourceAvailabilityStatus = 'Enough' | 'Partial' | 'None';
+
+export interface SourceAvailabilityLine {
+  productId: string;
+  requestedBaseQty: number;
+  status: SourceAvailabilityStatus;
+  /** Only for callers who may see the source's stock (a member of its branch / company-level); otherwise null. */
+  availableBaseQty: number | null;
+}
+
+export interface SourceAvailability {
+  sourceLocationId: string;
+  exactQuantities: boolean;
+  lines: SourceAvailabilityLine[];
+}

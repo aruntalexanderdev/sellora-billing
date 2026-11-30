@@ -17,7 +17,7 @@ import type {
   StockTransferListItem,
   StockTransferListQuery,
   StockTransferReceiptResult,
-  UpdateStockTransferRequest, ApproveStockTransferRequest } from './stock-transfers.models';
+  UpdateStockTransferRequest, ApproveStockTransferRequest, SourceAvailability, SourceAvailabilityRequest } from './stock-transfers.models';
 
 const BASE_URL = `${environment.apiBaseUrl}/stock-transfers`;
 
@@ -70,6 +70,11 @@ export class StockTransfersService {
 
   approve(id: string, idempotencyKey?: string, body: ApproveStockTransferRequest | Record<string, never> = {}): Observable<StockTransfer> {
     return this.http.post<StockTransfer>(`${BASE_URL}/${id}/approve`, body, { headers: idempotencyHeaders(idempotencyKey) });
+  }
+
+  /** FI-D52: what the source can spare for the lines being composed (read-only; nothing is written). */
+  sourceAvailability(body: SourceAvailabilityRequest): Observable<SourceAvailability> {
+    return this.http.post<SourceAvailability>(`${BASE_URL}/source-availability`, body);
   }
 
   /** FI-D48 level 1: the requesting (destination) branch confirms a high-value request. */
