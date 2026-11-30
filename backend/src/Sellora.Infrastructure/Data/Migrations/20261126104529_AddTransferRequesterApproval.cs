@@ -34,6 +34,12 @@ namespace Sellora.Infrastructure.Data.Migrations
                 name: "CK_StockTransfers_Status_Valid",
                 table: "StockTransfers");
 
+            // ALTER COLUMN TYPE makes PostgreSQL re-parse dependent CHECKs; this one would come back in an equivalent but different
+            // stored form, so it is dropped before the type change and re-added from the same SQL after it (schema stays byte-identical).
+            migrationBuilder.DropCheckConstraint(
+                name: "CK_StockTransfers_Status_Dispatch",
+                table: "StockTransfers");
+
             migrationBuilder.AlterColumn<string>(
                 name: "Status",
                 table: "StockTransfers",
@@ -43,6 +49,11 @@ namespace Sellora.Infrastructure.Data.Migrations
                 oldClrType: typeof(string),
                 oldType: "character varying(20)",
                 oldMaxLength: 20);
+
+            migrationBuilder.AddCheckConstraint(
+                name: "CK_StockTransfers_Status_Dispatch",
+                table: "StockTransfers",
+                sql: "(\"Status\" IN ('Dispatched', 'PartiallyReceived', 'Completed')) = (\"DispatchedAt\" IS NOT NULL)");
 
             migrationBuilder.AddColumn<decimal>(
                 name: "EstimatedValue",
@@ -153,6 +164,12 @@ namespace Sellora.Infrastructure.Data.Migrations
                 name: "TransferRequesterApprovalThreshold",
                 table: "BusinessSettings");
 
+            // ALTER COLUMN TYPE makes PostgreSQL re-parse dependent CHECKs; this one would come back in an equivalent but different
+            // stored form, so it is dropped before the type change and re-added from the same SQL after it (schema stays byte-identical).
+            migrationBuilder.DropCheckConstraint(
+                name: "CK_StockTransfers_Status_Dispatch",
+                table: "StockTransfers");
+
             migrationBuilder.AlterColumn<string>(
                 name: "Status",
                 table: "StockTransfers",
@@ -162,6 +179,11 @@ namespace Sellora.Infrastructure.Data.Migrations
                 oldClrType: typeof(string),
                 oldType: "character varying(30)",
                 oldMaxLength: 30);
+
+            migrationBuilder.AddCheckConstraint(
+                name: "CK_StockTransfers_Status_Dispatch",
+                table: "StockTransfers",
+                sql: "(\"Status\" IN ('Dispatched', 'PartiallyReceived', 'Completed')) = (\"DispatchedAt\" IS NOT NULL)");
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_StockTransfers_Actors_Paired",
