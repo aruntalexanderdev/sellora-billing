@@ -15,6 +15,7 @@
 
 <div class="filters">
   <input type="search" class="search" data-testid="search" placeholder="Search consignment, shipment, location…" [value]="search()" (change)="onSearch($any($event.target).value)" />
+  <input type="search" class="search vehicle" data-testid="vehicle-filter" placeholder="Vehicle no." aria-label="Filter by vehicle number" [value]="vehicle()" (change)="onVehicle($any($event.target).value)" />
 </div>
 
 <app-load-error [message]="errorMessage()" />
@@ -27,7 +28,7 @@
   } @else {
     <table>
       <thead>
-        <tr><th></th><th>Consignment</th><th>Shipment</th><th>From</th><th>To</th><th>Dispatched</th><th>Status</th><th class="num">Receipts</th></tr>
+        <tr><th></th><th>Consignment</th><th>Shipment</th><th>Vehicle</th><th>From</th><th>To</th><th>Dispatched</th><th>Expected</th><th>Status</th><th class="num">Receipts</th><th></th></tr>
       </thead>
       <tbody>
         @for (t of items(); track t.consignmentId) {
@@ -38,21 +39,39 @@
               <div class="sub">{{ t.direction === 'incoming' ? 'Incoming' : 'Outgoing' }}</div>
             </td>
             <td>{{ t.shipmentNo }}<div class="sub">{{ mode(t.transportMode) }}{{ t.transportReference ? ' · ' + t.transportReference : '' }}</div></td>
+            <td data-testid="vehicle">
+              @if (t.leg?.vehicleNumber; as number) {
+                <button type="button" class="link-button" data-testid="vehicle-link" title="Show only this vehicle" (click)="filterByVehicle(t)">{{ number }}</button>
+                <div class="sub">{{ t.leg?.driverName || '' }}{{ t.leg?.driverPhone ? ' · ' + t.leg?.driverPhone : '' }}</div>
+                @if (t.leg?.sealNumber) {<div class="sub" data-testid="seal">Seal {{ t.leg?.sealNumber }}</div>}
+              } @else {
+                <span class="muted">—</span>
+              }
+            </td>
             <td>{{ place(t.source) }}</td>
             <td>{{ place(t.destination) }}</td>
-            <td>{{ t.dispatchedAt ? t.dispatchedAt.slice(0, 16).replace('T', ' ') : '—' }}</td>
+            <td>{{ when(t.dispatchedAt) }}</td>
+            <td data-testid="eta">{{ when(t.expectedArrivalAt) }}@if (t.arrivedAt) {<div class="sub">arrived {{ when(t.arrivedAt) }}</div>}</td>
             <td>
               <ui-badge [text]="t.status" [tone]="tone(t.status)" />
+              @if (arrival(t); as a) {
+                <ui-badge [text]="a.text" [tone]="a.tone" data-testid="arrival-badge" />
+              }
               @if (t.hasDiscrepancy) {
                 <ui-badge text="Discrepancy" tone="bad" data-testid="discrepancy-badge" />
               }
             </td>
             <td class="num">{{ t.receiptCount }}@if (t.unpostedReceiptCount > 0) {<div class="sub" data-testid="unposted">{{ t.unpostedReceiptCount }} not posted</div>}</td>
+            <td>
+              @if (canArrive(t)) {
+                <ui-button data-testid="mark-arrived" [disabled]="arrivingId() !== null" (onClick)="markArrived(t)">Mark arrived</ui-button>
+              }
+            </td>
           </tr>
           @if (expanded().has(t.consignmentId)) {
             <tr class="lines-row" data-testid="transit-lines">
               <td></td>
-              <td colspan="7">
+              <td colspan="10">
                 <table class="inner">
                   <thead>
                     <tr>

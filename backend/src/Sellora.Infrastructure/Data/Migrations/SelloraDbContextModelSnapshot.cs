@@ -426,6 +426,12 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("ArrivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ArrivedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("CancellationReason")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
@@ -459,6 +465,9 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<DateTimeOffset?>("DispatchedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("ExpectedArrivalAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("LoadedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -483,6 +492,8 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ArrivedByUserId");
 
                     b.HasIndex("CancelledByUserId");
 
@@ -513,6 +524,8 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.ToTable("Consignments", t =>
                         {
+                            t.HasCheckConstraint("CK_Consignments_Arrived_Valid", "(\"ArrivedAt\" IS NULL OR \"DispatchedAt\" IS NOT NULL) AND (\"ArrivedAt\" IS NULL) = (\"ArrivedByUserId\" IS NULL)");
+
                             t.HasCheckConstraint("CK_Consignments_Status_Cancellation", "(\"Status\" = 'Cancelled') = (\"CancelledAt\" IS NOT NULL) AND (\"CancelledAt\" IS NULL) = (\"CancelledByUserId\" IS NULL) AND (\"CancellationReason\" IS NULL OR \"Status\" = 'Cancelled')");
 
                             t.HasCheckConstraint("CK_Consignments_Status_Dispatched", "(\"Status\" IN ('InTransit', 'PartiallyReceived', 'Received', 'Reconciled')) = (\"DispatchedAt\" IS NOT NULL)");
@@ -3716,6 +3729,10 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<string>("SealNumber")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<int>("Sequence")
                         .HasColumnType("integer");
 
@@ -5716,6 +5733,12 @@ namespace Sellora.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("Sellora.Domain.Entities.Consignment", b =>
                 {
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ArrivedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_Consignments_Users_ArrivedBy");
+
                     b.HasOne("Sellora.Domain.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("CancelledByUserId")

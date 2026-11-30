@@ -13,6 +13,9 @@
   </div>
   <div class="status-row">
     <ui-badge [text]="c.status" [tone]="tone(c.status)" data-testid="consignment-status" />
+    @if (arrivalBadge(); as a) {
+      <ui-badge [text]="a.text" [tone]="a.tone" data-testid="arrival-badge" />
+    }
     <span class="muted" data-testid="direction">{{ c.direction === 'incoming' ? 'Incoming' : 'Outgoing' }}</span>
   </div>
 
@@ -43,12 +46,27 @@
           <dt>Vehicle</dt>
           <dd>{{ leg.vehicleNumber }}{{ leg.vehicleName ? ' – ' + leg.vehicleName : '' }}<div class="sub">{{ leg.driverName }} {{ leg.driverPhone }}</div></dd>
         </div>
+        @if (leg.sealNumber) {
+          <div data-testid="seal"><dt>Seal no.</dt><dd>{{ leg.sealNumber }}</dd></div>
+        }
       }
+      <div><dt>Expected arrival</dt><dd data-testid="expected-arrival">{{ when(c.expectedArrivalAt) }}</dd></div>
+      <div>
+        <dt>Arrived</dt>
+        <dd data-testid="arrived-at">{{ when(c.arrived?.at) }}@if (c.arrived?.userName) {<div class="sub">by {{ c.arrived?.userName }}</div>}</dd>
+      </div>
     </dl>
   </div>
 
   @if (actionError(); as e) {
     <div class="server-error" role="alert" data-testid="action-error">{{ e }}</div>
+  }
+
+  @if (arrivable()) {
+    <div class="action-bar" data-testid="arrive-actions">
+      <ui-button data-testid="act-arrive" [disabled]="arriving()" (onClick)="markArrived()">Mark arrived</ui-button>
+      <span class="muted">The vehicle reached {{ place(c.destination) }}; count the goods next.</span>
+    </div>
   }
 
   @if (receivable()) {

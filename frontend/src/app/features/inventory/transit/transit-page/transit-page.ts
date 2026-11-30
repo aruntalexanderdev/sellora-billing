@@ -1,12 +1,15 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { ContextService } from '../../../../core/context/context.service';
 import { problemMessage, toProblem } from '../../../../core/http/api-errors';
 import { LoadError } from '../../../../shared/scope/load-error';
 import { UiBadge } from '../../../../shared/ui/badge/badge';
 import { UiButton } from '../../../../shared/ui/button/button';
 import { UiCompanyViewToggle } from '../../../../shared/ui/company-view-toggle/company-view-toggle';
 import { formatQuantity } from '../../../../shared/units/unit-conversion';
-import { consignmentStatusTone, modeLabel } from '../../shipments/shipment-rules';
+import { ToastService } from '../../../../shared/ui/toast/toast.service';
+import { ConsignmentsService } from '../../consignments/consignments.service';
+import { arrivalBadge, canMarkArrived, consignmentStatusTone, modeLabel, shortDateTime } from '../../shipments/shipment-rules';
 import { TRANSIT_VIEWS } from '../../shipments/shipments.models';
 import type { TransitItem, TransitView } from '../../shipments/shipments.models';
 import { endpointLabel } from '../../stock-transfers/stock-transfer-rules';
@@ -18,7 +21,8 @@ export const TRANSIT_VIEW_LABELS: Record<TransitView, string> = {
   current: 'Current', incoming: 'Incoming', outgoing: 'Outgoing', completed: 'Completed', discrepancies: 'Discrepancies',
 };
 
-/** Goods in (or through) transit per consignment, with five views. Rows expand to per-line quantities. */
+/** Goods in (or through) transit per consignment, with five views. Rows expand to per-line quantities. FI-D55: each row names its vehicle,
+ * driver and seal, can be filtered by vehicle number, shows Arrived / Late, and the destination can mark it arrived. */
 @Component({
   selector: 'app-transit-page',
   standalone: true,
@@ -28,11 +32,16 @@ export const TRANSIT_VIEW_LABELS: Record<TransitView, string> = {
 })
 export class TransitPage implements OnInit {
   private readonly service = inject(TransitService);
+  private readonly consignments = inject(ConsignmentsService);
+  private readonly context = inject(ContextService);
+  private readonly toast = inject(ToastService);
 
   readonly views = TRANSIT_VIEWS;
   readonly viewLabels = TRANSIT_VIEW_LABELS;
   readonly view = signal<TransitView>('current');
   readonly search = signal('');
+  readonly vehicle = signal('');
+  readonly arrivingId = signal<string | null>(null);
   readonly page = signal(1);
   readonly loading = signal(true);
   readonly errorMessage = signal<string | null>(null);
@@ -45,6 +54,11 @@ export class TransitPage implements OnInit {
   readonly mode = modeLabel;
   readonly tone = consignmentStatusTone;
   readonly qty = (n: number) => formatQuantity(n, 0); // DTO has no base decimals: widening convention
+  readonly when = shortDateTime;
+  readonly arrival = arrivalBadge;
+  readonly canArrive = (t: TransitItem) => canMarkArrived(
+    { status: t.status, direction: t.direction, arrivedAt: t.arrivedAt },
+    (code) => this.context.hasPermission(code), (code) => this.context.canCompanyView(code));
 
   ngOnInit(): void {
     this.load();
@@ -61,6 +75,34 @@ export class TransitPage implements OnInit {
   onSearch(v: string): void {
     this.search.set(v.trim());
     this.reload();
+  }
+
+  onVehicle(v: string): void {
+    const next = v.trim();
+    if (next === this.vehicle()) return;
+    this.vehicle.set(next);
+    this.reload();
+  }
+
+  /** Clicking a row's vehicle filters the view by it. */
+  filterByVehicle(t: TransitItem): void {
+    if (t.leg?.vehicleNumber) this.onVehicle(t.leg.vehicleNumber);
+  }
+
+  markArrived(t: TransitItem): void {
+    if (this.arrivingId()) return;
+    this.arrivingId.set(t.consignmentId);
+    this.consignments.arrive(t.consignmentId).subscribe({
+      next: (c) => {
+        this.items.update((rows) => rows.map((r) => r.consignmentId === t.consignmentId ? { ...r, arrivedAt: c.arrived?.at ?? new Date().toISOString(), late: false } : r));
+        this.arrivingId.set(null);
+        this.toast.show(`${t.consignmentNo} marked arrived.`);
+      },
+      error: (err) => {
+        this.arrivingId.set(null);
+        this.toast.show(problemMessage(toProblem(err)));
+      },
+    });
   }
 
   onCompanyViewChange(): void {
@@ -97,7 +139,9 @@ export class TransitPage implements OnInit {
   private load(): void {
     this.loading.set(true);
     this.errorMessage.set(null);
-    this.service.list({ view: this.view(), search: this.search() || undefined, page: this.page(), pageSize: TRANSIT_PAGE_SIZE }).subscribe({
+    this.service.list({
+      view: this.view(), search: this.search() || undefined, vehicle: this.vehicle() || undefined, page: this.page(), pageSize: TRANSIT_PAGE_SIZE,
+    }).subscribe({
       next: (res) => {
         this.items.set(res.items);
         this.total.set(res.total);

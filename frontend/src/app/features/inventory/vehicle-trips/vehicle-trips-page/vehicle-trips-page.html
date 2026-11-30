@@ -1,0 +1,97 @@
+<div class="page-head">
+  <div>
+    <h1>Vehicle trips</h1>
+    <p>Where each vehicle is: loading, on the road or idle, with its stops and drivers. Goods on a trip are held in Transit, not in the van's own stock.</p>
+  </div>
+</div>
+
+<div class="tabs" role="tablist" data-testid="filters">
+  @for (f of filters; track f.label) {
+    <button type="button" role="tab" class="tab" [class.active]="filter() === f.value" [attr.aria-selected]="filter() === f.value"
+      [attr.data-testid]="'filter-' + (f.value ?? 'all')" (click)="setFilter(f.value)">{{ f.label }}</button>
+  }
+</div>
+
+<ui-company-view-toggle permission="Shipments.View" (changed)="onCompanyViewChange()" />
+
+<div class="toolbar">
+  <input type="search" class="search" data-testid="search" placeholder="Search vehicle, driver, shipment, consignment…" [value]="search()" (change)="onSearch($any($event.target).value)" />
+  @if (!loading() && !filter()) {
+    <span class="muted" data-testid="summary">{{ counts().onTrip }} on the road · {{ counts().loading }} loading · {{ items().length }} vehicles</span>
+  }
+</div>
+
+<app-load-error [message]="errorMessage()" />
+
+@if (loading()) {
+  <p class="muted" data-testid="loading">Loading…</p>
+} @else if (items().length === 0) {
+  <p class="muted" data-testid="empty">No vehicles to show.</p>
+} @else {
+  <div class="board">
+    @for (v of items(); track v.key) {
+      <section class="vehicle-card" data-testid="vehicle-card" [attr.data-state]="v.state">
+        <header class="vehicle-head">
+          <div>
+            <strong data-testid="vehicle-number">{{ v.vehicleNumber }}</strong>
+            <div class="sub">{{ v.vehicleName || '' }}{{ v.vehicleType ? ' · ' + v.vehicleType : '' }}{{ v.external ? ' · External' : '' }}{{ v.assignedBranch ? ' · ' + (v.assignedBranch.code || v.assignedBranch.name) : (v.external ? '' : ' · Central') }}</div>
+          </div>
+          <ui-badge [text]="stateLabels[v.state]" [tone]="stateTone(v.state)" data-testid="vehicle-state" />
+        </header>
+
+        @for (t of v.active; track t.shipmentVehicleId) {
+          <div class="trip" data-testid="active-trip">
+            <div class="trip-head">
+              <a [routerLink]="['/inventory/shipments', t.shipmentId]" data-testid="trip-shipment">{{ t.shipmentNo }}</a>
+              <ui-badge [text]="stateLabels[t.state]" [tone]="stateTone(t.state)" />
+            </div>
+            <div class="sub">
+              From {{ place(t.source) }} ·
+              @if (t.dispatchedAt) { left {{ when(t.dispatchedAt) }} } @else { planned {{ t.plannedDispatchDate || '—' }} }
+            </div>
+            <div class="sub">Driver {{ t.driverName || '—' }}{{ t.driverPhone ? ' · ' + t.driverPhone : '' }}@if (t.sealNumber) { · Seal {{ t.sealNumber }} }</div>
+            @if (t.stops.length === 0) {
+              <div class="sub muted">No consignment assigned to this vehicle yet.</div>
+            } @else {
+              <ul class="stops">
+                @for (st of t.stops; track st.consignmentId) {
+                  <li data-testid="stop">
+                    <a [routerLink]="['/inventory/consignments', st.consignmentId]">{{ st.consignmentNo }}</a> → {{ place(st.destination) }}
+                    <ui-badge [text]="st.status" [tone]="consignmentTone(st.status)" />
+                    @if (arrival(st); as a) {
+                      <ui-badge [text]="a.text" [tone]="a.tone" data-testid="stop-arrival" />
+                    }
+                    <div class="sub">
+                      {{ st.lineCount }} line{{ st.lineCount === 1 ? '' : 's' }} · {{ st.productCount }} product{{ st.productCount === 1 ? '' : 's' }}
+                      · expected {{ when(st.expectedArrivalAt) }}@if (st.arrivedAt) { · arrived {{ when(st.arrivedAt) }} }
+                    </div>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        }
+
+        @if (v.active.length === 0) {
+          <p class="sub muted" data-testid="no-active">No current trip.</p>
+        }
+
+        @if (v.recent.length > 0) {
+          <button type="button" class="link-button" data-testid="toggle-recent" [attr.aria-expanded]="expanded().has(v.key)" (click)="toggleRecent(v.key)">
+            {{ expanded().has(v.key) ? 'Hide' : 'Show' }} recent trips ({{ v.recent.length }})
+          </button>
+          @if (expanded().has(v.key)) {
+            <ul class="recent" data-testid="recent-trips">
+              @for (t of v.recent; track t.shipmentVehicleId) {
+                <li>
+                  <a [routerLink]="['/inventory/shipments', t.shipmentId]">{{ t.shipmentNo }}</a>
+                  <span class="sub">left {{ when(t.dispatchedAt) }} · {{ t.stops.length }} stop{{ t.stops.length === 1 ? '' : 's' }} · {{ t.driverName || 'no driver' }}</span>
+                </li>
+              }
+            </ul>
+          }
+        }
+      </section>
+    }
+  </div>
+}

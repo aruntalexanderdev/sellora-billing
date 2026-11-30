@@ -30,7 +30,11 @@ public sealed record ShipmentVehicleInput(
     string? ExternalVehicleNumber,
     string? ExternalDescription,
     string? DriverName,
-    string? DriverPhone);
+    string? DriverPhone,
+    string? SealNumber = null);
+
+/// <summary>FI-D54: replaces a leg's driver and seal details (Draft / Loading / ReadyToDispatch). The vehicle itself never changes (remove and add instead).</summary>
+public sealed record UpdateShipmentVehicleInput(string? DriverName, string? DriverPhone, string? SealNumber);
 
 /// <summary>Allocates <paramref name="Quantity"/> (entered in <paramref name="ProductUnitId"/>) of one request line to the shipment; adds to an existing allocation.</summary>
 public sealed record AllocateShipmentInput(Guid StockTransferLineId, Guid ProductUnitId, decimal Quantity, string? IdempotencyKey = null);

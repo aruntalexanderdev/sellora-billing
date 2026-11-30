@@ -38,6 +38,7 @@ export interface AddShipmentVehicleRequest {
   externalDescription: string | null;
   driverName: string | null;
   driverPhone: string | null;
+  sealNumber?: string | null;
 }
 
 export interface AllocateShipmentRequest {
@@ -84,6 +85,15 @@ export interface ShipmentVehicle {
   externalDescription: string | null;
   driverName: string | null;
   driverPhone: string | null;
+  /** FI-D54: seal applied to the loaded vehicle; editable until dispatch. */
+  sealNumber?: string | null;
+}
+
+/** FI-D54: PUT /shipments/{id}/vehicles/{legId} - replaces driver and seal (empty clears). */
+export interface UpdateShipmentVehicleRequest {
+  driverName: string | null;
+  driverPhone: string | null;
+  sealNumber: string | null;
 }
 
 export interface ConsignmentLineRequestInfo {
@@ -138,6 +148,10 @@ export interface Consignment {
   cancellationReason: string | null;
   lines: ConsignmentLine[];
   dispatchedAt: string | null;
+  /** FI-D54 / D53 */
+  expectedArrivalAt?: string | null;
+  arrived?: StockTransferActor | null;
+  late?: boolean;
 }
 
 export interface Shipment {
@@ -227,6 +241,7 @@ export interface ConsignmentLeg {
   vehicleName: string | null;
   driverName: string | null;
   driverPhone: string | null;
+  sealNumber?: string | null;
 }
 
 export interface ConsignmentDetail {
@@ -253,6 +268,9 @@ export interface ConsignmentDetail {
   receiptCount: number;
   dispositionCount: number;
   hasOpenDiscrepancy: boolean;
+  expectedArrivalAt?: string | null;
+  arrived?: StockTransferActor | null;
+  late?: boolean;
 }
 
 export interface ConsignmentListQuery {
@@ -447,11 +465,18 @@ export interface TransitItem {
   unpostedReceiptCount: number;
   hasDiscrepancy: boolean;
   lines: TransitLine[];
+  /** FI-D55: the carrying vehicle (number, driver, seal). */
+  leg?: ConsignmentLeg | null;
+  expectedArrivalAt?: string | null;
+  arrivedAt?: string | null;
+  late?: boolean;
 }
 
 export interface TransitQuery {
   view: TransitView;
   search?: string;
+  /** FI-D55: vehicle number (own fleet or external), contains. */
+  vehicle?: string;
   page?: number;
   pageSize?: number;
 }
@@ -464,4 +489,52 @@ export interface ShipmentEligibleVehicle {
   vehicleType: string;
   assignedBranchId: string | null;
   isActive: boolean;
+}
+
+// ---- FI-D55: vehicle trip board (GET /vehicle-trips) ----
+
+export type VehicleTripState = 'OnTrip' | 'Loading' | 'Idle';
+export type VehicleLegState = 'Loading' | 'OnTrip' | 'Completed';
+export type VehicleTripFilter = 'onTrip' | 'loading' | 'idle';
+
+/** One destination stop of a leg; never quantities summed across products. */
+export interface VehicleTripStop {
+  consignmentId: string;
+  consignmentNo: string;
+  status: ConsignmentStatus;
+  destination: StockTransferLocation;
+  destinationBranch: StockTransferBranch;
+  expectedArrivalAt: string | null;
+  arrivedAt: string | null;
+  late: boolean;
+  lineCount: number;
+  productCount: number;
+}
+
+export interface VehicleTrip {
+  shipmentVehicleId: string;
+  shipmentId: string;
+  shipmentNo: string;
+  shipmentStatus: ShipmentStatus;
+  state: VehicleLegState;
+  source: StockTransferLocation;
+  driverName: string | null;
+  driverPhone: string | null;
+  sealNumber: string | null;
+  plannedDispatchDate: string | null;
+  dispatchedAt: string | null;
+  stops: VehicleTripStop[];
+}
+
+export interface VehicleTripBoardItem {
+  key: string;
+  vehicleId: string | null;
+  vehicleNumber: string;
+  vehicleName: string | null;
+  vehicleType: string | null;
+  external: boolean;
+  assignedBranch: StockTransferBranch | null;
+  state: VehicleTripState;
+  active: VehicleTrip[];
+  recent: VehicleTrip[];
 }

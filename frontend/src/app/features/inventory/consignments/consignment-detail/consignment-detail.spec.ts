@@ -151,3 +151,29 @@ describe('ConsignmentDetailPage', () => {
     });
   });
 });
+
+describe('ConsignmentDetailPage arrival (FI-D53)', () => {
+  it('shows expected arrival and seal, and the destination marks it arrived', () => {
+    const arrived = inTransit({ arrived: { userId: 'u', userName: 'Gate', at: '2026-11-16T12:30:00Z' }, expectedArrivalAt: '2026-11-16T12:00:00Z' });
+    const arrive = vi.fn(() => of(arrived));
+    const el = render(inTransit({ expectedArrivalAt: '2026-11-16T12:00:00Z', late: true, leg: { vehicleNumber: 'KA-01', vehicleName: 'Tempo', driverName: 'Ravi', driverPhone: '999', sealNumber: 'SEAL-1' } }),
+      ['StockTransfers.Receive'], [], { arrive });
+    expect(el.querySelector('[data-testid="expected-arrival"]')?.textContent).toContain('2026-11-16 12:00');
+    expect(el.querySelector('[data-testid="seal"]')?.textContent).toContain('SEAL-1');
+    expect(el.querySelector('[data-testid="arrival-badge"]')?.textContent).toContain('Late');
+
+    (el.querySelector('[data-testid="act-arrive"] button') as HTMLButtonElement).click();
+    el.fixture.detectChanges();
+    expect(arrive).toHaveBeenCalledWith('c1');
+    expect(el.querySelector('[data-testid="arrived-at"]')?.textContent).toContain('Gate');
+    expect(el.querySelector('[data-testid="arrive-actions"]')).toBeNull();
+  });
+
+  it('no Mark arrived before dispatch, after arrival, or without Receive', () => {
+    expect(render(detail(), ['StockTransfers.Receive']).querySelector('[data-testid="arrive-actions"]')).toBeNull();
+    TestBed.resetTestingModule();
+    expect(render(inTransit({ arrived: { userId: 'u', userName: 'x', at: 'z' } }), ['StockTransfers.Receive']).querySelector('[data-testid="arrive-actions"]')).toBeNull();
+    TestBed.resetTestingModule();
+    expect(render(inTransit(), []).querySelector('[data-testid="arrive-actions"]')).toBeNull();
+  });
+});

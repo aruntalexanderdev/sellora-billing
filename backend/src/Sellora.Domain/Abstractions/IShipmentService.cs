@@ -31,6 +31,12 @@ public interface IShipmentService
     /// <summary>Assigns (or clears, with null) the leg that carries a consignment.</summary>
     Task<Shipment?> AssignVehicleAsync(Guid id, Guid consignmentId, Guid? shipmentVehicleId, Guid userId, string? correlationId = null, CancellationToken ct = default);
 
+    /// <summary>FI-D54: driver / seal details of a leg, until dispatch. Shipments.Plan or Shipments.Load at the source.</summary>
+    Task<Shipment?> UpdateVehicleAsync(Guid id, Guid shipmentVehicleId, UpdateShipmentVehicleInput input, Guid userId, string? correlationId = null, CancellationToken ct = default);
+
+    /// <summary>FI-D54: sets or clears a consignment's expected arrival (Planned / Loaded / InTransit and not yet arrived). Shipments.Plan at the source.</summary>
+    Task<Shipment?> SetExpectedArrivalAsync(Guid id, Guid consignmentId, DateTimeOffset? expectedArrivalAt, Guid userId, string? correlationId = null, CancellationToken ct = default);
+
     Task<Shipment?> LoadAsync(Guid id, Guid consignmentId, LoadConsignmentInput input, Guid userId, string? correlationId = null, CancellationToken ct = default);
 
     /// <summary>FI-D34: ReadyToDispatch only. Consumes the reservations, moves the loaded quantity FIFO source to Transit, releases any allocated-but-unloaded remainder, sets the

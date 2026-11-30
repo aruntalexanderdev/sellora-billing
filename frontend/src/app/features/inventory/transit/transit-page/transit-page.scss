@@ -22,3 +22,6 @@ td { padding: 8px; border-top: 1px solid var(--color-border); vertical-align: to
 .pager { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--color-border); }
 .pager .muted { margin-right: auto; }
 ui-badge + ui-badge { margin-left: 6px; }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.search.vehicle { min-width: 160px; }
+.link-button { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--color-accent, inherit); cursor: pointer; text-decoration: underline; }

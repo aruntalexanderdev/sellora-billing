@@ -35,6 +35,11 @@ export class ConsignmentsService {
     return this.http.get<ConsignmentDetail>(`${BASE_URL}/${id}`, { context: primaryLoad() });
   }
 
+  /** FI-D53: marks an in-transit consignment arrived at its destination (StockTransfers.Receive there); idempotent. Answers the detail. */
+  arrive(id: string): Observable<ConsignmentDetail> {
+    return this.http.post<ConsignmentDetail>(`${BASE_URL}/${id}/arrive`, null);
+  }
+
   receipts(id: string): Observable<ConsignmentReceipt[]> {
     return this.http.get<ConsignmentReceipt[]>(`${BASE_URL}/${id}/receipts`);
   }

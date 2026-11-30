@@ -4,11 +4,12 @@ import { AuthService } from '../../../../core/auth/auth.service';
 import { applyProblem, toProblem } from '../../../../core/http/api-errors';
 import { problemText } from '../../../../shared/scope/problem-text';
 import { UiButton } from '../../../../shared/ui/button/button';
-import { eligibleVehicles, noVehiclesHint, vehicleLabel } from '../shipment-rules';
-import type { AddShipmentVehicleRequest, Shipment, ShipmentEligibleVehicle } from '../shipments.models';
+import { canEditLeg, eligibleVehicles, noVehiclesHint, vehicleLabel } from '../shipment-rules';
+import type { AddShipmentVehicleRequest, Shipment, ShipmentEligibleVehicle, ShipmentVehicle } from '../shipments.models';
 import { ShipmentsService } from '../shipments.service';
 
-/** Vehicles (legs) of a shipment: own fleet from the vehicle master, or external number/description; driver optional. */
+/** Vehicles (legs) of a shipment: own fleet from the vehicle master, or external number/description; driver and seal optional.
+ * FI-D54: driver / seal of a leg stay editable until dispatch (planners and loaders; the loader usually applies the seal). */
 @Component({
   selector: 'app-shipment-vehicles-panel',
   standalone: true,
@@ -49,7 +50,14 @@ export class ShipmentVehiclesPanel {
     externalDescription: [''],
     driverName: [''],
     driverPhone: [''],
+    sealNumber: [''],
   });
+
+  /** The leg being edited inline (driver / seal), or null. */
+  readonly editingId = signal<string | null>(null);
+  readonly legForm = this.fb.nonNullable.group({ driverName: [''], driverPhone: [''], sealNumber: [''] });
+  readonly canEditLegs = computed(() =>
+    canEditLeg(this.shipment().status) && (this.auth.hasPermission('Shipments.Plan') || this.auth.hasPermission('Shipments.Load')));
 
   constructor() {
     effect(() => {
@@ -79,6 +87,7 @@ export class ShipmentVehiclesPanel {
       externalDescription: own ? null : v.externalDescription.trim() || null,
       driverName: v.driverName.trim() || null,
       driverPhone: v.driverPhone.trim() || null,
+      sealNumber: v.sealNumber.trim() || null,
     };
     if (own && !request.vehicleId) {
       this.form.controls.vehicleId.setErrors({ server: 'Select a vehicle of the own fleet.' });
@@ -114,6 +123,37 @@ export class ShipmentVehiclesPanel {
       error: (err) => {
         this.busy.set(false);
         this.error.set(problemText(err, 'Could not remove the vehicle.'));
+      },
+    });
+  }
+
+  editLeg(v: ShipmentVehicle): void {
+    this.error.set(null);
+    this.legForm.reset({ driverName: v.driverName ?? '', driverPhone: v.driverPhone ?? '', sealNumber: v.sealNumber ?? '' });
+    this.editingId.set(v.id);
+  }
+
+  cancelLeg(): void {
+    this.editingId.set(null);
+  }
+
+  saveLeg(): void {
+    const id = this.editingId();
+    if (!id) return;
+    const v = this.legForm.getRawValue();
+    this.busy.set(true);
+    this.error.set(null);
+    this.service.updateVehicle(this.shipment().id, id, {
+      driverName: v.driverName.trim() || null, driverPhone: v.driverPhone.trim() || null, sealNumber: v.sealNumber.trim() || null,
+    }).subscribe({
+      next: (s) => {
+        this.busy.set(false);
+        this.editingId.set(null);
+        this.updated.emit(s);
+      },
+      error: (err) => {
+        this.busy.set(false);
+        this.error.set(applyProblem(this.legForm, toProblem(err)) ?? problemText(err, 'Could not save the vehicle.'));
       },
     });
   }

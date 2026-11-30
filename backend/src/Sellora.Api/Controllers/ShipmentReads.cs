@@ -50,6 +50,12 @@ internal sealed record ProductLabel(Guid Id, string Sku, string Name, string Bas
 
 internal static class ShipmentReads
 {
+    /// <summary>FI-D54: in transit, not arrived, and past its expected arrival.</summary>
+    public static bool IsLate(Consignment c, DateTimeOffset now) => IsLate(c.Status, c.ArrivedAt, c.ExpectedArrivalAt, now);
+
+    public static bool IsLate(ConsignmentStatus status, DateTimeOffset? arrivedAt, DateTimeOffset? expectedArrivalAt, DateTimeOffset now) =>
+        status == ConsignmentStatus.InTransit && arrivedAt is null && expectedArrivalAt is { } eta && eta < now;
+
     public static async Task<Dictionary<Guid, ProductLabel>> ProductsAsync(SelloraDbContext db, IEnumerable<Guid> ids, CancellationToken ct)
     {
         var list = ids.Distinct().ToList();
@@ -69,7 +75,9 @@ internal static class ShipmentReads
         if (visibility is not null && !visibility.IsShipmentSourceVisible(s.SourceLocationId)) return null;
 
         var lookups = await ShipmentLookups.LoadAsync(db, ct);
-        await lookups.LoadUsersAsync(db, [s.CreatedByUserId, s.UpdatedByUserId, s.CancelledByUserId, s.DispatchedByUserId, .. s.Consignments.Select(c => c.CancelledByUserId)], ct);
+        await lookups.LoadUsersAsync(db, [s.CreatedByUserId, s.UpdatedByUserId, s.CancelledByUserId, s.DispatchedByUserId,
+            .. s.Consignments.Select(c => c.CancelledByUserId), .. s.Consignments.Select(c => c.ArrivedByUserId)], ct);
+        var now = DateTimeOffset.UtcNow;
 
         var lines = s.Consignments.SelectMany(c => c.Lines).ToList();
         var transferIds = lines.Select(l => l.StockTransferId).Distinct().ToList();
@@ -97,7 +105,7 @@ internal static class ShipmentReads
         {
             var master = v.VehicleId is { } vid && masters.TryGetValue(vid, out var m) ? m : null;
             return new ShipmentVehicleDto(v.Id, v.Sequence, v.VehicleId, master?.VehicleNumber, master?.VehicleName,
-                v.ExternalVehicleNumber, v.ExternalDescription, v.DriverName, v.DriverPhone);
+                v.ExternalVehicleNumber, v.ExternalDescription, v.DriverName, v.DriverPhone, v.SealNumber);
         }).ToList();
 
         ConsignmentLineDto Line(ConsignmentLine l)
@@ -122,7 +130,8 @@ internal static class ShipmentReads
         var consignments = s.Consignments.OrderBy(c => c.ConsignmentNo, StringComparer.Ordinal).Select(c => new ConsignmentDto(
             c.Id, c.ConsignmentNo, c.Status, lookups.Location(c.DestinationLocationId), lookups.Branch(c.DestinationBranchId), c.ShipmentVehicleId,
             c.LoadedAt, c.CancelledAt is null ? null : lookups.Actor(c.CancelledByUserId, c.CancelledAt), c.CancellationReason,
-            c.Lines.OrderBy(l => l.CreatedAt).Select(Line).ToList(), c.DispatchedAt)).ToList();
+            c.Lines.OrderBy(l => l.CreatedAt).Select(Line).ToList(), c.DispatchedAt,
+            c.ExpectedArrivalAt, c.ArrivedAt is null ? null : lookups.Actor(c.ArrivedByUserId, c.ArrivedAt), IsLate(c, now))).ToList();
 
         return new ShipmentDto(
             s.Id, s.ShipmentNo, s.Status, s.TransportMode, s.TransportVia, s.ProviderName, s.ProviderContact, s.TransportReference,
