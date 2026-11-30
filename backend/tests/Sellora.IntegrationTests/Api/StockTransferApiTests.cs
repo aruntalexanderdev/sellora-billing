@@ -294,6 +294,7 @@ public class StockTransferApiTests(PostgresFixture postgres)
         "dispatch" => new DispatchStockTransferRequest([new DispatchStockTransferLineRequest(Guid.NewGuid(), Guid.NewGuid(), 1m)]),
         "receive" => new ReceiveStockTransferRequest(null, [new ReceiveStockTransferLineRequest(Guid.NewGuid(), Guid.NewGuid(), 1m, 0m)]),
         "resolve" => new ResolveStockTransferRequest("because", [new ResolveStockTransferLineRequest(Guid.NewGuid(), Sellora.Domain.Stock.StockTransferResolution.WriteOff)]),
+        "availability" => new SourceAvailabilityRequest(Guid.NewGuid(), [new SourceAvailabilityLineRequest(Guid.NewGuid(), 1m)]),
         _ => null,
     };
 
@@ -302,6 +303,7 @@ public class StockTransferApiTests(PostgresFixture postgres)
         ["GET", "/api/v1/stock-transfers", "StockTransfers.View", "none"],
         ["GET", "/api/v1/stock-transfers/{id}", "StockTransfers.View", "none"],
         ["POST", "/api/v1/stock-transfers", "StockTransfers.Create", "create"],
+        ["POST", "/api/v1/stock-transfers/source-availability", "StockTransfers.Create", "availability"],
         ["PUT", "/api/v1/stock-transfers/{id}", "StockTransfers.Create", "update"],
         ["POST", "/api/v1/stock-transfers/{id}/submit", "StockTransfers.Create", "none"],
         ["POST", "/api/v1/stock-transfers/{id}/approve", "StockTransfers.Approve", "none"],
@@ -530,6 +532,12 @@ public class StockTransferApiTests(PostgresFixture postgres)
         // The legacy dispatch is a constant 400 (FI-D3) whoever asks and whichever transfer it names: it reveals nothing about the other company's transfer.
         var legacy = await SendAsync(b, HttpMethod.Post, $"/api/v1/stock-transfers/{id}/dispatch", new DispatchStockTransferRequest([new DispatchStockTransferLineRequest(line, iso.B.ProductUnitId, 1m)]));
         Assert.Equal(HttpStatusCode.BadRequest, legacy.StatusCode);
+
+        // FI-D52: the other company's location is not a source here (400 on the field), so its stock is never disclosed.
+        var foreignAvailability = await SendAsync(b, HttpMethod.Post, "/api/v1/stock-transfers/source-availability",
+            new SourceAvailabilityRequest(iso.A.LocationId, [new SourceAvailabilityLineRequest(iso.A.ProductId, 1m)]));
+        Assert.Equal(HttpStatusCode.BadRequest, foreignAvailability.StatusCode);
+        Assert.Contains("sourcelocationid", await ErrorFieldsAsync(foreignAvailability));
 
         // Creates naming the other company's locations / products are 400 on the field, and create nothing.
         var count = await ScalarAsync<long>(iso.Host.Database, """SELECT COUNT(*) FROM "StockTransfers" """);

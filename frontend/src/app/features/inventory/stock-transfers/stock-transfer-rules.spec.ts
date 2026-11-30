@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import {
-  IdempotentSubmission, availableActions, buildApproveRequest, validateApprove, closeProblemMessage, statusFromLabel, statusLabel, validateCloseReason, buildReceiveRequest, buildResolveRequest, mapRowProblem,
+  IdempotentSubmission, availableActions, buildApproveRequest, validateApprove, sourceAvailabilityHint, closeProblemMessage, statusFromLabel, statusLabel, validateCloseReason, buildReceiveRequest, buildResolveRequest, mapRowProblem,
   validateReceive, validateResolve, type ReceiveRow, type UnitRef,
 } from './stock-transfer-rules';
 import { STOCK_TRANSFER_STATUSES } from './stock-transfers.models';
@@ -258,5 +258,25 @@ describe('two-level approval (FI-D48)', () => {
 
   it('never offers the source decision before level 1 is done', () => {
     expect(availableActions({ status: 'AwaitingRequesterApproval', canApprove: true, lines }, has(['StockTransfers.Approve']))).toEqual([]);
+  });
+});
+
+describe('sourceAvailabilityHint (FI-D52)', () => {
+  const box = { unitCode: 'box', conversionFactorToBase: 12, decimalPlaces: 0 };
+  const pc = { unitCode: 'pc', decimalPlaces: 0 };
+
+  it('shows the exact quantity in base and whole requested units to a source reader', () => {
+    expect(sourceAvailabilityHint({ status: 'Enough', availableBaseQty: 50 }, box, pc)).toEqual({ text: 'Available at source: 50 pc = 4 box', tone: 'good' });
+  });
+
+  it('flags a partial quantity and omits the unit part for the base unit itself', () => {
+    expect(sourceAvailabilityHint({ status: 'Partial', availableBaseQty: 7 }, { unitCode: 'pc', conversionFactorToBase: 1, decimalPlaces: 0 }, pc))
+      .toEqual({ text: 'Available at source: 7 pc — less than requested', tone: 'warn' });
+  });
+
+  it('gives only sufficiency when the quantity is hidden', () => {
+    expect(sourceAvailabilityHint({ status: 'Enough', availableBaseQty: null }, box, pc).text).toBe('✓ Enough stock at the source');
+    expect(sourceAvailabilityHint({ status: 'Partial', availableBaseQty: null }, box, pc)).toEqual({ text: '⚠ Only part of this quantity is available at the source', tone: 'warn' });
+    expect(sourceAvailabilityHint({ status: 'None', availableBaseQty: null }, box, pc)).toEqual({ text: '✗ None available at the source', tone: 'bad' });
   });
 });

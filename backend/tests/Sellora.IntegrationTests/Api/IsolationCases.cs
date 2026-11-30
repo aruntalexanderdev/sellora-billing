@@ -334,6 +334,7 @@ public static class IsolationCases
         "StockTransfersController.Approve", "StockTransfersController.Reject", "StockTransfersController.Cancel", "StockTransfersController.Dispatch",
         "StockTransfersController.Receive", "StockTransfersController.Resolve",
         "StockTransfersController.RequesterApprove", "StockTransfersController.RequesterReject", // FI-D48: same test, both a 404 for the other company
+        "StockTransfersController.SourceAvailability", // FI-D52: same test, the other company's location is a 400 on sourceLocationId
         // Functional improvements Phase 03: TransferRequestFulfilmentApiTests.OtherCompanysTransfer_IsA404ForCloseAndHistory_AndNeverInTheReadyQueue (same IsolationWorld).
         "StockTransfersController.Close", "StockTransfersController.History", "StockTransfersController.ReadyForShipment",
         // Functional improvements Phase 04: ShipmentsApiTests.OtherCompanysShipmentConsignmentAndReservation_Are404_ForReadsAndEveryWrite_AndNothingChanges (same IsolationWorld):
