@@ -13,6 +13,7 @@ import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import { formatQuantity } from '../../../../shared/units/unit-conversion';
 import { endpointLabel } from '../../stock-transfers/stock-transfer-rules';
 import {
+  arrivalBadge, canMarkArrived, shortDateTime,
   DISPOSITION_ACTION_LABELS, DISPOSITION_BUCKETS, DISPOSITION_NOTE, RECEIPT_SHORTFALL_NOTE, bucketBase, bucketDispositionedBase, bucketOpenBase, canReceive, canResolve, hasDispositionable,
   consignmentStatusTone, inTransitBase, modeLabel, plannerProblemMessage, receiptActions, receiptStatusTone, referenceLabel, remainingToAccountBase, shipmentStatusLabel,
   RECEIPT_STATUS_LABELS, TRANSPORT_VIA_LABELS, type ReceiptActionState,
@@ -72,6 +73,18 @@ export class ConsignmentDetailPage implements OnInit {
   private readonly currentUserId = computed(() => this.auth.currentUser?.()?.id ?? null);
   readonly hasRemaining = computed(() => (this.consignment()?.lines ?? []).some((l) => remainingToAccountBase(l) > 0));
   readonly dispatched = computed(() => !!this.consignment()?.dispatchedAt);
+  /** FI-D53: destination gate-in before counting. */
+  readonly arrivable = computed(() => {
+    const c = this.consignment();
+    return !!c && canMarkArrived({ status: c.status, direction: c.direction, arrivedAt: c.arrived?.at },
+      (code) => this.auth.hasPermission(code), (code) => this.context.canCompanyView(code));
+  });
+  readonly arriving = signal(false);
+  readonly arrivalBadge = computed(() => {
+    const c = this.consignment();
+    return c ? arrivalBadge({ arrivedAt: c.arrived?.at, late: c.late }) : null;
+  });
+  readonly when = shortDateTime;
 
   readonly place = endpointLabel;
   readonly mode = modeLabel;
@@ -127,6 +140,24 @@ export class ConsignmentDetailPage implements OnInit {
       },
     });
     this.loadReceipts();
+  }
+
+  markArrived(): void {
+    const c = this.consignment();
+    if (!c || this.arriving()) return;
+    this.arriving.set(true);
+    this.actionError.set(null);
+    this.service.arrive(c.id).subscribe({
+      next: (updated) => {
+        this.consignment.set(updated);
+        this.arriving.set(false);
+        this.toast.show('Marked arrived. Record the receipt once the goods are counted.');
+      },
+      error: (err) => {
+        this.arriving.set(false);
+        this.actionError.set(plannerProblemMessage(toProblem(err)));
+      },
+    });
   }
 
   openReceipt(): void {

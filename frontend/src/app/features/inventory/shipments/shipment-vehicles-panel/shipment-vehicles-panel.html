@@ -9,18 +9,34 @@
     </p>
   } @else {
     <table>
-      <thead><tr><th>#</th><th>Vehicle</th><th>Driver</th><th></th></tr></thead>
+      <thead><tr><th>#</th><th>Vehicle</th><th>Driver</th><th>Seal no.</th><th></th></tr></thead>
       <tbody>
         @for (v of shipment().vehicles; track v.id) {
           <tr [attr.data-testid]="'vehicle-' + v.sequence">
             <td>{{ v.sequence }}</td>
             <td>{{ label(v) }}<div class="sub">{{ v.vehicleId ? 'Own fleet' : 'External' }}</div></td>
-            <td>{{ v.driverName || '—' }}<div class="sub">{{ v.driverPhone }}</div></td>
-            <td class="num">
-              @if (canRemove()) {
-                <ui-button [disabled]="busy()" (onClick)="remove(v.id)">Remove</ui-button>
-              }
-            </td>
+            @if (editingId() === v.id) {
+              <td colspan="2" [formGroup]="legForm" class="leg-edit" data-testid="leg-edit">
+                <input class="field-input" formControlName="driverName" maxlength="120" placeholder="Driver" aria-label="Driver" data-testid="leg-driver" />
+                <input class="field-input" formControlName="driverPhone" maxlength="30" placeholder="Phone" aria-label="Driver phone" />
+                <input class="field-input" formControlName="sealNumber" maxlength="40" placeholder="Seal no." aria-label="Seal number" data-testid="leg-seal" />
+              </td>
+              <td class="num">
+                <ui-button variant="primary" [disabled]="busy()" data-testid="leg-save" (onClick)="saveLeg()">Save</ui-button>
+                <ui-button [disabled]="busy()" (onClick)="cancelLeg()">Cancel</ui-button>
+              </td>
+            } @else {
+              <td>{{ v.driverName || '—' }}<div class="sub">{{ v.driverPhone }}</div></td>
+              <td data-testid="seal">{{ v.sealNumber || '—' }}</td>
+              <td class="num">
+                @if (canEditLegs()) {
+                  <ui-button [disabled]="busy()" data-testid="leg-edit-btn" (onClick)="editLeg(v)">Edit</ui-button>
+                }
+                @if (canRemove()) {
+                  <ui-button [disabled]="busy()" (onClick)="remove(v.id)">Remove</ui-button>
+                }
+              </td>
+            }
           </tr>
         }
       </tbody>
@@ -67,6 +83,10 @@
       <div>
         <label class="field-label" for="veh-phone">Driver phone</label>
         <input id="veh-phone" class="field-input" formControlName="driverPhone" maxlength="30" />
+      </div>
+      <div>
+        <label class="field-label" for="veh-seal">Seal no.</label>
+        <input id="veh-seal" class="field-input" formControlName="sealNumber" maxlength="40" />
       </div>
       <div class="add-action">
         <ui-button type="submit" variant="primary" [disabled]="busy()" data-testid="add-vehicle">Add vehicle</ui-button>

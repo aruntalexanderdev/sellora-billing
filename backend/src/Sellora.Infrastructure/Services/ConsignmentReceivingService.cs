@@ -24,6 +24,31 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
 
     // ------------------------------------------------------------------ verify
 
+    public async Task<Consignment?> ArriveAsync(Guid consignmentId, Guid userId, string? correlationId = null, CancellationToken ct = default)
+    {
+        await using var transaction = await StockLocks.BeginAsync(db, ct);
+        var loaded = await LockAndLoadAsync(consignmentId, ct);
+        if (loaded is null) return null;
+        var (shipment, consignment, destination) = loaded.Value;
+        if (!await FitsAsync("StockTransfers.Receive", destination, ct)) return null;
+        if (consignment.ArrivedAt is not null) return consignment; // idempotent by state
+        if (consignment.Status != ConsignmentStatus.InTransit)
+        {
+            throw new DomainValidationException("status", $"This consignment is {consignment.Status}; only a consignment in transit can be marked arrived.");
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        consignment.ArrivedAt = now;
+        consignment.ArrivedByUserId = userId;
+        consignment.UpdatedAt = now;
+        consignment.UpdatedByUserId = userId;
+        Audit(userId, correlationId, AuditActions.ConsignmentArrived, consignment, null, new { arrivedAt = (DateTimeOffset?)null },
+            new { consignmentNo = consignment.ConsignmentNo, shipmentNo = shipment.ShipmentNo, arrivedAt = now, expectedArrivalAt = consignment.ExpectedArrivalAt });
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return consignment;
+    }
+
     public async Task<ConsignmentReceipt?> RecordAsync(Guid consignmentId, RecordReceiptInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
     {
         var notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim();
@@ -134,6 +159,16 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
             line.UpdatedAt = now;
         }
         db.ConsignmentReceipts.Add(receipt);
+        // FI-D53: counting goods proves the vehicle arrived; stamp it when nobody marked it first.
+        if (consignment.ArrivedAt is null)
+        {
+            consignment.ArrivedAt = now;
+            consignment.ArrivedByUserId = userId;
+            consignment.UpdatedAt = now;
+            consignment.UpdatedByUserId = userId;
+            Audit(userId, correlationId, AuditActions.ConsignmentArrived, consignment, null, new { arrivedAt = (DateTimeOffset?)null },
+                new { consignmentNo = consignment.ConsignmentNo, shipmentNo = shipment.ShipmentNo, arrivedAt = now, expectedArrivalAt = consignment.ExpectedArrivalAt, stampedBy = "receipt" });
+        }
 
         var before = new { consignmentStatus = consignment.Status.ToString(), shipmentStatus = shipment.Status.ToString() };
         TransitStatus.Recompute(shipment, consignment, [.. existing.Select(r => r.Status), initial], userId, now);

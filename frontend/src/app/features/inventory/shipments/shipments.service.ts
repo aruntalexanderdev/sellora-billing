@@ -8,8 +8,7 @@ import { idempotencyHeaders } from '../../../core/idempotency';
 import { primaryLoad } from '../../../core/http/request-context';
 import type {
   AddShipmentVehicleRequest, AllocateShipmentRequest, CreateShipmentRequest, LoadConsignmentRequest, Shipment, ShipmentListItem,
-  ShipmentEligibleVehicle, ShipmentListQuery, UpdateShipmentRequest,
-} from './shipments.models';
+  ShipmentEligibleVehicle, ShipmentListQuery, UpdateShipmentRequest, UpdateShipmentVehicleRequest } from './shipments.models';
 
 const BASE_URL = `${environment.apiBaseUrl}/shipments`;
 export const PERMISSION_VIEW = 'Shipments.View';
@@ -62,6 +61,16 @@ export class ShipmentsService {
 
   addVehicle(id: string, request: AddShipmentVehicleRequest): Observable<Shipment> {
     return this.http.post<Shipment>(`${BASE_URL}/${id}/vehicles`, request);
+  }
+
+  /** FI-D54: driver / seal of a leg, until dispatch (Shipments.Plan or Shipments.Load). */
+  updateVehicle(id: string, shipmentVehicleId: string, request: UpdateShipmentVehicleRequest): Observable<Shipment> {
+    return this.http.put<Shipment>(`${BASE_URL}/${id}/vehicles/${shipmentVehicleId}`, request);
+  }
+
+  /** FI-D54: sets or clears a consignment's expected arrival (null clears). */
+  setExpectedArrival(id: string, consignmentId: string, expectedArrivalAt: string | null): Observable<Shipment> {
+    return this.http.put<Shipment>(`${BASE_URL}/${id}/consignments/${consignmentId}/expected-arrival`, { expectedArrivalAt });
   }
 
   removeVehicle(id: string, shipmentVehicleId: string): Observable<Shipment> {

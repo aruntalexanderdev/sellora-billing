@@ -15,6 +15,8 @@ public class ShipmentVehicle : ICompanyOwned
     public string? ExternalDescription { get; set; }
     public string? DriverName { get; set; }
     public string? DriverPhone { get; set; }
+    /// <summary>FI-D54: seal applied to the loaded vehicle; the receiver checks it on arrival. Editable until dispatch.</summary>
+    public string? SealNumber { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

@@ -32,6 +32,7 @@ describe('shell navigation', () => {
       ['Shipments.View', '/inventory/stock-reservations'],
       ['StockTransfers.Receive', '/inventory/consignments'],
       ['StockTransfers.Receive', '/inventory/transit'],
+      ['Shipments.View', '/inventory/vehicle-trips'],
       ['Sales.Create', '/sales/van'],
     ];
     for (const [perm, link] of cases) {

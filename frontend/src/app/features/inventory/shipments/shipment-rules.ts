@@ -590,3 +590,68 @@ export const hasDispositionable = (lines: readonly (LineQty & { id: string })[],
  */
 export const canResolve = (hasDispositionableQty: boolean, hasCompanyPermission: (code: string) => boolean): boolean =>
   hasDispositionableQty && hasCompanyPermission('StockTransfers.Resolve');
+
+// ---- FI-D53..D55: arrival, expected arrival, vehicle tracking ----
+
+/** "2026-11-30 07:59" from an ISO timestamp, like the rest of the shipment screens; '—' when absent. */
+export function shortDateTime(iso: string | null | undefined): string {
+  return iso ? iso.slice(0, 16).replace('T', ' ') : '—';
+}
+
+/**
+ * "Mark arrived": the consignment is InTransit, not yet arrived, and the caller can receive at its destination - an incoming reader with
+ * StockTransfers.Receive, or a company-level Receive holder (who reads it as outgoing). The server re-checks the destination (404 otherwise).
+ */
+export function canMarkArrived(
+  c: { status: ConsignmentStatus; direction: 'incoming' | 'outgoing'; arrivedAt: string | null | undefined },
+  hasPermission: (code: string) => boolean,
+  companyLevel: (code: string) => boolean,
+): boolean {
+  if (c.status !== 'InTransit' || c.arrivedAt) return false;
+  return c.direction === 'incoming' ? hasPermission('StockTransfers.Receive') : companyLevel('StockTransfers.Receive');
+}
+
+/** The expected arrival can change until the consignment has arrived (also while in transit, to report a delay). */
+export function canChangeExpectedArrival(c: { status: ConsignmentStatus; arrived?: unknown | null }): boolean {
+  return (c.status === 'Planned' || c.status === 'Loaded' || c.status === 'InTransit') && !c.arrived;
+}
+
+/** Leg driver / seal are editable until dispatch. */
+export function canEditLeg(status: ShipmentStatus): boolean {
+  return status === 'Draft' || status === 'Loading' || status === 'ReadyToDispatch';
+}
+
+/** Arrival badge for a consignment row: Arrived / Late / null (nothing to show). */
+export function arrivalBadge(c: { arrivedAt?: string | null; late?: boolean }): { text: string; tone: BadgeTone } | null {
+  if (c.arrivedAt) return { text: 'Arrived', tone: 'good' };
+  if (c.late) return { text: 'Late', tone: 'bad' };
+  return null;
+}
+
+/** "local datetime" input value (yyyy-MM-ddTHH:mm, the user's clock) from an ISO timestamp, and back to ISO (UTC). */
+export function toLocalInput(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function fromLocalInput(value: string): string | null {
+  if (!value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+export const VEHICLE_TRIP_STATE_LABELS: Record<'OnTrip' | 'Loading' | 'Idle' | 'Completed', string> = {
+  OnTrip: 'On the road', Loading: 'Loading', Idle: 'Idle', Completed: 'Completed',
+};
+
+export function vehicleTripStateTone(state: 'OnTrip' | 'Loading' | 'Idle' | 'Completed'): BadgeTone {
+  switch (state) {
+    case 'OnTrip': return 'info';
+    case 'Loading': return 'warn';
+    case 'Completed': return 'good';
+    default: return 'mute';
+  }
+}

@@ -773,6 +773,12 @@ public class ShipmentsApiTests(PostgresFixture postgres)
             Assert.DoesNotContain(cid, (await OkAsync(await SendAsync(b, HttpMethod.Get, $"/api/v1/transit?view={view}&pageSize=100&scope=company"))).GetProperty("items").EnumerateArray().Select(x => x.GetProperty("consignmentId").GetGuid()));
         }
         Assert.DoesNotContain(rid, (await OkAsync(await SendAsync(b, HttpMethod.Get, "/api/v1/stock-reservations?pageSize=100&scope=company"))).GetProperty("items").EnumerateArray().Select(IdOf));
+        // FI-D55 trip board: B never sees A's vehicle or its trip; A does.
+        var tripsB = await OkAsync(await SendAsync(b, HttpMethod.Get, "/api/v1/vehicle-trips?scope=company"));
+        Assert.DoesNotContain(iso.A.VehicleId, tripsB.EnumerateArray().Where(v => v.GetProperty("vehicleId").ValueKind != System.Text.Json.JsonValueKind.Null).Select(v => v.GetProperty("vehicleId").GetGuid()));
+        Assert.DoesNotContain(tripsB.EnumerateArray(), v => v.GetProperty("active").EnumerateArray().Any(t => t.GetProperty("shipmentId").GetGuid() == sid));
+        var tripsA = await OkAsync(await SendAsync(a, HttpMethod.Get, "/api/v1/vehicle-trips?scope=company"));
+        Assert.Contains(tripsA.EnumerateArray(), v => v.GetProperty("active").EnumerateArray().Any(t => t.GetProperty("shipmentId").GetGuid() == sid));
         Assert.Contains(rid, (await OkAsync(await SendAsync(a, HttpMethod.Get, "/api/v1/stock-reservations?pageSize=100&scope=company"))).GetProperty("items").EnumerateArray().Select(IdOf));
 
         var counts = await CountsAsync(db0);
@@ -804,6 +810,10 @@ public class ShipmentsApiTests(PostgresFixture postgres)
             (HttpMethod.Post, $"/api/v1/consignments/{cid}/receipts/{Guid.NewGuid()}/reject", new RejectReceiptRequest("hijack")),
             (HttpMethod.Post, $"/api/v1/consignments/{cid}/dispositions", new RecordDispositionRequest("hijack", [new DispositionLineRequest(lid, DispositionBucket.Damaged, DispositionAction.WriteOff, 1m)])),
             (HttpMethod.Get, $"/api/v1/consignments/{cid}/dispositions", null),
+            // FI-D53/D54: arrival, expected arrival, leg seal / driver naming A's consignment / leg.
+            (HttpMethod.Post, $"/api/v1/consignments/{cid}/arrive", null),
+            (HttpMethod.Put, $"/api/v1/shipments/{sid}/consignments/{cid}/expected-arrival", new SetExpectedArrivalRequest(DateTimeOffset.UtcNow.AddDays(1))),
+            (HttpMethod.Put, $"/api/v1/shipments/{sid}/vehicles/{svId}", new UpdateShipmentVehicleRequest("hijack", null, "SEAL-X")),
         })
         {
             var response = await SendAsync(b, method, route, body);

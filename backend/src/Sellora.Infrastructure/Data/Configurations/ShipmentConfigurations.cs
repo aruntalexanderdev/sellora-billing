@@ -66,6 +66,7 @@ public class ShipmentVehicleConfiguration : IEntityTypeConfiguration<ShipmentVeh
         builder.Property(v => v.ExternalDescription).HasMaxLength(120);
         builder.Property(v => v.DriverName).HasMaxLength(120);
         builder.Property(v => v.DriverPhone).HasMaxLength(30);
+        builder.Property(v => v.SealNumber).HasMaxLength(40);
 
         builder.HasIndex(v => new { v.ShipmentId, v.Sequence }, "IX_ShipmentVehicles_ShipmentId_Sequence").IsUnique();
         builder.HasIndex(v => new { v.ShipmentId, v.VehicleId }, "IX_ShipmentVehicles_ShipmentId_VehicleId").IsUnique().HasFilter("\"VehicleId\" IS NOT NULL");
@@ -122,6 +123,7 @@ public class ConsignmentConfiguration : IEntityTypeConfiguration<Consignment>
         builder.HasOne<User>().WithMany().HasForeignKey(c => c.UpdatedByUserId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_Consignments_Users_UpdatedBy");
         builder.HasOne<User>().WithMany().HasForeignKey(c => c.LoadedByUserId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_Consignments_Users_LoadedBy");
         builder.HasOne<User>().WithMany().HasForeignKey(c => c.CancelledByUserId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_Consignments_Users_CancelledBy");
+        builder.HasOne<User>().WithMany().HasForeignKey(c => c.ArrivedByUserId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_Consignments_Users_ArrivedBy");
 
         builder.ToTable(t =>
         {
@@ -130,6 +132,8 @@ public class ConsignmentConfiguration : IEntityTypeConfiguration<Consignment>
             t.HasCheckConstraint("CK_Consignments_Status_Cancellation",
                 "(\"Status\" = 'Cancelled') = (\"CancelledAt\" IS NOT NULL) AND (\"CancelledAt\" IS NULL) = (\"CancelledByUserId\" IS NULL) AND (\"CancellationReason\" IS NULL OR \"Status\" = 'Cancelled')");
             // Loaded needs its stamp; a Planned consignment has none.
+            // FI-D53: arrival only after dispatch, stamp and actor together.
+            t.HasCheckConstraint("CK_Consignments_Arrived_Valid", "(\"ArrivedAt\" IS NULL OR \"DispatchedAt\" IS NOT NULL) AND (\"ArrivedAt\" IS NULL) = (\"ArrivedByUserId\" IS NULL)");
             t.HasCheckConstraint("CK_Consignments_Status_Loaded", "(\"Status\" <> 'Loaded' OR \"LoadedAt\" IS NOT NULL) AND (\"Status\" <> 'Planned' OR \"LoadedAt\" IS NULL) AND (\"LoadedAt\" IS NULL) = (\"LoadedByUserId\" IS NULL)");
         });
     }

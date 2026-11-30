@@ -32,5 +32,11 @@ public class Consignment : ICompanyOwned
     public Guid? CancelledByUserId { get; set; }
     public string? CancellationReason { get; set; }
 
+    /// <summary>FI-D54: planner's expected arrival at the destination (Planned..InTransit, cleared never; informational, drives the "Late" flag).</summary>
+    public DateTimeOffset? ExpectedArrivalAt { get; set; }
+    /// <summary>FI-D53: the vehicle reached the destination (gate-in), before or at the first receipt. Status stays InTransit; set only once dispatched (DB CHECK).</summary>
+    public DateTimeOffset? ArrivedAt { get; set; }
+    public Guid? ArrivedByUserId { get; set; }
+
     public List<ConsignmentLine> Lines { get; set; } = [];
 }

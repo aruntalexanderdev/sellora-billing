@@ -28,7 +28,7 @@ public class TransitController(SelloraDbContext db, IEffectivePermissionService 
     [HttpGet]
     [CompanyScopeRead(Permission = "Shipments.View")]
     public async Task<ActionResult<PagedResult<TransitItemDto>>> List(
-        [FromQuery] string? view, [FromQuery] string? search, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
+        [FromQuery] string? view, [FromQuery] string? search, [FromQuery] string? vehicle, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -84,6 +84,19 @@ public class TransitController(SelloraDbContext db, IEffectivePermissionService 
                 || x.c.Lines.Any(l => matchingProducts.Contains(l.ProductId)));
         }
 
+        // FI-D55: vehicle filter = the carrying leg's own-fleet number or external number (contains, case-insensitive).
+        var vehicleTerm = vehicle?.Trim();
+        if (!string.IsNullOrEmpty(vehicleTerm))
+        {
+            var lowerVehicle = vehicleTerm.ToLower();
+            var fleetIds = await db.Vehicles.AsNoTracking().Where(v => v.VehicleNumber.ToLower().Contains(lowerVehicle)).Select(v => v.Id).ToListAsync(ct);
+            var legIds = db.ShipmentVehicles.AsNoTracking()
+                .Where(sv => (sv.VehicleId != null && fleetIds.Contains(sv.VehicleId.Value))
+                    || (sv.ExternalVehicleNumber != null && sv.ExternalVehicleNumber.ToLower().Contains(lowerVehicle)))
+                .Select(sv => sv.Id);
+            query = query.Where(x => x.c.ShipmentVehicleId != null && legIds.Contains(x.c.ShipmentVehicleId.Value));
+        }
+
         var total = await query.CountAsync(ct);
         var rows = await query
             .OrderByDescending(x => x.c.DispatchedAt).ThenByDescending(x => x.c.ConsignmentNo)
@@ -91,6 +104,7 @@ public class TransitController(SelloraDbContext db, IEffectivePermissionService 
             .Select(x => new
             {
                 x.c.Id, x.c.ConsignmentNo, x.c.Status, x.c.DestinationLocationId, x.c.DestinationBranchId, x.c.DispatchedAt,
+                x.c.ShipmentVehicleId, x.c.ExpectedArrivalAt, x.c.ArrivedAt,
                 ShipmentId = x.s.Id, x.s.ShipmentNo, ShipmentStatus = x.s.Status, x.s.TransportMode, x.s.TransportReference, x.s.SourceLocationId,
             }).ToListAsync(ct);
 
@@ -101,6 +115,9 @@ public class TransitController(SelloraDbContext db, IEffectivePermissionService 
         var products = await ShipmentReads.ProductsAsync(db, lines.Select(l => l.ProductId), ct);
         var receipts = (await db.ConsignmentReceipts.AsNoTracking().Where(r => ids.Contains(r.ConsignmentId)).Select(r => new { r.ConsignmentId, r.Status }).ToListAsync(ct))
             .ToLookup(r => r.ConsignmentId);
+
+        var legs = await TripReads.LegsAsync(db, rows.Where(r => r.ShipmentVehicleId != null).Select(r => r.ShipmentVehicleId!.Value), ct);
+        var now = DateTimeOffset.UtcNow;
 
         var items = rows.Select(r =>
         {
@@ -121,7 +138,10 @@ public class TransitController(SelloraDbContext db, IEffectivePermissionService 
                         l.DispatchedBaseQty - accounted,
                         l.DispatchedBaseQty - l.PostedBaseQty - l.DispositionedDamagedBaseQty - l.DispositionedRejectedBaseQty - l.DispositionedMissingBaseQty,
                         l.DispositionedDamagedBaseQty, l.DispositionedRejectedBaseQty, l.DispositionedMissingBaseQty, ShipmentReads.OpenDiscrepancy(l));
-                }).ToList());
+                }).ToList(),
+                r.ShipmentVehicleId is { } legId && legs.TryGetValue(legId, out var leg) ? leg : null,
+                r.ExpectedArrivalAt, r.ArrivedAt,
+                ShipmentReads.IsLate(r.Status, r.ArrivedAt, r.ExpectedArrivalAt, now));
         }).ToList();
         return Ok(new PagedResult<TransitItemDto>(items, total, page, pageSize));
     }

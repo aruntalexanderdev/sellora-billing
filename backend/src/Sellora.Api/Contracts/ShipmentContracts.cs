@@ -32,7 +32,17 @@ public record AddShipmentVehicleRequest(
     [MaxLength(40)] string? ExternalVehicleNumber,
     [MaxLength(120)] string? ExternalDescription,
     [MaxLength(120)] string? DriverName,
-    [MaxLength(30)] string? DriverPhone);
+    [MaxLength(30)] string? DriverPhone,
+    [MaxLength(40)] string? SealNumber = null);
+
+/// <summary>FI-D54: replaces the leg's driver and seal details until dispatch (empty clears). The vehicle itself never changes.</summary>
+public record UpdateShipmentVehicleRequest(
+    [MaxLength(120)] string? DriverName,
+    [MaxLength(30)] string? DriverPhone,
+    [MaxLength(40)] string? SealNumber);
+
+/// <summary>FI-D54: null clears the expected arrival.</summary>
+public record SetExpectedArrivalRequest(DateTimeOffset? ExpectedArrivalAt);
 
 public record ShipmentReasonRequest([Required, MaxLength(300)] string Reason);
 
@@ -89,7 +99,7 @@ public record ShipmentListItemDto(
 
 public record ShipmentVehicleDto(
     Guid Id, int Sequence, Guid? VehicleId, string? VehicleNumber, string? VehicleName,
-    string? ExternalVehicleNumber, string? ExternalDescription, string? DriverName, string? DriverPhone);
+    string? ExternalVehicleNumber, string? ExternalDescription, string? DriverName, string? DriverPhone, string? SealNumber = null);
 
 /// <summary>What the request line looked like when the response was built: allocation against request. Remaining = Requested - Closed - Allocated.</summary>
 public record ConsignmentLineRequestDto(
@@ -108,7 +118,8 @@ public record ConsignmentDto(
     Guid Id, string ConsignmentNo, ConsignmentStatus Status,
     StockTransferLocationDto Destination, StockTransferBranchDto DestinationBranch, Guid? ShipmentVehicleId,
     DateTimeOffset? LoadedAt, StockTransferActorDto? Cancelled, string? CancellationReason,
-    IReadOnlyList<ConsignmentLineDto> Lines, DateTimeOffset? DispatchedAt);
+    IReadOnlyList<ConsignmentLineDto> Lines, DateTimeOffset? DispatchedAt,
+    DateTimeOffset? ExpectedArrivalAt = null, StockTransferActorDto? Arrived = null, bool Late = false);
 
 public record ShipmentDto(
     Guid Id, string ShipmentNo, ShipmentStatus Status, TransportMode TransportMode, TransportVia TransportVia,
@@ -120,7 +131,7 @@ public record ShipmentDto(
     StockTransferActorDto? Dispatched);
 
 /// <summary>The leg of a consignment: the one vehicle that carries it (never the other legs).</summary>
-public record ConsignmentLegDto(string? VehicleNumber, string? VehicleName, string? DriverName, string? DriverPhone);
+public record ConsignmentLegDto(string? VehicleNumber, string? VehicleName, string? DriverName, string? DriverPhone, string? SealNumber = null);
 
 public record ConsignmentListItemDto(
     Guid Id, string ConsignmentNo, ConsignmentStatus Status, string Direction,
@@ -142,7 +153,8 @@ public record ConsignmentDetailDto(
     TransportMode TransportMode, TransportVia TransportVia, string? ProviderName, string? TransportReference, DateOnly? PlannedDispatchDate,
     StockTransferLocationDto Source, StockTransferLocationDto Destination, StockTransferBranchDto DestinationBranch,
     ConsignmentLegDto? Leg, DateTimeOffset? LoadedAt, IReadOnlyList<ConsignmentDetailLineDto> Lines, DateTimeOffset? DispatchedAt, int ReceiptCount,
-    int DispositionCount = 0, bool HasOpenDiscrepancy = false);
+    int DispositionCount = 0, bool HasOpenDiscrepancy = false,
+    DateTimeOffset? ExpectedArrivalAt = null, StockTransferActorDto? Arrived = null, bool Late = false);
 
 public record StockReservationDto(
     Guid Id, StockReservationStatus Status, StockTransferLocationDto Source,
@@ -180,7 +192,28 @@ public record TransitItemDto(
     Guid ConsignmentId, string ConsignmentNo, ConsignmentStatus Status, string Direction,
     Guid? ShipmentId, string ShipmentNo, ShipmentStatus ShipmentStatus, TransportMode TransportMode, string? TransportReference,
     StockTransferLocationDto Source, StockTransferLocationDto Destination, StockTransferBranchDto DestinationBranch,
-    DateTimeOffset? DispatchedAt, int ReceiptCount, int UnpostedReceiptCount, bool HasDiscrepancy, IReadOnlyList<TransitLineDto> Lines);
+    DateTimeOffset? DispatchedAt, int ReceiptCount, int UnpostedReceiptCount, bool HasDiscrepancy, IReadOnlyList<TransitLineDto> Lines,
+    ConsignmentLegDto? Leg = null, DateTimeOffset? ExpectedArrivalAt = null, DateTimeOffset? ArrivedAt = null, bool Late = false);
+
+// ---- FI-D55: vehicle trip board ----
+
+/// <summary>One destination stop of a trip leg. Never quantities summed across products: LineCount / ProductCount only.</summary>
+public record VehicleTripStopDto(
+    Guid ConsignmentId, string ConsignmentNo, ConsignmentStatus Status,
+    StockTransferLocationDto Destination, StockTransferBranchDto DestinationBranch,
+    DateTimeOffset? ExpectedArrivalAt, DateTimeOffset? ArrivedAt, bool Late, int LineCount, int ProductCount);
+
+/// <summary>A vehicle's leg on one shipment. State: Loading (not dispatched), OnTrip (a stop still in transit), Completed.</summary>
+public record VehicleTripDto(
+    Guid ShipmentVehicleId, Guid ShipmentId, string ShipmentNo, ShipmentStatus ShipmentStatus, string State,
+    StockTransferLocationDto Source, string? DriverName, string? DriverPhone, string? SealNumber,
+    DateOnly? PlannedDispatchDate, DateTimeOffset? DispatchedAt, IReadOnlyList<VehicleTripStopDto> Stops);
+
+/// <summary>A vehicle and its trips. Own-fleet vehicles are listed even when idle; external vehicles only while they have trips.
+/// State: OnTrip &gt; Loading &gt; Idle (from the active trips).</summary>
+public record VehicleTripBoardItemDto(
+    string Key, Guid? VehicleId, string VehicleNumber, string? VehicleName, string? VehicleType, bool External,
+    StockTransferBranchDto? AssignedBranch, string State, IReadOnlyList<VehicleTripDto> Active, IReadOnlyList<VehicleTripDto> Recent);
 
 // ---- Phase 06: dispositions (FI-D40) ----
 

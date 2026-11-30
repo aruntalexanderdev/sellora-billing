@@ -11,6 +11,10 @@ namespace Sellora.Domain.Abstractions;
 /// </summary>
 public interface IConsignmentReceivingService
 {
+    /// <summary>FI-D53: marks an InTransit consignment arrived at its destination (StockTransfers.Receive at the destination; otherwise null = 404).
+    /// Idempotent by state: an arrived consignment is returned unchanged. Recording the first receipt stamps arrival too.</summary>
+    Task<Consignment?> ArriveAsync(Guid consignmentId, Guid userId, string? correlationId = null, CancellationToken ct = default);
+
     Task<ConsignmentReceipt?> RecordAsync(Guid consignmentId, RecordReceiptInput input, Guid userId, string? correlationId = null, CancellationToken ct = default);
 
     /// <summary>Posting an already Posted receipt is a no-op that returns it (idempotent by state).</summary>
