@@ -16,7 +16,7 @@ Sellora needs an in-app notification system that tells the right people, at the 
 - N3 Announcements: manual announcements targeted at branches and/or roles, with `Notifications.Announce`, scheduling, expiry and recall.
 - N4 Background job, retention and cleanup, company retention setting.
 - N5 Web Push and PWA: manifest, service worker, VAPID, device subscriptions, push abstraction for a future FCM/APNs adapter.
-- Event areas: masters (tax components, profiles, versions, other master changes relevant to stock/pricing), stock details (product and category tax mapping, selling price, product changes), stock transfers (full lifecycle incl. shipments/consignments, receipts, shortages, send-back), purchases (every step incl. payments, refunds, returns).
+- Event areas: masters (tax components, profiles, versions; units, brands, suppliers and locations are out per NT-D42), stock details (product and category tax mapping, selling price, product changes), stock transfers (full lifecycle incl. shipments/consignments, receipts, shortages, send-back), purchases (every step incl. payments, refunds, returns).
 - Optional chime for action-needed items (off by default, user-enabled).
 
 **Out (this feature):**
