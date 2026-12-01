@@ -26,6 +26,9 @@ public interface IShipmentService
 
     Task<Shipment?> AllocateAsync(Guid id, AllocateShipmentInput input, Guid userId, string? correlationId = null, CancellationToken ct = default);
     Task<Shipment?> ChangeAllocationAsync(Guid id, Guid consignmentLineId, ChangeAllocationInput input, Guid userId, string? correlationId = null, CancellationToken ct = default);
+    /// <summary>FI-D56: moves unloaded allocated quantity of a line to another vehicle's consignment for the same destination (Draft / Loading).</summary>
+    Task<Shipment?> MoveAllocationAsync(Guid id, Guid consignmentLineId, MoveAllocationInput input, Guid userId, string? correlationId = null, CancellationToken ct = default);
+
     Task<Shipment?> CancelAllocationAsync(Guid id, Guid consignmentLineId, Guid userId, string? correlationId = null, CancellationToken ct = default);
 
     /// <summary>Assigns (or clears, with null) the leg that carries a consignment.</summary>

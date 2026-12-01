@@ -94,6 +94,7 @@ public static class AuditActions
     public const string ShipmentAllocated = "shipment.allocated";
     public const string ShipmentAllocationChanged = "shipment.allocation_changed";
     public const string ShipmentAllocationCancelled = "shipment.allocation_cancelled";
+    public const string ShipmentAllocationMoved = "shipment.allocation_moved";
     public const string ShipmentVehicleAssigned = "shipment.vehicle_assigned";
     public const string ShipmentLoaded = "shipment.loaded";
     public const string ConsignmentCancelled = "consignment.cancelled";

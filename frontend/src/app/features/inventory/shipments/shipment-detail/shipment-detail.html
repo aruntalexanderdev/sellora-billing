@@ -83,9 +83,16 @@
 
   <h2 class="section">Consignments</h2>
   @if (live().length === 0) {
-    <p class="muted" data-testid="no-consignments">Nothing is allocated yet. Add requests above to create one consignment per destination.</p>
+    <p class="muted" data-testid="no-consignments">Nothing is allocated yet. Add requests above: each destination gets one consignment per vehicle.</p>
   }
-  @for (c of live(); track c.id) {
+  @for (g of groups(); track g.leg?.id ?? 'unassigned') {
+    @if (s.vehicles.length > 0) {
+      <h3 class="leg-title" [attr.data-testid]="'leg-group-' + (g.leg?.sequence ?? 'none')">
+        {{ g.leg ? g.leg.sequence + '. ' + vehicleName(g.leg) : 'No vehicle yet' }}
+        <span class="sub">{{ g.consignments.length }} consignment{{ g.consignments.length === 1 ? '' : 's' }}</span>
+      </h3>
+    }
+  @for (c of g.consignments; track c.id) {
     <div class="detail-card" [attr.data-testid]="'consignment-' + c.consignmentNo">
       <div class="cons-head">
         <div>
@@ -111,9 +118,9 @@
         @if (s.vehicles.length > 0 || c.shipmentVehicleId) {
           <label class="inline-label">Vehicle leg
             <select class="field-input" [attr.data-testid]="'leg-' + c.consignmentNo" [disabled]="!caps().edit || busy()" (change)="assignVehicle(c, $any($event.target).value)">
-              <option value="" [selected]="!c.shipmentVehicleId">No vehicle</option>
+              <option value="" [selected]="!c.shipmentVehicleId" [disabled]="!!clash(c, null)" [attr.title]="clash(c, null)">No vehicle</option>
               @for (v of s.vehicles; track v.id) {
-                <option [value]="v.id" [selected]="v.id === c.shipmentVehicleId">{{ v.sequence }}. {{ vehicleName(v) }}</option>
+                <option [value]="v.id" [selected]="v.id === c.shipmentVehicleId" [disabled]="!!clash(c, v.id)" [attr.title]="clash(c, v.id)">{{ v.sequence }}. {{ vehicleName(v) }}{{ clash(c, v.id) ? ' (has ' + c.destination.code + ')' : '' }}</option>
               }
             </select>
           </label>
@@ -169,14 +176,46 @@
                   } @else {
                     <ui-button [attr.data-testid]="'edit-' + l.id" (onClick)="startEdit(l)">Change</ui-button>
                     <ui-button [attr.data-testid]="'remove-' + l.id" [disabled]="busy()" (onClick)="removeAllocation(l)">Remove</ui-button>
+                    @if (s.vehicles.length > 0 && movableQty(l) > 0) {
+                      <ui-button [attr.data-testid]="'move-' + l.id" (onClick)="startMove(c, l)">Move to vehicle</ui-button>
+                    }
                   }
                 }
               </td>
             </tr>
+            @if (moving()?.lineId === l.id) {
+              <tr class="move-row" data-testid="move-row">
+                <td colspan="6">
+                  <label class="inline-label">Move
+                    <input type="number" min="0" class="field-input narrow" data-testid="move-qty" [value]="moving()!.qty ?? ''" (input)="setMoveQty($any($event.target).value)" />
+                    <span class="unit">{{ l.unitCode }}</span>
+                  </label>
+                  <label class="inline-label">to
+                    <select class="field-input" data-testid="move-leg" (change)="setMoveLeg($any($event.target).value)">
+                      @for (v of s.vehicles; track v.id) {
+                        @if (v.id !== c.shipmentVehicleId) {
+                          <option [value]="v.id" [selected]="v.id === moving()!.legId">{{ v.sequence }}. {{ vehicleName(v) }}</option>
+                        }
+                      }
+                      @if (c.shipmentVehicleId) {
+                        <option value="" [selected]="moving()!.legId === null">No vehicle yet</option>
+                      }
+                    </select>
+                  </label>
+                  <span class="sub">up to {{ qty(movableQty(l)) }} {{ l.unitCode }} (not loaded)</span>
+                  <ui-button variant="primary" data-testid="move-save" [disabled]="busy()" (onClick)="saveMove(l)">Move</ui-button>
+                  <ui-button (onClick)="moving.set(null)">Cancel</ui-button>
+                  @if (moving()!.error; as msg) {
+                    <div class="field-error" data-testid="move-error">{{ msg }}</div>
+                  }
+                </td>
+              </tr>
+            }
           }
         </tbody>
       </table>
     </div>
+  }
   }
 
   @if (cancelledConsignments().length > 0) {

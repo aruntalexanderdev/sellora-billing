@@ -46,11 +46,17 @@ public record SetExpectedArrivalRequest(DateTimeOffset? ExpectedArrivalAt);
 
 public record ShipmentReasonRequest([Required, MaxLength(300)] string Reason);
 
-/// <summary>Quantity to ADD to the allocation of the request line, entered in ProductUnitId (the allocation keeps that unit). Header key: Idempotency-Key.</summary>
+/// <summary>Quantity to ADD to the allocation of the request line, entered in ProductUnitId (the allocation keeps that unit). FI-D56: ShipmentVehicleId picks the
+/// vehicle leg whose consignment for that destination receives it (null = the destination's unassigned consignment). Header key: Idempotency-Key.</summary>
 public record AllocateShipmentRequest(
     [Required] Guid? StockTransferLineId,
     [Required] Guid? ProductUnitId,
-    [Range(0.001, 999999999)] decimal Quantity);
+    [Range(0.001, 999999999)] decimal Quantity,
+    Guid? ShipmentVehicleId = null);
+
+/// <summary>FI-D56: moves Quantity (in the allocation line's own unit, not loaded yet) to the same destination's consignment on ShipmentVehicleId
+/// (null = unassigned). The reservation follows; the request total is unchanged. Header key: Idempotency-Key.</summary>
+public record MoveAllocationRequest(Guid? ShipmentVehicleId, [Range(0.001, 999999999)] decimal Quantity);
 
 /// <summary>New TOTAL quantity in the allocation's unit; 0 cancels the line.</summary>
 public record ChangeAllocationRequest([Range(0, 999999999)] decimal Quantity);
