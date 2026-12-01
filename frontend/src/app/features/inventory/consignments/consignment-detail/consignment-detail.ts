@@ -13,23 +13,25 @@ import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import { formatQuantity } from '../../../../shared/units/unit-conversion';
 import { endpointLabel } from '../../stock-transfers/stock-transfer-rules';
 import {
-  arrivalBadge, canLoadReturn, canMarkArrived, cratesSummary, parseCrates, shortDateTime,
+  SEND_BACK_BUCKETS, SEND_BACK_STATUS_LABELS, canSendBack, dispositionableBase, sendBackStatusTone, arrivalBadge, canLoadReturn, canMarkArrived, cratesSummary, parseCrates, shortDateTime,
   DISPOSITION_ACTION_LABELS, DISPOSITION_BUCKETS, DISPOSITION_NOTE, RECEIPT_SHORTFALL_NOTE, bucketBase, bucketDispositionedBase, bucketOpenBase, canReceive, canResolve, hasDispositionable,
   consignmentStatusTone, inTransitBase, modeLabel, plannerProblemMessage, receiptActions, receiptStatusTone, referenceLabel, remainingToAccountBase, shipmentStatusLabel,
   RECEIPT_STATUS_LABELS, TRANSPORT_VIA_LABELS, type ReceiptActionState,
 } from '../../shipments/shipment-rules';
-import type { ConsignmentDetail, ConsignmentDetailLine, ConsignmentDisposition, ConsignmentReceipt, DispositionBucket } from '../../shipments/shipments.models';
+import type { ConsignmentDetail, ConsignmentDetailLine, ConsignmentDisposition, ConsignmentReceipt, DispositionBucket, SendBack } from '../../shipments/shipments.models';
 import { ShipmentsService } from '../../shipments/shipments.service';
 import { ConsignmentsService } from '../consignments.service';
 import { DispositionDialog } from '../disposition-dialog/disposition-dialog';
 import { ReceiptDialog } from '../receipt-dialog/receipt-dialog';
+import { SendBackDialog } from '../send-back-dialog/send-back-dialog';
+import { SendBacksService } from '../../send-backs/send-backs.service';
 import { ReceiptRejectDialog } from '../receipt-reject-dialog/receipt-reject-dialog';
 
 /** One consignment as its reader sees it. Incoming readers get no shipment link, other destinations or other vehicles. Receiving: verify (record), then post. */
 @Component({
   selector: 'app-consignment-detail',
   standalone: true,
-  imports: [RouterLink, DatePipe, UiBadge, UiButton, ReceiptDialog, ReceiptRejectDialog, DispositionDialog],
+  imports: [RouterLink, DatePipe, UiBadge, UiButton, ReceiptDialog, ReceiptRejectDialog, DispositionDialog, SendBackDialog],
   templateUrl: './consignment-detail.html',
   styleUrl: './consignment-detail.scss',
 })
@@ -104,6 +106,18 @@ export class ConsignmentDetailPage implements OnInit {
     return !!c && !!c.dispatchedAt && c.direction === 'incoming' && this.auth.hasPermission('StockTransfers.Receive');
   });
   readonly returning = signal(false);
+  /** FI-D58 send back on the van */
+  private readonly sendBacksService = inject(SendBacksService);
+  readonly sendBacks = signal<SendBack[]>([]);
+  readonly sendBackOpen = signal(false);
+  readonly sendBackLabels = SEND_BACK_STATUS_LABELS;
+  readonly sendBackTone = sendBackStatusTone;
+  readonly sendBackable = computed(() => {
+    const c = this.consignment();
+    if (!c) return false;
+    const open = c.lines.reduce((sum, l) => sum + SEND_BACK_BUCKETS.reduce((s, b) => s + dispositionableBase(l, this.receipts(), b), 0), 0);
+    return canSendBack(c, open, (code) => this.auth.hasPermission(code));
+  });
   readonly cratesError = signal<string | null>(null);
 
   readonly place = endpointLabel;
@@ -134,6 +148,7 @@ export class ConsignmentDetailPage implements OnInit {
         this.loading.set(false);
         if (c.receiptCount > 0) this.loadReceipts();
         if (c.dispositionCount > 0) this.loadDispositions();
+        if (c.dispatchedAt) this.loadSendBacks();
       },
       error: (err) => {
         this.loadError.set(loadErrorText(err, 'Could not load this consignment.'));
@@ -144,6 +159,27 @@ export class ConsignmentDetailPage implements OnInit {
 
   private loadReceipts(): void {
     this.service.receipts(this.consignment()!.id).subscribe({ next: (r) => this.receipts.set(r) });
+  }
+
+  private loadSendBacks(): void {
+    this.service.sendBacks(this.consignment()!.id).subscribe({ next: (list) => this.sendBacks.set(list), error: () => this.sendBacks.set([]) });
+  }
+
+  onSentBack(sb: SendBack): void {
+    this.sendBackOpen.set(false);
+    this.toast.show(`On the van's return trip ${sb.returnShipmentNo}. The warehouse books it in when it counts it.`);
+    this.refresh();
+  }
+
+  cancelSendBack(sb: SendBack): void {
+    this.actionError.set(null);
+    this.sendBacksService.cancel(sb.id).subscribe({
+      next: () => {
+        this.toast.show('Taken off the van; the goods are open again.');
+        this.refresh();
+      },
+      error: (err) => this.actionError.set(plannerProblemMessage(toProblem(err))),
+    });
   }
 
   private loadDispositions(): void {
@@ -157,6 +193,7 @@ export class ConsignmentDetailPage implements OnInit {
       next: (c) => {
         this.consignment.set(c);
         if (c.dispositionCount > 0) this.loadDispositions();
+        if (c.dispatchedAt) this.loadSendBacks();
       },
     });
     this.loadReceipts();

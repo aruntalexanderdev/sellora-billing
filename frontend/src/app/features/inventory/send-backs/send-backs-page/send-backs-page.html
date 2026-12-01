@@ -1,0 +1,67 @@
+<div class="page-head">
+  <div>
+    <h1>Send-backs</h1>
+    <p>Damaged or rejected goods going back to the warehouse on a van's return trip. Nothing is booked until the warehouse counts what arrived.</p>
+  </div>
+</div>
+
+<div class="tabs" role="tablist">
+  <button type="button" role="tab" class="tab" [class.active]="view() === 'returning'" data-testid="tab-returning" (click)="setView('returning')">Coming back</button>
+  <button type="button" role="tab" class="tab" [class.active]="view() === 'sending'" data-testid="tab-sending" (click)="setView('sending')">Sent from my branch</button>
+</div>
+
+<ui-company-view-toggle permission="Shipments.View" (changed)="onCompanyViewChange()" />
+<app-load-error [message]="errorMessage()" />
+
+@if (loading()) {
+  <p class="muted" data-testid="loading">Loading…</p>
+} @else if (items().length === 0) {
+  <p class="muted" data-testid="empty">Nothing here.</p>
+} @else {
+  @for (sb of items(); track sb.id) {
+    <section class="card" data-testid="send-back-card">
+      <header class="head">
+        <div>
+          <a [routerLink]="['/inventory/consignments', sb.consignmentId]">{{ sb.consignmentNo }}</a> · {{ place(sb.branch) }} → {{ place(sb.warehouse) }}
+          <div class="sub">Van {{ sb.vehicleLabel || '—' }} · trip {{ sb.returnShipmentNo }} · sent {{ when(sb.created.at) }}@if (sb.dispatchedAt) { · left {{ when(sb.dispatchedAt) }} }</div>
+        </div>
+        <ui-badge [text]="labels[sb.status]" [tone]="tone(sb.status)" data-testid="sb-status" />
+      </header>
+      <table>
+        <thead><tr><th>Product</th><th>Bucket</th><th class="num">Sent</th><th class="num">Arrived</th></tr></thead>
+        <tbody>
+          @for (l of sb.lines; track l.id) {
+            <tr>
+              <td>{{ l.productName }}<div class="sub">{{ l.productSku }}</div></td>
+              <td>{{ l.bucket }}</td>
+              <td class="num">{{ fmt(l.enteredQty) }} {{ l.unitCode }}</td>
+              <td class="num">
+                @if (counting()?.id === sb.id) {
+                  <input type="number" min="0" class="field-input narrow" [attr.data-testid]="'count-' + l.id" [value]="counting()!.qty[l.id] ?? ''" (input)="setCount(l.id, $any($event.target).value)" />
+                  <span class="unit">{{ l.unitCode }}</span>
+                  @if (counting()!.errors[l.id]; as e) {<div class="field-error">{{ e }}</div>}
+                } @else if (l.receivedBaseQty !== null) {
+                  {{ fmt(inUnit(l.receivedBaseQty, l.conversionFactorToBase)) }} {{ l.unitCode }}
+                } @else {
+                  <span class="muted">—</span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      @if (sb.notes) {<p class="sub">{{ sb.notes }}</p>}
+      @if (canCount(sb)) {
+        @if (counting()?.id === sb.id) {
+          @if (counting()!.server; as e) {<div class="server-error" role="alert">{{ e }}</div>}
+          <div class="actions">
+            <ui-button variant="primary" data-testid="count-save" [disabled]="busy()" (onClick)="saveCount(sb)">Book what arrived</ui-button>
+            <ui-button (onClick)="counting.set(null)">Cancel</ui-button>
+          </div>
+        } @else {
+          <div class="actions"><ui-button data-testid="count-start" (onClick)="startCount(sb)">Count &amp; receive</ui-button></div>
+        }
+      }
+    </section>
+  }
+}

@@ -18,6 +18,8 @@ public class IgnoreQueryFiltersBypassTests
         "ShipmentService.cs", "ConsignmentReceivingService.cs", "TransitController.cs", "ShipmentReads.cs", "ConsignmentsController.cs", "StockReservationsController.cs",
         // FI-D57: the trip board shows a return leg (leaving from another branch) under the van of an outbound leg the caller already reads.
         "VehicleTripsController.cs",
+        // FI-D58: a send-back joins the outbound and return shipments of two branches; the warehouse / branch location visibility is the scope.
+        "SendBacksController.cs",
     ];
 
     // Phase 5: auth/middleware read assignments/branches before a company context exists; they bypass "Company" with explicit CompanyId predicates.

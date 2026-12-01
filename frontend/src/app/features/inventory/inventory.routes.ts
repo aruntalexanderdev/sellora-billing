@@ -142,6 +142,12 @@ export const INVENTORY_ROUTES: Routes = [
     data: { group: 'Inventory', page: 'Transit' },
   },
   {
+    path: 'send-backs',
+    loadComponent: () => import('./send-backs/send-backs-page/send-backs-page').then((m) => m.SendBacksPage),
+    canActivate: [permissionGuard(['Shipments.View', 'StockTransfers.Receive', 'StockTransfers.View'])],
+    data: { group: 'Inventory', page: 'Send-backs' },
+  },
+  {
     path: 'vehicle-trips',
     loadComponent: () => import('./vehicle-trips/vehicle-trips-page/vehicle-trips-page').then((m) => m.VehicleTripsPage),
     canActivate: [permissionGuard(['Shipments.View'])],

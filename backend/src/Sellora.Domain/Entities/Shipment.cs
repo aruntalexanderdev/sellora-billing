@@ -44,4 +44,6 @@ public class Shipment : ICompanyOwned
 
     public List<ShipmentVehicle> Vehicles { get; set; } = [];
     public List<Consignment> Consignments { get; set; } = [];
+    /// <summary>FI-D58: send-backs riding on this (return) shipment.</summary>
+    public List<ConsignmentSendBack> SendBacks { get; set; } = [];
 }

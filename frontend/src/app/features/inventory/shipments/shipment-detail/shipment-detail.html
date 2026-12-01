@@ -84,6 +84,17 @@
     <app-shipment-allocate-panel [shipment]="s" (updated)="onUpdated($event)" />
   }
 
+  @if (sendBacks().length > 0) {
+    <h2 class="section">Send-back items on this trip</h2>
+    @for (sb of sendBacks(); track sb.id) {
+      <div class="detail-card" data-testid="trip-send-back">
+        <ui-badge [text]="sendBackLabels[sb.status]" [tone]="sendBackTone(sb.status)" />
+        <span> {{ sb.consignmentNo }} → {{ place(sb.warehouse) }}</span>
+        <div class="sub">@for (l of sb.lines; track l.id) { {{ l.productName }} {{ l.bucket.toLowerCase() }} {{ l.enteredQty }} {{ l.unitCode }}; }</div>
+      </div>
+    }
+  }
+
   <h2 class="section">Consignments</h2>
   @if (live().length === 0) {
     <p class="muted" data-testid="no-consignments">Nothing is allocated yet. Add requests above: each destination gets one consignment per vehicle.</p>

@@ -96,6 +96,8 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
     public DbSet<ConsignmentReceipt> ConsignmentReceipts => Set<ConsignmentReceipt>();
     public DbSet<ConsignmentReceiptLine> ConsignmentReceiptLines => Set<ConsignmentReceiptLine>();
     public DbSet<ConsignmentDisposition> ConsignmentDispositions => Set<ConsignmentDisposition>();
+    public DbSet<ConsignmentSendBack> ConsignmentSendBacks => Set<ConsignmentSendBack>();
+    public DbSet<ConsignmentSendBackLine> ConsignmentSendBackLines => Set<ConsignmentSendBackLine>();
     public DbSet<ConsignmentDispositionLine> ConsignmentDispositionLines => Set<ConsignmentDispositionLine>();
     public DbSet<StockReservation> StockReservations => Set<StockReservation>();
     public DbSet<SellingPrice> SellingPrices => Set<SellingPrice>();

@@ -163,7 +163,8 @@ public class ConsignmentLineConfiguration : IEntityTypeConfiguration<Consignment
         builder.Property(l => l.LoadedBaseQty).HasColumnType("numeric(18,3)").HasDefaultValue(0m);
         foreach (var p in new[] { nameof(ConsignmentLine.DispatchedBaseQty), nameof(ConsignmentLine.AcceptedBaseQty), nameof(ConsignmentLine.DamagedBaseQty),
                      nameof(ConsignmentLine.RejectedBaseQty), nameof(ConsignmentLine.MissingBaseQty), nameof(ConsignmentLine.PostedBaseQty),
-                     nameof(ConsignmentLine.DispositionedDamagedBaseQty), nameof(ConsignmentLine.DispositionedRejectedBaseQty), nameof(ConsignmentLine.DispositionedMissingBaseQty) })
+                     nameof(ConsignmentLine.DispositionedDamagedBaseQty), nameof(ConsignmentLine.DispositionedRejectedBaseQty), nameof(ConsignmentLine.DispositionedMissingBaseQty),
+                     nameof(ConsignmentLine.SendBackPendingDamagedBaseQty), nameof(ConsignmentLine.SendBackPendingRejectedBaseQty) })
         {
             builder.Property(p).HasColumnType("numeric(18,3)").HasDefaultValue(0m);
         }
@@ -210,6 +211,11 @@ public class ConsignmentLineConfiguration : IEntityTypeConfiguration<Consignment
             t.HasCheckConstraint("CK_ConsignmentLines_Receiving_Max", "\"AcceptedBaseQty\" + \"DamagedBaseQty\" + \"RejectedBaseQty\" + \"MissingBaseQty\" <= \"DispatchedBaseQty\"");
             t.HasCheckConstraint("CK_ConsignmentLines_Posted_Valid", "\"PostedBaseQty\" <= \"AcceptedBaseQty\"");
             // FI-D40: dispositioned quantity per bucket never exceeds that bucket's verified quantity.
+            // FI-D58: an earmark never exceeds what is still open in its bucket.
+            t.HasCheckConstraint("CK_ConsignmentLines_SendBackPending_Valid",
+                "\"SendBackPendingDamagedBaseQty\" >= 0 AND \"SendBackPendingRejectedBaseQty\" >= 0"
+                + " AND \"DispositionedDamagedBaseQty\" + \"SendBackPendingDamagedBaseQty\" <= \"DamagedBaseQty\""
+                + " AND \"DispositionedRejectedBaseQty\" + \"SendBackPendingRejectedBaseQty\" <= \"RejectedBaseQty\"");
             t.HasCheckConstraint("CK_ConsignmentLines_Dispositioned_Valid",
                 "\"DispositionedDamagedBaseQty\" >= 0 AND \"DispositionedDamagedBaseQty\" <= \"DamagedBaseQty\" AND \"DispositionedRejectedBaseQty\" >= 0 AND \"DispositionedRejectedBaseQty\" <= \"RejectedBaseQty\" AND \"DispositionedMissingBaseQty\" >= 0 AND \"DispositionedMissingBaseQty\" <= \"MissingBaseQty\"");
         });
@@ -408,6 +414,70 @@ public class ConsignmentDispositionLineConfiguration : IEntityTypeConfiguration<
             t.HasCheckConstraint("CK_ConsignmentDispositionLines_Factor_Positive", "\"ConversionFactorToBase\" > 0");
             t.HasCheckConstraint("CK_ConsignmentDispositionLines_BaseQty_Positive", "\"BaseQty\" > 0");
             t.HasCheckConstraint("CK_ConsignmentDispositionLines_Arithmetic", "\"EnteredQty\" * \"ConversionFactorToBase\" = \"BaseQty\"");
+        });
+    }
+}
+
+public class ConsignmentSendBackConfiguration : IEntityTypeConfiguration<ConsignmentSendBack>
+{
+    public void Configure(EntityTypeBuilder<ConsignmentSendBack> builder)
+    {
+        builder.HasKey(s => s.Id);
+        builder.HasAlternateKey(s => new { s.CompanyId, s.Id });
+        builder.Property(s => s.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(s => s.Notes).HasMaxLength(500);
+
+        builder.HasIndex(s => new { s.ConsignmentId, s.Sequence }, "IX_ConsignmentSendBacks_ConsignmentId_Sequence").IsUnique();
+        builder.HasIndex(s => new { s.CompanyId, s.ReturnShipmentId }, "IX_ConsignmentSendBacks_CompanyId_ReturnShipmentId");
+        builder.HasIndex(s => new { s.CompanyId, s.Status }, "IX_ConsignmentSendBacks_CompanyId_Status");
+
+        builder.HasOne<Consignment>().WithMany().HasForeignKey(s => new { s.CompanyId, s.ConsignmentId })
+            .HasPrincipalKey(c => new { c.CompanyId, c.Id }).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_ConsignmentSendBacks_Consignments");
+        builder.HasOne<Shipment>().WithMany(s => s.SendBacks).HasForeignKey(s => new { s.CompanyId, s.ReturnShipmentId })
+            .HasPrincipalKey(s => new { s.CompanyId, s.Id }).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_ConsignmentSendBacks_Shipments_Return");
+        builder.HasOne<ConsignmentDisposition>().WithMany().HasForeignKey(s => new { s.CompanyId, s.DispositionId })
+            .HasPrincipalKey(d => new { d.CompanyId, d.Id }).IsRequired(false).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_ConsignmentSendBacks_Dispositions");
+        builder.HasOne<User>().WithMany().HasForeignKey(s => s.CreatedByUserId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_ConsignmentSendBacks_Users_CreatedBy");
+        builder.HasOne<User>().WithMany().HasForeignKey(s => s.ReceivedByUserId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_ConsignmentSendBacks_Users_ReceivedBy");
+        builder.HasOne<User>().WithMany().HasForeignKey(s => s.CancelledByUserId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_ConsignmentSendBacks_Users_CancelledBy");
+
+        builder.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_ConsignmentSendBacks_Status_Valid", "\"Status\" IN ('Planned', 'InTransit', 'Received', 'Cancelled')");
+            t.HasCheckConstraint("CK_ConsignmentSendBacks_Sequence_Positive", "\"Sequence\" > 0");
+            t.HasCheckConstraint("CK_ConsignmentSendBacks_Dispatched", "(\"Status\" IN ('InTransit', 'Received')) = (\"DispatchedAt\" IS NOT NULL)");
+            t.HasCheckConstraint("CK_ConsignmentSendBacks_Received",
+                "(\"Status\" = 'Received') = (\"ReceivedAt\" IS NOT NULL) AND (\"ReceivedAt\" IS NULL) = (\"ReceivedByUserId\" IS NULL)");
+            t.HasCheckConstraint("CK_ConsignmentSendBacks_Cancelled",
+                "(\"Status\" = 'Cancelled') = (\"CancelledAt\" IS NOT NULL) AND (\"CancelledAt\" IS NULL) = (\"CancelledByUserId\" IS NULL)");
+        });
+    }
+}
+
+public class ConsignmentSendBackLineConfiguration : IEntityTypeConfiguration<ConsignmentSendBackLine>
+{
+    public void Configure(EntityTypeBuilder<ConsignmentSendBackLine> builder)
+    {
+        builder.HasKey(l => l.Id);
+        builder.HasAlternateKey(l => new { l.CompanyId, l.Id });
+        builder.Property(l => l.Bucket).HasConversion<string>().HasMaxLength(20);
+        builder.Property(l => l.EnteredQty).HasColumnType("numeric(18,3)");
+        builder.Property(l => l.BaseQty).HasColumnType("numeric(18,3)");
+        builder.Property(l => l.ReceivedBaseQty).HasColumnType("numeric(18,3)");
+
+        builder.HasIndex(l => new { l.SendBackId, l.ConsignmentLineId, l.Bucket }, "IX_ConsignmentSendBackLines_SendBack_Line_Bucket").IsUnique();
+        builder.HasIndex(l => new { l.CompanyId, l.ConsignmentLineId }, "IX_ConsignmentSendBackLines_CompanyId_ConsignmentLineId");
+
+        builder.HasOne<ConsignmentSendBack>().WithMany(s => s.Lines).HasForeignKey(l => new { l.CompanyId, l.SendBackId })
+            .HasPrincipalKey(s => new { s.CompanyId, s.Id }).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_ConsignmentSendBackLines_SendBacks");
+        builder.HasOne<ConsignmentLine>().WithMany().HasForeignKey(l => new { l.CompanyId, l.ConsignmentLineId })
+            .HasPrincipalKey(c => new { c.CompanyId, c.Id }).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_ConsignmentSendBackLines_ConsignmentLines");
+
+        builder.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_ConsignmentSendBackLines_Bucket_Valid", "\"Bucket\" IN ('Damaged', 'Rejected')");
+            t.HasCheckConstraint("CK_ConsignmentSendBackLines_Qty_Valid",
+                "\"BaseQty\" > 0 AND \"EnteredQty\" > 0 AND (\"ReceivedBaseQty\" IS NULL OR (\"ReceivedBaseQty\" >= 0 AND \"ReceivedBaseQty\" <= \"BaseQty\"))");
         });
     }
 }

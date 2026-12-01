@@ -71,3 +71,13 @@ public sealed record RejectReceiptInput(string? Reason, string? IdempotencyKey =
 public sealed record DispositionLineInput(Guid ConsignmentLineId, DispositionBucket Bucket, DispositionAction Action, decimal Quantity);
 
 public sealed record RecordDispositionInput(string? Reason, IReadOnlyList<DispositionLineInput> Lines, string? IdempotencyKey = null);
+
+/// <summary>FI-D58: quantity (consignment line's own unit) of one line's Damaged or Rejected bucket to send back on the van.</summary>
+public sealed record SendBackLineInput(Guid ConsignmentLineId, DispositionBucket Bucket, decimal Quantity);
+
+public sealed record CreateSendBackInput(IReadOnlyList<SendBackLineInput> Lines, string? Notes, string? IdempotencyKey = null);
+
+/// <summary>FI-D58: what the warehouse counted for one send-back line, in the line's own unit (0 = nothing arrived).</summary>
+public sealed record ReceiveSendBackLineInput(Guid SendBackLineId, decimal ReceivedQuantity);
+
+public sealed record ReceiveSendBackInput(IReadOnlyList<ReceiveSendBackLineInput> Lines, string? IdempotencyKey = null);

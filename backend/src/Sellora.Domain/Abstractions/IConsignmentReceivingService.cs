@@ -18,6 +18,17 @@ public interface IConsignmentReceivingService
     /// <summary>FI-D57: crates / empties handed back to the driver at the destination (count, null clears); once dispatched; Receive at the destination, else null.</summary>
     Task<Consignment?> SetCratesBackAsync(Guid consignmentId, int? cratesBack, Guid userId, string? correlationId = null, CancellationToken ct = default);
 
+    /// <summary>FI-D58: earmarks posted, still-open damaged / rejected quantity to go back on the van's return leg (opened if needed; must not have left).
+    /// StockTransfers.Receive at the destination; otherwise null (404). No stock moves. Returns the send-back with Lines.</summary>
+    Task<ConsignmentSendBack?> CreateSendBackAsync(Guid consignmentId, CreateSendBackInput input, Guid userId, string? correlationId = null, CancellationToken ct = default);
+
+    /// <summary>FI-D58: cancels a Planned send-back (destination's Receive); the quantity is open again. Idempotent by state.</summary>
+    Task<ConsignmentSendBack?> CancelSendBackAsync(Guid sendBackId, Guid userId, string? correlationId = null, CancellationToken ct = default);
+
+    /// <summary>FI-D58: the warehouse (shipment source, StockTransfers.Receive) counts an InTransit send-back: the counted quantity is booked Transit → source as a
+    /// Return-to-source disposition; any shortfall stays an open discrepancy. Idempotent by key.</summary>
+    Task<ConsignmentSendBack?> ReceiveSendBackAsync(Guid sendBackId, ReceiveSendBackInput input, Guid userId, string? correlationId = null, CancellationToken ct = default);
+
     Task<ConsignmentReceipt?> RecordAsync(Guid consignmentId, RecordReceiptInput input, Guid userId, string? correlationId = null, CancellationToken ct = default);
 
     /// <summary>Posting an already Posted receipt is a no-op that returns it (idempotent by state).</summary>

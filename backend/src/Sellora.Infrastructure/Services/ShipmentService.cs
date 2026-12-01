@@ -79,7 +79,7 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
         await using var transaction = await StockLocks.BeginAsync(db, ct);
         var shipment = await LockAndLoadAsync(id, ct);
         if (shipment is null) return null;
-        EnsureStatus(shipment, ShipmentStatus.Draft, ShipmentStatus.Loading);
+        EnsurePlannable(shipment);
         await EnsureFitAsync("Shipments.Plan", await LoadSourceAsync(shipment, ct), ct);
 
         // Switching own fleet / external provider is only possible while no vehicle of the other kind is attached.
@@ -119,7 +119,7 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
         await using var transaction = await StockLocks.BeginAsync(db, ct);
         var shipment = await LockAndLoadAsync(id, ct);
         if (shipment is null) return null;
-        EnsureStatus(shipment, ShipmentStatus.Draft, ShipmentStatus.Loading);
+        EnsurePlannable(shipment);
         await EnsureFitAsync("Shipments.Plan", await LoadSourceAsync(shipment, ct), ct);
 
         if (shipment.TransportVia == TransportVia.OwnFleet)
@@ -245,6 +245,14 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
             return await LoadGraphAsync(id, ct) ?? throw ReplayHidden();
         }
 
+        // FI-D58 lock order (outbound shipment before return leg, as send-back create / cancel / receive): a return leg's Planned send-backs earmark lines of the
+        // outbound shipments, so those are locked first (id order).
+        var outboundIds = await (from b in db.ConsignmentSendBacks.AsNoTracking()
+                                 join c in db.Consignments.AsNoTracking() on b.ConsignmentId equals c.Id
+                                 where b.ReturnShipmentId == id && b.Status == SendBackStatus.Planned
+                                 select c.ShipmentId).Distinct().ToListAsync(ct);
+        foreach (var outboundId in outboundIds.Order()) await StockLocks.LockShipmentAsync(db, outboundId, ct);
+
         var shipment = await LockAndLoadAsync(id, ct);
         if (shipment is null) return null;
         var source = await LoadSourceAsync(shipment, ct);
@@ -260,6 +268,11 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
         foreach (var consignment in shipment.Consignments.Where(c => c.Status != ConsignmentStatus.Cancelled))
         {
             CancelConsignmentCore(ctx, consignment, $"Shipment cancelled: {text}", text, userId, now);
+        }
+        // FI-D58: send-back items planned on this return leg go back to open discrepancies at the branch.
+        foreach (var b in shipment.SendBacks.Where(b => b.Status == SendBackStatus.Planned).ToList())
+        {
+            await SendBackRules.ReleaseAsync(db, b, userId, now, ct);
         }
 
         shipment.Status = ShipmentStatus.Cancelled;
@@ -319,7 +332,7 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
 
         var shipment = await LockAndLoadAsync(id, ct);
         if (shipment is null) return null;
-        EnsureStatus(shipment, ShipmentStatus.Draft, ShipmentStatus.Loading);
+        EnsurePlannable(shipment);
         var source = await LoadSourceAsync(shipment, ct);
         await EnsureFitAsync("Shipments.Plan", source, ct);
         if (!source.IsActive) throw new DomainValidationException(SourceField, InvalidLocation);
@@ -699,9 +712,16 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
         return Finish(shipment);
     }
 
-    public async Task<Shipment?> CreateReturnLegAsync(Guid outboundConsignmentId, string? idempotencyKey, Guid userId, string? correlationId = null, CancellationToken ct = default)
+    public Task<Shipment?> CreateReturnLegAsync(Guid outboundConsignmentId, string? idempotencyKey, Guid userId, string? correlationId = null, CancellationToken ct = default) =>
+        CreateReturnLegCoreAsync(outboundConsignmentId, idempotencyKey, "Shipments.Plan", false, userId, correlationId, ct);
+
+    /// <summary>FI-D58: a send-back may open the van's return leg on the receiver's StockTransfers.Receive fit (owner decision); planners use Shipments.Plan.</summary>
+    internal Task<Shipment?> OpenReturnLegForSendBackAsync(Guid outboundConsignmentId, Guid userId, string? correlationId, CancellationToken ct) =>
+        CreateReturnLegCoreAsync(outboundConsignmentId, null, "StockTransfers.Receive", true, userId, correlationId, ct);
+
+    private async Task<Shipment?> CreateReturnLegCoreAsync(Guid outboundConsignmentId, string? idempotencyKey, string fitCode, bool joinAmbient, Guid userId, string? correlationId, CancellationToken ct)
     {
-        await using var transaction = await StockLocks.BeginAsync(db, ct);
+        await using var transaction = await StockLocks.BeginOrJoinAsync(db, ct, joinAmbient);
 
         if (await Idempotency.FindAsync(db, userId, Idempotency.ShipmentReturnLeg, idempotencyKey, ct) is { } existingId)
         {
@@ -719,7 +739,7 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
         try
         {
             (destination, effectiveBranch) = await ResolveSourceAsync(outbound.DestinationLocationId, ct);
-            await EnsureFitAsync("Shipments.Plan", destination, ct);
+            await EnsureFitAsync(fitCode, destination, ct);
         }
         catch (DomainValidationException)
         {
@@ -909,7 +929,27 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
 
         var consignments = shipment.Consignments.Where(c => c.Status == ConsignmentStatus.Loaded).OrderBy(c => c.ConsignmentNo, StringComparer.Ordinal).ToList();
         var lines = consignments.SelectMany(c => c.Lines.Where(l => l.Status == ConsignmentLineStatus.Active).OrderBy(l => l.CreatedAt)).ToList();
-        if (lines.Count == 0) throw new DomainValidationException("status", "Nothing is loaded on this shipment.");
+        var sendBacks = shipment.SendBacks.Where(b => b.Status == SendBackStatus.Planned).ToList();
+        if (lines.Count == 0 && sendBacks.Count == 0) throw new DomainValidationException("status", "Nothing is loaded on this shipment.");
+        if (lines.Count == 0)
+        {
+            // FI-D58: send-back items only - they are already in Transit, so leaving moves no stock.
+            var leftAt = DateTimeOffset.UtcNow;
+            var was = Snapshot(shipment);
+            foreach (var b in sendBacks) { b.Status = SendBackStatus.InTransit; b.DispatchedAt = leftAt; }
+            shipment.Status = ShipmentStatus.Dispatched;
+            shipment.DispatchedAt = leftAt;
+            shipment.DispatchedByUserId = userId;
+            Touch(shipment, userId, leftAt);
+            Audit(userId, correlationId, AuditActions.ShipmentDispatched, AuditTargets.Shipment, shipment.Id, null, was, new
+            {
+                shipmentNo = shipment.ShipmentNo, status = shipment.Status.ToString(), sendBacks = sendBacks.Select(b => b.Id).ToList(),
+            });
+            Idempotency.Record(db, userId, Idempotency.ShipmentDispatch, input.IdempotencyKey, shipment.Id);
+            await db.SaveChangesAsync(ct);
+            if (transaction is not null) await transaction.CommitAsync(ct);
+            return Finish(shipment);
+        }
 
         var companyId = db.CompanyContext.RequireCompanyId();
         var transit = await db.StockLocations.AsNoTracking().SingleOrDefaultAsync(l => l.CompanyId == companyId && l.LocationType == StockLocationType.Transit, ct)
@@ -1033,13 +1073,14 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
             // The request's DispatchedAt / DispatchedByUserId belong to the legacy Dispatched status only (CK_StockTransfers_Status_Dispatch); shipment dispatch stamps live on the shipment.
         }
 
+        foreach (var b in sendBacks) { b.Status = SendBackStatus.InTransit; b.DispatchedAt = now; } // FI-D58: riding along, no stock moves
         shipment.Status = ShipmentStatus.Dispatched;
         shipment.DispatchedAt = now;
         shipment.DispatchedByUserId = userId;
         Touch(shipment, userId, now);
         Audit(userId, correlationId, AuditActions.ShipmentDispatched, AuditTargets.Shipment, shipment.Id, null, before, new
         {
-            shipmentNo = shipment.ShipmentNo, status = shipment.Status.ToString(), transitLocationId = transit.Id,
+            shipmentNo = shipment.ShipmentNo, status = shipment.Status.ToString(), transitLocationId = transit.Id, sendBacks = sendBacks.Select(b => b.Id).ToList(),
             requests = ctx.Transfers.Values.Select(t => new { t.Id, t.TransferNo, status = t.Status.ToString() }).ToList(),
             lines = dispatched,
         });
@@ -1259,6 +1300,9 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
         }
     }
 
+    /// <summary>FI-D58: the same planning-status rule for callers outside this service (a send-back added to or removed from a return leg).</summary>
+    internal static void Recompute(Shipment s, Guid userId, DateTimeOffset now) => RecomputeShipment(s, userId, now);
+
     private static void RecomputeShipment(Shipment s, Guid userId, DateTimeOffset now)
     {
         if (s.Status is ShipmentStatus.Cancelled) return;
@@ -1267,6 +1311,8 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
         var live = s.Consignments.Where(c => c.Status != ConsignmentStatus.Cancelled && c.Lines.Any(l => l.Status == ConsignmentLineStatus.Active)).ToList();
         var anyLoaded = live.Any(c => c.Status == ConsignmentStatus.Loaded || c.Lines.Any(l => l.Status == ConsignmentLineStatus.Active && l.LoadedBaseQty > 0));
         var all = live.Count > 0 && live.All(c => c.Status == ConsignmentStatus.Loaded);
+        // FI-D58: a return leg carrying only send-back items (already in Transit) is ready as soon as it has its van / reference.
+        if (live.Count == 0 && s.SendBacks.Any(b => b.Status == SendBackStatus.Planned)) all = true;
 
         s.Status = all && ReferenceValid(s) ? ShipmentStatus.ReadyToDispatch : anyLoaded ? ShipmentStatus.Loading : ShipmentStatus.Draft;
     }
@@ -1276,6 +1322,7 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
     private IQueryable<Shipment> Graph() => db.Shipments
         .Include(s => s.Vehicles)
         .Include(s => s.Consignments).ThenInclude(c => c.Lines)
+        .Include(s => s.SendBacks)
         .AsSplitQuery();
 
     private async Task<Shipment?> LoadGraphAsync(Guid id, CancellationToken ct)
@@ -1315,6 +1362,15 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
             if (c.Lines.SingleOrDefault(l => l.Id == lineId && l.Status == ConsignmentLineStatus.Active) is { } line) return (c, line);
         }
         throw new DomainValidationException("consignmentLineId", "This is not an active allocation of the shipment.");
+    }
+
+    /// <summary>Planning edits need Draft / Loading - or (FI-D58) a return leg that is ReadyToDispatch only because of its send-back items (no live consignment),
+    /// so a planner can still add return requests; RecomputeShipment then takes it back to Draft until they are loaded.</summary>
+    private static void EnsurePlannable(Shipment shipment)
+    {
+        var sendBackOnly = shipment.Status == ShipmentStatus.ReadyToDispatch
+            && !shipment.Consignments.Any(c => c.Status != ConsignmentStatus.Cancelled && c.Lines.Any(l => l.Status == ConsignmentLineStatus.Active));
+        if (!sendBackOnly) EnsureStatus(shipment, ShipmentStatus.Draft, ShipmentStatus.Loading);
     }
 
     private static void EnsureStatus(Shipment shipment, params ShipmentStatus[] allowed)
