@@ -468,3 +468,23 @@ SELECT a."NotificationId" FROM "NotificationAudiences" a JOIN "Notifications" n 
 ```
   On a fresh deploy all three return 0 rows because the tables are empty; they guard later data.
 - **Rollback:** pre-deploy snapshot restore (D10). Dev/local only: `dotnet ef database update 20261201104823_AddConsignmentSendBacks --project backend/src/Sellora.Infrastructure --startup-project backend/src/Sellora.Api` (drops the four tables; all notification data is lost).
+
+## N1 completion report (2026-12-01)
+Branch `feature/notifications`: d777122 (schema) · 57c9769, 59fc63b (frontend) · 6e51478 (backend) · a5ed2fc (tests + review fixes).
+
+**Verification:** `scripts/verify.sh unit` — 2655 passed, 0 failed. `scripts/verify.sh frontend` — build OK, 1456 passed. Postgres/Testcontainers integration tests (25 new: migration constraints, real-SQL visibility, API) compile but did **not** run here (no Docker) — CI must run them before merge.
+
+**Acceptance criteria:** AC1–AC28 each have at least one tagged test except AC27 (chime; covered by the store spec's "chime off by default", untagged). Partially met: AC18 — the grouped bulk payload exists and `ClearRedundantOverrides` raises one grouped item, but there is no bulk price endpoint yet (NT-D50). AC26 — phone sheet structure tested; the `@media` layout itself is not testable in jsdom.
+
+**Review (code-reviewer):** no Blockers. Fixed: M1 store not reset on sign-out / user / company change; M2 deep link left destination-only users in the wrong branch; m3 legacy partial receipt opened no shortage-resolve action. Accepted as-is (owner may revisit):
+- m4 actor lookup throws if the membership row vanished mid-request (middleware already validates it; a fallback would lose actor self-exclusion).
+- m5 a concurrent duplicate open action hits the unique index → 500; transfer paths are serialized by row locks.
+- m6 unread count = 3 round trips, pending actions = 1 + 2 per action type (bounded by retention; not a single statement as the design said).
+- m7 bell panel lacks focus trap/restore; a Purchase.Pay-only holder can deep-link to a page they cannot open (friendly toast).
+
+**Open items (NT-OPEN in code):** retention fixed at 90 days until N4; shortage-resolve closes on any disposition, even partial; product delete reported as `product.status-changed` (`change=deleted`); bulk item lists not filtered per viewer (E7).
+
+**Deployment (N1):** migration `20261201124639_AddNotifications` (additive; release per D10 with the validation SQL above). No new permissions, settings or secrets. The dev fresh-setup reset script now wipes the four notification tables.
+
+**Not started:** N2 real-time, N3 announcements, N4 retention job, N5 Web Push — each needs owner approval.
+
