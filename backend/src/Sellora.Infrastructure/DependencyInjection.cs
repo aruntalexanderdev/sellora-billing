@@ -25,6 +25,10 @@ public static class DependencyInjection
         services.AddScoped<IMembershipContext>(sp => sp.GetRequiredService<MembershipContext>());
         services.AddMemoryCache(o => o.SizeLimit = 10_000);
         services.AddScoped<IEffectivePermissionService, EffectivePermissionService>();
+        // Notifications N1: the publisher stages rows in the caller's unit of work; the access/read services serve the bell. (Hub, commit interceptor, dispatch: N2.)
+        services.AddScoped<INotificationAccessService, NotificationAccessService>();
+        services.AddScoped<INotificationPublisher, NotificationPublisher>();
+        services.AddScoped<INotificationService, NotificationService>();
         services.AddDbContext<SelloraDbContext>(options => options.UseNpgsql(connectionString));
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));

@@ -4,6 +4,7 @@ using Npgsql;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
 using Sellora.Domain.Inventory;
+using Sellora.Domain.Notifications;
 using Sellora.Infrastructure.Data;
 
 namespace Sellora.Infrastructure.Services;
@@ -11,7 +12,7 @@ namespace Sellora.Infrastructure.Services;
 /// <summary>Category and subcategory masters (Phase 08, FI-D16). The DB constraints (unique code, case-insensitive unique name,
 /// code format, composite same-company parent FK) are the final guard; the pre-checks give the field errors and a race on a
 /// unique index is mapped to the same field error.</summary>
-public partial class ProductCategoryService(SelloraDbContext db) : IProductCategoryService
+public partial class ProductCategoryService(SelloraDbContext db, INotificationPublisher? notifications = null) : IProductCategoryService
 {
     public const int NameMaxLength = 60;
     public const int CodeMaxLength = 20;
@@ -34,6 +35,7 @@ public partial class ProductCategoryService(SelloraDbContext db) : IProductCateg
             Id = Guid.NewGuid(), Code = code, Name = name, SortOrder = input.SortOrder, IsActive = true, CreatedAt = DateTime.UtcNow,
         };
         db.ProductCategories.Add(category);
+        await NotifyAsync(NotificationTypes.CategoryCreated, "category", category.Id, category.Code, category.Name, null, ct);
         await SaveAsync(ct);
         return category;
     }
@@ -48,6 +50,8 @@ public partial class ProductCategoryService(SelloraDbContext db) : IProductCateg
         await EnsureCategoryUniqueAsync(categoryId, code, name, ct);
 
         var renamed = category.Name != name;
+        await NotifyAsync(NotificationTypes.CategoryUpdated, "category", category.Id, code, name,
+            MasterNotifications.Changes(("code", category.Code, code), ("name", category.Name, name), ("sortOrder", category.SortOrder, input.SortOrder)), ct);
         category.Code = code;
         category.Name = name;
         category.SortOrder = input.SortOrder;
@@ -75,6 +79,7 @@ public partial class ProductCategoryService(SelloraDbContext db) : IProductCateg
         {
             category.IsActive = isActive;
             category.UpdatedAt = DateTime.UtcNow;
+            await NotifyAsync(NotificationTypes.CategoryStatusChanged, "category", category.Id, category.Code, category.Name, MasterNotifications.Changes(("isActive", !isActive, isActive)), ct);
             await db.SaveChangesAsync(ct);
         }
         return category;
@@ -96,6 +101,7 @@ public partial class ProductCategoryService(SelloraDbContext db) : IProductCateg
             Id = Guid.NewGuid(), CategoryId = categoryId, Code = code, Name = name, SortOrder = input.SortOrder, HsnCode = hsn, IsActive = true, CreatedAt = DateTime.UtcNow,
         };
         db.ProductSubcategories.Add(sub);
+        await NotifyAsync(NotificationTypes.CategoryCreated, "subcategory", categoryId, code, name, null, ct);
         await SaveAsync(ct);
         return sub;
     }
@@ -107,10 +113,13 @@ public partial class ProductCategoryService(SelloraDbContext db) : IProductCateg
         if (sub is null) return null;
         await EnsureSubcategoryUniqueAsync(categoryId, subcategoryId, code, name, ct);
 
+        var newHsn = TaxRules.NormaliseHsn(input.HsnCode);
+        await NotifyAsync(NotificationTypes.CategoryUpdated, "subcategory", categoryId, code, name,
+            MasterNotifications.Changes(("code", sub.Code, code), ("name", sub.Name, name), ("hsnCode", sub.HsnCode, newHsn)), ct);
         sub.Code = code;
         sub.Name = name;
         sub.SortOrder = input.SortOrder;
-        sub.HsnCode = TaxRules.NormaliseHsn(input.HsnCode);
+        sub.HsnCode = newHsn;
         sub.UpdatedAt = DateTime.UtcNow;
         await SaveAsync(ct);
         return sub;
@@ -129,6 +138,7 @@ public partial class ProductCategoryService(SelloraDbContext db) : IProductCateg
             }
             sub.IsActive = isActive;
             sub.UpdatedAt = DateTime.UtcNow;
+            await NotifyAsync(NotificationTypes.CategoryStatusChanged, "subcategory", categoryId, sub.Code, sub.Name, MasterNotifications.Changes(("isActive", !isActive, isActive)), ct);
             await db.SaveChangesAsync(ct);
         }
         return sub;
@@ -157,6 +167,11 @@ public partial class ProductCategoryService(SelloraDbContext db) : IProductCateg
         if (errors.Count > 0) throw new DomainValidationException(errors);
         return (code, name);
     }
+
+    // Category and subcategory changes share the category events; a subcategory links to its parent category.
+    private Task NotifyAsync(string type, string level, Guid categoryId, string code, string name, List<object>? changes, CancellationToken ct) =>
+        MasterNotifications.PublishAsync(notifications, type, MasterNotifications.Product, NotificationDocumentTypes.ProductCategory, categoryId, code,
+            new { level, categoryId, code, name, changes }, ct);
 
     private async Task EnsureCategoryUniqueAsync(Guid? selfId, string code, string name, CancellationToken ct)
     {

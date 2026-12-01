@@ -1,6 +1,6 @@
 # Notifications
 
-status: db-done
+status: frontend-done
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 

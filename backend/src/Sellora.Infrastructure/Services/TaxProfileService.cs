@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
+using Sellora.Domain.Notifications;
 using Sellora.Domain.Taxes;
 using Sellora.Infrastructure.Data;
 
@@ -11,7 +12,7 @@ namespace Sellora.Infrastructure.Services;
 /// Tax profiles and their dated versions (BR2–BR6, TP-1 design). Version writes lock the profile row <c>FOR UPDATE</c> (D5, no exclusion constraint),
 /// are append-only, and keep the mirror <see cref="Tax"/> row (D3) at the total of the version valid today. All writes run in one transaction.
 /// </summary>
-public class TaxProfileService(SelloraDbContext db, TimeProvider? time = null) : ITaxProfileService
+public class TaxProfileService(SelloraDbContext db, TimeProvider? time = null, INotificationPublisher? notifications = null) : ITaxProfileService
 {
     private const string CodeIndex = "IX_TaxProfiles_CompanyId_CountryId_Code";
     private const string NameIndex = "UX_TaxProfiles_Country_Name_Lower";
@@ -47,6 +48,7 @@ public class TaxProfileService(SelloraDbContext db, TimeProvider? time = null) :
         };
         db.Taxes.Add(mirror);
         db.TaxProfiles.Add(profile);
+        await NotifyProfileAsync(NotificationTypes.TaxProfileCreated, profile, null, ct);
 
         if (input.InitialVersion is { } initial)
         {
@@ -70,6 +72,8 @@ public class TaxProfileService(SelloraDbContext db, TimeProvider? time = null) :
         await using var transaction = await StockLocks.BeginAsync(db, ct);
         await EnsureUniqueAsync(id, profile.CountryId, code, name, ct);
 
+        await NotifyProfileAsync(NotificationTypes.TaxProfileUpdated, profile,
+            MasterNotifications.Changes(("code", profile.Code, code), ("name", profile.Name, name)), ct);
         profile.Code = code;
         if (!string.Equals(profile.Name, name, StringComparison.Ordinal))
         {
@@ -99,6 +103,7 @@ public class TaxProfileService(SelloraDbContext db, TimeProvider? time = null) :
             profile.IsActive = isActive;
             var mirror = await db.Taxes.SingleAsync(t => t.Id == profile.LegacyTaxId, ct);
             mirror.IsActive = isActive;
+            await NotifyProfileAsync(NotificationTypes.TaxProfileStatusChanged, profile, MasterNotifications.Changes(("isActive", !isActive, isActive)), ct);
             await db.SaveChangesAsync(ct);
         }
         if (transaction is not null) await transaction.CommitAsync(ct);
@@ -213,12 +218,19 @@ public class TaxProfileService(SelloraDbContext db, TimeProvider? time = null) :
                 Applicability = line.Applicability, RatePercent = line.RatePercent, AmountPerBaseUnit = line.AmountPerBaseUnit, SortOrder = ++sort,
             });
         }
+        // BR14: the version with its effective date (and the total rate).
+        await MasterNotifications.PublishAsync(notifications, NotificationTypes.TaxProfileVersionAdded, MasterNotifications.Tax, NotificationDocumentTypes.TaxProfile, profile.Id, profile.Code,
+            new { profileCode = profile.Code, profileName = profile.Name, effectiveFrom = version.EffectiveFrom, totalPercent = version.TotalPercent, replacedSameDay = replace }, ct);
         await SaveAsync(ct);
 
         await SyncMirrorAsync(profile, today, ct);
         await db.Entry(version).Collection(v => v.Components).Query().Include(c => c.TaxComponent).LoadAsync(ct);
         return version;
     }
+
+    private Task NotifyProfileAsync(string type, TaxProfile p, List<object>? changes, CancellationToken ct) =>
+        MasterNotifications.PublishAsync(notifications, type, MasterNotifications.Tax, NotificationDocumentTypes.TaxProfile, p.Id, p.Code,
+            new { code = p.Code, name = p.Name, regime = p.Regime.ToString(), isActive = p.IsActive, changes }, ct);
 
     /// <summary>The mirror tax follows the version valid today (D3): rate = its total, active = the profile's.</summary>
     private async Task SyncMirrorAsync(TaxProfile profile, DateOnly today, CancellationToken ct)

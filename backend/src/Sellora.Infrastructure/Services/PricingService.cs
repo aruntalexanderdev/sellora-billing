@@ -1,11 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
+using Sellora.Domain.Notifications;
 using Sellora.Infrastructure.Data;
 
 namespace Sellora.Infrastructure.Services;
 
-public class PricingService(SelloraDbContext db) : IPricingService
+public class PricingService(SelloraDbContext db, INotificationPublisher? notifications = null) : IPricingService
 {
     public async Task<SellingPrice> SetPriceAsync(Guid productUnitId, decimal price, Guid userId, CancellationToken ct = default)
     {
@@ -58,6 +59,17 @@ public class PricingService(SelloraDbContext db) : IPricingService
         };
 
         db.SellingPrices.Add(next);
+        if (notifications is not null && current?.Price != price)
+        {
+            // BR14 / AC10: old -> new. Company-wide (a price is per product unit, no branch); Sales.View or Inventory.Price holders, any holder (NT-D37, NT-D47).
+            var product = await db.Products.AsNoTracking().Where(p => p.Id == productId).Select(p => new { p.Name, p.Sku }).SingleAsync(ct);
+            await MasterNotifications.PublishAsync(notifications, NotificationTypes.PriceChanged, MasterNotifications.Price, NotificationDocumentTypes.Product, productId, product.Name,
+                new
+                {
+                    productId, productName = product.Name, sku = product.Sku, productUnitId = unit.Id, unitLabel = unit.Label ?? unit.Unit.Name,
+                    field = "sellingPrice", old = current?.Price, @new = price,
+                }, ct);
+        }
         await db.SaveChangesAsync(ct);
         if (tx is not null) await tx.CommitAsync(ct);
 

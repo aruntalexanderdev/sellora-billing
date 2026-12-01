@@ -20,6 +20,8 @@ public class IgnoreQueryFiltersBypassTests
         "VehicleTripsController.cs",
         // FI-D58: a send-back joins the outbound and return shipments of two branches; the warehouse / branch location visibility is the scope.
         "SendBacksController.cs",
+        // Notifications N1: the deep-link check reads the target document of another branch than the working one; access to it is checked explicitly (IBranchContext.CanAccess).
+        "NotificationService.cs",
     ];
 
     // Phase 5: auth/middleware read assignments/branches before a company context exists; they bypass "Company" with explicit CompanyId predicates.

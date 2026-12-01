@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
 using Sellora.Domain.Inventory;
+using Sellora.Domain.Notifications;
 using Sellora.Domain.Stock;
 using Sellora.Infrastructure.Data;
 
@@ -16,7 +17,7 @@ namespace Sellora.Infrastructure.Services;
 /// from all of its consignments. The Branch filter on shipments is bypassed on purpose: the caller is the destination, not the source branch; visibility is the
 /// destination fit, and a consignment the caller may not receive is a 404.
 /// </summary>
-public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissionService? permissions = null) : IConsignmentReceivingService
+public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissionService? permissions = null, INotificationPublisher? notifications = null) : IConsignmentReceivingService
 {
     private const int MaxNotes = 500;
     private const string DestinationField = "destinationLocationId";
@@ -44,6 +45,7 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
         consignment.UpdatedByUserId = userId;
         Audit(userId, correlationId, AuditActions.ConsignmentArrived, consignment, null, new { arrivedAt = (DateTimeOffset?)null },
             new { consignmentNo = consignment.ConsignmentNo, shipmentNo = shipment.ShipmentNo, arrivedAt = now, expectedArrivalAt = consignment.ExpectedArrivalAt });
+        await NotifyReceiveNeededAsync(shipment, consignment, ct);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return consignment;
@@ -196,6 +198,15 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
         var before = new { consignmentStatus = consignment.Status.ToString(), shipmentStatus = shipment.Status.ToString() };
         TransitStatus.Recompute(shipment, consignment, [.. existing.Select(r => r.Status), initial], userId, now);
         Audit(userId, correlationId, AuditActions.ConsignmentReceiptVerified, consignment, notes, before, Snapshot(shipment, consignment, receipt));
+        await notifications.CloseAsync(consignment.Id, ct, NotificationActionTypes.ConsignmentReceive);
+        if (receipt.Status == ConsignmentReceiptStatus.PendingApproval)
+        {
+            // FI-D39/FI-D35: separation of duties - the person who recorded the receipt never gets the approval item.
+            await notifications.PublishEventAsync(NotificationHooks.Action(NotificationTypes.ReceiptRecorded, NotificationCategories.Stock, NotificationActionTypes.ReceiptApprove,
+                ["StockTransfers.ApproveReceipt"], [consignment.DestinationBranchId], consignment.DestinationBranchId, NotificationHooks.ConsignmentDoc(consignment),
+                "ConsignmentReceipt", receipt.Id, NotificationHooks.ConsignmentPayload(shipment, consignment, new { receiptId = receipt.Id, receipt.Sequence }),
+                receipt.RequireSeparation ? [receipt.VerifiedByUserId] : []), ct);
+        }
 
         Idempotency.Record(db, userId, Idempotency.ConsignmentReceipt, input.IdempotencyKey, receipt.Id);
         await db.SaveChangesAsync(ct);
@@ -311,6 +322,28 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
         var before = new { consignmentStatus = consignment.Status.ToString(), shipmentStatus = shipment.Status.ToString() };
         TransitStatus.Recompute(shipment, consignment, [.. statuses, ConsignmentReceiptStatus.Posted], userId, now);
         Audit(userId, correlationId, approve ? AuditActions.ConsignmentReceiptApproved : AuditActions.ConsignmentReceiptPosted, consignment, null, before, Snapshot(shipment, consignment, receipt));
+        if (notifications is not null)
+        {
+            await notifications.CloseAsync(receipt.Id, ct, NotificationActionTypes.ReceiptApprove);
+            var receiptInfo = new { receiptId = receipt.Id, receipt.Sequence };
+            if (approve) await NotifyConsignmentFyiAsync(NotificationTypes.ReceiptApproved, shipment, consignment, ["StockTransfers.View"], false, receiptInfo, ct);
+            var shortBy = receipt.Lines.Any(l => l.DamagedBaseQty > 0 || l.RejectedBaseQty > 0 || l.MissingBaseQty > 0);
+            if (!shortBy && consignment.Status == ConsignmentStatus.Received)
+            {
+                await NotifyConsignmentFyiAsync(NotificationTypes.TransferReceived, shipment, consignment, ["StockTransfers.View"], false, receiptInfo, ct);
+            }
+            else
+            {
+                await NotifyConsignmentFyiAsync(NotificationTypes.TransferPartiallyReceived, shipment, consignment, ["StockTransfers.View"], true, receiptInfo, ct);
+            }
+            if (shortBy)
+            {
+                // Company-level decision (StockTransfers.Resolve is company-only): reaches company-wide holders only.
+                await notifications.PublishEventAsync(NotificationHooks.Action(NotificationTypes.TransferShortage, NotificationCategories.Stock, NotificationActionTypes.ShortageResolve,
+                    ["StockTransfers.Resolve"], [shipment.BranchId, consignment.DestinationBranchId], consignment.DestinationBranchId, NotificationHooks.ConsignmentDoc(consignment),
+                    NotificationDocumentTypes.Consignment, consignment.Id, NotificationHooks.ConsignmentPayload(shipment, consignment, receiptInfo), warning: true), ct);
+            }
+        }
 
         Idempotency.Record(db, userId, idempotencyScope, idempotencyKey, receipt.Id);
         await db.SaveChangesAsync(ct);
@@ -370,6 +403,12 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
         var before = new { consignmentStatus = consignment.Status.ToString(), shipmentStatus = shipment.Status.ToString() };
         TransitStatus.Recompute(shipment, consignment, [.. statuses, ConsignmentReceiptStatus.RejectedForCorrection], userId, now);
         Audit(userId, correlationId, AuditActions.ConsignmentReceiptRejected, consignment, reason, before, Snapshot(shipment, consignment, receipt));
+        if (notifications is not null)
+        {
+            await notifications.CloseAsync(receipt.Id, ct, NotificationActionTypes.ReceiptApprove);
+            await NotifyConsignmentFyiAsync(NotificationTypes.ReceiptRejected, shipment, consignment, ["StockTransfers.View"], true, new { receiptId = receipt.Id, receipt.Sequence, reason }, ct);
+            await NotifyReceiveNeededAsync(shipment, consignment, ct); // the rejected receipt must be recorded again
+        }
 
         Idempotency.Record(db, userId, Idempotency.ConsignmentReceiptReject, input.IdempotencyKey, receipt.Id);
         await db.SaveChangesAsync(ct);
@@ -454,6 +493,12 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
         }
 
         var disposition = await ApplyDispositionAsync(shipment, consignment, destination, prepared, reason, userId, correlationId, ct);
+        // NT-OPEN: the shortage action closes on any recorded disposition (spec), even when a partial disposition leaves part of the discrepancy open.
+        await notifications.CloseAsync(consignment.Id, ct, NotificationActionTypes.ShortageResolve);
+        if (disposition.Lines.Any(l => l.Action == DispositionAction.WriteOff))
+        {
+            await NotifyConsignmentFyiAsync(NotificationTypes.TransferShortageWrittenOff, shipment, consignment, ["StockTransfers.View"], true, new { dispositionId = disposition.Id, reason }, ct);
+        }
 
         Idempotency.Record(db, userId, Idempotency.ConsignmentDisposition, input.IdempotencyKey, disposition.Id);
         await db.SaveChangesAsync(ct);
@@ -736,6 +781,15 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
             consignmentNo = consignment.ConsignmentNo, shipmentNo = shipment.ShipmentNo, returnShipmentNo = returnLeg.ShipmentNo, sendBackId = sendBack.Id, sendBack.Sequence,
             lines = sendBack.Lines.Select(l => new { l.ConsignmentLineId, bucket = l.Bucket.ToString(), l.BaseQty }).ToList(),
         });
+        if (notifications is not null)
+        {
+            var payload = SendBackPayload(consignment, sendBack.Id, shipment.BranchId);
+            await notifications.PublishEventAsync(NotificationHooks.Fyi(NotificationTypes.SendBackCreated, NotificationCategories.Stock, ["StockTransfers.View"],
+                [shipment.BranchId, consignment.DestinationBranchId], consignment.DestinationBranchId, NotificationHooks.ConsignmentDoc(consignment), payload), ct);
+            await notifications.PublishEventAsync(NotificationHooks.Action(NotificationTypes.SendBackReceiveNeeded, NotificationCategories.Stock, NotificationActionTypes.SendBackReceive,
+                ["StockTransfers.Receive"], [shipment.BranchId], shipment.BranchId, NotificationHooks.ConsignmentDoc(consignment),
+                "ConsignmentSendBack", sendBack.Id, payload), ct);
+        }
         Idempotency.Record(db, userId, Idempotency.ConsignmentSendBack, input.IdempotencyKey, sendBack.Id);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
@@ -765,6 +819,7 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
         ShipmentService.Recompute(returnLeg, userId, now);
         Audit(userId, correlationId, AuditActions.ConsignmentSendBackCancelled, consignment, null, new { status = SendBackStatus.Planned.ToString() },
             new { consignmentNo = consignment.ConsignmentNo, sendBackId, returnShipmentNo = returnLeg.ShipmentNo });
+        await NotifySendBackClosedAsync(NotificationTypes.SendBackCancelled, consignment, sendBackId, ct);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return sendBack;
@@ -852,6 +907,7 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
             consignmentNo = consignment.ConsignmentNo, sendBackId, returnShipmentNo = returnLeg.ShipmentNo, dispositionId = sendBack.DispositionId,
             lines = sendBack.Lines.Select(l => new { l.ConsignmentLineId, bucket = l.Bucket.ToString(), sent = l.BaseQty, received = l.ReceivedBaseQty }).ToList(),
         });
+        await NotifySendBackClosedAsync(NotificationTypes.SendBackReceived, consignment, sendBack.Id, ct);
         Idempotency.Record(db, userId, Idempotency.ConsignmentSendBackReceive, input.IdempotencyKey, sendBack.Id);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
@@ -998,6 +1054,32 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
         movement.Notes = $"{consignment.ConsignmentNo} receipt {receipt.Sequence}";
         return movement;
     }
+
+    // ---- notifications (consignment-level items link to the consignment; S = the shipment's source branch, D = the destination branch)
+
+    private Task NotifyConsignmentFyiAsync(string type, Shipment shipment, Consignment consignment, string[] permissions, bool warning, object? extra, CancellationToken ct) =>
+        notifications.PublishEventAsync(NotificationHooks.Fyi(type, NotificationCategories.Stock, permissions, [shipment.BranchId, consignment.DestinationBranchId],
+            consignment.DestinationBranchId, NotificationHooks.ConsignmentDoc(consignment), NotificationHooks.ConsignmentPayload(shipment, consignment, extra), warning: warning), ct);
+
+    private Task NotifyReceiveNeededAsync(Shipment shipment, Consignment consignment, CancellationToken ct) =>
+        notifications.PublishEventAsync(NotificationHooks.Action(NotificationTypes.ConsignmentArrived, NotificationCategories.Stock, NotificationActionTypes.ConsignmentReceive,
+            ["StockTransfers.Receive"], [consignment.DestinationBranchId], consignment.DestinationBranchId, NotificationHooks.ConsignmentDoc(consignment),
+            NotificationDocumentTypes.Consignment, consignment.Id, NotificationHooks.ConsignmentPayload(shipment, consignment)), ct);
+
+    private async Task<Guid?> SourceBranchAsync(Consignment consignment, CancellationToken ct) =>
+        await db.Shipments.IgnoreQueryFilters([BranchQueryFilter.Name]).AsNoTracking().Where(x => x.Id == consignment.ShipmentId).Select(x => x.BranchId).SingleOrDefaultAsync(ct);
+
+    private async Task NotifySendBackClosedAsync(string type, Consignment consignment, Guid sendBackId, CancellationToken ct)
+    {
+        if (notifications is null) return;
+        await notifications.CloseAsync(sendBackId, ct, NotificationActionTypes.SendBackReceive);
+        var source = await SourceBranchAsync(consignment, ct);
+        await notifications.PublishEventAsync(NotificationHooks.Fyi(type, NotificationCategories.Stock, ["StockTransfers.View"], [source, consignment.DestinationBranchId],
+            consignment.DestinationBranchId, NotificationHooks.ConsignmentDoc(consignment), SendBackPayload(consignment, sendBackId, source)), ct);
+    }
+
+    private object SendBackPayload(Consignment consignment, Guid sendBackId, Guid? sourceBranchId) =>
+        new { consignmentNo = consignment.ConsignmentNo, sendBackId, sourceBranchId, destinationBranchId = consignment.DestinationBranchId };
 
     private void Audit(Guid userId, string? correlationId, string action, Consignment consignment, string? reason, object before, object after) =>
         AuditLog.Append(db, userId, correlationId, action, AuditTargets.Consignment, consignment.Id, reason, before, after);
