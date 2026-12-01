@@ -68,6 +68,16 @@ export class ShipmentsService {
     return this.http.put<Shipment>(`${BASE_URL}/${id}/vehicles/${shipmentVehicleId}`, request);
   }
 
+  /** FI-D57: opens (or answers the live) return leg on the van of an arrived consignment; Shipments.Plan at its destination. */
+  createReturnLeg(consignmentId: string, idempotencyKey: string): Observable<Shipment> {
+    return this.http.post<Shipment>(`${BASE_URL}/return-legs`, { consignmentId }, { headers: idempotencyHeaders(idempotencyKey) });
+  }
+
+  /** FI-D57: crates / empties sent with a consignment, until dispatch (null clears). */
+  setCratesOut(id: string, consignmentId: string, cratesOut: number | null): Observable<Shipment> {
+    return this.http.put<Shipment>(`${BASE_URL}/${id}/consignments/${consignmentId}/crates`, { cratesOut });
+  }
+
   /** FI-D54: sets or clears a consignment's expected arrival (null clears). */
   setExpectedArrival(id: string, consignmentId: string, expectedArrivalAt: string | null): Observable<Shipment> {
     return this.http.put<Shipment>(`${BASE_URL}/${id}/consignments/${consignmentId}/expected-arrival`, { expectedArrivalAt });

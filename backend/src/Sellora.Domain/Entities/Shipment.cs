@@ -39,6 +39,9 @@ public class Shipment : ICompanyOwned
     public Guid? CancelledByUserId { get; set; }
     public string? CancellationReason { get; set; }
 
+    /// <summary>FI-D57: set on a return leg - the outbound vehicle leg (of another shipment) whose van carries this shipment back. At most one live return per leg (partial unique index).</summary>
+    public Guid? ReturnOfShipmentVehicleId { get; set; }
+
     public List<ShipmentVehicle> Vehicles { get; set; } = [];
     public List<Consignment> Consignments { get; set; } = [];
 }

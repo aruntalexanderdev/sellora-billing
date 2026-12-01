@@ -154,6 +154,9 @@ export interface Consignment {
   expectedArrivalAt?: string | null;
   arrived?: StockTransferActor | null;
   late?: boolean;
+  /** FI-D57 crates / empties (count, not stock). */
+  cratesOut?: number | null;
+  cratesBack?: number | null;
 }
 
 export interface Shipment {
@@ -177,6 +180,8 @@ export interface Shipment {
   cancelled: StockTransferActor | null;
   cancellationReason: string | null;
   dispatched: StockTransferActor | null;
+  /** FI-D57: set on a return leg - the outbound trip (shipment no, van) it rides back on. */
+  returnOf?: { shipmentVehicleId: string; shipmentNo: string; vehicleLabel: string | null } | null;
 }
 
 export interface ShipmentListQuery {
@@ -273,6 +278,14 @@ export interface ConsignmentDetail {
   expectedArrivalAt?: string | null;
   arrived?: StockTransferActor | null;
   late?: boolean;
+  /** FI-D57 */
+  cratesOut?: number | null;
+  cratesBack?: number | null;
+  /** The live return leg riding back on this consignment's van, if any. */
+  returnShipmentId?: string | null;
+  returnShipmentNo?: string | null;
+  /** Set when this consignment itself travels on a return leg. */
+  returnOfShipmentNo?: string | null;
 }
 
 export interface ConsignmentListQuery {
@@ -472,6 +485,9 @@ export interface TransitItem {
   expectedArrivalAt?: string | null;
   arrivedAt?: string | null;
   late?: boolean;
+  cratesOut?: number | null;
+  cratesBack?: number | null;
+  returnOfShipmentNo?: string | null;
 }
 
 export interface TransitQuery {
@@ -511,6 +527,8 @@ export interface VehicleTripStop {
   late: boolean;
   lineCount: number;
   productCount: number;
+  cratesOut?: number | null;
+  cratesBack?: number | null;
 }
 
 export interface VehicleTrip {
@@ -526,6 +544,8 @@ export interface VehicleTrip {
   plannedDispatchDate: string | null;
   dispatchedAt: string | null;
   stops: VehicleTripStop[];
+  /** FI-D57: set on a return leg - the outbound shipment it rides back on. */
+  returnOfShipmentNo?: string | null;
 }
 
 export interface VehicleTripBoardItem {
@@ -539,6 +559,8 @@ export interface VehicleTripBoardItem {
   state: VehicleTripState;
   active: VehicleTrip[];
   recent: VehicleTrip[];
+  /** FI-D57: the van is on another branch's return leg the reader cannot see (no details). */
+  awayOnReturn?: boolean;
 }
 
 /** FI-D56: POST /shipments/{id}/allocations/{lineId}/move - quantity in the line's own unit, not loaded yet. */

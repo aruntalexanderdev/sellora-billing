@@ -691,3 +691,29 @@ export function validateMove(qty: number | null, line: { allocatedBaseQty: numbe
   if (qty > movable) return line.loadedBaseQty > 0 ? `Only ${movable} is not loaded yet; unload before moving more.` : `Only ${movable} is allocated on this line.`;
   return null;
 }
+
+// ---- FI-D57: return leg and crates ----
+
+/** "Load return on this van": an arrived consignment with a vehicle, for a planner (the server checks the destination fit). */
+export function canLoadReturn(c: { arrived?: unknown | null; leg?: unknown | null; status: ConsignmentStatus }, hasPermission: (code: string) => boolean): boolean {
+  return !!c.arrived && !!c.leg && c.status !== 'Cancelled' && hasPermission('Shipments.Plan');
+}
+
+/** Crates summary "out 10 · back 8 · short 2"; null when nothing was recorded. */
+export function cratesSummary(c: { cratesOut?: number | null; cratesBack?: number | null }): string | null {
+  const out = c.cratesOut ?? null;
+  const back = c.cratesBack ?? null;
+  if (out === null && back === null) return null;
+  const parts = [`out ${out ?? '—'}`, `back ${back ?? '—'}`];
+  if (out !== null && back !== null && out !== back) parts.push(out > back ? `short ${out - back}` : `extra ${back - out}`);
+  return parts.join(' · ');
+}
+
+/** Crate count input: empty clears, else a whole number >= 0. */
+export function parseCrates(raw: string): { value: number | null; error: string | null } {
+  const t = raw.trim();
+  if (t === '') return { value: null, error: null };
+  const n = Number(t);
+  if (!Number.isInteger(n) || n < 0) return { value: null, error: 'Enter a whole number of crates (0 or more).' };
+  return { value: n, error: null };
+}

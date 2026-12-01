@@ -116,6 +116,13 @@ public class ConsignmentsController(SelloraDbContext db, IEffectivePermissionSer
         var transferNos = await db.StockTransfers.AsNoTracking().IgnoreQueryFilters([BranchQueryFilter.Name])
             .Where(t => transferIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.TransferNo, ct);
 
+        // FI-D57: the live return leg riding back on this consignment's van, if the reader may read it (Branch filter on; otherwise nothing).
+        var returnLeg = raw.c.ShipmentVehicleId is { } outLeg
+            ? await db.Shipments.AsNoTracking()
+                .Where(s => s.ReturnOfShipmentVehicleId == outLeg && s.Status != ShipmentStatus.Cancelled)
+                .Select(s => new { s.Id, s.ShipmentNo }).SingleOrDefaultAsync(ct)
+            : null;
+
         // Only this consignment's own leg.
         ConsignmentLegDto? leg = null;
         if (raw.c.ShipmentVehicleId is { } legId)
@@ -147,7 +154,27 @@ public class ConsignmentsController(SelloraDbContext db, IEffectivePermissionSer
             leg, raw.c.LoadedAt, detailLines, raw.c.DispatchedAt, receiptCount,
             dispositionCount, lines.Any(l => ShipmentReads.OpenDiscrepancy(l) > 0),
             raw.c.ExpectedArrivalAt, raw.c.ArrivedAt is null ? null : new StockTransferActorDto(raw.c.ArrivedByUserId, await UserNameAsync(raw.c.ArrivedByUserId, ct), raw.c.ArrivedAt),
-            ShipmentReads.IsLate(raw.c, DateTimeOffset.UtcNow)));
+            ShipmentReads.IsLate(raw.c, DateTimeOffset.UtcNow),
+            raw.c.CratesOut, raw.c.CratesBack, returnLeg?.Id, returnLeg?.ShipmentNo,
+            raw.s.ReturnOfShipmentVehicleId is null ? null : (await ShipmentReads.ReturnOfAsync(db, raw.s.ReturnOfShipmentVehicleId, ct))?.ShipmentNo));
+    }
+
+    /// <summary>FI-D57: crates / empties handed back to the driver at the destination (StockTransfers.Receive there), once dispatched.</summary>
+    [HttpPut("{id:guid}/crates-back")]
+    [Authorize(Policy = "StockTransfers.Receive")]
+    public async Task<ActionResult<ConsignmentDetailDto>> SetCratesBack(Guid id, SetCratesBackRequest request, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+        try
+        {
+            if (await receiving.SetCratesBackAsync(id, request.CratesBack, UserId(), HttpContext.TraceIdentifier, ct) is null) return NotFound();
+        }
+        catch (DomainValidationException ex)
+        {
+            ModelState.AddModelError(ex.Field, ex.Message);
+            return ValidationProblem(ModelState);
+        }
+        return await Get(id, ct);
     }
 
     /// <summary>FI-D53: marks an in-transit consignment arrived at its destination (gate-in, before counting). StockTransfers.Receive at the destination; idempotent by state.</summary>

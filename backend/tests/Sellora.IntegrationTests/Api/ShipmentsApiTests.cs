@@ -815,6 +815,9 @@ public class ShipmentsApiTests(PostgresFixture postgres)
             (HttpMethod.Put, $"/api/v1/shipments/{sid}/consignments/{cid}/expected-arrival", new SetExpectedArrivalRequest(DateTimeOffset.UtcNow.AddDays(1))),
             (HttpMethod.Put, $"/api/v1/shipments/{sid}/vehicles/{svId}", new UpdateShipmentVehicleRequest("hijack", null, "SEAL-X")),
             (HttpMethod.Post, $"/api/v1/shipments/{sid}/allocations/{lid}/move", new MoveAllocationRequest(null, 1m)),
+            (HttpMethod.Post, "/api/v1/shipments/return-legs", new CreateReturnLegRequest(cid)),
+            (HttpMethod.Put, $"/api/v1/shipments/{sid}/consignments/{cid}/crates", new SetCratesOutRequest(5)),
+            (HttpMethod.Put, $"/api/v1/consignments/{cid}/crates-back", new SetCratesBackRequest(5)),
         })
         {
             var response = await SendAsync(b, method, route, body);

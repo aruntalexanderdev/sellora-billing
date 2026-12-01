@@ -51,6 +51,23 @@
         }
       }
       <div><dt>Expected arrival</dt><dd data-testid="expected-arrival">{{ when(c.expectedArrivalAt) }}</dd></div>
+      @if (c.returnOfShipmentNo) {
+        <div data-testid="return-of"><dt>Return of</dt><dd>{{ c.returnOfShipmentNo }}</dd></div>
+      }
+      <div>
+        <dt>Crates</dt>
+        <dd data-testid="crates">
+          {{ crates() ?? '—' }}
+          @if (cratesBackEditable()) {
+            <label class="crates-edit">back
+              <input type="number" min="0" step="1" class="field-input narrow" data-testid="crates-back" [value]="c.cratesBack ?? ''" (change)="saveCratesBack($any($event.target).value)" />
+            </label>
+          }
+          @if (cratesError(); as e) {
+            <div class="field-error" data-testid="crates-error">{{ e }}</div>
+          }
+        </dd>
+      </div>
       <div>
         <dt>Arrived</dt>
         <dd data-testid="arrived-at">{{ when(c.arrived?.at) }}@if (c.arrived?.userName) {<div class="sub">by {{ c.arrived?.userName }}</div>}</dd>
@@ -60,6 +77,17 @@
 
   @if (actionError(); as e) {
     <div class="server-error" role="alert" data-testid="action-error">{{ e }}</div>
+  }
+
+  @if (c.returnShipmentId) {
+    <div class="action-bar" data-testid="return-link">
+      <span class="muted">Return on this van:</span> <a [routerLink]="['/inventory/shipments', c.returnShipmentId]">{{ c.returnShipmentNo }}</a>
+    </div>
+  } @else if (returnable()) {
+    <div class="action-bar" data-testid="return-actions">
+      <ui-button data-testid="act-return" [disabled]="returning()" (onClick)="loadReturn()">Load return on this van</ui-button>
+      <span class="muted">Send approved return requests (and empties) back to the warehouse with this vehicle.</span>
+    </div>
   }
 
   @if (arrivable()) {

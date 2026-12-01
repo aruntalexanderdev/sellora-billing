@@ -49,6 +49,29 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
         return consignment;
     }
 
+    public async Task<Consignment?> SetCratesBackAsync(Guid consignmentId, int? cratesBack, Guid userId, string? correlationId = null, CancellationToken ct = default)
+    {
+        if (cratesBack is < 0) throw new DomainValidationException("cratesBack", "Crates cannot be negative.");
+        await using var transaction = await StockLocks.BeginAsync(db, ct);
+        var loaded = await LockAndLoadAsync(consignmentId, ct);
+        if (loaded is null) return null;
+        var (shipment, consignment, destination) = loaded.Value;
+        if (!await FitsAsync("StockTransfers.Receive", destination, ct)) return null;
+        if (consignment.DispatchedAt is null) throw new DomainValidationException("cratesBack", "Crates come back once the consignment has been dispatched.");
+        if (consignment.CratesBack == cratesBack) return consignment;
+
+        var now = DateTimeOffset.UtcNow;
+        var before = new { cratesBack = consignment.CratesBack };
+        consignment.CratesBack = cratesBack;
+        consignment.UpdatedAt = now;
+        consignment.UpdatedByUserId = userId;
+        Audit(userId, correlationId, AuditActions.ConsignmentCratesChanged, consignment, null, before,
+            new { consignmentNo = consignment.ConsignmentNo, shipmentNo = shipment.ShipmentNo, cratesOut = consignment.CratesOut, cratesBack });
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return consignment;
+    }
+
     public async Task<ConsignmentReceipt?> RecordAsync(Guid consignmentId, RecordReceiptInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
     {
         var notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim();

@@ -181,6 +181,27 @@ public class ShipmentsController(IShipmentService shipments, SelloraDbContext db
             await shipments.SetExpectedArrivalAsync(id, consignmentId, request.ExpectedArrivalAt, UserId(), HttpContext.TraceIdentifier, ct), ct));
     }
 
+    /// <summary>FI-D57: return leg on the van of an arrived consignment (Shipments.Plan at its destination). Hidden / not plannable = 404.</summary>
+    [HttpPost("return-legs")]
+    [Authorize(Policy = "Shipments.Plan")]
+    public async Task<ActionResult<ShipmentDto>> CreateReturnLeg(CreateReturnLegRequest request, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+        if (!IdempotencyHeader.TryRead(Request, out var key)) return IdempotencyHeader.Invalid(this);
+        return await RunAsync(async () => await RespondAsync(
+            await shipments.CreateReturnLegAsync(request.ConsignmentId!.Value, key, UserId(), HttpContext.TraceIdentifier, ct), ct));
+    }
+
+    /// <summary>FI-D57: crates / empties sent with a consignment, until dispatch (planners and loaders).</summary>
+    [HttpPut("{id:guid}/consignments/{consignmentId:guid}/crates")]
+    [Authorize(Policy = "Shipments.Plan|Shipments.Load")]
+    public async Task<ActionResult<ShipmentDto>> SetCratesOut(Guid id, Guid consignmentId, SetCratesOutRequest request, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+        return await RunAsync(async () => await RespondAsync(
+            await shipments.SetCratesOutAsync(id, consignmentId, request.CratesOut, UserId(), HttpContext.TraceIdentifier, ct), ct));
+    }
+
     [HttpDelete("{id:guid}/vehicles/{shipmentVehicleId:guid}")]
     [Authorize(Policy = "Shipments.Plan")]
     public Task<ActionResult<ShipmentDto>> RemoveVehicle(Guid id, Guid shipmentVehicleId, CancellationToken ct) =>

@@ -699,6 +699,124 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
         return Finish(shipment);
     }
 
+    public async Task<Shipment?> CreateReturnLegAsync(Guid outboundConsignmentId, string? idempotencyKey, Guid userId, string? correlationId = null, CancellationToken ct = default)
+    {
+        await using var transaction = await StockLocks.BeginAsync(db, ct);
+
+        if (await Idempotency.FindAsync(db, userId, Idempotency.ShipmentReturnLeg, idempotencyKey, ct) is { } existingId)
+        {
+            return await LoadGraphAsync(existingId, ct) ?? throw ReplayHidden();
+        }
+
+        // The outbound consignment is read by id (Consignments carry no Branch filter); the authority here is the destination's plan fit.
+        var outbound = await db.Consignments.AsNoTracking().Where(c => c.Id == outboundConsignmentId)
+            .Select(c => new { c.ShipmentId, c.DestinationLocationId, c.ShipmentVehicleId, c.ArrivedAt, c.Status }).SingleOrDefaultAsync(ct);
+        if (outbound is null || outbound.Status == ConsignmentStatus.Cancelled) return null;
+        if (!await StockLocks.LockShipmentAsync(db, outbound.ShipmentId, ct)) return null;
+
+        StockLocation destination;
+        Guid? effectiveBranch;
+        try
+        {
+            (destination, effectiveBranch) = await ResolveSourceAsync(outbound.DestinationLocationId, ct);
+            await EnsureFitAsync("Shipments.Plan", destination, ct);
+        }
+        catch (DomainValidationException)
+        {
+            return null; // not plannable from the caller's branch: no existence leak
+        }
+
+        if (outbound.ShipmentVehicleId is not { } legId) throw new DomainValidationException("consignmentId", "This consignment has no vehicle to load a return on.");
+        if (outbound.ArrivedAt is null) throw new DomainValidationException("consignmentId", "Mark the consignment arrived before loading a return on its vehicle.");
+
+        // One return per outbound leg (FI-D57): opening it again answers the same return shipment; one the caller cannot read is a neutral 404.
+        var live = await db.Shipments.AsNoTracking().IgnoreQueryFilters([BranchQueryFilter.Name])
+            .Where(s => s.ReturnOfShipmentVehicleId == legId && s.Status != ShipmentStatus.Cancelled).Select(s => (Guid?)s.Id).SingleOrDefaultAsync(ct);
+        if (live is { } liveId) return await LoadGraphAsync(liveId, ct);
+
+        var origin = await db.Shipments.AsNoTracking().IgnoreQueryFilters([BranchQueryFilter.Name]).Include(s => s.Vehicles)
+            .SingleAsync(s => s.Id == outbound.ShipmentId, ct);
+        var leg = origin.Vehicles.Single(v => v.Id == legId);
+        if (leg.VehicleId is { } vid)
+        {
+            var companyId = db.CompanyContext.RequireCompanyId();
+            var active = await db.Vehicles.AsNoTracking().AnyAsync(v => v.CompanyId == companyId && v.Id == vid && v.IsActive, ct);
+            if (!active) throw new DomainValidationException("consignmentId", "This vehicle is no longer active.");
+        }
+
+        var branch = await BranchRules.ResolveWorkingBranchAsync(db, ct);
+        await StockLocks.LockLocationsKeyShareAsync(db, [destination.Id], ct);
+        var now = DateTimeOffset.UtcNow;
+        var shipment = new Shipment
+        {
+            Id = Guid.NewGuid(),
+            ShipmentNo = await DocumentNumbers.NextNumberAsync(db, DocumentSeries.Shipment, branch, ct),
+            BranchId = effectiveBranch,
+            SourceLocationId = destination.Id,
+            Status = ShipmentStatus.Draft,
+            TransportMode = origin.TransportMode,
+            TransportVia = origin.TransportVia,
+            ProviderName = origin.ProviderName,
+            ProviderContact = origin.ProviderContact,
+            TransportReference = origin.TransportReference,
+            Notes = $"Return of {origin.ShipmentNo}",
+            ReturnOfShipmentVehicleId = legId,
+            CreatedAt = now,
+            CreatedByUserId = userId,
+        };
+        db.Shipments.Add(shipment);
+        // FI-D57: the van is the one at the door, whatever branch it is assigned to (the normal own-fleet scope rule is for planning new trips).
+        var row = new ShipmentVehicle
+        {
+            CompanyId = shipment.CompanyId,
+            Id = Guid.NewGuid(),
+            ShipmentId = shipment.Id,
+            Sequence = 1,
+            VehicleId = leg.VehicleId,
+            ExternalVehicleNumber = leg.ExternalVehicleNumber,
+            ExternalDescription = leg.ExternalDescription,
+            DriverName = leg.DriverName,
+            DriverPhone = leg.DriverPhone,
+            CreatedAt = now,
+        };
+        db.ShipmentVehicles.Add(row);
+        Audit(userId, correlationId, AuditActions.ShipmentReturnLegCreated, AuditTargets.Shipment, shipment.Id, null, null, new
+        {
+            shipmentNo = shipment.ShipmentNo, returnOfShipmentId = origin.Id, returnOfShipmentNo = origin.ShipmentNo, returnOfShipmentVehicleId = legId,
+            outboundConsignmentId, sourceLocationId = destination.Id, row.VehicleId, row.ExternalVehicleNumber,
+        });
+
+        Idempotency.Record(db, userId, Idempotency.ShipmentReturnLeg, idempotencyKey, shipment.Id);
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return await LoadGraphAsync(shipment.Id, ct);
+    }
+
+    public async Task<Shipment?> SetCratesOutAsync(Guid id, Guid consignmentId, int? cratesOut, Guid userId, string? correlationId = null, CancellationToken ct = default)
+    {
+        if (cratesOut is < 0) throw new DomainValidationException("cratesOut", "Crates cannot be negative.");
+
+        await using var transaction = await StockLocks.BeginAsync(db, ct);
+        var shipment = await LockAndLoadAsync(id, ct);
+        if (shipment is null) return null;
+        EnsureStatus(shipment, ShipmentStatus.Draft, ShipmentStatus.Loading, ShipmentStatus.ReadyToDispatch);
+        var code = await StockLocationRules.HasCompanyLevelAsync(permissions, "Shipments.Plan", ct) ? "Shipments.Plan"
+            : await StockLocationRules.HasCompanyLevelAsync(permissions, "Shipments.Load", ct) ? "Shipments.Load" : "Shipments.Plan";
+        await EnsureFitAsync(code, await LoadSourceAsync(shipment, ct), ct);
+
+        var consignment = FindConsignment(shipment, consignmentId);
+        if (consignment.CratesOut == cratesOut) return shipment;
+        var now = DateTimeOffset.UtcNow;
+        var before = new { cratesOut = consignment.CratesOut };
+        consignment.CratesOut = cratesOut;
+        Touch(consignment, userId, now);
+        Audit(userId, correlationId, AuditActions.ConsignmentCratesChanged, AuditTargets.Consignment, consignment.Id, null, before,
+            new { shipmentNo = shipment.ShipmentNo, consignment.ConsignmentNo, cratesOut, cratesBack = consignment.CratesBack });
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return Finish(shipment);
+    }
+
     public async Task<Shipment?> LoadAsync(Guid id, Guid consignmentId, LoadConsignmentInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
     {
         if (input.Lines is null || input.Lines.Count == 0) throw new DomainValidationException("lines", "Enter the loaded quantity of at least one line.");
