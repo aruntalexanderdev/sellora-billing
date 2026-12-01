@@ -22,7 +22,7 @@ If a session started inside hours runs past 18:00 and the owner has not replied 
 
 1. Gate questions go to `owner-proxy` (owner-away rules 1–3). All hard limits in owner-away rule 4 still apply.
 2. **Never idle on an ESCALATE.** Park it under **Waiting for owner** in `docs/decisions/owner-proxy-log.md`, then continue with other work that is already approved. Stop only when nothing approved is left.
-3. **Save work.** Commit and push to the current work branch (`feature/*`, `fix/*`, `chore/*`) at each meaningful checkpoint, so a reclaimed container loses nothing. Use `git push -u origin <work-branch>`. If a permission prompt for commit/push gets no answer, leave the changes uncommitted and list them in the summary. Never push protected branches; never open or merge PRs unless the work order says so.
+3. **Save work.** Commit and push to the current work branch (`feature/*`, `fix/*`, `chore/*`) at each meaningful checkpoint, so a reclaimed container loses nothing. Use `git push -u origin <work-branch>` (commit and push are allowed without a prompt; `guard-bash.sh` still blocks protected branches and force-push). Never push protected branches; never open or merge PRs unless the work order says so.
 4. **When you stop**, write the owner-away summary (owner-away rule 7) and send a push notification: what is done, what is waiting for the owner.
 
 ## Work order (recommended before the owner logs off)
