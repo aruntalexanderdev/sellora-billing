@@ -1,6 +1,6 @@
 # Notifications
 
-status: requirements-approved
+status: design-approved
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -123,7 +123,7 @@ Announcements
 |---|---|---|---|---|---|
 | Announcement | FYI | Info or Warning, chosen by sender (NT-D46) | Targeted branches/roles | None beyond being a target recipient | n/a (hidden at expiry or recall) |
 
-For Action items whose approver set depends on value tiers (FI-D48 `FitsApproverAsync` / `FitsRequesterApproverAsync`), the level-1 item goes to requesting-branch `StockTransfers.ApproveRequest` holders whose tier fits, and after level-1 approval the source-branch item goes to `StockTransfers.Approve` holders whose tier fits (NT-D38).
+For transfer approval items (FI-D48 `FitsApproverAsync` / `FitsRequesterApproverAsync` check branch/location fit, not value), the level-1 item goes to destination-branch `StockTransfers.ApproveRequest` holders, and after level-1 approval the source-branch item goes to `StockTransfers.Approve` holders; maker-checker and two-different-approvers exclusions apply (NT-D38).
 
 ## Edge cases
 - E1: Two users approve the same transfer at nearly the same time. The business action allows one winner. The action-needed item closes once and one "approved by" FYI is raised.
@@ -227,10 +227,166 @@ Hosting: API on Azure App Service Free F1 (1 instance, no Always On) drives the 
 None. OQ1–OQ12 were resolved by the owner (accepted as proposed) and recorded as NT-D35–NT-D46.
 
 ## Database design
-_To be filled in the design phase._
+Conventions: PascalCase quoted tables, app-generated `uuid` ids, string enums with CHECK constraints. All tables are `ICompanyOwned` (company filter + stamping, `SelloraDbContext.cs:144-184, 215-238`) unless marked *global*. Notifications have **no** Branch query filter; visibility uses the explicit predicate below (BR2 shows every assigned branch, not only the working branch).
+
+### N1 `Notifications` — one row per event (NT-D3)
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| Id, CompanyId | uuid | no | FK Companies Restrict |
+| Type | varchar(80) | no | e.g. `transfer.requested`; constants in `NotificationTypes` (like `AuditActions`). String, not enum, so new types need no CK change |
+| Category | varchar(20) | no | CK IN ('Stock','Purchase','Masters','Announcements') — the tabs |
+| Kind | varchar(10) | no | CK IN ('Action','Info') |
+| Priority | varchar(10) | no | CK IN ('Action','Warning','Info') — red/amber/blue |
+| ActorUserId | uuid | yes | snapshot, no FK (as `AuditEvents`); null = system/job |
+| ActorName, ActorBranchName | varchar(200) | yes | snapshot at event time (BR6) |
+| ExcludedUserIds | uuid[] | no, `'{}'` | actor implied; plus maker-checker / level-1 approver (FI-D46/D51) |
+| BranchId | uuid | yes | label + deep-link branch ("where you act") |
+| RelatedBranchIds | uuid[] | no, `'{}'` | all branches involved, for labels |
+| DocumentType, DocumentNo | varchar(40), varchar(50) | yes | grouping + deep link |
+| DocumentId | uuid | yes | group key = DocumentType:DocumentId (BR12) |
+| SubjectType, SubjectId | varchar(40), uuid | yes | what the action is on (consignment, receipt, send-back); = document for transfer approvals |
+| ActionType | varchar(60) | yes | CK `(Kind='Action') = (ActionType IS NOT NULL)` |
+| IsOpen | bool | no, false | CK `NOT IsOpen OR Kind='Action'` |
+| ClosedAt, ClosedByUserId | timestamptz, uuid | yes | |
+| Payload | jsonb | no | structured params incl. `{field, old, new}` and bulk `items[]` (cap 2,000) |
+| PayloadVersion | smallint | no, 1 | |
+| DedupKey | varchar(200) | yes | once-per-subject transitions `{Type}:{SubjectId}` |
+| CreatedAt | timestamptz | no | |
+| PublishedAt | timestamptz | no | = CreatedAt; = ScheduledAt for announcements. Used for ordering, since-access and retention |
+| ExpiresAt, RevokedAt | timestamptz | yes | announcement expiry / recall |
+
+Indexes: `UX_Notifications_OpenAction` UNIQUE (CompanyId, ActionType, SubjectId) WHERE IsOpen (DB backstop for NT-D10) · `UX_Notifications_DedupKey` UNIQUE (CompanyId, DedupKey) WHERE DedupKey IS NOT NULL · `IX_Notifications_CompanyId_PublishedAt` (CompanyId, PublishedAt DESC) · `IX_Notifications_Open` (CompanyId, ActionType) WHERE IsOpen · `IX_Notifications_Document` (CompanyId, DocumentType, DocumentId) · `IX_Notifications_Cleanup` (PublishedAt) WHERE NOT IsOpen.
+
+### N1 `NotificationAudiences` — who may see it
+(NotificationId FK cascade, AudienceKey varchar(120)) PK, CompanyId, PermissionCode varchar(60) null, PublishedAt (copied, immutable).
+Indexes: `IX_NotificationAudiences_Key` (CompanyId, AudienceKey, PublishedAt DESC) INCLUDE (NotificationId); `IX_NotificationAudiences_Code` (CompanyId, PermissionCode, PublishedAt DESC) INCLUDE (NotificationId).
+
+Keys: `p:{Code}:b:{BranchId}` (holder of code at branch, or company-wide holder) · `p:{Code}:company` (company-level endpoint; company-wide holders only) · `p:{Code}:any` (master events, any holder) · `a:branch:{B}`, `a:role:{R}`, `a:role:{R}:b:{B}` (announcements). Rows = required permissions (any-of) × audience branches, typically 2–4 per event.
+Why a join table, not `uuid[]`: the filter is an equality join of (code, branch) pairs against the user's grants, each with its own since-date (NT-D4). A btree on (key, PublishedAt) range-scans per grant; a GIN array index cannot.
+
+### N1 per-user read state
+- `NotificationReads`: (UserId, NotificationId) PK, CompanyId, ReadAt; FK cascade.
+- `NotificationReadStates`: (CompanyId, UserId) PK, ReadAllBefore timestamptz — read-all watermark, kept out of `UserCompanyMemberships` so it doesn't touch AccessVersion / permission cache.
+
+### N3 Announcements
+`Announcements`: Id, CompanyId, NotificationId uuid null UNIQUE FK ON DELETE SET NULL; Title varchar(120), Message varchar(1000) not null (NT-D39); Priority CK IN ('Info','Warning') (NT-D46); SenderUserId, SenderName; ScheduledAt, ExpiresAt null, CK `ExpiresAt IS NULL OR ExpiresAt > COALESCE(ScheduledAt, CreatedAt)`; CreatedAt; RecalledAt, RecalledByUserId, RecallReason varchar(500); SignalSentAt null; RecipientCountAtSend int.
+`AnnouncementTargets`: Id, AnnouncementId FK cascade, Kind CK IN ('Branch','Role'), BranchId null (same-company FK), RoleId null (FK Roles); CK Kind matches the set column.
+Audience: branches only → `a:branch:B`; roles only → `a:role:R`; both → `a:role:R:b:B` for each pair (AC36).
+
+### N4 retention and job record
+- `BusinessSettings.NotificationRetentionDays` int NOT NULL DEFAULT 90, CK BETWEEN 7 AND 365.
+- `MaintenanceJobRuns` (*global*): JobName varchar(100) PK, LastStartedAt, LastCompletedAt, LastDeletedCount int, LastError varchar(1000); seed row `notifications-cleanup`.
+
+### N5 `PushSubscriptions`
+Id, CompanyId, UserId (FK cascade), Channel CK IN ('WebPush') (later 'Fcm'/'Apns' = CK widening only), Endpoint varchar(2000), P256dh varchar(200) null, Auth varchar(100) null, CK `Channel<>'WebPush' OR (P256dh IS NOT NULL AND Auth IS NOT NULL)`, UserAgent varchar(300), CreatedAt, LastSuccessAt, LastFailureAt, FailureCount int 0. `UX_PushSubscriptions_CompanyId_Endpoint` UNIQUE (upsert moves a browser to the new user); `IX_PushSubscriptions_CompanyId_UserId`.
+
+### Access evaluation — `NotificationAccessService` (NT-D4, BR1)
+Mirrors `EffectivePermissionService.LoadAsync` (`EffectivePermissionService.cs:34-97`) with the same queries plus `StartAt`/`GrantedAt`; cached in `IMemoryCache` by (membershipId, accessVersion), 5-min TTL. Produces (key, since) pairs for the ~17 catalogue codes + announcement keys:
+- base since = max(membership.CreatedAt, assignment.StartAt, RolePermission.GrantedAt);
+- company role + CompanyWide membership (or Administrator) → code in `wideCodes`, matched via `PermissionCode` (all branch keys, `:company`, `:any`);
+- company role + AssignedBranches membership, or branch role at B with active allocation to an active branch → `p:code:b:B` with since max(base, allocation.StartAt), plus `p:code:any` (same rule as `StockTransferService.cs:878`, `StockVisibility.cs:88`);
+- earliest since wins for duplicate keys; ended assignments ignored; a re-grant has a new StartAt so older items stay hidden. Keys are bucketed by since (typically 1–5 buckets).
+
+### Read-time visibility query (single statement; LINQ with bucket OR, also runs on InMemory)
+```sql
+SELECT n.* FROM "Notifications" n
+WHERE n."CompanyId"=@c AND n."PublishedAt" <= now() AND n."RevokedAt" IS NULL
+  AND (n."IsOpen" OR n."PublishedAt" >= now() - @retentionDays * interval '1 day')
+  AND (n."ExpiresAt" IS NULL OR n."ExpiresAt" > now())
+  AND n."ActorUserId" IS DISTINCT FROM @me AND NOT (@me = ANY(n."ExcludedUserIds"))
+  AND n."PublishedAt" > @readAllBefore                                            -- bell only
+  AND NOT EXISTS (SELECT 1 FROM "NotificationReads" r WHERE r."UserId"=@me AND r."NotificationId"=n."Id")  -- bell only
+  AND EXISTS (SELECT 1 FROM "NotificationAudiences" a WHERE a."CompanyId"=@c AND a."NotificationId"=n."Id" AND (
+        (a."PermissionCode" = ANY(@wideCodes) AND a."PublishedAt" >= @wideSince)
+     OR (a."AudienceKey" = ANY(@keys1) AND a."PublishedAt" >= @since1) OR ...))
+ORDER BY n."IsOpen" DESC, n."PublishedAt" DESC, n."Id" DESC LIMIT @take OFFSET @skip;
+```
+- Unread count: same predicate, LIMIT 100, count; badge "99+" above 99.
+- Pending actions: drop the read/watermark lines, add `IsOpen`, group by ActionType (NT-D43/D45).
+- Expected cost (50 branches, 500 users, 200k rows, ~600k audience rows): branch user with 10–30 keys < 10 ms; company-wide admin uses ~15 wide codes; worst case (admin who never reads) ~100–300 ms to sort, count bounded by LIMIT 100; read-all makes it cheap again.
+
+### Write side
+- `Sellora.Domain/Abstractions/INotificationPublisher.cs`: `PublishAsync(NotificationEvent e, ct)` stages rows only, never SaveChanges (like `AuditLog.Append`, `AuditLog.cs:29-48`); `CloseActionsAsync(Guid subjectId, IReadOnlyCollection<string> actionTypes, ct)` uses tracked updates (InMemory can't `ExecuteUpdate`).
+- `NotificationEvent`: Type, Category, Kind, Priority, RequiredPermissions, AudienceBranches (`IReadOnlyList<Guid?>`, null = company-level), AnyHolder, LabelBranchId, Document (Type, Id, No), SubjectId, ActionType, Payload, ExcludedUserIds, DedupKey.
+- `Infrastructure/Services/NotificationPublisher.cs` (scoped): **no-op when `MembershipId` is null** — seeder (`Program.cs:148-164`), startup migrations, jobs, platform reset (AC20). Actor name = FirstName + LastName, fallback Username; ActorBranch = active branch name. Pre-checks existing open action / DedupKey so a retry never hits a unique-violation 500. Idempotent retries already return before writes (`Idempotency.FindAsync`, `StockLocks.cs:91-135`; `TransitionAsync` `alreadyDone`, `StockTransferService.cs:346,368`), so NT-D16 needs no extra key.
+
+Hook points (all before the existing `SaveChangesAsync`, same transaction):
+| Area | Hook | Raises / closes |
+|---|---|---|
+| Transfers | `StockTransferService.TransitionAsync` after `Audit(...)` (`:372`), switched on `auditAction` — covers Submit, RequesterApprove, RequesterReject, Approve, Reject, Cancel, Close | Submit opens `transfer.approve-request` (dest, ApproveRequest) or `transfer.approve` (source, Approve), excluding creator/submitter when `RequireApprovalSeparation`. RequesterApprove closes level 1, FYI, opens `transfer.approve` (excluding level-1 approver). Approve closes it, opens `transfer.dispatch` (source, Dispatch or Shipments.Plan). Reject/Cancel/Close close all open actions + FYI |
+| Legacy receive | `ReceiveAsync :436`, `ResolveAsync :578` | received / partially received FYI; closes shortage action |
+| Shipments | `ShipmentService` Create `:30`, Allocate `:321`, AssignVehicle `:647`, Load `:840`, Dispatch `:915` | planned / loaded / dispatched FYI; closes `transfer.dispatch` when nothing approved remains undispatched |
+| Consignments | `ConsignmentReceivingService` Arrive `:27`, Record `:75`, Post/Approve `:209/:213`, Reject `:326`, Disposition `:382`, CreateSendBack `:626`, CancelSendBack `:745`, ReceiveSendBack `:773` | `consignment.receive` → `receipt.approve` (approval mode) → `shortage.resolve` (Resolve); rejected receipt reopens `consignment.receive`; send-back opens/closes `sendback.receive`; catalogue FYIs |
+| Purchases | `PurchaseService` Create `:15`, UpdateHeader `:179`, AddPayment `:199` (PartiallyPaid vs Paid from resulting status), AddRefund `:346`, ReversePayment `:397`, CreateReturn `:434`, Cancel `:683` | branch = `PurchaseOrder.BranchId` |
+| Pricing | `PricingService.SetPriceAsync :10` (before SaveChanges `:61`) | old → new; AnyHolder; Sales.View or Inventory.Price |
+| Tax | `TaxComponentService :16/:34/:75`; `TaxProfileService :25/:63/:86/:129` (version + effective date); `TaxAssignmentService :19/:57`, `:76` as one grouped item | not `SeedStandardAsync :108` (seeding) |
+| Products | `ProductService :31/:78/:127`; `ProductCategoryService :27/:41/:69/:83/:103/:119` | Inventory.View, AnyHolder |
+
+**Signal after commit:** `NotificationCommitInterceptor` (scoped `SaveChangesInterceptor` + `IDbTransactionInterceptor`, registered `DependencyInjection.cs:28`). SavingChanges notes added/modified Notification rows; SavedChanges flushes when there is no ambient transaction; otherwise TransactionCommitted flushes and TransactionRolledBack discards (AC31). Flush posts (companyId, ids) to a singleton `Channel`; hosted `NotificationDispatchService` sends at most one `refresh()` per company per 2 s via `IHubContext<NotificationsHub>` (behind `INotificationSignal`), and in N5 also sends push. Existing services need no commit callbacks.
+
+**N4 job:** `NotificationMaintenanceService : BackgroundService` (first hosted service), registered in `Program.cs` near `:108`. Triggers: hourly `PeriodicTimer`, or a non-blocking "poke" from a small post-auth middleware (in-memory `NextCheckAt`, AC45). Takes `pg_try_advisory_lock(hashtext('sellora:job:notifications-cleanup'))` on a dedicated connection, unlocks in `finally` (AC46); skips if `LastCompletedAt` < 24 h unless the timer run is due. Deletes non-open rows past retention, recalled or expired, in batches of 1,000 until 0 rows or a 60 s budget (AC47); audiences/reads cascade. In N3 the same timer releases due scheduled announcements (`SignalSentAt`).
+
+### Migration plan
+One additive migration per slice, each with a real `Down()`; none for N2.
+1. N1 `AddNotifications` — Notifications, NotificationAudiences, NotificationReads, NotificationReadStates + indexes/CKs. No backfill (NT-D4).
+2. N3 `AddAnnouncements` — Announcements, AnnouncementTargets, `Notifications.Announce` permission row (`ON CONFLICT DO NOTHING`, precedent `20261126104529_AddTransferRequesterApproval.cs:105-117`).
+3. N4 `AddNotificationRetention` — BusinessSettings column (default 90 + CK) and MaintenanceJobRuns + seed.
+4. N5 `AddPushSubscriptions`.
+
+Validation SQL (expect 0 rows unless noted):
+```sql
+SELECT count(*) FROM "BusinessSettings" WHERE "NotificationRetentionDays" <> 90;            -- 0
+SELECT 1 FROM "Permissions" WHERE "Code"='Notifications.Announce';                         -- 1 row
+SELECT "CompanyId","ActionType","SubjectId" FROM "Notifications" WHERE "IsOpen" GROUP BY 1,2,3 HAVING count(*)>1;
+SELECT n."Id" FROM "Notifications" n WHERE NOT EXISTS (SELECT 1 FROM "NotificationAudiences" a WHERE a."NotificationId"=n."Id");
+SELECT a."NotificationId" FROM "NotificationAudiences" a JOIN "Notifications" n ON n."Id"=a."NotificationId"
+ WHERE a."PublishedAt"<>n."PublishedAt" OR a."CompanyId"<>n."CompanyId";
+```
+Release per D10: snapshot → idempotent script → validation → deploy.
+
+### Design questions (resolved — accepted as recommended, NT-D47–NT-D57)
+- DQ1: Master and price events have no branch. Should branch-level `Sales.View` / `Inventory.View` holders see them (via `p:code:any`)? **Recommend yes** — master data is company-wide and they can already read it. Tax.*, Inventory.Price and StockTransfers.Resolve are company-only codes, so those items (incl. the shortage action) reach company-level holders only.
+- DQ2: Do Administrators / company-wide members count as recipients of a branch-targeted announcement? **Recommend yes** ("users whose access includes the branch", consistent with BR1).
+- DQ3: Retention bounds. **Recommend 7–365 days.**
+- DQ4: No bulk price endpoint exists (only `SetPriceAsync`). **Recommend** defining the grouped-payload contract now and wiring it when a bulk endpoint lands; `TaxAssignmentService.ClearRedundantOverridesAsync` raises one grouped item.
+- DQ5: Which events go to Web Push? **Recommend Action items and announcements only**, generic text ("Sellora: a transfer needs your approval").
+- DQ6: Payment/refund/return events are visible to any-of `Purchase.Pay` / `Refund` / `Return`. **Recommend** their payloads carry document/payment amounts but never unit or average cost (NT-D36).
+- DQ7: Announcement edit. **Recommend none** — recall and resend.
+- DQ8: Role-permission edits reach notifications within the existing 5-minute permission cache window (`EffectivePermissionService.cs:11`). **Recommend accept.**
+- DQ9: `NotificationAccessService` duplicates rules of `EffectivePermissionService`. **Mitigation:** a parity test against `EffectivePermissionSet.HasAtBranch`, plus Postgres integration tests for the bucketed SQL and advisory lock.
+- DQ10: Scheduled announcements in N3 (before the N4 timer) become visible at read time but get no live refresh/push until N4. **Recommend accept** — polling covers it.
+- DQ11: N5 needs a new NuGet dependency for Web Push (`WebPush` or `Lib.Net.Http.WebPush`). **Approve?**
 
 ## API contract
-_To be filled in the design phase._
+Bell endpoints: `[Authorize]` (authenticated + company context) with the per-item filter; no new view permission. Errors are the existing ProblemDetails; rule violations → `DomainValidationException` → 400.
+
+| Method | Route | Permission | Request | Response | Errors |
+|---|---|---|---|---|---|
+| GET | `/api/v1/notifications?tab=all\|action\|stock\|purchase\|masters\|announcements&page=1&pageSize=50` | auth | — | `PagedResult<NotificationDto>` (total capped at 1000) | 400 bad tab / pageSize > 100 |
+| GET | `/api/v1/notifications/{id}` | auth | — | `NotificationDto` with full payload (bulk `items[]`) | 404 not visible |
+| GET | `/api/v1/notifications/unread-count` | auth | — | `NotificationCountDto(int Unread /*≤100*/, int UnreadActions, DateTimeOffset? Latest)` | — |
+| POST | `/api/v1/notifications/{id}/read` | auth | — | 204, idempotent | 404 not visible |
+| POST | `/api/v1/notifications/read` | auth | `MarkReadRequest(Guid[] Ids)` (≤200; group tick) | 204; invisible ids ignored | 400 |
+| POST | `/api/v1/notifications/read-all` | auth | `ReadAllRequest(DateTimeOffset? UpTo)` (newest PublishedAt the client saw, capped at now) | 204 | — |
+| GET | `/api/v1/notifications/pending-actions` | auth | — | `PendingActionsDto(int Total, Groups[])`; group = `(ActionType, Count, Items ≤5: (NotificationId, DocumentType, DocumentId, DocumentNo, BranchId, BranchName, PublishedAt))` | — |
+| GET | `/api/v1/notifications/{id}/target` | auth | — | `NotificationTargetDto(Status Ok\|NotFound\|NoAccess, DocumentType?, DocumentId?, SwitchToBranchId?)` — always 200 so the UI shows the friendly message (BR17) | 404 if the notification itself is not visible |
+| GET | `/api/v1/announcements?page&pageSize` | Notifications.Announce | — | `PagedResult<AnnouncementDto>` (own; Administrator sees all) | — |
+| GET | `/api/v1/announcements/{id}` | Notifications.Announce | — | `AnnouncementDto` | 404 |
+| POST | `/api/v1/announcements/preview` | Notifications.Announce | `AnnouncementTargetsRequest(Guid[] BranchIds, Guid[] RoleIds)` | `AnnouncementPreviewDto(int RecipientCount)` (sender excluded) | 400 target outside sender's branches |
+| POST | `/api/v1/announcements` + `Idempotency-Key` | Notifications.Announce | `CreateAnnouncementRequest(Title ≤120, Message ≤1000, Priority, BranchIds, RoleIds, ScheduledAt?, ExpiresAt?)` | 201 `AnnouncementDto` | 400 `title`/`message` (length or HTML), `priority`, `branchIds`, `roleIds`, `scheduledAt` (past), `expiresAt` (≤ schedule), `recipients` (0 users); 403 |
+| POST | `/api/v1/announcements/{id}/recall` | Notifications.Announce + sender or Administrator | `RecallRequest(string Reason)` | 200 `AnnouncementDto`, idempotent; sets RevokedAt, audit `announcement.recalled` | 403 / 404 |
+| GET | `/api/v1/push/vapid-public-key` | auth | — | `{ publicKey }` | 404 if push not configured |
+| PUT | `/api/v1/push/subscriptions` | auth | `PushSubscriptionRequest(Endpoint, P256dh, Auth, UserAgent?)` | 204 upsert | 400 |
+| DELETE | `/api/v1/push/subscriptions?endpoint=` | auth | — | 204 (own rows only) | — |
+| GET/PUT | `/api/v1/settings` (existing; PUT requires `Masters.Edit`) | as today | add `NotificationRetentionDays` to `UpdateBusinessSettingsRequest` / `BusinessSettingsDto` | — | 400 `notificationRetentionDays` |
+| WS | `/hubs/notifications` (SignalR, `[Authorize]`) | auth | token via `?access_token=` | joins group `company:{CompanyId}`; server sends `refresh()` with no arguments; client sends nothing | 401 |
+
+DTOs:
+- `NotificationDto(Id, Type, Category, Kind, Priority, PublishedAt, ActorName?, ActorBranchName?, BranchId?, IReadOnlyList<BranchLabelDto> Branches, DocumentType?, DocumentId?, DocumentNo?, GroupKey, ActionType?, IsOpen, JsonElement Payload, PayloadVersion)`.
+- `AnnouncementDto(Id, Title, Message, Priority, SenderName, BranchIds, RoleIds, ScheduledAt?, ExpiresAt?, CreatedAt, RecalledAt?, RecipientCountAtSend?, Status Scheduled|Active|Expired|Recalled)`.
+
+Permission: `new("Notifications.Announce", "Administration", "Announce", "Send, schedule and recall announcements to branches and roles.")` in `PermissionCatalog.cs` (near `:110`), added to `BranchEligibleCodes` (`:16-28`) so branch-level holders work (BR25). Administrator holds it implicitly (`EffectivePermissionSet.cs:32,51`) — no RolePermissions grant (NT-D40).
+Targeting (AC35/36): branch-level holders — BranchIds non-empty and ⊆ branches where they hold the permission; company-level holders — any branches, roles, or roles alone.
 
 ## Decisions
 Recorded from the owner (Alexa) in conversation. Numbers follow the owner's list.
@@ -271,7 +427,7 @@ Recorded from the owner (Alexa) in conversation. Numbers follow the owner's list
 - NT-D35 (OQ1): No MRP field and no cost master exist. Only selling-price changes raise a price notification. No MRP event; no separate cost-change event (cost changes with every purchase, already covered by purchase notifications).
 - NT-D36 (OQ2): `Purchase.View` means "can see cost". No new permission key for now.
 - NT-D37 (OQ3): Selling-price changes go to holders of `Sales.View` or `Inventory.Price`.
-- NT-D38 (OQ4): Value-tiered approvals (FI-D48) narrow recipients: level-1 items to requesting-branch approvers whose tier fits; after level-1, source-branch approvers whose tier fits.
+- NT-D38 (OQ4): Approval items go only to approvers who fit the transfer. FI-D48 has no per-approver value tier (`FitsApproverAsync`/`FitsRequesterApproverAsync` check location/branch fit only; the value threshold only decides whether level 1 is needed). So: level-1 items to `StockTransfers.ApproveRequest` holders at the destination branch; after level 1, `StockTransfers.Approve` holders at the source branch; company-level endpoints → company-level holders only. Users barred by maker-checker (FI-D46) or two-different-approvers (FI-D51) are excluded via `ExcludedUserIds`.
 - NT-D39 (OQ5): Announcement title max 120 characters, message max 1,000 characters, plain text.
 - NT-D40 (OQ6): `Notifications.Announce` is granted to the Administrator role by default. The sender or any Administrator can recall.
 - NT-D41 (OQ7): The sender sees "Will reach N users" before sending; sending to 0 users is blocked.
@@ -280,6 +436,23 @@ Recorded from the owner (Alexa) in conversation. Numbers follow the owner's list
 - NT-D44 (OQ10): The retention setting lives on the company settings page and is editable with `Masters.Edit`.
 - NT-D45 (OQ11): The Pending actions card counts open work regardless of per-user read state; the bell shows only unread items.
 - NT-D46 (OQ12): The announcement sender chooses priority Info or Warning.
+- NT-D47 (DQ1): Master and price events (no branch) are visible to any holder of the required permission, incl. branch-level holders (`p:code:any`). Tax.*, Inventory.Price and StockTransfers.Resolve are company-only codes, so those items reach company-level holders only.
+- NT-D48 (DQ2): Administrators and company-wide members count as recipients of branch-targeted announcements.
+- NT-D49 (DQ3): Retention allowed range 7–365 days (default 90).
+- NT-D50 (DQ4): Grouped bulk-price payload contract defined now; wired when a bulk price endpoint exists. `ClearRedundantOverridesAsync` raises one grouped item.
+- NT-D51 (DQ5): Web Push only for Action items and announcements, with generic text.
+- NT-D52 (DQ6): Payment/refund/return payloads carry document/payment amounts, never unit or average cost.
+- NT-D53 (DQ7): No announcement edit; recall and resend.
+- NT-D54 (DQ8): Role-permission changes reach notifications within the existing 5-minute permission cache window.
+- NT-D55 (DQ9): Parity test between `NotificationAccessService` and `EffectivePermissionSet.HasAtBranch`, plus Postgres integration tests for the visibility SQL and advisory lock.
+- NT-D56 (DQ10): Scheduled announcements before N4 surface through polling only.
+- NT-D57 (DQ11): New NuGet dependency for Web Push approved (`WebPush` or `Lib.Net.Http.WebPush`, chosen in N5).
 
 ## Deployment notes
-_To be filled in the design phase._
+- **VAPID (N5):** settings `Push:VapidPublicKey`, `Push:VapidPrivateKey`, `Push:Subject` (mailto:). Private key as App Service setting `Push__VapidPrivateKey` (Key Vault reference when available), one pair per environment, never committed, never rotated casually (rotation invalidates all subscriptions). No keys → push disabled, `vapid-public-key` 404.
+- **App Service:** enable Web sockets (`az webapp config set --web-sockets-enabled true`). Free tier limits concurrent WebSocket connections; beyond the limit SignalR falls back to Server-Sent Events / long polling and the ~45 s polling still covers it. No Always On on F1: the opportunistic cleanup trigger covers sleep. One instance → no ARR affinity needed; scale-out later needs Azure SignalR Service (`AddSignalR().AddAzureSignalR()`, NT-D28). B1+ recommended (NT-D33).
+- **JWT on the hub:** in `AddJwtBearer` (`Program.cs:54-67`) add `Events.OnMessageReceived` reading `access_token` from the query string only for `/hubs/*`; ensure request logging never records `/hubs` query strings.
+- **CORS** (`Program.cs:94-105`): stay without credentials (client `withCredentials: false` + `accessTokenFactory`); add `X-Requested-With` and `X-SignalR-User-Agent` to `WithHeaders`. Map the hub after `UseAuthorization` (`:229`) so `CompanyContextMiddleware` runs on negotiate/connect.
+- **Static Web Apps** (`frontend/staticwebapp.config.json`): exclude `/manifest.webmanifest`, the service worker files and `/ngsw.json` from `navigationFallback`; `Cache-Control: no-cache` for the worker and `ngsw.json`; mime type `".webmanifest": "application/manifest+json"`. If a CSP is added later, `connect-src` must include the API origin.
+- **Migrations:** four per-slice additive migrations (N1, N3, N4, N5) released per D10 with the validation SQL above.
+- **Work order:** database-engineer (N1 schema) → backend-engineer (access service, publisher, interceptor, endpoints) → frontend-engineer (bell); test-engineer in parallel on parity and visibility tests. N2–N5 follow in slice order.
