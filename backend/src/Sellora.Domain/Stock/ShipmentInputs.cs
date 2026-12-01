@@ -37,7 +37,11 @@ public sealed record ShipmentVehicleInput(
 public sealed record UpdateShipmentVehicleInput(string? DriverName, string? DriverPhone, string? SealNumber);
 
 /// <summary>Allocates <paramref name="Quantity"/> (entered in <paramref name="ProductUnitId"/>) of one request line to the shipment; adds to an existing allocation.</summary>
-public sealed record AllocateShipmentInput(Guid StockTransferLineId, Guid ProductUnitId, decimal Quantity, string? IdempotencyKey = null);
+public sealed record AllocateShipmentInput(Guid StockTransferLineId, Guid ProductUnitId, decimal Quantity, string? IdempotencyKey = null, Guid? ShipmentVehicleId = null);
+
+/// <summary>FI-D56: moves <paramref name="Quantity"/> (in the line's own unit) of an allocation to the consignment of the same destination on
+/// <paramref name="ShipmentVehicleId"/> (null = the destination's unassigned consignment). The reservation follows; the request total is unchanged.</summary>
+public sealed record MoveAllocationInput(Guid? ShipmentVehicleId, decimal Quantity, string? IdempotencyKey = null);
 
 /// <summary>New TOTAL entered quantity (in the allocation's own unit) of a consignment line; 0 cancels the line.</summary>
 public sealed record ChangeAllocationInput(decimal Quantity, string? IdempotencyKey = null);

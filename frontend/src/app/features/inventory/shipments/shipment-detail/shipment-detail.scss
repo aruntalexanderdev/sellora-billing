@@ -33,3 +33,7 @@ td { padding: 8px; border-top: 1px solid var(--color-border); vertical-align: to
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .narrow { width: 90px; display: inline-block; }
 .unit { margin-left: 4px; font-size: 12px; color: var(--color-text-muted); }
+.leg-title { font-size: 13px; font-weight: 650; margin: 18px 0 8px; display: flex; gap: 8px; align-items: baseline; }
+.move-row td { background: var(--color-surface-alt, transparent); }
+.move-row .inline-label { margin-right: 10px; }
+.move-row ui-button { margin-left: 6px; }

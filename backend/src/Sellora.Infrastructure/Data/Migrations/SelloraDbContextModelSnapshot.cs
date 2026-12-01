@@ -515,12 +515,16 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.HasIndex(new[] { "CompanyId", "Status", "DispatchedAt" }, "IX_Consignments_CompanyId_Status_DispatchedAt");
 
-                    b.HasIndex(new[] { "ShipmentId", "DestinationLocationId" }, "IX_Consignments_ShipmentId_Destination_Active")
-                        .IsUnique()
-                        .HasFilter("\"Status\" <> 'Cancelled'");
-
                     b.HasIndex(new[] { "ShipmentId", "ShipmentVehicleId" }, "IX_Consignments_ShipmentId_ShipmentVehicleId")
                         .HasFilter("\"ShipmentVehicleId\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "ShipmentId", "DestinationLocationId" }, "IX_Consignments_Shipment_Destination_Unassigned_Active")
+                        .IsUnique()
+                        .HasFilter("\"Status\" <> 'Cancelled' AND \"ShipmentVehicleId\" IS NULL");
+
+                    b.HasIndex(new[] { "ShipmentId", "DestinationLocationId", "ShipmentVehicleId" }, "IX_Consignments_Shipment_Destination_Vehicle_Active")
+                        .IsUnique()
+                        .HasFilter("\"Status\" <> 'Cancelled' AND \"ShipmentVehicleId\" IS NOT NULL");
 
                     b.ToTable("Consignments", t =>
                         {

@@ -192,7 +192,7 @@ public class ShipmentsController(IShipmentService shipments, SelloraDbContext db
     {
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
         if (!IdempotencyHeader.TryRead(Request, out var key)) return IdempotencyHeader.Invalid(this);
-        var input = new AllocateShipmentInput(request.StockTransferLineId!.Value, request.ProductUnitId!.Value, request.Quantity, key);
+        var input = new AllocateShipmentInput(request.StockTransferLineId!.Value, request.ProductUnitId!.Value, request.Quantity, key, request.ShipmentVehicleId);
         return await RunAsync(async () => await RespondAsync(await shipments.AllocateAsync(id, input, UserId(), HttpContext.TraceIdentifier, ct), ct));
     }
 
@@ -204,6 +204,17 @@ public class ShipmentsController(IShipmentService shipments, SelloraDbContext db
         if (!IdempotencyHeader.TryRead(Request, out var key)) return IdempotencyHeader.Invalid(this);
         return await RunAsync(async () => await RespondAsync(
             await shipments.ChangeAllocationAsync(id, consignmentLineId, new ChangeAllocationInput(request.Quantity, key), UserId(), HttpContext.TraceIdentifier, ct), ct));
+    }
+
+    /// <summary>FI-D56: moves unloaded allocated quantity to the same destination's consignment on another vehicle (Draft / Loading). Header key: Idempotency-Key.</summary>
+    [HttpPost("{id:guid}/allocations/{consignmentLineId:guid}/move")]
+    [Authorize(Policy = "Shipments.Plan")]
+    public async Task<ActionResult<ShipmentDto>> MoveAllocation(Guid id, Guid consignmentLineId, MoveAllocationRequest request, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+        if (!IdempotencyHeader.TryRead(Request, out var key)) return IdempotencyHeader.Invalid(this);
+        return await RunAsync(async () => await RespondAsync(await shipments.MoveAllocationAsync(id, consignmentLineId,
+            new MoveAllocationInput(request.ShipmentVehicleId, request.Quantity, key), UserId(), HttpContext.TraceIdentifier, ct), ct));
     }
 
     [HttpDelete("{id:guid}/allocations/{consignmentLineId:guid}")]

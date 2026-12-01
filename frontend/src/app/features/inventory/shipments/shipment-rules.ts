@@ -655,3 +655,39 @@ export function vehicleTripStateTone(state: 'OnTrip' | 'Loading' | 'Idle' | 'Com
     default: return 'mute';
   }
 }
+
+// ---- FI-D56: one consignment per vehicle ----
+
+/** The vehicle an allocation goes onto by default: the only vehicle of the shipment, else none (the destination's unassigned consignment). */
+export function defaultAllocationLeg(vehicles: readonly { id: string }[]): string | null {
+  return vehicles.length === 1 ? vehicles[0].id : null;
+}
+
+/** Live consignments grouped by vehicle leg in leg order, the unassigned group last (only when it has consignments). */
+export function consignmentsByLeg<C extends { shipmentVehicleId: string | null }, V extends { id: string; sequence: number }>(
+  consignments: readonly C[], vehicles: readonly V[],
+): { leg: V | null; consignments: C[] }[] {
+  const groups: { leg: V | null; consignments: C[] }[] = [...vehicles].sort((a, b) => a.sequence - b.sequence)
+    .map((leg) => ({ leg, consignments: consignments.filter((c) => c.shipmentVehicleId === leg.id) }));
+  const unassigned = consignments.filter((c) => !c.shipmentVehicleId || !vehicles.some((v) => v.id === c.shipmentVehicleId));
+  if (unassigned.length > 0) groups.push({ leg: null, consignments: unassigned });
+  return groups;
+}
+
+/** Why a leg cannot take a consignment (another live consignment of the same destination already rides it), or null when it can. */
+export function legClash<C extends { id: string; consignmentNo: string; status: ConsignmentStatus; destination: { id: string }; shipmentVehicleId: string | null }>(
+  consignment: C, legId: string | null, all: readonly C[],
+): string | null {
+  if (legId === consignment.shipmentVehicleId) return null;
+  const other = all.find((c) => c.id !== consignment.id && c.status !== 'Cancelled' && c.destination.id === consignment.destination.id && c.shipmentVehicleId === legId);
+  return other ? `${other.consignmentNo} already goes to this destination ${legId ? 'on this vehicle' : 'without a vehicle'}` : null;
+}
+
+/** Move quantity (line unit): positive, within the unloaded part, and within the unit's decimals. */
+export function validateMove(qty: number | null, line: { allocatedBaseQty: number; loadedBaseQty: number; conversionFactorToBase: number }, decimals: number): string | null {
+  if (qty === null || !Number.isFinite(qty) || qty <= 0) return 'Enter a quantity greater than zero.';
+  if (!hasAtMostDecimals(qty, decimals)) return decimals === 0 ? 'Use a whole number.' : `Use at most ${decimals} decimal places.`;
+  const movable = round10((line.allocatedBaseQty - line.loadedBaseQty) / line.conversionFactorToBase);
+  if (qty > movable) return line.loadedBaseQty > 0 ? `Only ${movable} is not loaded yet; unload before moving more.` : `Only ${movable} is allocated on this line.`;
+  return null;
+}

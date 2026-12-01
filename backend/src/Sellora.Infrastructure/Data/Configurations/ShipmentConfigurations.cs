@@ -99,8 +99,11 @@ public class ConsignmentConfiguration : IEntityTypeConfiguration<Consignment>
         builder.Property(c => c.CancellationReason).HasMaxLength(300);
 
         builder.HasIndex(c => new { c.CompanyId, c.ConsignmentNo }, "IX_Consignments_CompanyId_ConsignmentNo").IsUnique();
-        // One active consignment per destination per shipment.
-        builder.HasIndex(c => new { c.ShipmentId, c.DestinationLocationId }, "IX_Consignments_ShipmentId_Destination_Active").IsUnique().HasFilter("\"Status\" <> 'Cancelled'");
+        // FI-D56: one live consignment per destination per vehicle leg, and at most one without a leg (two partial indexes: works on any PostgreSQL version).
+        builder.HasIndex(c => new { c.ShipmentId, c.DestinationLocationId, c.ShipmentVehicleId }, "IX_Consignments_Shipment_Destination_Vehicle_Active")
+            .IsUnique().HasFilter("\"Status\" <> 'Cancelled' AND \"ShipmentVehicleId\" IS NOT NULL");
+        builder.HasIndex(c => new { c.ShipmentId, c.DestinationLocationId }, "IX_Consignments_Shipment_Destination_Unassigned_Active")
+            .IsUnique().HasFilter("\"Status\" <> 'Cancelled' AND \"ShipmentVehicleId\" IS NULL");
         builder.HasIndex(c => new { c.CompanyId, c.DestinationLocationId }, "IX_Consignments_CompanyId_DestinationLocationId");
         builder.HasIndex(c => new { c.CompanyId, c.Status, c.DispatchedAt }, "IX_Consignments_CompanyId_Status_DispatchedAt");
         builder.HasIndex(c => new { c.CompanyId, c.DestinationBranchId }, "IX_Consignments_CompanyId_DestinationBranchId").HasFilter("\"DestinationBranchId\" IS NOT NULL");

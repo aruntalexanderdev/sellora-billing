@@ -8,7 +8,7 @@ import { idempotencyHeaders } from '../../../core/idempotency';
 import { primaryLoad } from '../../../core/http/request-context';
 import type {
   AddShipmentVehicleRequest, AllocateShipmentRequest, CreateShipmentRequest, LoadConsignmentRequest, Shipment, ShipmentListItem,
-  ShipmentEligibleVehicle, ShipmentListQuery, UpdateShipmentRequest, UpdateShipmentVehicleRequest } from './shipments.models';
+  ShipmentEligibleVehicle, ShipmentListQuery, UpdateShipmentRequest, UpdateShipmentVehicleRequest, MoveAllocationRequest } from './shipments.models';
 
 const BASE_URL = `${environment.apiBaseUrl}/shipments`;
 export const PERMISSION_VIEW = 'Shipments.View';
@@ -79,6 +79,11 @@ export class ShipmentsService {
 
   allocate(id: string, request: AllocateShipmentRequest, idempotencyKey: string): Observable<Shipment> {
     return this.http.post<Shipment>(`${BASE_URL}/${id}/allocations`, request, { headers: idempotencyHeaders(idempotencyKey) });
+  }
+
+  /** FI-D56: moves unloaded quantity of an allocation line to the same destination's consignment on another vehicle; reservation follows. */
+  moveAllocation(id: string, consignmentLineId: string, request: MoveAllocationRequest, idempotencyKey: string): Observable<Shipment> {
+    return this.http.post<Shipment>(`${BASE_URL}/${id}/allocations/${consignmentLineId}/move`, request, { headers: idempotencyHeaders(idempotencyKey) });
   }
 
   /** New TOTAL quantity in the allocation's unit; 0 cancels the line. */
