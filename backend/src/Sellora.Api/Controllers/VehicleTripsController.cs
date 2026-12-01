@@ -47,23 +47,28 @@ public class VehicleTripsController(SelloraDbContext db, IEffectivePermissionSer
         var open = new[] { ShipmentStatus.Draft, ShipmentStatus.Loading, ShipmentStatus.ReadyToDispatch, ShipmentStatus.Dispatched, ShipmentStatus.PartiallyDelivered };
 
         // Projected in SQL: legs, and per stop only line / product counts (no line rows are loaded).
-        var shipments = await db.Shipments.AsNoTracking()
-            .Where(s => sources.Contains(s.SourceLocationId) && s.Status != ShipmentStatus.Cancelled
-                && (open.Contains(s.Status) || (s.DispatchedAt != null && s.DispatchedAt >= since)))
-            .Select(s => new
-            {
-                s.Id, s.ShipmentNo, s.Status, s.SourceLocationId, s.PlannedDispatchDate, s.DispatchedAt,
-                Legs = s.Vehicles.Select(v => new { v.Id, v.VehicleId, v.ExternalVehicleNumber, v.ExternalDescription, v.DriverName, v.DriverPhone, v.SealNumber }).ToList(),
-                Stops = s.Consignments.Where(c => c.Status != ConsignmentStatus.Cancelled && c.ShipmentVehicleId != null)
-                    .Select(c => new
-                    {
-                        c.Id, c.ConsignmentNo, c.Status, c.DestinationLocationId, c.DestinationBranchId, c.ExpectedArrivalAt, c.ArrivedAt, c.ShipmentVehicleId,
-                        LineCount = c.Lines.Count(l => l.Status == ConsignmentLineStatus.Active),
-                        ProductCount = c.Lines.Where(l => l.Status == ConsignmentLineStatus.Active).Select(l => l.ProductId).Distinct().Count(),
-                    }).ToList(),
-            })
-            .AsSplitQuery()
+        var shipments = await Project(db.Shipments.AsNoTracking()
+                .Where(s => sources.Contains(s.SourceLocationId) && s.Status != ShipmentStatus.Cancelled
+                    && (open.Contains(s.Status) || (s.DispatchedAt != null && s.DispatchedAt >= since))))
             .ToListAsync(ct);
+
+        // FI-D57: a return leg riding back on a visible outbound leg's van is listed only when the caller reads the return itself (the first query, by its
+        // source); one the caller cannot read only marks the van "away on return" - no number, driver, stops or counts (FI-D32).
+        var legIds = shipments.SelectMany(x => x.Legs).Select(l => l.Id).ToList();
+        var loaded = shipments.Select(x => x.Id).ToHashSet();
+        var awayLegs = new HashSet<Guid>();
+        if (legIds.Count > 0)
+        {
+            var hidden = await db.Shipments.AsNoTracking().IgnoreQueryFilters([BranchQueryFilter.Name])
+                .Where(s => s.ReturnOfShipmentVehicleId != null && legIds.Contains(s.ReturnOfShipmentVehicleId.Value) && !loaded.Contains(s.Id)
+                    && (s.Status == ShipmentStatus.Draft || s.Status == ShipmentStatus.Loading || s.Status == ShipmentStatus.ReadyToDispatch
+                        || s.Consignments.Any(c => c.Status == ConsignmentStatus.InTransit && c.ArrivedAt == null)))
+                .Select(s => s.ReturnOfShipmentVehicleId!.Value).ToListAsync(ct);
+            awayLegs.UnionWith(hidden);
+        }
+        var returnNos = await ShipmentReads.ReturnOfNumbersAsync(db, shipments.Where(x => x.ReturnOf != null).Select(x => x.Id), ct);
+        var awayKeys = shipments.SelectMany(x => x.Legs).Where(l => awayLegs.Contains(l.Id))
+            .Select(l => l.VehicleId is { } v ? v.ToString() : "ext:" + (l.ExternalVehicleNumber ?? "?").Trim().ToUpperInvariant()).ToHashSet();
 
         // Own-fleet vehicles the caller may see: central ones, and those assigned to a branch the caller reads shipments of.
         var companyId = db.CompanyContext.RequireCompanyId();
@@ -82,11 +87,11 @@ public class VehicleTripsController(SelloraDbContext db, IEffectivePermissionSer
             {
                 var stops = s.Stops.Where(c => c.ShipmentVehicleId == leg.Id).OrderBy(c => c.ConsignmentNo, StringComparer.Ordinal)
                     .Select(c => new VehicleTripStopDto(c.Id, c.ConsignmentNo, c.Status, lookups.Location(c.DestinationLocationId), lookups.Branch(c.DestinationBranchId),
-                        c.ExpectedArrivalAt, c.ArrivedAt, ShipmentReads.IsLate(c.Status, c.ArrivedAt, c.ExpectedArrivalAt, now), c.LineCount, c.ProductCount))
+                        c.ExpectedArrivalAt, c.ArrivedAt, ShipmentReads.IsLate(c.Status, c.ArrivedAt, c.ExpectedArrivalAt, now), c.LineCount, c.ProductCount, c.CratesOut, c.CratesBack))
                     .ToList();
                 var legState = LegState(s.Status, stops);
                 var trip = new VehicleTripDto(leg.Id, s.Id, s.ShipmentNo, s.Status, legState, lookups.Location(s.SourceLocationId),
-                    leg.DriverName, leg.DriverPhone, leg.SealNumber, s.PlannedDispatchDate, s.DispatchedAt, stops);
+                    leg.DriverName, leg.DriverPhone, leg.SealNumber, s.PlannedDispatchDate, s.DispatchedAt, stops, s.ReturnOf is null ? null : returnNos.GetValueOrDefault(s.Id) ?? "");
 
                 string key;
                 if (leg.VehicleId is { } vid && fleet.TryGetValue(vid, out var v))
@@ -117,9 +122,11 @@ public class VehicleTripsController(SelloraDbContext db, IEffectivePermissionSer
             var active = trips.Where(t => t.State != Completed)
                 .OrderBy(t => t.State == OnTrip ? 0 : 1).ThenByDescending(t => t.DispatchedAt).ThenBy(t => t.ShipmentNo, StringComparer.Ordinal).ToList();
             var recent = trips.Where(t => t.State == Completed).OrderByDescending(t => t.DispatchedAt).Take(RecentPerVehicle).ToList();
-            var vehicleState = active.Any(t => t.State == OnTrip) ? OnTrip : active.Count > 0 ? Loading : Idle;
+            // A van loading its return at a branch is away from home: on the road too.
+            var away = awayKeys.Contains(g.Key);
+            var vehicleState = away || active.Any(t => t.State == OnTrip || t.ReturnOfShipmentNo is not null) ? OnTrip : active.Count > 0 ? Loading : Idle;
             return new VehicleTripBoardItemDto(g.Key, vehicleId, number, name, type, external, branch is null ? null : lookups.Branch(branch),
-                vehicleState, active, recent);
+                vehicleState, active, recent, away);
         });
 
         if (which is not null) items = items.Where(i => string.Equals(i.State, which, StringComparison.OrdinalIgnoreCase));
@@ -138,6 +145,21 @@ public class VehicleTripsController(SelloraDbContext db, IEffectivePermissionSer
             .ThenBy(i => i.VehicleNumber, StringComparer.OrdinalIgnoreCase)
             .ToList());
     }
+
+    private sealed record TripLegRow(Guid Id, Guid? VehicleId, string? ExternalVehicleNumber, string? ExternalDescription, string? DriverName, string? DriverPhone, string? SealNumber);
+    private sealed record TripStopRow(Guid Id, string ConsignmentNo, ConsignmentStatus Status, Guid DestinationLocationId, Guid? DestinationBranchId,
+        DateTimeOffset? ExpectedArrivalAt, DateTimeOffset? ArrivedAt, Guid? ShipmentVehicleId, int LineCount, int ProductCount, int? CratesOut, int? CratesBack);
+    private sealed record TripShipmentRow(Guid Id, string ShipmentNo, ShipmentStatus Status, Guid SourceLocationId, DateOnly? PlannedDispatchDate,
+        DateTimeOffset? DispatchedAt, Guid? ReturnOf, List<TripLegRow> Legs, List<TripStopRow> Stops);
+
+    private static IQueryable<TripShipmentRow> Project(IQueryable<Shipment> query) => query
+        .Select(s => new TripShipmentRow(s.Id, s.ShipmentNo, s.Status, s.SourceLocationId, s.PlannedDispatchDate, s.DispatchedAt, s.ReturnOfShipmentVehicleId,
+            s.Vehicles.Select(v => new TripLegRow(v.Id, v.VehicleId, v.ExternalVehicleNumber, v.ExternalDescription, v.DriverName, v.DriverPhone, v.SealNumber)).ToList(),
+            s.Consignments.Where(c => c.Status != ConsignmentStatus.Cancelled && c.ShipmentVehicleId != null)
+                .Select(c => new TripStopRow(c.Id, c.ConsignmentNo, c.Status, c.DestinationLocationId, c.DestinationBranchId, c.ExpectedArrivalAt, c.ArrivedAt,
+                    c.ShipmentVehicleId, c.Lines.Count(l => l.Status == ConsignmentLineStatus.Active),
+                    c.Lines.Where(l => l.Status == ConsignmentLineStatus.Active).Select(l => l.ProductId).Distinct().Count(), c.CratesOut, c.CratesBack)).ToList()))
+        .AsSplitQuery();
 
     internal static string LegState(ShipmentStatus shipment, IReadOnlyList<VehicleTripStopDto> stops)
     {

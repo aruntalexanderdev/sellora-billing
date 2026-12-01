@@ -14,6 +14,9 @@
   <div class="status-row">
     <ui-badge [text]="statusText(s.status)" [tone]="tone(s.status)" />
     <span class="muted">{{ s.branch.code || s.branch.name || 'Company' }}</span>
+    @if (s.returnOf; as r) {
+      <ui-badge [text]="'Return of ' + r.shipmentNo + (r.vehicleLabel ? ' · ' + r.vehicleLabel : '')" tone="info" data-testid="return-of" />
+    }
   </div>
 
   @if (actionError(); as e) {
@@ -124,6 +127,14 @@
               }
             </select>
           </label>
+        }
+        @if (cratesEditable()) {
+          <label class="inline-label">Crates out
+            <input type="number" min="0" step="1" class="field-input narrow" [attr.data-testid]="'crates-' + c.consignmentNo" [value]="c.cratesOut ?? ''" [disabled]="busy()"
+              (change)="setCratesOut(c, $any($event.target).value)" />
+          </label>
+        } @else if (crates(c); as text) {
+          <span class="sub" [attr.data-testid]="'crates-text-' + c.consignmentNo">Crates {{ text }}</span>
         }
         @if (etaEditable(c)) {
           <label class="inline-label">Expected arrival

@@ -18,7 +18,7 @@ import { ShipmentAllocatePanel } from '../shipment-allocate-panel/shipment-alloc
 import { ShipmentForm } from '../shipment-form/shipment-form';
 import { ShipmentVehiclesPanel } from '../shipment-vehicles-panel/shipment-vehicles-panel';
 import {
-  activeLines, arrivalBadge, consignmentsByLeg, legClash, validateMove, canChangeExpectedArrival, fromLocalInput, shortDateTime, toLocalInput, consignmentStatusTone, liveConsignments, missingLegs, modeLabel, plannerProblemMessage, referenceLabel, shipmentCapabilities,
+  activeLines, arrivalBadge, canEditLeg, cratesSummary, parseCrates, consignmentsByLeg, legClash, validateMove, canChangeExpectedArrival, fromLocalInput, shortDateTime, toLocalInput, consignmentStatusTone, liveConsignments, missingLegs, modeLabel, plannerProblemMessage, referenceLabel, shipmentCapabilities,
   shipmentStatusLabel, shipmentStatusTone, validateAllocationTotal, vehicleLabel, TRANSPORT_VIA_LABELS,
 } from '../shipment-rules';
 import type { Consignment, ConsignmentLine, Shipment } from '../shipments.models';
@@ -226,6 +226,26 @@ export class ShipmentDetail implements OnInit {
     const iso = fromLocalInput(value);
     if ((iso ?? null) === (c.expectedArrivalAt ?? null)) return;
     this.run(this.service.setExpectedArrival(s.id, c.id, iso), iso ? 'Expected arrival saved.' : 'Expected arrival cleared.');
+  }
+
+  // ---- FI-D57 crates out (source, until dispatch) ----
+
+  readonly crates = (c: Consignment) => cratesSummary(c);
+  readonly cratesEditable = computed(() => {
+    const s = this.shipment();
+    return !!s && canEditLeg(s.status) && (this.auth.hasPermission('Shipments.Plan') || this.auth.hasPermission('Shipments.Load'));
+  });
+
+  setCratesOut(c: Consignment, raw: string): void {
+    const s = this.shipment();
+    if (!s || this.busy()) return;
+    const { value, error } = parseCrates(raw);
+    if (error) {
+      this.actionError.set(error);
+      return;
+    }
+    if ((c.cratesOut ?? null) === value) return;
+    this.run(this.service.setCratesOut(s.id, c.id, value), 'Crates saved.');
   }
 
   // ---- FI-D56 split across vehicles ----

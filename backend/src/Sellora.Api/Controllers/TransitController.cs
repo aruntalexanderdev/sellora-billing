@@ -104,7 +104,7 @@ public class TransitController(SelloraDbContext db, IEffectivePermissionService 
             .Select(x => new
             {
                 x.c.Id, x.c.ConsignmentNo, x.c.Status, x.c.DestinationLocationId, x.c.DestinationBranchId, x.c.DispatchedAt,
-                x.c.ShipmentVehicleId, x.c.ExpectedArrivalAt, x.c.ArrivedAt,
+                x.c.ShipmentVehicleId, x.c.ExpectedArrivalAt, x.c.ArrivedAt, x.c.CratesOut, x.c.CratesBack, x.s.ReturnOfShipmentVehicleId,
                 ShipmentId = x.s.Id, x.s.ShipmentNo, ShipmentStatus = x.s.Status, x.s.TransportMode, x.s.TransportReference, x.s.SourceLocationId,
             }).ToListAsync(ct);
 
@@ -118,6 +118,7 @@ public class TransitController(SelloraDbContext db, IEffectivePermissionService 
 
         var legs = await TripReads.LegsAsync(db, rows.Where(r => r.ShipmentVehicleId != null).Select(r => r.ShipmentVehicleId!.Value), ct);
         var now = DateTimeOffset.UtcNow;
+        var returnOf = await ShipmentReads.ReturnOfNumbersAsync(db, rows.Where(r => r.ReturnOfShipmentVehicleId != null).Select(r => r.ShipmentId), ct);
 
         var items = rows.Select(r =>
         {
@@ -141,7 +142,8 @@ public class TransitController(SelloraDbContext db, IEffectivePermissionService 
                 }).ToList(),
                 r.ShipmentVehicleId is { } legId && legs.TryGetValue(legId, out var leg) ? leg : null,
                 r.ExpectedArrivalAt, r.ArrivedAt,
-                ShipmentReads.IsLate(r.Status, r.ArrivedAt, r.ExpectedArrivalAt, now));
+                ShipmentReads.IsLate(r.Status, r.ArrivedAt, r.ExpectedArrivalAt, now),
+                r.CratesOut, r.CratesBack, returnOf.GetValueOrDefault(r.ShipmentId));
         }).ToList();
         return Ok(new PagedResult<TransitItemDto>(items, total, page, pageSize));
     }

@@ -43,6 +43,7 @@
           <div class="trip" data-testid="active-trip">
             <div class="trip-head">
               <a [routerLink]="['/inventory/shipments', t.shipmentId]" data-testid="trip-shipment">{{ t.shipmentNo }}</a>
+              @if (t.returnOfShipmentNo) {<span class="return-tag" data-testid="trip-return">Return of {{ t.returnOfShipmentNo }}</span>}
               <ui-badge [text]="stateLabels[t.state]" [tone]="stateTone(t.state)" />
             </div>
             <div class="sub">
@@ -64,6 +65,7 @@
                     <div class="sub">
                       {{ st.lineCount }} line{{ st.lineCount === 1 ? '' : 's' }} · {{ st.productCount }} product{{ st.productCount === 1 ? '' : 's' }}
                       · expected {{ when(st.expectedArrivalAt) }}@if (st.arrivedAt) { · arrived {{ when(st.arrivedAt) }} }
+                      @if (crates(st); as text) { · crates {{ text }} }
                     </div>
                   </li>
                 }
@@ -72,7 +74,9 @@
           </div>
         }
 
-        @if (v.active.length === 0) {
+        @if (v.awayOnReturn) {
+          <p class="sub" data-testid="away-on-return">Away on a return trip for another branch.</p>
+        } @else if (v.active.length === 0) {
           <p class="sub muted" data-testid="no-active">No current trip.</p>
         }
 

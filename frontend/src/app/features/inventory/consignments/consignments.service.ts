@@ -40,6 +40,11 @@ export class ConsignmentsService {
     return this.http.post<ConsignmentDetail>(`${BASE_URL}/${id}/arrive`, null);
   }
 
+  /** FI-D57: crates / empties handed back to the driver at the destination (null clears); answers the detail. */
+  setCratesBack(id: string, cratesBack: number | null): Observable<ConsignmentDetail> {
+    return this.http.put<ConsignmentDetail>(`${BASE_URL}/${id}/crates-back`, { cratesBack });
+  }
+
   receipts(id: string): Observable<ConsignmentReceipt[]> {
     return this.http.get<ConsignmentReceipt[]>(`${BASE_URL}/${id}/receipts`);
   }

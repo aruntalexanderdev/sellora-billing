@@ -177,3 +177,43 @@ describe('ConsignmentDetailPage arrival (FI-D53)', () => {
     expect(render(inTransit(), []).querySelector('[data-testid="arrive-actions"]')).toBeNull();
   });
 });
+
+describe('ConsignmentDetailPage return leg and crates (FI-D57)', () => {
+  const arrivedAt = { userId: 'u', userName: 'Gate', at: '2026-11-16T12:30:00Z' };
+
+  it('loads a return on this van and opens the new shipment', async () => {
+    const { ShipmentsService } = await import('../../shipments/shipments.service');
+    const { Router } = await import('@angular/router');
+    const createReturnLeg = vi.fn(() => of({ id: 'ret1', shipmentNo: 'SHP-0099' }));
+    TestBed.overrideProvider(ShipmentsService, { useValue: { createReturnLeg } });
+    const el = render(inTransit({ arrived: arrivedAt }), ['StockTransfers.Receive', 'Shipments.Plan']);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    (el.querySelector('[data-testid="act-return"] button') as HTMLButtonElement).click();
+    expect(createReturnLeg).toHaveBeenCalledWith('c1', expect.any(String));
+    expect(navigate).toHaveBeenCalledWith(['/inventory/shipments', 'ret1']);
+  });
+
+  it('links an existing return instead of offering a new one, and hides it before arrival or without Plan', () => {
+    let el = render(inTransit({ arrived: arrivedAt, returnShipmentId: 'ret1', returnShipmentNo: 'SHP-0099' }), ['Shipments.Plan']);
+    expect(el.querySelector('[data-testid="return-link"]')?.textContent).toContain('SHP-0099');
+    expect(el.querySelector('[data-testid="return-actions"]')).toBeNull();
+    TestBed.resetTestingModule();
+    el = render(inTransit(), ['Shipments.Plan']);
+    expect(el.querySelector('[data-testid="return-actions"]')).toBeNull();
+    TestBed.resetTestingModule();
+    el = render(inTransit({ arrived: arrivedAt }), ['StockTransfers.Receive']);
+    expect(el.querySelector('[data-testid="return-actions"]')).toBeNull();
+  });
+
+  it('shows crates and lets the receiver record crates back', () => {
+    const setCratesBack = vi.fn(() => of(inTransit({ cratesOut: 10, cratesBack: 8 })));
+    const el = render(inTransit({ cratesOut: 10 }), ['StockTransfers.Receive'], [], { setCratesBack });
+    expect(el.querySelector('[data-testid="crates"]')?.textContent).toContain('out 10');
+    const input = el.querySelector('[data-testid="crates-back"]') as HTMLInputElement;
+    input.value = '8';
+    input.dispatchEvent(new Event('change'));
+    el.fixture.detectChanges();
+    expect(setCratesBack).toHaveBeenCalledWith('c1', 8);
+    expect(el.querySelector('[data-testid="crates"]')?.textContent).toContain('short 2');
+  });
+});

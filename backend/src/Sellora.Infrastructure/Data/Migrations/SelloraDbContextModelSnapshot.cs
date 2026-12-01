@@ -450,6 +450,12 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<int?>("CratesBack")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("CratesOut")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -529,6 +535,8 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.ToTable("Consignments", t =>
                         {
                             t.HasCheckConstraint("CK_Consignments_Arrived_Valid", "(\"ArrivedAt\" IS NULL OR \"DispatchedAt\" IS NOT NULL) AND (\"ArrivedAt\" IS NULL) = (\"ArrivedByUserId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_Consignments_Crates_NonNegative", "(\"CratesOut\" IS NULL OR \"CratesOut\" >= 0) AND (\"CratesBack\" IS NULL OR \"CratesBack\" >= 0)");
 
                             t.HasCheckConstraint("CK_Consignments_Status_Cancellation", "(\"Status\" = 'Cancelled') = (\"CancelledAt\" IS NOT NULL) AND (\"CancelledAt\" IS NULL) = (\"CancelledByUserId\" IS NULL) AND (\"CancellationReason\" IS NULL OR \"Status\" = 'Cancelled')");
 
@@ -3637,6 +3645,9 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<Guid?>("ReturnOfShipmentVehicleId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("ShipmentNo")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -3680,6 +3691,8 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.HasIndex("UpdatedByUserId");
 
+                    b.HasIndex("CompanyId", "ReturnOfShipmentVehicleId");
+
                     b.HasIndex(new[] { "CompanyId", "BranchId", "CreatedAt" }, "IX_Shipments_CompanyId_BranchId_CreatedAt");
 
                     b.HasIndex(new[] { "CompanyId", "ShipmentNo" }, "IX_Shipments_CompanyId_ShipmentNo")
@@ -3688,6 +3701,10 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.HasIndex(new[] { "CompanyId", "SourceLocationId" }, "IX_Shipments_CompanyId_SourceLocationId");
 
                     b.HasIndex(new[] { "CompanyId", "Status" }, "IX_Shipments_CompanyId_Status");
+
+                    b.HasIndex(new[] { "ReturnOfShipmentVehicleId" }, "IX_Shipments_ReturnOfShipmentVehicleId_Live")
+                        .IsUnique()
+                        .HasFilter("\"ReturnOfShipmentVehicleId\" IS NOT NULL AND \"Status\" <> 'Cancelled'");
 
                     b.ToTable("Shipments", t =>
                         {
@@ -3747,8 +3764,6 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
-
-                    b.HasAlternateKey("CompanyId", "Id");
 
                     b.HasAlternateKey("ShipmentId", "Id")
                         .HasName("AK_ShipmentVehicles_ShipmentId_Id");
@@ -7214,6 +7229,13 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_Shipments_Branches_BranchId");
+
+                    b.HasOne("Sellora.Domain.Entities.ShipmentVehicle", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ReturnOfShipmentVehicleId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_Shipments_ShipmentVehicles_ReturnOf");
 
                     b.HasOne("Sellora.Domain.Entities.StockLocation", null)
                         .WithMany()

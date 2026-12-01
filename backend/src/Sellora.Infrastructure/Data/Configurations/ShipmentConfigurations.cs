@@ -27,6 +27,9 @@ public class ShipmentConfiguration : IEntityTypeConfiguration<Shipment>
         builder.HasIndex(s => new { s.CompanyId, s.Status }, "IX_Shipments_CompanyId_Status");
         builder.HasIndex(s => new { s.CompanyId, s.BranchId, s.CreatedAt }, "IX_Shipments_CompanyId_BranchId_CreatedAt");
         builder.HasIndex(s => new { s.CompanyId, s.SourceLocationId }, "IX_Shipments_CompanyId_SourceLocationId");
+        // FI-D57: one live return leg per outbound vehicle leg.
+        builder.HasIndex(s => s.ReturnOfShipmentVehicleId, "IX_Shipments_ReturnOfShipmentVehicleId_Live")
+            .IsUnique().HasFilter("\"ReturnOfShipmentVehicleId\" IS NOT NULL AND \"Status\" <> 'Cancelled'");
 
         // MATCH SIMPLE: a NULL BranchId (company-level source) skips the check.
         builder.HasOne<Branch>().WithMany().HasForeignKey(s => new { s.CompanyId, s.BranchId })
@@ -35,6 +38,9 @@ public class ShipmentConfiguration : IEntityTypeConfiguration<Shipment>
         builder.HasOne<StockLocation>().WithMany().HasForeignKey(s => new { s.CompanyId, s.SourceLocationId })
             .HasPrincipalKey(l => new { l.CompanyId, l.Id }).OnDelete(DeleteBehavior.Restrict)
             .HasConstraintName("FK_Shipments_StockLocations_Source");
+        builder.HasOne<ShipmentVehicle>().WithMany().HasForeignKey(s => new { s.CompanyId, s.ReturnOfShipmentVehicleId })
+            .HasPrincipalKey(v => new { v.CompanyId, v.Id }).IsRequired(false).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("FK_Shipments_ShipmentVehicles_ReturnOf");
         builder.HasOne<User>().WithMany().HasForeignKey(s => s.CreatedByUserId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_Shipments_Users_CreatedBy");
         builder.HasOne<User>().WithMany().HasForeignKey(s => s.UpdatedByUserId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_Shipments_Users_UpdatedBy");
         builder.HasOne<User>().WithMany().HasForeignKey(s => s.CancelledByUserId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_Shipments_Users_CancelledBy");
@@ -136,6 +142,7 @@ public class ConsignmentConfiguration : IEntityTypeConfiguration<Consignment>
                 "(\"Status\" = 'Cancelled') = (\"CancelledAt\" IS NOT NULL) AND (\"CancelledAt\" IS NULL) = (\"CancelledByUserId\" IS NULL) AND (\"CancellationReason\" IS NULL OR \"Status\" = 'Cancelled')");
             // Loaded needs its stamp; a Planned consignment has none.
             // FI-D53: arrival only after dispatch, stamp and actor together.
+            t.HasCheckConstraint("CK_Consignments_Crates_NonNegative", "(\"CratesOut\" IS NULL OR \"CratesOut\" >= 0) AND (\"CratesBack\" IS NULL OR \"CratesBack\" >= 0)");
             t.HasCheckConstraint("CK_Consignments_Arrived_Valid", "(\"ArrivedAt\" IS NULL OR \"DispatchedAt\" IS NOT NULL) AND (\"ArrivedAt\" IS NULL) = (\"ArrivedByUserId\" IS NULL)");
             t.HasCheckConstraint("CK_Consignments_Status_Loaded", "(\"Status\" <> 'Loaded' OR \"LoadedAt\" IS NOT NULL) AND (\"Status\" <> 'Planned' OR \"LoadedAt\" IS NULL) AND (\"LoadedAt\" IS NULL) = (\"LoadedByUserId\" IS NULL)");
         });

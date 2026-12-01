@@ -9,7 +9,7 @@ import { UiCompanyViewToggle } from '../../../../shared/ui/company-view-toggle/c
 import { formatQuantity } from '../../../../shared/units/unit-conversion';
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import { ConsignmentsService } from '../../consignments/consignments.service';
-import { arrivalBadge, canMarkArrived, consignmentStatusTone, modeLabel, shortDateTime } from '../../shipments/shipment-rules';
+import { arrivalBadge, canMarkArrived, consignmentStatusTone, cratesSummary, modeLabel, shortDateTime } from '../../shipments/shipment-rules';
 import { TRANSIT_VIEWS } from '../../shipments/shipments.models';
 import type { TransitItem, TransitView } from '../../shipments/shipments.models';
 import { endpointLabel } from '../../stock-transfers/stock-transfer-rules';
@@ -56,6 +56,7 @@ export class TransitPage implements OnInit {
   readonly qty = (n: number) => formatQuantity(n, 0); // DTO has no base decimals: widening convention
   readonly when = shortDateTime;
   readonly arrival = arrivalBadge;
+  readonly crates = (t: TransitItem) => cratesSummary(t);
   readonly canArrive = (t: TransitItem) => canMarkArrived(
     { status: t.status, direction: t.direction, arrivedAt: t.arrivedAt },
     (code) => this.context.hasPermission(code), (code) => this.context.canCompanyView(code));
