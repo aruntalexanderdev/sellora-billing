@@ -1,0 +1,34 @@
+<div class="detail-card dialog" data-testid="send-back-dialog" role="dialog" aria-label="Send back on this van">
+  <div class="card-title">Send back on this van</div>
+  <p class="hint">Damaged or rejected goods go back to {{ consignment().source.name || 'the warehouse' }} with the van. Nothing moves now; the warehouse books them in when it counts them.</p>
+  @if (rows().length === 0) {
+    <p class="muted" data-testid="nothing-open">No posted damaged or rejected goods are open.</p>
+  } @else {
+    <table>
+      <thead><tr><th>Product</th><th>Bucket</th><th class="num">Open</th><th class="num">Send back</th></tr></thead>
+      <tbody>
+        @for (r of rows(); track r.line.id + r.bucket; let i = $index) {
+          <tr [attr.data-testid]="'sb-row-' + i">
+            <td>{{ r.line.productName }}<div class="sub">{{ r.line.productSku }}</div></td>
+            <td>{{ r.bucket }}</td>
+            <td class="num">{{ fmt(r.openInUnit) }} {{ r.line.unitCode }}</td>
+            <td class="num">
+              <input type="number" min="0" class="field-input narrow" [attr.data-testid]="'sb-qty-' + i" [value]="r.quantity ?? ''" (input)="setQty(i, $any($event.target).value)" />
+              <span class="unit">{{ r.line.unitCode }}</span>
+              @if (r.error; as e) {<div class="field-error">{{ e }}</div>}
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+  <label class="field-label" for="sb-notes">Notes</label>
+  <input id="sb-notes" class="field-input" maxlength="500" [value]="notes()" (input)="notes.set($any($event.target).value)" />
+  @if (error(); as e) {
+    <div class="server-error" role="alert" data-testid="sb-error">{{ e }}</div>
+  }
+  <div class="actions">
+    <ui-button variant="primary" data-testid="sb-submit" [disabled]="busy() || rows().length === 0" (onClick)="submit()">Put on the van</ui-button>
+    <ui-button (onClick)="cancelled.emit()">Cancel</ui-button>
+  </div>
+</div>

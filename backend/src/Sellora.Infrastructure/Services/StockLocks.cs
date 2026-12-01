@@ -114,6 +114,8 @@ internal static class Idempotency
     public const string ConsignmentReceiptApprove = "consignment-receipt-approve";
     public const string ConsignmentReceiptReject = "consignment-receipt-reject";
     public const string ConsignmentDisposition = "consignment-disposition";
+    public const string ConsignmentSendBack = "consignment-send-back";
+    public const string ConsignmentSendBackReceive = "consignment-send-back-receive";
 
     /// <summary>The document an earlier request with this key created, or null if the key is new. Concurrent
     /// requests with the same key queue on an advisory lock, so the second one sees the first's committed record
@@ -144,8 +146,12 @@ internal static class Idempotency
 
 internal static class StockLocks
 {
-    public static async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> BeginAsync(SelloraDbContext db, CancellationToken ct) =>
-        db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+    /// <summary>Opens the operation's transaction. Only a caller that opts in (<paramref name="joinAmbient"/>, FI-D58: the return leg a send-back opens) may join
+    /// one already open - it then gets null and does not commit; everyone else keeps the provider's refusal of a nested transaction.</summary>
+    public static Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> BeginAsync(SelloraDbContext db, CancellationToken ct) => BeginOrJoinAsync(db, ct, joinAmbient: false);
+
+    public static async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> BeginOrJoinAsync(SelloraDbContext db, CancellationToken ct, bool joinAmbient) =>
+        !db.Database.IsRelational() || (joinAmbient && db.Database.CurrentTransaction is not null) ? null : await db.Database.BeginTransactionAsync(ct);
 
     /// <summary>
     /// Takes FOR KEY SHARE locks on the given products (distinct, product-id order). Document creates hold this

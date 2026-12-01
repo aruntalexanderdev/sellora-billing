@@ -144,7 +144,8 @@ public class ConsignmentsController(SelloraDbContext db, IEffectivePermissionSer
                 l.ProductUnitId, l.UnitCode, l.EnteredQty, l.AllocatedBaseQty, l.LoadedBaseQty,
                 l.ConversionFactorToBase > 0 ? l.LoadedBaseQty / l.ConversionFactorToBase : 0,
                 l.DispatchedBaseQty, l.AcceptedBaseQty, l.DamagedBaseQty, l.RejectedBaseQty, l.MissingBaseQty, l.PostedBaseQty, l.ConversionFactorToBase,
-                l.DispositionedDamagedBaseQty, l.DispositionedRejectedBaseQty, l.DispositionedMissingBaseQty, ShipmentReads.OpenDiscrepancy(l));
+                l.DispositionedDamagedBaseQty, l.DispositionedRejectedBaseQty, l.DispositionedMissingBaseQty, ShipmentReads.OpenDiscrepancy(l),
+                l.SendBackPendingDamagedBaseQty, l.SendBackPendingRejectedBaseQty);
         }).ToList();
 
         return Ok(new ConsignmentDetailDto(
@@ -157,6 +158,36 @@ public class ConsignmentsController(SelloraDbContext db, IEffectivePermissionSer
             ShipmentReads.IsLate(raw.c, DateTimeOffset.UtcNow),
             raw.c.CratesOut, raw.c.CratesBack, returnLeg?.Id, returnLeg?.ShipmentNo,
             raw.s.ReturnOfShipmentVehicleId is null ? null : (await ShipmentReads.ReturnOfAsync(db, raw.s.ReturnOfShipmentVehicleId, ct))?.ShipmentNo));
+    }
+
+    /// <summary>FI-D58: earmarks posted, open damaged / rejected goods onto the van's return trip (opened if needed). StockTransfers.Receive at the destination.</summary>
+    [HttpPost("{id:guid}/send-backs")]
+    [Authorize(Policy = "StockTransfers.Receive")]
+    public async Task<ActionResult<SendBackDto>> CreateSendBack(Guid id, CreateSendBackRequest request, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+        if (!IdempotencyHeader.TryRead(Request, out var key)) return IdempotencyHeader.Invalid(this);
+        var input = new CreateSendBackInput(request.Lines.Select(l => new SendBackLineInput(l.ConsignmentLineId!.Value, l.Bucket!.Value, l.Quantity)).ToList(), request.Notes, key);
+        try
+        {
+            var sendBack = await receiving.CreateSendBackAsync(id, input, UserId(), HttpContext.TraceIdentifier, ct);
+            if (sendBack is null) return NotFound();
+            var dto = (await SendBackReads.LoadAsync(db, effectivePermissions, q => q.Where(b => b.Id == sendBack.Id), ct)).SingleOrDefault();
+            return dto is null ? NotFound() : Ok(dto);
+        }
+        catch (DomainValidationException ex)
+        {
+            ModelState.AddModelError(ex.Field, ex.Message);
+            return ValidationProblem(ModelState);
+        }
+    }
+
+    /// <summary>FI-D58: the send-backs of a consignment the caller reads.</summary>
+    [HttpGet("{id:guid}/send-backs")]
+    public async Task<ActionResult<IReadOnlyList<SendBackDto>>> ListSendBacks(Guid id, CancellationToken ct)
+    {
+        if (!await CanReadAsync(id, ct)) return NotFound();
+        return Ok(await SendBackReads.LoadAsync(db, effectivePermissions, q => q.Where(b => b.ConsignmentId == id), ct));
     }
 
     /// <summary>FI-D57: crates / empties handed back to the driver at the destination (StockTransfers.Receive there), once dispatched.</summary>

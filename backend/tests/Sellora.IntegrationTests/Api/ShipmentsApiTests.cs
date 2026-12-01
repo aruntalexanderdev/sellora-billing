@@ -773,6 +773,8 @@ public class ShipmentsApiTests(PostgresFixture postgres)
             Assert.DoesNotContain(cid, (await OkAsync(await SendAsync(b, HttpMethod.Get, $"/api/v1/transit?view={view}&pageSize=100&scope=company"))).GetProperty("items").EnumerateArray().Select(x => x.GetProperty("consignmentId").GetGuid()));
         }
         Assert.DoesNotContain(rid, (await OkAsync(await SendAsync(b, HttpMethod.Get, "/api/v1/stock-reservations?pageSize=100&scope=company"))).GetProperty("items").EnumerateArray().Select(IdOf));
+        // FI-D58: B's send-back list holds nothing of A's.
+        Assert.Empty((await OkAsync(await SendAsync(b, HttpMethod.Get, "/api/v1/send-backs?scope=company"))).EnumerateArray());
         // FI-D55 trip board: B never sees A's vehicle or its trip; A does.
         var tripsB = await OkAsync(await SendAsync(b, HttpMethod.Get, "/api/v1/vehicle-trips?scope=company"));
         Assert.DoesNotContain(iso.A.VehicleId, tripsB.EnumerateArray().Where(v => v.GetProperty("vehicleId").ValueKind != System.Text.Json.JsonValueKind.Null).Select(v => v.GetProperty("vehicleId").GetGuid()));
@@ -818,6 +820,12 @@ public class ShipmentsApiTests(PostgresFixture postgres)
             (HttpMethod.Post, "/api/v1/shipments/return-legs", new CreateReturnLegRequest(cid)),
             (HttpMethod.Put, $"/api/v1/shipments/{sid}/consignments/{cid}/crates", new SetCratesOutRequest(5)),
             (HttpMethod.Put, $"/api/v1/consignments/{cid}/crates-back", new SetCratesBackRequest(5)),
+            // FI-D58 send-backs naming A's consignment / an unknown send-back id.
+            (HttpMethod.Post, $"/api/v1/consignments/{cid}/send-backs", new CreateSendBackRequest([new SendBackLineRequest(lid, DispositionBucket.Damaged, 1m)], "hijack")),
+            (HttpMethod.Get, $"/api/v1/consignments/{cid}/send-backs", null),
+            (HttpMethod.Get, $"/api/v1/send-backs/{Guid.NewGuid()}", null),
+            (HttpMethod.Post, $"/api/v1/send-backs/{Guid.NewGuid()}/receive", new ReceiveSendBackRequest([new ReceiveSendBackLineRequest(Guid.NewGuid(), 1m)])),
+            (HttpMethod.Post, $"/api/v1/send-backs/{Guid.NewGuid()}/cancel", null),
         })
         {
             var response = await SendAsync(b, method, route, body);

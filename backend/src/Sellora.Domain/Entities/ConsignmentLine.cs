@@ -39,6 +39,9 @@ public class ConsignmentLine : ICompanyOwned
     // FI-D40 cumulative dispositioned quantity per bucket (each <= its bucket counter above). Only posted-receipt quantity is dispositionable (service rule).
     public decimal DispositionedDamagedBaseQty { get; set; }
     public decimal DispositionedRejectedBaseQty { get; set; }
+    /// <summary>FI-D58: damaged / rejected quantity earmarked by a live (Planned / InTransit) send-back - not open to another disposition.</summary>
+    public decimal SendBackPendingDamagedBaseQty { get; set; }
+    public decimal SendBackPendingRejectedBaseQty { get; set; }
     public decimal DispositionedMissingBaseQty { get; set; }
 
     public ConsignmentLineStatus Status { get; set; } = ConsignmentLineStatus.Active;

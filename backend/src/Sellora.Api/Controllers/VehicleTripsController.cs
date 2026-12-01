@@ -89,9 +89,10 @@ public class VehicleTripsController(SelloraDbContext db, IEffectivePermissionSer
                     .Select(c => new VehicleTripStopDto(c.Id, c.ConsignmentNo, c.Status, lookups.Location(c.DestinationLocationId), lookups.Branch(c.DestinationBranchId),
                         c.ExpectedArrivalAt, c.ArrivedAt, ShipmentReads.IsLate(c.Status, c.ArrivedAt, c.ExpectedArrivalAt, now), c.LineCount, c.ProductCount, c.CratesOut, c.CratesBack))
                     .ToList();
-                var legState = LegState(s.Status, stops);
+                // FI-D58: send-back items on the van keep it on the road until the warehouse counts them.
+                var legState = LegState(s.Status, stops, s.SendBacksInTransit > 0);
                 var trip = new VehicleTripDto(leg.Id, s.Id, s.ShipmentNo, s.Status, legState, lookups.Location(s.SourceLocationId),
-                    leg.DriverName, leg.DriverPhone, leg.SealNumber, s.PlannedDispatchDate, s.DispatchedAt, stops, s.ReturnOf is null ? null : returnNos.GetValueOrDefault(s.Id) ?? "");
+                    leg.DriverName, leg.DriverPhone, leg.SealNumber, s.PlannedDispatchDate, s.DispatchedAt, stops, s.ReturnOf is null ? null : returnNos.GetValueOrDefault(s.Id) ?? "", s.SendBackItems);
 
                 string key;
                 if (leg.VehicleId is { } vid && fleet.TryGetValue(vid, out var v))
@@ -150,7 +151,7 @@ public class VehicleTripsController(SelloraDbContext db, IEffectivePermissionSer
     private sealed record TripStopRow(Guid Id, string ConsignmentNo, ConsignmentStatus Status, Guid DestinationLocationId, Guid? DestinationBranchId,
         DateTimeOffset? ExpectedArrivalAt, DateTimeOffset? ArrivedAt, Guid? ShipmentVehicleId, int LineCount, int ProductCount, int? CratesOut, int? CratesBack);
     private sealed record TripShipmentRow(Guid Id, string ShipmentNo, ShipmentStatus Status, Guid SourceLocationId, DateOnly? PlannedDispatchDate,
-        DateTimeOffset? DispatchedAt, Guid? ReturnOf, List<TripLegRow> Legs, List<TripStopRow> Stops);
+        DateTimeOffset? DispatchedAt, Guid? ReturnOf, List<TripLegRow> Legs, List<TripStopRow> Stops, int SendBacksInTransit, int SendBackItems);
 
     private static IQueryable<TripShipmentRow> Project(IQueryable<Shipment> query) => query
         .Select(s => new TripShipmentRow(s.Id, s.ShipmentNo, s.Status, s.SourceLocationId, s.PlannedDispatchDate, s.DispatchedAt, s.ReturnOfShipmentVehicleId,
@@ -158,13 +159,15 @@ public class VehicleTripsController(SelloraDbContext db, IEffectivePermissionSer
             s.Consignments.Where(c => c.Status != ConsignmentStatus.Cancelled && c.ShipmentVehicleId != null)
                 .Select(c => new TripStopRow(c.Id, c.ConsignmentNo, c.Status, c.DestinationLocationId, c.DestinationBranchId, c.ExpectedArrivalAt, c.ArrivedAt,
                     c.ShipmentVehicleId, c.Lines.Count(l => l.Status == ConsignmentLineStatus.Active),
-                    c.Lines.Where(l => l.Status == ConsignmentLineStatus.Active).Select(l => l.ProductId).Distinct().Count(), c.CratesOut, c.CratesBack)).ToList()))
+                    c.Lines.Where(l => l.Status == ConsignmentLineStatus.Active).Select(l => l.ProductId).Distinct().Count(), c.CratesOut, c.CratesBack)).ToList(),
+            s.SendBacks.Count(b => b.Status == SendBackStatus.InTransit),
+            s.SendBacks.Where(b => b.Status != SendBackStatus.Cancelled).SelectMany(b => b.Lines).Count()))
         .AsSplitQuery();
 
-    internal static string LegState(ShipmentStatus shipment, IReadOnlyList<VehicleTripStopDto> stops)
+    internal static string LegState(ShipmentStatus shipment, IReadOnlyList<VehicleTripStopDto> stops, bool sendBacksOnBoard = false)
     {
         if (shipment is ShipmentStatus.Draft or ShipmentStatus.Loading or ShipmentStatus.ReadyToDispatch) return Loading;
-        return stops.Any(s => s.Status == ConsignmentStatus.InTransit && s.ArrivedAt is null) ? OnTrip : Completed;
+        return sendBacksOnBoard || stops.Any(s => s.Status == ConsignmentStatus.InTransit && s.ArrivedAt is null) ? OnTrip : Completed;
     }
 }
 

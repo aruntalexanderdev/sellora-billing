@@ -18,11 +18,12 @@ import { ShipmentAllocatePanel } from '../shipment-allocate-panel/shipment-alloc
 import { ShipmentForm } from '../shipment-form/shipment-form';
 import { ShipmentVehiclesPanel } from '../shipment-vehicles-panel/shipment-vehicles-panel';
 import {
-  activeLines, arrivalBadge, canEditLeg, cratesSummary, parseCrates, consignmentsByLeg, legClash, validateMove, canChangeExpectedArrival, fromLocalInput, shortDateTime, toLocalInput, consignmentStatusTone, liveConsignments, missingLegs, modeLabel, plannerProblemMessage, referenceLabel, shipmentCapabilities,
+  SEND_BACK_STATUS_LABELS, sendBackStatusTone, activeLines, arrivalBadge, canEditLeg, cratesSummary, parseCrates, consignmentsByLeg, legClash, validateMove, canChangeExpectedArrival, fromLocalInput, shortDateTime, toLocalInput, consignmentStatusTone, liveConsignments, missingLegs, modeLabel, plannerProblemMessage, referenceLabel, shipmentCapabilities,
   shipmentStatusLabel, shipmentStatusTone, validateAllocationTotal, vehicleLabel, TRANSPORT_VIA_LABELS,
 } from '../shipment-rules';
-import type { Consignment, ConsignmentLine, Shipment } from '../shipments.models';
+import type { Consignment, ConsignmentLine, Shipment, SendBack } from '../shipments.models';
 import { ShipmentsService } from '../shipments.service';
+import { SendBacksService } from '../../send-backs/send-backs.service';
 
 type Panel = { kind: 'header' } | { kind: 'cancelShipment' } | { kind: 'cancelConsignment'; id: string } | { kind: 'load'; id: string };
 
@@ -93,10 +94,22 @@ export class ShipmentDetail implements OnInit {
     });
   }
 
+  /** FI-D58: send-back items riding on this (return) shipment. */
+  private readonly sendBacksService = inject(SendBacksService);
+  readonly sendBacks = signal<SendBack[]>([]);
+  readonly sendBackLabels = SEND_BACK_STATUS_LABELS;
+  readonly sendBackTone = sendBackStatusTone;
+
+  private loadSendBacks(s: Shipment): void {
+    if (!s.returnOf) return;
+    this.sendBacksService.list({ returnShipmentId: s.id }).subscribe({ next: (list) => this.sendBacks.set(list), error: () => this.sendBacks.set([]) });
+  }
+
   ngOnInit(): void {
     this.service.get(this.route.snapshot.paramMap.get('id')!).subscribe({
       next: (s) => {
         this.shipment.set(s);
+        this.loadSendBacks(s);
         this.loading.set(false);
       },
       error: (err) => {

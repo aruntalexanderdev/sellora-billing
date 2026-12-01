@@ -41,7 +41,7 @@ const inTransit = (over: Partial<ConsignmentDetail> = {}) => {
 
 function render(d: ConsignmentDetail, permissions: string[] = [], receipts: ConsignmentReceipt[] = [], extra: Record<string, unknown> = {}) {
   const service = {
-    get: vi.fn(() => of(d)), receipts: vi.fn(() => of(receipts)), postReceipt: vi.fn(() => of(rcpt({ status: 'Posted' }))), recordReceipt: vi.fn(),
+    get: vi.fn(() => of(d)), receipts: vi.fn(() => of(receipts)), sendBacks: vi.fn(() => of([])), postReceipt: vi.fn(() => of(rcpt({ status: 'Posted' }))), recordReceipt: vi.fn(),
     ...extra,
   };
   const ask = vi.fn(() => Promise.resolve(true));
@@ -215,5 +215,30 @@ describe('ConsignmentDetailPage return leg and crates (FI-D57)', () => {
     el.fixture.detectChanges();
     expect(setCratesBack).toHaveBeenCalledWith('c1', 8);
     expect(el.querySelector('[data-testid="crates"]')?.textContent).toContain('short 2');
+  });
+});
+
+describe('ConsignmentDetailPage send back on the van (FI-D58)', () => {
+  const postedReceipt = () => rcpt({ status: 'Posted' });
+
+  it('offers "Send back on this van" for posted damaged goods and opens the dialog', () => {
+    const d = inTransit({ status: 'Received', receiptCount: 1, lines: [{ ...detail().lines[0], dispatchedBaseQty: 50, acceptedBaseQty: 30, damagedBaseQty: 10 }] });
+    const el = render(d, ['StockTransfers.Receive'], [postedReceipt()]);
+    (el.querySelector('[data-testid="act-send-back"] button') as HTMLButtonElement).click();
+    el.fixture.detectChanges();
+    expect(el.querySelector('[data-testid="send-back-dialog"]')).not.toBeNull();
+    expect((el.querySelector('[data-testid="sb-qty-0"]') as HTMLInputElement).value).toBe('1'); // 10 pc damaged = 1 box open
+  });
+
+  it('hides it once everything damaged is earmarked, and lists the send-back with "Take off the van"', () => {
+    const d = inTransit({ status: 'Received', receiptCount: 1, lines: [{ ...detail().lines[0], dispatchedBaseQty: 50, acceptedBaseQty: 30, damagedBaseQty: 10, sendBackPendingDamagedBaseQty: 10 }] });
+    const sb = { id: 'sb1', consignmentId: 'c1', consignmentNo: 'CON-0001', sequence: 1, status: 'Planned', direction: 'sending', returnShipmentId: 'r1', returnShipmentNo: 'SHP-9',
+      vehicleLabel: 'KA-01', warehouse: loc('store', 'Main'), branch: loc('van', 'Van'), notes: null, created: actor, dispatchedAt: null, received: null, cancelled: null,
+      lines: [{ id: 'l', consignmentLineId: 'l1', productId: 'p', productSku: 'PEN', productName: 'Pen', baseUnitCode: 'pc', unitCode: 'box', conversionFactorToBase: 10,
+        bucket: 'Damaged', enteredQty: 1, baseQty: 10, receivedBaseQty: null }] };
+    const el = render(d, ['StockTransfers.Receive'], [postedReceipt()], { sendBacks: vi.fn(() => of([sb])) });
+    expect(el.querySelector('[data-testid="send-back-actions"]')).toBeNull();
+    expect(el.querySelector('[data-testid="send-back-1"]')?.textContent).toContain('SHP-9');
+    expect(el.querySelector('[data-testid="cancel-send-back-1"]')).not.toBeNull();
   });
 });

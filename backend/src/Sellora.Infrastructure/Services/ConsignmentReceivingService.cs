@@ -443,7 +443,8 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
         foreach (var group in prepared.GroupBy(p => (p.Line.Id, p.Input.Bucket)))
         {
             var line = group.First().Line;
-            var available = PostedIn(line.Id, group.Key.Bucket) - Dispositioned(line, group.Key.Bucket);
+            // FI-D58: quantity earmarked by a live send-back is not open to another disposition.
+            var available = PostedIn(line.Id, group.Key.Bucket) - Dispositioned(line, group.Key.Bucket) - SendBackRules.Pending(line, group.Key.Bucket);
             if (group.Sum(g => g.BaseQty) > available)
             {
                 var product = products[line.ProductId];
@@ -452,6 +453,23 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
             }
         }
 
+        var disposition = await ApplyDispositionAsync(shipment, consignment, destination, prepared, reason, userId, correlationId, ct);
+
+        Idempotency.Record(db, userId, Idempotency.ConsignmentDisposition, input.IdempotencyKey, disposition.Id);
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return disposition;
+    }
+
+    /// <summary>
+    /// FI-D40 stock and counter effects of a disposition (shared by Resolve and, FI-D58, by the warehouse count of a send-back): locks transit / target items,
+    /// moves the consignment line's own batches, writes the ledger, bumps the line's Dispositioned* and the request line's counters, recomputes statuses
+    /// and audits. The caller has validated availability and holds the shipment / consignment locks; it records idempotency and saves.
+    /// </summary>
+    private async Task<ConsignmentDisposition> ApplyDispositionAsync(
+        Shipment shipment, Consignment consignment, StockLocation destination, List<(int Index, ConsignmentLine Line, DispositionLineInput Input, decimal BaseQty)> prepared,
+        string reason, Guid userId, string? correlationId, CancellationToken ct)
+    {
         var companyId = db.CompanyContext.RequireCompanyId();
         var transit = await db.StockLocations.AsNoTracking().SingleOrDefaultAsync(l => l.CompanyId == companyId && l.LocationType == StockLocationType.Transit, ct)
             ?? throw new InvalidOperationException("The company has no Transit location.");
@@ -579,10 +597,6 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
             sequence = disposition.Sequence,
             lines = disposition.Lines.Select(l => new { l.ConsignmentLineId, l.ProductId, bucket = l.Bucket.ToString(), action = l.Action.ToString(), baseQty = l.BaseQty }).ToList(),
         });
-
-        Idempotency.Record(db, userId, Idempotency.ConsignmentDisposition, input.IdempotencyKey, disposition.Id);
-        await db.SaveChangesAsync(ct);
-        if (transaction is not null) await transaction.CommitAsync(ct);
         return disposition;
     }
 
@@ -605,6 +619,243 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
             throw new DomainValidationException("IdempotencyKey", "This request was already processed, but its result is no longer visible with your current access.");
         }
         return disposition;
+    }
+
+    // ------------------------------------------------------------------ FI-D58 send back on the van
+
+    public async Task<ConsignmentSendBack?> CreateSendBackAsync(Guid consignmentId, CreateSendBackInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
+    {
+        var notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim();
+        if (notes is { Length: > MaxNotes }) throw new DomainValidationException("notes", $"Use at most {MaxNotes} characters.");
+        if (input.Lines is null || input.Lines.Count == 0) throw new DomainValidationException("lines", "Enter what goes back on the van.");
+        var seen = new HashSet<(Guid, DispositionBucket)>();
+        for (var i = 0; i < input.Lines.Count; i++)
+        {
+            var li = input.Lines[i];
+            if (li.Bucket is not (DispositionBucket.Damaged or DispositionBucket.Rejected)) throw new DomainValidationException($"lines[{i}].bucket", "Only damaged or rejected goods go back on the van.");
+            if (li.Quantity <= 0) throw new DomainValidationException($"lines[{i}].quantity", "Enter a quantity above zero.");
+            if (!seen.Add((li.ConsignmentLineId, li.Bucket))) throw new DomainValidationException($"lines[{i}].consignmentLineId", "This line and bucket appear more than once.");
+        }
+
+        await using var transaction = await StockLocks.BeginAsync(db, ct);
+        if (await Idempotency.FindAsync(db, userId, Idempotency.ConsignmentSendBack, input.IdempotencyKey, ct) is { } existingId)
+        {
+            var replay = await db.ConsignmentSendBacks.AsNoTracking().Include(b => b.Lines).SingleOrDefaultAsync(b => b.Id == existingId, ct);
+            if (replay is null || replay.ConsignmentId != consignmentId) throw new DomainValidationException("IdempotencyKey", "This key was already used for a different consignment.");
+            return replay;
+        }
+
+        var loaded = await LockAndLoadAsync(consignmentId, ct);
+        if (loaded is null) return null;
+        var (shipment, consignment, destination) = loaded.Value;
+        if (!await FitsAsync("StockTransfers.Receive", destination, ct)) return null;
+        if (consignment.ShipmentVehicleId is null) throw new DomainValidationException("consignmentId", "This consignment has no vehicle to send goods back on.");
+        if (consignment.Status is not (ConsignmentStatus.InTransit or ConsignmentStatus.PartiallyReceived or ConsignmentStatus.Received))
+        {
+            throw new DomainValidationException("status", $"This consignment is {consignment.Status}; only a received consignment with open damaged / rejected goods can send them back.");
+        }
+
+        var byLine = consignment.Lines.Where(l => l.Status == ConsignmentLineStatus.Active && l.DispatchedBaseQty > 0).ToDictionary(l => l.Id);
+        var (products, units) = await LoadProductsAndUnitsAsync(byLine.Values.Select(l => l.ProductId), byLine.Values.Select(l => l.ProductUnitId), ct);
+        // Posted receipts only (owner decision: after the receipt is posted) - the same base the Resolve flow works from.
+        var postedRows = await (from rl in db.ConsignmentReceiptLines.AsNoTracking()
+                                join r in db.ConsignmentReceipts.AsNoTracking() on rl.ReceiptId equals r.Id
+                                where r.ConsignmentId == consignment.Id && r.Status == ConsignmentReceiptStatus.Posted
+                                select new { rl.ConsignmentLineId, rl.DamagedBaseQty, rl.RejectedBaseQty }).ToListAsync(ct);
+
+        var prepared = new List<(ConsignmentLine Line, SendBackLineInput Input, decimal BaseQty)>();
+        for (var i = 0; i < input.Lines.Count; i++)
+        {
+            var li = input.Lines[i];
+            if (!byLine.TryGetValue(li.ConsignmentLineId, out var line)) throw new DomainValidationException($"lines[{i}].consignmentLineId", "This is not a dispatched line of the consignment.");
+            var baseQty = ConvertEntered(units[line.ProductUnitId], products[line.ProductId], li.Quantity, $"lines[{i}].quantity");
+            var posted = postedRows.Where(r => r.ConsignmentLineId == line.Id).Sum(r => li.Bucket == DispositionBucket.Damaged ? r.DamagedBaseQty : r.RejectedBaseQty);
+            var open = posted - Dispositioned(line, li.Bucket) - SendBackRules.Pending(line, li.Bucket);
+            if (baseQty > open)
+            {
+                var product = products[line.ProductId];
+                throw new DomainValidationException($"lines[{i}].quantity",
+                    $"Only {StockQuantity.Format(Math.Max(open, 0))} {product.BaseUnit.ShortCode} of {product.Name} {li.Bucket.ToString().ToLowerInvariant()} is posted and still open.");
+            }
+            prepared.Add((line, li, baseQty));
+        }
+
+        // The van's return leg: the live one (must not have left), or opened now on the receiver's own fit.
+        var legId = consignment.ShipmentVehicleId.Value;
+        var returnId = await db.Shipments.AsNoTracking().IgnoreQueryFilters([BranchQueryFilter.Name])
+            .Where(x => x.ReturnOfShipmentVehicleId == legId && x.Status != ShipmentStatus.Cancelled).Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct);
+        if (returnId is null)
+        {
+            var opened = await new ShipmentService(db, permissions).OpenReturnLegForSendBackAsync(consignment.Id, userId, correlationId, ct)
+                ?? throw new DomainValidationException("consignmentId", "The van's return trip cannot be opened from your branch.");
+            returnId = opened.Id;
+        }
+        if (!await StockLocks.LockShipmentAsync(db, returnId.Value, ct)) throw new DomainValidationException("consignmentId", "The van's return trip is not available.");
+        var returnLeg = await db.Shipments.IgnoreQueryFilters([BranchQueryFilter.Name])
+            .Include(x => x.Vehicles).Include(x => x.Consignments).ThenInclude(c => c.Lines).Include(x => x.SendBacks).AsSplitQuery()
+            .SingleAsync(x => x.Id == returnId.Value, ct);
+        if (returnLeg.Status == ShipmentStatus.Cancelled)
+        {
+            throw new DomainValidationException("consignmentId", $"The van's return trip {returnLeg.ShipmentNo} was just cancelled; try again to open a new one.");
+        }
+        if (returnLeg.Status is not (ShipmentStatus.Draft or ShipmentStatus.Loading or ShipmentStatus.ReadyToDispatch))
+        {
+            throw new DomainValidationException("consignmentId", $"The van's return trip {returnLeg.ShipmentNo} has already left; send these goods back on a new trip or ask for them to be resolved.");
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var sequence = (await db.ConsignmentSendBacks.AsNoTracking().Where(b => b.ConsignmentId == consignment.Id).Select(b => (int?)b.Sequence).MaxAsync(ct) ?? 0) + 1;
+        var sendBack = new ConsignmentSendBack
+        {
+            CompanyId = consignment.CompanyId,
+            Id = Guid.NewGuid(),
+            ConsignmentId = consignment.Id,
+            ReturnShipmentId = returnLeg.Id,
+            Sequence = sequence,
+            Notes = notes,
+            CreatedAt = now,
+            CreatedByUserId = userId,
+        };
+        foreach (var (line, li, baseQty) in prepared)
+        {
+            sendBack.Lines.Add(new ConsignmentSendBackLine
+            {
+                CompanyId = consignment.CompanyId, Id = Guid.NewGuid(), SendBackId = sendBack.Id, ConsignmentLineId = line.Id,
+                Bucket = li.Bucket, EnteredQty = li.Quantity, BaseQty = baseQty,
+            });
+            if (li.Bucket == DispositionBucket.Damaged) line.SendBackPendingDamagedBaseQty += baseQty;
+            else line.SendBackPendingRejectedBaseQty += baseQty;
+            line.UpdatedAt = now;
+        }
+        db.ConsignmentSendBacks.Add(sendBack);
+        if (!returnLeg.SendBacks.Contains(sendBack)) returnLeg.SendBacks.Add(sendBack);
+        ShipmentService.Recompute(returnLeg, userId, now);
+
+        Audit(userId, correlationId, AuditActions.ConsignmentSentBack, consignment, notes, new { sendBack = (Guid?)null }, new
+        {
+            consignmentNo = consignment.ConsignmentNo, shipmentNo = shipment.ShipmentNo, returnShipmentNo = returnLeg.ShipmentNo, sendBackId = sendBack.Id, sendBack.Sequence,
+            lines = sendBack.Lines.Select(l => new { l.ConsignmentLineId, bucket = l.Bucket.ToString(), l.BaseQty }).ToList(),
+        });
+        Idempotency.Record(db, userId, Idempotency.ConsignmentSendBack, input.IdempotencyKey, sendBack.Id);
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return sendBack;
+    }
+
+    public async Task<ConsignmentSendBack?> CancelSendBackAsync(Guid sendBackId, Guid userId, string? correlationId = null, CancellationToken ct = default)
+    {
+        await using var transaction = await StockLocks.BeginAsync(db, ct);
+        var head = await db.ConsignmentSendBacks.AsNoTracking().Where(b => b.Id == sendBackId).Select(b => new { b.ConsignmentId, b.ReturnShipmentId }).SingleOrDefaultAsync(ct);
+        if (head is null) return null;
+        var loaded = await LockAndLoadAsync(head.ConsignmentId, ct);
+        if (loaded is null) return null;
+        var (_, consignment, destination) = loaded.Value;
+        if (!await FitsAsync("StockTransfers.Receive", destination, ct)) return null;
+        if (!await StockLocks.LockShipmentAsync(db, head.ReturnShipmentId, ct)) return null;
+
+        var returnLeg = await db.Shipments.IgnoreQueryFilters([BranchQueryFilter.Name])
+            .Include(x => x.Vehicles).Include(x => x.Consignments).ThenInclude(c => c.Lines).Include(x => x.SendBacks).ThenInclude(b => b.Lines).AsSplitQuery()
+            .SingleAsync(x => x.Id == head.ReturnShipmentId, ct);
+        var sendBack = returnLeg.SendBacks.Single(b => b.Id == sendBackId);
+        if (sendBack.Status == SendBackStatus.Cancelled) return sendBack;
+        if (sendBack.Status != SendBackStatus.Planned) throw new DomainValidationException("status", $"This send-back is {sendBack.Status}; only one still waiting for the van can be cancelled.");
+
+        var now = DateTimeOffset.UtcNow;
+        await SendBackRules.ReleaseAsync(db, sendBack, userId, now, ct);
+        ShipmentService.Recompute(returnLeg, userId, now);
+        Audit(userId, correlationId, AuditActions.ConsignmentSendBackCancelled, consignment, null, new { status = SendBackStatus.Planned.ToString() },
+            new { consignmentNo = consignment.ConsignmentNo, sendBackId, returnShipmentNo = returnLeg.ShipmentNo });
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return sendBack;
+    }
+
+    public async Task<ConsignmentSendBack?> ReceiveSendBackAsync(Guid sendBackId, ReceiveSendBackInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
+    {
+        if (input.Lines is null || input.Lines.Count == 0) throw new DomainValidationException("lines", "Enter what arrived for each line.");
+        for (var i = 0; i < input.Lines.Count; i++)
+        {
+            if (input.Lines[i].ReceivedQuantity < 0) throw new DomainValidationException($"lines[{i}].receivedQuantity", "Quantity cannot be negative.");
+        }
+
+        await using var transaction = await StockLocks.BeginAsync(db, ct);
+        if (await Idempotency.FindAsync(db, userId, Idempotency.ConsignmentSendBackReceive, input.IdempotencyKey, ct) is { } existingId)
+        {
+            if (existingId != sendBackId) throw new DomainValidationException("IdempotencyKey", "This key was already used for a different send-back.");
+            return await db.ConsignmentSendBacks.AsNoTracking().Include(b => b.Lines).SingleAsync(b => b.Id == sendBackId, ct);
+        }
+
+        var head = await db.ConsignmentSendBacks.AsNoTracking().Where(b => b.Id == sendBackId).Select(b => new { b.ConsignmentId, b.ReturnShipmentId }).SingleOrDefaultAsync(ct);
+        if (head is null) return null;
+        var loaded = await LockAndLoadAsync(head.ConsignmentId, ct);
+        if (loaded is null) return null;
+        var (shipment, consignment, destination) = loaded.Value;
+        // The goods come back to the shipment's source: the warehouse's Receive counts them (owner decision).
+        var companyId = db.CompanyContext.RequireCompanyId();
+        var source = await db.StockLocations.AsNoTracking().SingleAsync(l => l.CompanyId == companyId && l.Id == shipment.SourceLocationId, ct);
+        if (!await FitsAsync("StockTransfers.Receive", source, ct)) return null;
+        if (!await StockLocks.LockShipmentAsync(db, head.ReturnShipmentId, ct)) return null;
+
+        var returnLeg = await db.Shipments.IgnoreQueryFilters([BranchQueryFilter.Name])
+            .Include(x => x.Consignments).Include(x => x.SendBacks).ThenInclude(b => b.Lines).AsSplitQuery()
+            .SingleAsync(x => x.Id == head.ReturnShipmentId, ct);
+        var sendBack = returnLeg.SendBacks.Single(b => b.Id == sendBackId);
+        if (sendBack.Status != SendBackStatus.InTransit)
+        {
+            throw new DomainValidationException("status", sendBack.Status == SendBackStatus.Planned
+                ? "This send-back has not left yet; it is counted once the van's return trip arrives."
+                : $"This send-back is {sendBack.Status}.");
+        }
+
+        var byLine = consignment.Lines.ToDictionary(l => l.Id);
+        var (products, units) = await LoadProductsAndUnitsAsync(byLine.Values.Select(l => l.ProductId), byLine.Values.Select(l => l.ProductUnitId), ct);
+        var counted = new Dictionary<Guid, (decimal Entered, decimal Base)>();
+        for (var i = 0; i < input.Lines.Count; i++)
+        {
+            var li = input.Lines[i];
+            var row = sendBack.Lines.SingleOrDefault(l => l.Id == li.SendBackLineId)
+                ?? throw new DomainValidationException($"lines[{i}].sendBackLineId", "This is not a line of the send-back.");
+            if (counted.ContainsKey(row.Id)) throw new DomainValidationException($"lines[{i}].sendBackLineId", "This line appears more than once.");
+            var line = byLine[row.ConsignmentLineId];
+            var received = li.ReceivedQuantity == 0 ? 0m : ConvertEntered(units[line.ProductUnitId], products[line.ProductId], li.ReceivedQuantity, $"lines[{i}].receivedQuantity");
+            if (received > row.BaseQty) throw new DomainValidationException($"lines[{i}].receivedQuantity", "More than was sent back cannot arrive.");
+            counted[row.Id] = (li.ReceivedQuantity, received);
+        }
+        if (counted.Count != sendBack.Lines.Count) throw new DomainValidationException("lines", "Count every line of the send-back (0 when nothing arrived).");
+
+        var now = DateTimeOffset.UtcNow;
+        // Release the earmark first, then book what arrived as a Return-to-source disposition (stock Transit → source, line and request counters).
+        await SendBackRules.ReleaseEarmarksAsync(db, sendBack, ct);
+        foreach (var row in sendBack.Lines) row.ReceivedBaseQty = counted[row.Id].Base;
+        var prepared = sendBack.Lines.Where(r => counted[r.Id].Base > 0).Select((r, i) => (i, byLine[r.ConsignmentLineId],
+            new DispositionLineInput(r.ConsignmentLineId, r.Bucket, DispositionAction.ReturnToSource, counted[r.Id].Entered), counted[r.Id].Base)).ToList();
+        if (prepared.Count > 0)
+        {
+            var disposition = await ApplyDispositionAsync(shipment, consignment, destination, prepared,
+                $"Sent back on {returnLeg.ShipmentNo}, counted at the warehouse", userId, correlationId, ct);
+            sendBack.DispositionId = disposition.Id;
+        }
+        sendBack.Status = SendBackStatus.Received;
+        sendBack.ReceivedAt = now;
+        sendBack.ReceivedByUserId = userId;
+
+        // A return trip carrying only send-backs is done once they are all counted.
+        if (returnLeg.Consignments.All(c => c.Status == ConsignmentStatus.Cancelled)
+            && returnLeg.SendBacks.All(b => b.Status is SendBackStatus.Received or SendBackStatus.Cancelled)
+            && returnLeg.Status is ShipmentStatus.Dispatched)
+        {
+            returnLeg.Status = ShipmentStatus.Completed;
+        }
+
+        Audit(userId, correlationId, AuditActions.ConsignmentSendBackReceived, consignment, null, new { status = SendBackStatus.InTransit.ToString() }, new
+        {
+            consignmentNo = consignment.ConsignmentNo, sendBackId, returnShipmentNo = returnLeg.ShipmentNo, dispositionId = sendBack.DispositionId,
+            lines = sendBack.Lines.Select(l => new { l.ConsignmentLineId, bucket = l.Bucket.ToString(), sent = l.BaseQty, received = l.ReceivedBaseQty }).ToList(),
+        });
+        Idempotency.Record(db, userId, Idempotency.ConsignmentSendBackReceive, input.IdempotencyKey, sendBack.Id);
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return sendBack;
     }
 
     private static decimal Dispositioned(ConsignmentLine l, DispositionBucket b) =>

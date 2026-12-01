@@ -56,6 +56,7 @@ export const NAV_DEF: NavGroupDef[] = [
       { label: 'Consignments', routerLink: '/inventory/consignments', permission: ['Shipments.View', 'StockTransfers.Receive', 'StockTransfers.View'] },
       { label: 'Transit', routerLink: '/inventory/transit', permission: ['Shipments.View', 'StockTransfers.Receive', 'StockTransfers.View'] },
       { label: 'Vehicle trips', routerLink: '/inventory/vehicle-trips', permission: ['Shipments.View'] },
+      { label: 'Send-backs', routerLink: '/inventory/send-backs', permission: ['Shipments.View', 'StockTransfers.Receive', 'StockTransfers.View'] },
       { label: 'Reservations', routerLink: '/inventory/stock-reservations', permission: 'Shipments.View' },
       { label: 'Stock & Pricing', routerLink: '/inventory/pricing', permission: 'Inventory.Price' },
     ],

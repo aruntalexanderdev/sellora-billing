@@ -241,6 +241,9 @@ export interface ConsignmentDetailLine {
   dispositionedRejectedBaseQty: number;
   dispositionedMissingBaseQty: number;
   openDiscrepancyBaseQty: number;
+  /** FI-D58: damaged / rejected earmarked by a live send-back (not open to Resolve or another send-back). */
+  sendBackPendingDamagedBaseQty?: number;
+  sendBackPendingRejectedBaseQty?: number;
 }
 
 export interface ConsignmentLeg {
@@ -546,6 +549,8 @@ export interface VehicleTrip {
   stops: VehicleTripStop[];
   /** FI-D57: set on a return leg - the outbound shipment it rides back on. */
   returnOfShipmentNo?: string | null;
+  /** FI-D58: send-back items riding on this (return) trip. */
+  sendBackItems?: number;
 }
 
 export interface VehicleTripBoardItem {
@@ -567,4 +572,54 @@ export interface VehicleTripBoardItem {
 export interface MoveAllocationRequest {
   shipmentVehicleId: string | null;
   quantity: number;
+}
+
+// ---- FI-D58: send back on the van ----
+
+export type SendBackStatus = 'Planned' | 'InTransit' | 'Received' | 'Cancelled';
+export type SendBackDirection = 'returning' | 'sending';
+
+export interface SendBackLine {
+  id: string;
+  consignmentLineId: string;
+  productId: string;
+  productSku: string | null;
+  productName: string | null;
+  baseUnitCode: string | null;
+  unitCode: string;
+  conversionFactorToBase: number;
+  bucket: DispositionBucket;
+  enteredQty: number;
+  baseQty: number;
+  receivedBaseQty: number | null;
+}
+
+export interface SendBack {
+  id: string;
+  consignmentId: string;
+  consignmentNo: string;
+  sequence: number;
+  status: SendBackStatus;
+  /** returning = the caller reads the warehouse it comes back to (counts it); sending = the branch that sent it. */
+  direction: SendBackDirection;
+  returnShipmentId: string;
+  returnShipmentNo: string;
+  vehicleLabel: string | null;
+  warehouse: StockTransferLocation;
+  branch: StockTransferLocation;
+  notes: string | null;
+  created: StockTransferActor;
+  dispatchedAt: string | null;
+  received: StockTransferActor | null;
+  cancelled: StockTransferActor | null;
+  lines: SendBackLine[];
+}
+
+export interface CreateSendBackRequest {
+  lines: { consignmentLineId: string; bucket: DispositionBucket; quantity: number }[];
+  notes: string | null;
+}
+
+export interface ReceiveSendBackRequest {
+  lines: { sendBackLineId: string; receivedQuantity: number }[];
 }

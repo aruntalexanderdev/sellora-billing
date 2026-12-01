@@ -106,6 +106,35 @@
     }
   }
 
+  @if (sendBackable()) {
+    <div class="action-bar" data-testid="send-back-actions">
+      <ui-button data-testid="act-send-back" (onClick)="sendBackOpen.set(true)">Send back on this van</ui-button>
+      <span class="muted">Damaged or rejected goods ride back to the warehouse with the van.</span>
+    </div>
+  }
+  @if (sendBackOpen() && consignment(); as c2) {
+    <app-send-back-dialog [consignment]="c2" [receipts]="receipts()" (done)="onSentBack($event)" (cancelled)="sendBackOpen.set(false)" />
+  }
+  @if (sendBacks().length > 0) {
+    <div class="detail-card" data-testid="send-backs">
+      <div class="card-title">Sent back on the van</div>
+      @for (sb of sendBacks(); track sb.id) {
+        <div class="send-back" [attr.data-testid]="'send-back-' + sb.sequence">
+          <ui-badge [text]="sendBackLabels[sb.status]" [tone]="sendBackTone(sb.status)" />
+          <span>{{ sb.returnShipmentNo }}{{ sb.vehicleLabel ? ' · ' + sb.vehicleLabel : '' }}</span>
+          <span class="sub">
+            @for (l of sb.lines; track l.id) {
+              {{ l.productName }} {{ l.bucket.toLowerCase() }} {{ l.enteredQty }} {{ l.unitCode }}@if (l.receivedBaseQty !== null) { (arrived {{ l.receivedBaseQty / l.conversionFactorToBase }}) };
+            }
+          </span>
+          @if (sb.status === 'Planned' && sb.direction === 'sending') {
+            <ui-button [attr.data-testid]="'cancel-send-back-' + sb.sequence" (onClick)="cancelSendBack(sb)">Take off the van</ui-button>
+          }
+        </div>
+      }
+    </div>
+  }
+
   @if (resolvable()) {
     <div class="action-bar" data-testid="resolve-actions">
       <ui-button variant="primary" data-testid="act-resolve" (onClick)="openResolve()">Resolve discrepancy</ui-button>

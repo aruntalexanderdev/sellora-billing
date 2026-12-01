@@ -6,7 +6,7 @@ import type { PagedResult } from '../../../core/api.models';
 import { ContextService } from '../../../core/context/context.service';
 import { idempotencyHeaders } from '../../../core/idempotency';
 import { primaryLoad } from '../../../core/http/request-context';
-import type { ConsignmentDetail, ConsignmentListItem, ConsignmentListQuery, ConsignmentDisposition, ConsignmentReceipt, RecordDispositionRequest, RecordReceiptRequest } from '../shipments/shipments.models';
+import type { CreateSendBackRequest, SendBack, ConsignmentDetail, ConsignmentListItem, ConsignmentListQuery, ConsignmentDisposition, ConsignmentReceipt, RecordDispositionRequest, RecordReceiptRequest } from '../shipments/shipments.models';
 
 const BASE_URL = `${environment.apiBaseUrl}/consignments`;
 
@@ -38,6 +38,15 @@ export class ConsignmentsService {
   /** FI-D53: marks an in-transit consignment arrived at its destination (StockTransfers.Receive there); idempotent. Answers the detail. */
   arrive(id: string): Observable<ConsignmentDetail> {
     return this.http.post<ConsignmentDetail>(`${BASE_URL}/${id}/arrive`, null);
+  }
+
+  /** FI-D58: earmarks posted, open damaged / rejected goods onto the van's return trip (opened if needed). */
+  createSendBack(id: string, request: CreateSendBackRequest, idempotencyKey: string): Observable<SendBack> {
+    return this.http.post<SendBack>(`${BASE_URL}/${id}/send-backs`, request, { headers: idempotencyHeaders(idempotencyKey) });
+  }
+
+  sendBacks(id: string): Observable<SendBack[]> {
+    return this.http.get<SendBack[]>(`${BASE_URL}/${id}/send-backs`);
   }
 
   /** FI-D57: crates / empties handed back to the driver at the destination (null clears); answers the detail. */
