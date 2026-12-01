@@ -646,6 +646,17 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
             await notifications.PublishEventAsync(NotificationHooks.Fyi(fullyReceived ? NotificationTypes.TransferReceived : NotificationTypes.TransferPartiallyReceived,
                 NotificationCategories.Stock, ["StockTransfers.View"], NotificationHooks.TransferBranches(transfer), transfer.DestinationBranchId,
                 NotificationHooks.TransferDoc(transfer), NotificationHooks.TransferPayload(transfer), warning: !fullyReceived), ct);
+            if (fullyReceived)
+            {
+                await notifications.CloseAsync(transfer.Id, ct, NotificationActionTypes.ShortageResolve);
+            }
+            else
+            {
+                // Legacy path: the shortfall waits for a company-level resolve (closed in ResolveAsync). The publisher skips a duplicate open action.
+                await notifications.PublishEventAsync(NotificationHooks.Action(NotificationTypes.TransferShortage, NotificationCategories.Stock, NotificationActionTypes.ShortageResolve,
+                    ["StockTransfers.Resolve"], NotificationHooks.TransferBranches(transfer), transfer.DestinationBranchId, NotificationHooks.TransferDoc(transfer),
+                    NotificationDocumentTypes.StockTransfer, transfer.Id, NotificationHooks.TransferPayload(transfer), warning: true), ct);
+            }
         }
         Idempotency.Record(db, userId, Idempotency.StockTransferReceipt, input.IdempotencyKey, receipt.Id);
         await db.SaveChangesAsync(ct);

@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { Title } from '@angular/platform-browser';
 import { firstValueFrom } from 'rxjs';
@@ -81,6 +81,28 @@ export class NotificationsStore {
   private newestSeen: string | null = null;
   private panelOpen = false;
   private refreshing: Promise<void> | null = null;
+  private identity: string | null = null;
+
+  /** Who the store's state belongs to: user + company. Any change (sign-out, other user, company switch) clears it. */
+  private readonly identityKey = computed(() => {
+    const u = this.auth.currentUser();
+    return u ? `${u.id}:${u.companyId ?? ''}` : null;
+  });
+
+  constructor() {
+    effect(() => {
+      const key = this.identityKey();
+      untracked(() => {
+        const previous = this.identity;
+        this.identity = key;
+        if (previous === null && key === null) return;
+        if (previous === key) return;
+        if (previous !== null) this.reset();
+        this._chime.set(this.readChimePref());
+        if (key !== null && this.started) void this.refresh();
+      });
+    });
+  }
 
   private readonly onVisibility = () => {
     if (document.visibilityState === 'visible') {

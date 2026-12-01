@@ -467,4 +467,32 @@ public class NotificationServiceTests
         Assert.Equal(NotificationTargetStatus.Ok, switchTo!.Status);
         Assert.Equal(w.B2.Id, switchTo.SwitchToBranchId); // AC5: the deep link switches the working branch
     }
+
+    [Fact]
+    public async Task CheckTarget_DestinationOnlyUserWorkingElsewhere_SwitchesToTheDestination()
+    {
+        // Review M2: the label branch is the source (B1); a user who can only reach the destination (B2) and works in a third branch
+        // must be switched to B2, not left where the branch read filter hides the transfer.
+        var (w, kit, actor) = NewWorld();
+        var (_, m) = kit.CompanyWide("reader", Approve);
+        var transfer = new StockTransfer { Id = Guid.NewGuid(), TransferNo = "TR-3", BranchId = w.B1.Id, SourceBranchId = w.B1.Id, DestinationBranchId = w.B2.Id, Status = StockTransferStatus.Dispatched };
+        w.Db.StockTransfers.Add(transfer);
+        await w.Db.SaveChangesAsync();
+        await kit.PublishAsync(actor, NotificationKit.Fyi([Approve], [w.B1.Id, w.B2.Id], documentId: transfer.Id));
+        var id = (await kit.Reader(m).ListAsync(null, 1, 50)).Items.Single().Id;
+
+        var elsewhere = Guid.NewGuid();
+        var destinationOnly = new BranchContext();
+        destinationOnly.Set(elsewhere, new HashSet<Guid> { elsewhere, w.B2.Id });
+        var target = await kit.Reader(m, destinationOnly).CheckTargetAsync(id);
+
+        var inDestination = new BranchContext();
+        inDestination.Set(w.B2.Id, new HashSet<Guid> { w.B2.Id });
+        var stay = await kit.Reader(m, inDestination).CheckTargetAsync(id);
+
+        Assert.Equal(NotificationTargetStatus.Ok, target!.Status);
+        Assert.Equal(w.B2.Id, target.SwitchToBranchId);
+        Assert.Equal(NotificationTargetStatus.Ok, stay!.Status);
+        Assert.Null(stay.SwitchToBranchId); // already working in a branch that sees the document
+    }
 }

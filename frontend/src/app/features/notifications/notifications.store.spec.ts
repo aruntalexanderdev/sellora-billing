@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
 import { Router } from '@angular/router';
@@ -6,7 +7,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ContextService } from '../../core/context/context.service';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { notif } from './notification-fixtures';
-import type { NotificationDto, NotificationTargetDto } from './notifications.models';
+import type { NotificationCountDto, NotificationDto, NotificationTargetDto } from './notifications.models';
 import { NotificationsService } from './notifications.service';
 import { NotificationsStore, POLL_INTERVAL_MS, formatBadge, groupNotifications } from './notifications.store';
 
@@ -196,5 +197,41 @@ describe('groupNotifications', () => {
     expect(groups.map((g) => g.key)).toEqual(['U', 'T']);
     expect(groups[1].items.length).toBe(3);
     expect(groups[0].isAction).toBe(true);
+  });
+});
+
+describe('NotificationsStore identity change (sign-out / other user / company switch)', () => {
+  afterEach(() => TestBed.inject(NotificationsStore).stop());
+
+  it('clears the previous user\'s items and counts when the user or company changes', async () => {
+    const user = signal<{ id: string; companyId: string } | null>({ id: 'u1', companyId: 'c1' });
+    const api = {
+      unreadCount: vi.fn(() => of<NotificationCountDto>({ unread: 4, unreadActions: 1, latest: 't1' })),
+      list: vi.fn(() => page([notif({ id: 'n1' })])),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: NotificationsService, useValue: api },
+        { provide: Router, useValue: { navigateByUrl: vi.fn() } },
+        { provide: ContextService, useValue: { hasPermission: () => false, workingBranchId: () => 'b-a' } },
+        { provide: AuthService, useValue: { isAuthenticated: () => user() !== null, currentUser: user } },
+      ],
+    });
+    const store = TestBed.inject(NotificationsStore);
+    TestBed.tick();
+    await store.refresh();
+    expect(store.unread()).toBe(4);
+
+    api.unreadCount.mockReturnValue(of({ unread: 0, unreadActions: 0, latest: null }));
+    user.set({ id: 'u1', companyId: 'c2' }); // company switch
+    TestBed.tick();
+    expect(store.unread()).toBe(0);
+    expect(store.items()).toEqual([]);
+
+    await store.refresh();
+    user.set(null); // sign-out
+    TestBed.tick();
+    expect(store.unread()).toBe(0);
+    expect(store.items()).toEqual([]);
   });
 });

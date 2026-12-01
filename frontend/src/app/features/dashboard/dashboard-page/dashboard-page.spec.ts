@@ -17,7 +17,7 @@ function mount(lowStockItems: NonNullable<Dashboard['lowStockItems']>) {
       provideRouter([]),
       { provide: DashboardService, useValue: { get: () => of(dash) } },
       { provide: NotificationsService, useValue: { pendingActions: () => of({ total: 0, groups: [] }) } },
-      { provide: AuthService, useValue: { hasPermission: () => false } },
+      { provide: AuthService, useValue: { hasPermission: () => false, isAuthenticated: () => false, currentUser: () => null } },
     ],
   });
   const f = TestBed.createComponent(DashboardPage);

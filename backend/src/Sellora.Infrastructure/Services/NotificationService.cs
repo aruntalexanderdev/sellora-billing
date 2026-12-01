@@ -106,8 +106,20 @@ public sealed class NotificationService(SelloraDbContext db, INotificationAccess
             return new NotificationTarget(NotificationTargetStatus.NoAccess, n.DocumentType, docId, null);
         }
 
-        var switchTo = n.BranchId is { } b && branches.CanAccess(b) && b != branches.ActiveBranchId ? b : (Guid?)null;
+        var switchTo = SwitchTarget(n.BranchId, involved);
         return new NotificationTarget(NotificationTargetStatus.Ok, n.DocumentType, docId, switchTo);
+    }
+
+    /// <summary>The branch to work in to open the document: none when the active branch already sees it; else the label branch when
+    /// accessible; else an accessible involved branch, preferring the destination (involved lists it last) — a destination-only user
+    /// must not land on a consignment/transfer page under a branch the read filter hides it from.</summary>
+    private Guid? SwitchTarget(Guid? labelBranchId, IReadOnlyList<Guid> involved)
+    {
+        if (involved.Count == 0) return null; // company-wide master data
+        var active = branches.ActiveBranchId;
+        if (active is { } a && involved.Contains(a) && branches.CanAccess(a)) return null;
+        if (labelBranchId is { } label && involved.Contains(label) && branches.CanAccess(label)) return label;
+        return Enumerable.Reverse(involved).Where(branches.CanAccess).Select(x => (Guid?)x).FirstOrDefault();
     }
 
     // ------------------------------------------------------------------ read state
