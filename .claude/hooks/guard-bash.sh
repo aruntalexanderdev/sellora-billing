@@ -4,9 +4,6 @@ input=$(cat)
 
 block() { echo "Blocked by guard-bash: $1" >&2; exit 2; }
 
-echo "$input" | grep -Eq 'git[^"]*push[^"]*(--force([^-]|$)|[[:space:]]-f([[:space:]]|"|$))' && block "force-push is not allowed (use --force-with-lease only with user approval)."
-echo "$input" | grep -Eq 'git[^"]*push[^"]*([[:space:]]main([[:space:]]|"|$)|:main([[:space:]]|"|$)|refs/heads/main)' && block "pushing to main is not allowed — open a PR."
-
 # Branch model (CLAUDE.md, Git): analyse_copy and claude_dev change by pull request only.
 # The tool input is JSON: a newline inside the command arrives as the two characters \n. Treat it as a command separator, so one
 # rule never reads across two commands. "git push" means the push subcommand itself (git, optional global options, push): not
@@ -15,8 +12,18 @@ flat=$(printf '%s' "$input" | sed 's/\\n/;/g')
 sq="'"
 git_push='(^|[^[:alnum:]_.-])git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]"&;|]+|--[a-z-]+(=[^[:space:]"&;|]+)?))*[[:space:]]+push'
 arg_end='([[:space:]]|\\|"|'"$sq"'|\)|&|;|\||$)'
+# Earlier unquoted arguments of the same command, then the argument being checked, which may start with a quote ("--force").
+# A quote never joins two arguments, so "git push" written inside quoted text (a PR body, a commit message) does not reach a
+# later -f of another program.
+args='([[:space:]]+[^[:space:]"&;|]+)*[[:space:]]+(\\"|'"$sq"')?'
+# Arguments of that same push command only: a later line, a later command or text in another argument never counts.
+# --force / -f / a combined short flag such as -uf. --force-with-lease and --force-if-includes are not matched here.
+printf '%s' "$flat" | grep -Eq "$git_push$args"'(--force|-[[:alnum:]]*f[[:alnum:]]*)'"$arg_end" \
+  && block "force-push is not allowed (use --force-with-lease only with user approval)."
+printf '%s' "$flat" | grep -Eq "$git_push$args"'\+?([^[:space:]"&;|:]*:)?(refs/heads/)?main'"$arg_end" \
+  && block "pushing to main is not allowed — open a PR."
 # A refspec whose destination is a protected branch: analyse_copy, +analyse_copy, src:claude_dev, :claude_dev, refs/heads/..., HEAD:refs/heads/...
-printf '%s' "$flat" | grep -Eq "$git_push"'([[:space:]]+[^[:space:]"&;|]+)*[[:space:]]+\+?([^[:space:]"&;|:]*:)?(refs/heads/)?(analyse_copy|claude_dev)'"$arg_end" \
+printf '%s' "$flat" | grep -Eq "$git_push$args"'\+?([^[:space:]"&;|:]*:)?(refs/heads/)?(analyse_copy|claude_dev)'"$arg_end" \
   && block "direct pushes to analyse_copy and claude_dev are not allowed — push a work branch (feature/..., fix/..., chore/...) and open a PR."
 # A push that names no branch (git push, git push -u origin, git push origin HEAD) pushes the checked-out one: refuse it while a
 # protected branch is checked out.
