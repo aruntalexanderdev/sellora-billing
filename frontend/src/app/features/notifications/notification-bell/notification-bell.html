@@ -1,0 +1,102 @@
+<button
+  type="button"
+  class="nb-btn"
+  [attr.aria-label]="ariaLabel()"
+  aria-haspopup="dialog"
+  [attr.aria-expanded]="open()"
+  (click)="toggle()"
+>
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+    <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+  </svg>
+  @if (store.unread() > 0) {
+    <span class="nb-badge" [class.nb-badge-action]="store.unreadActions() > 0" data-testid="bell-badge">{{ store.badge() }}</span>
+  }
+</button>
+
+@if (open()) {
+  <div class="nb-panel" role="dialog" aria-label="Notifications">
+    <div class="nb-head">
+      <strong>Notifications</strong>
+      <span class="nb-spacer"></span>
+      <button type="button" class="nb-link" [disabled]="store.items().length === 0" (click)="readAll()">Read all</button>
+      <button type="button" class="nb-close" aria-label="Close notifications" (click)="close()">&times;</button>
+    </div>
+
+    <div class="nb-tabs" role="tablist">
+      @for (t of tabs; track t.id) {
+        <button type="button" role="tab" class="nb-tab" [class.active]="store.tab() === t.id" [attr.aria-selected]="store.tab() === t.id" (click)="selectTab(t.id)">{{ t.label }}</button>
+      }
+    </div>
+
+    <div class="nb-body">
+      @if (store.loading() && store.items().length === 0) {
+        <div class="nb-empty">Loading&hellip;</div>
+      } @else if (store.groups().length === 0) {
+        <div class="nb-empty">You're all caught up.</div>
+      }
+
+      @if (pinned().length > 0) {
+        <div class="nb-section">Action needed</div>
+        @for (g of pinned(); track g.key) {
+          <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: g }" />
+        }
+      }
+      @if (pinned().length > 0 && others().length > 0) {
+        <div class="nb-section">Updates</div>
+      }
+      @for (g of others(); track g.key) {
+        <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: g }" />
+      }
+    </div>
+
+    <label class="nb-foot">
+      <input type="checkbox" [checked]="store.chimeEnabled()" (change)="toggleChime($event)" />
+      Play a sound for new action items
+    </label>
+  </div>
+}
+
+<ng-template #row let-g>
+  @let head = g.head;
+  @let r = render(head);
+  <div class="nb-item" [class.nb-red]="tone(head) === 'red'" [class.nb-amber]="tone(head) === 'amber'" [class.nb-blue]="tone(head) === 'blue'">
+    <button type="button" class="nb-main" (click)="go(head)">
+      <span class="nb-text">{{ r.text }}</span>
+      <span class="nb-meta">
+        @if (branchLabel(head)) { <span class="nb-branch">{{ branchLabel(head) }}</span> }
+        <span>{{ when(head) }}</span>
+      </span>
+    </button>
+    <button type="button" class="nb-tick" [attr.aria-label]="g.items.length > 1 ? 'Mark all ' + g.items.length + ' updates as read' : 'Mark as read'" title="Mark as read" (click)="tickGroup(g)">&#10003;</button>
+
+    @if (g.items.length > 1) {
+      <button type="button" class="nb-more" [attr.aria-expanded]="isExpanded(g.key)" (click)="toggleExpand(g.key)">
+        {{ head.documentNo ? head.documentNo + ' - ' : '' }}{{ g.items.length }} updates {{ isExpanded(g.key) ? '(hide)' : '(show)' }}
+      </button>
+      @if (isExpanded(g.key)) {
+        <ul class="nb-sub">
+          @for (c of g.items; track c.id) {
+            <li>
+              <button type="button" class="nb-main" (click)="go(c)">
+                <span class="nb-text">{{ render(c).text }}</span>
+                <span class="nb-meta"><span>{{ when(c) }}</span></span>
+              </button>
+              <button type="button" class="nb-tick" aria-label="Mark as read" title="Mark as read" (click)="tickItem(c)">&#10003;</button>
+            </li>
+          }
+        </ul>
+      }
+    } @else if (r.details.length > 0) {
+      <button type="button" class="nb-more" [attr.aria-expanded]="isExpanded(g.key)" (click)="toggleExpand(g.key)">
+        {{ r.details.length }} {{ r.details.length === 1 ? 'detail' : 'details' }} {{ isExpanded(g.key) ? '(hide)' : '(show)' }}
+      </button>
+      @if (isExpanded(g.key)) {
+        <ul class="nb-details">
+          @for (d of r.details; track $index) { <li>{{ d }}</li> }
+        </ul>
+      }
+    }
+  </div>
+</ng-template>
