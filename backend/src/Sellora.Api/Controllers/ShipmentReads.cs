@@ -131,7 +131,7 @@ internal static class ShipmentReads
             c.Id, c.ConsignmentNo, c.Status, lookups.Location(c.DestinationLocationId), lookups.Branch(c.DestinationBranchId), c.ShipmentVehicleId,
             c.LoadedAt, c.CancelledAt is null ? null : lookups.Actor(c.CancelledByUserId, c.CancelledAt), c.CancellationReason,
             c.Lines.OrderBy(l => l.CreatedAt).Select(Line).ToList(), c.DispatchedAt,
-            c.ExpectedArrivalAt, c.ArrivedAt is null ? null : lookups.Actor(c.ArrivedByUserId, c.ArrivedAt), IsLate(c, now))).ToList();
+            c.ExpectedArrivalAt, c.ArrivedAt is null ? null : lookups.Actor(c.ArrivedByUserId, c.ArrivedAt), IsLate(c, now), c.CratesOut, c.CratesBack)).ToList();
 
         return new ShipmentDto(
             s.Id, s.ShipmentNo, s.Status, s.TransportMode, s.TransportVia, s.ProviderName, s.ProviderContact, s.TransportReference,
@@ -139,7 +139,40 @@ internal static class ShipmentReads
             lookups.Branch(s.BranchId), lookups.Location(s.SourceLocationId), vehicles, consignments,
             lookups.Actor(s.CreatedByUserId, s.CreatedAt)!, s.UpdatedAt is null ? null : lookups.Actor(s.UpdatedByUserId, s.UpdatedAt),
             s.CancelledAt is null ? null : lookups.Actor(s.CancelledByUserId, s.CancelledAt), s.CancellationReason,
-            s.DispatchedAt is null ? null : lookups.Actor(s.DispatchedByUserId, s.DispatchedAt));
+            s.DispatchedAt is null ? null : lookups.Actor(s.DispatchedByUserId, s.DispatchedAt),
+            await ReturnOfAsync(db, s.ReturnOfShipmentVehicleId, ct));
+    }
+
+    /// <summary>Label for an outbound trip the reader cannot see (FI-D32: never another branch's shipment number).</summary>
+    public const string HiddenTrip = "another branch's trip";
+
+    /// <summary>FI-D57: the outbound trip a return leg rides on: its van label, and its shipment number only when the reader may read that shipment.</summary>
+    public static async Task<ShipmentReturnOfDto?> ReturnOfAsync(SelloraDbContext db, Guid? legId, CancellationToken ct)
+    {
+        if (legId is not { } id) return null;
+        var row = await db.ShipmentVehicles.AsNoTracking().Where(v => v.Id == id)
+            .Select(v => new { v.ShipmentId, v.VehicleId, v.ExternalVehicleNumber }).SingleOrDefaultAsync(ct);
+        if (row is null) return null;
+        var readable = await db.Shipments.AsNoTracking().Where(s => s.Id == row.ShipmentId).Select(s => s.ShipmentNo).SingleOrDefaultAsync(ct); // Branch filter on
+        var number = row.VehicleId is { } vid
+            ? await db.Vehicles.AsNoTracking().Where(x => x.Id == vid).Select(x => x.VehicleNumber).SingleOrDefaultAsync(ct)
+            : row.ExternalVehicleNumber;
+        return new ShipmentReturnOfDto(id, readable ?? HiddenTrip, number);
+    }
+
+    /// <summary>FI-D57: per return shipment, the number of the outbound trip it rides on - or <see cref="HiddenTrip"/> when the reader cannot read that trip.</summary>
+    public static async Task<Dictionary<Guid, string>> ReturnOfNumbersAsync(SelloraDbContext db, IEnumerable<Guid> shipmentIds, CancellationToken ct)
+    {
+        var ids = shipmentIds.Distinct().ToList();
+        if (ids.Count == 0) return [];
+        var links = await (from r in db.Shipments.AsNoTracking().IgnoreQueryFilters([BranchQueryFilter.Name])
+                           join v in db.ShipmentVehicles.AsNoTracking() on r.ReturnOfShipmentVehicleId equals v.Id
+                           where ids.Contains(r.Id)
+                           select new { r.Id, OutboundId = v.ShipmentId }).ToListAsync(ct);
+        var outboundIds = links.Select(l => l.OutboundId).Distinct().ToList();
+        var readable = await db.Shipments.AsNoTracking().Where(s => outboundIds.Contains(s.Id)) // Branch filter on: only trips the reader may read
+            .ToDictionaryAsync(s => s.Id, s => s.ShipmentNo, ct);
+        return links.ToDictionary(l => l.Id, l => readable.GetValueOrDefault(l.OutboundId) ?? HiddenTrip);
     }
 
     /// <summary>Receipt events of one consignment, oldest first, with the consignment's and its shipment's current status.</summary>

@@ -4,7 +4,7 @@ import { problemMessage, toProblem } from '../../../../core/http/api-errors';
 import { LoadError } from '../../../../shared/scope/load-error';
 import { UiBadge } from '../../../../shared/ui/badge/badge';
 import { UiCompanyViewToggle } from '../../../../shared/ui/company-view-toggle/company-view-toggle';
-import { arrivalBadge, consignmentStatusTone, shortDateTime, VEHICLE_TRIP_STATE_LABELS, vehicleTripStateTone } from '../../shipments/shipment-rules';
+import { arrivalBadge, consignmentStatusTone, cratesSummary, shortDateTime, VEHICLE_TRIP_STATE_LABELS, vehicleTripStateTone } from '../../shipments/shipment-rules';
 import type { VehicleTripBoardItem, VehicleTripFilter, VehicleTripStop } from '../../shipments/shipments.models';
 import { endpointLabel } from '../../stock-transfers/stock-transfer-rules';
 import { VehicleTripsService } from '../vehicle-trips.service';
@@ -45,6 +45,7 @@ export class VehicleTripsPage implements OnInit {
   readonly place = endpointLabel;
   readonly when = shortDateTime;
   readonly arrival = (s: VehicleTripStop) => arrivalBadge(s);
+  readonly crates = (s: VehicleTripStop) => cratesSummary(s);
 
   ngOnInit(): void {
     this.load();

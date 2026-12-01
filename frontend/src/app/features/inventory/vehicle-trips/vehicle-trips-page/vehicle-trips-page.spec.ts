@@ -71,3 +71,11 @@ describe('VehicleTripsPage', () => {
     expect(vehicleTripParams({ state: 'idle', search: 'x' }, true)).toEqual({ state: 'idle', search: 'x', scope: 'company' });
   });
 });
+
+describe('VehicleTripsPage away on return (FI-D57)', () => {
+  it('shows only an "away" note for another branch\'s return', () => {
+    const { el } = setup([vehicle({ active: [], recent: [], awayOnReturn: true })]);
+    expect(el.querySelector('[data-testid="away-on-return"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="no-active"]')).toBeNull();
+  });
+});

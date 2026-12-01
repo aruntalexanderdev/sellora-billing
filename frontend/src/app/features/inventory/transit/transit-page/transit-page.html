@@ -38,7 +38,10 @@
               <a [routerLink]="['/inventory/consignments', t.consignmentId]" data-testid="consignment-link">{{ t.consignmentNo }}</a>
               <div class="sub">{{ t.direction === 'incoming' ? 'Incoming' : 'Outgoing' }}</div>
             </td>
-            <td>{{ t.shipmentNo }}<div class="sub">{{ mode(t.transportMode) }}{{ t.transportReference ? ' · ' + t.transportReference : '' }}</div></td>
+            <td>{{ t.shipmentNo }}<div class="sub">{{ mode(t.transportMode) }}{{ t.transportReference ? ' · ' + t.transportReference : '' }}</div>
+              @if (t.returnOfShipmentNo) {<div class="sub" data-testid="return-of">Return of {{ t.returnOfShipmentNo }}</div>}
+              @if (crates(t); as text) {<div class="sub" data-testid="crates">Crates {{ text }}</div>}
+            </td>
             <td data-testid="vehicle">
               @if (t.leg?.vehicleNumber; as number) {
                 <button type="button" class="link-button" data-testid="vehicle-link" title="Show only this vehicle" (click)="filterByVehicle(t)">{{ number }}</button>

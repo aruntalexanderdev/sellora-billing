@@ -38,5 +38,10 @@ public class Consignment : ICompanyOwned
     public DateTimeOffset? ArrivedAt { get; set; }
     public Guid? ArrivedByUserId { get; set; }
 
+    /// <summary>FI-D57: returnable crates / empties sent with this consignment (count only, not stock); set by the source until dispatch.</summary>
+    public int? CratesOut { get; set; }
+    /// <summary>FI-D57: crates / empties handed back to the driver at the destination; set by the destination once dispatched.</summary>
+    public int? CratesBack { get; set; }
+
     public List<ConsignmentLine> Lines { get; set; } = [];
 }

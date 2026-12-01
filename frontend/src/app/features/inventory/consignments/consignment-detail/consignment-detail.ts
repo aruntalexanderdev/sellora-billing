@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { ContextService } from '../../../../core/context/context.service';
 import { toProblem } from '../../../../core/http/api-errors';
@@ -13,12 +13,13 @@ import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import { formatQuantity } from '../../../../shared/units/unit-conversion';
 import { endpointLabel } from '../../stock-transfers/stock-transfer-rules';
 import {
-  arrivalBadge, canMarkArrived, shortDateTime,
+  arrivalBadge, canLoadReturn, canMarkArrived, cratesSummary, parseCrates, shortDateTime,
   DISPOSITION_ACTION_LABELS, DISPOSITION_BUCKETS, DISPOSITION_NOTE, RECEIPT_SHORTFALL_NOTE, bucketBase, bucketDispositionedBase, bucketOpenBase, canReceive, canResolve, hasDispositionable,
   consignmentStatusTone, inTransitBase, modeLabel, plannerProblemMessage, receiptActions, receiptStatusTone, referenceLabel, remainingToAccountBase, shipmentStatusLabel,
   RECEIPT_STATUS_LABELS, TRANSPORT_VIA_LABELS, type ReceiptActionState,
 } from '../../shipments/shipment-rules';
 import type { ConsignmentDetail, ConsignmentDetailLine, ConsignmentDisposition, ConsignmentReceipt, DispositionBucket } from '../../shipments/shipments.models';
+import { ShipmentsService } from '../../shipments/shipments.service';
 import { ConsignmentsService } from '../consignments.service';
 import { DispositionDialog } from '../disposition-dialog/disposition-dialog';
 import { ReceiptDialog } from '../receipt-dialog/receipt-dialog';
@@ -44,6 +45,9 @@ export class ConsignmentDetailPage implements OnInit {
   private readonly approveSubmissions = new Map<string, IdempotentSubmission>();
   private readonly rejectSubmissions = new Map<string, IdempotentSubmission>();
   private readonly dispositionSubmission = new IdempotentSubmission();
+  private readonly returnSubmission = new IdempotentSubmission();
+  private readonly shipments = inject(ShipmentsService);
+  private readonly router = inject(Router);
 
   readonly consignment = signal<ConsignmentDetail | null>(null);
   readonly receipts = signal<ConsignmentReceipt[]>([]);
@@ -85,6 +89,22 @@ export class ConsignmentDetailPage implements OnInit {
     return c ? arrivalBadge({ arrivedAt: c.arrived?.at, late: c.late }) : null;
   });
   readonly when = shortDateTime;
+  /** FI-D57 */
+  readonly crates = computed(() => {
+    const c = this.consignment();
+    return c ? cratesSummary(c) : null;
+  });
+  readonly returnable = computed(() => {
+    const c = this.consignment();
+    return !!c && !c.returnShipmentId && canLoadReturn(c, (code) => this.auth.hasPermission(code));
+  });
+  /** Crates back: the destination's receiver once dispatched. */
+  readonly cratesBackEditable = computed(() => {
+    const c = this.consignment();
+    return !!c && !!c.dispatchedAt && c.direction === 'incoming' && this.auth.hasPermission('StockTransfers.Receive');
+  });
+  readonly returning = signal(false);
+  readonly cratesError = signal<string | null>(null);
 
   readonly place = endpointLabel;
   readonly mode = modeLabel;
@@ -140,6 +160,46 @@ export class ConsignmentDetailPage implements OnInit {
       },
     });
     this.loadReceipts();
+  }
+
+  loadReturn(): void {
+    const c = this.consignment();
+    if (!c || this.returning()) return;
+    this.returning.set(true);
+    this.actionError.set(null);
+    const body = { consignmentId: c.id };
+    this.shipments.createReturnLeg(c.id, this.returnSubmission.keyFor(body)).subscribe({
+      next: (s) => {
+        this.returnSubmission.succeeded();
+        this.returning.set(false);
+        this.toast.show(`Return ${s.shipmentNo} opened on this van. Add the return requests to it.`);
+        void this.router.navigate(['/inventory/shipments', s.id]);
+      },
+      error: (err) => {
+        this.returnSubmission.failed(err);
+        this.returning.set(false);
+        this.actionError.set(plannerProblemMessage(toProblem(err)));
+      },
+    });
+  }
+
+  saveCratesBack(raw: string): void {
+    const c = this.consignment();
+    if (!c) return;
+    const { value, error } = parseCrates(raw);
+    if (error) {
+      this.cratesError.set(error);
+      return;
+    }
+    if ((c.cratesBack ?? null) === value) return;
+    this.cratesError.set(null);
+    this.service.setCratesBack(c.id, value).subscribe({
+      next: (updated) => {
+        this.consignment.set(updated);
+        this.toast.show('Crates back saved.');
+      },
+      error: (err) => this.cratesError.set(plannerProblemMessage(toProblem(err))),
+    });
   }
 
   markArrived(): void {

@@ -355,6 +355,8 @@ public static class IsolationCases
         "ConsignmentsController.Arrive", "ShipmentsController.SetExpectedArrival", "ShipmentsController.UpdateVehicle", "VehicleTripsController.List",
         // FI-D56: moving A's allocation line from B is a 404 in the same test.
         "ShipmentsController.MoveAllocation",
+        // FI-D57: a return leg on A's consignment, A's crates out / back from B are 404 in the same test.
+        "ShipmentsController.CreateReturnLeg", "ShipmentsController.SetCratesOut", "ConsignmentsController.SetCratesBack",
         // Phase 08: category / subcategory masters - ProductCategoriesApiTests.OtherCompanysCategory_IsNeverListedAnd404OnUpdateAndStatus (never listed, 404 on every write)
         // and Product_WithAnotherCompanysCategoryOrSubcategory_Is400AndChangesNothing (product create/update naming a foreign category / subcategory is a 400).
         "ProductCategoriesController.List", "ProductCategoriesController.Create", "ProductCategoriesController.Update", "ProductCategoriesController.SetActive",

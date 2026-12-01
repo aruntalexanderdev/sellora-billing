@@ -16,6 +16,8 @@ public class IgnoreQueryFiltersBypassTests
         // Tax profiles (TP-1): "is a version used" reads document lines of every branch (TaxVersionUsage; Company stays on).
         "TaxSupport.cs",
         "ShipmentService.cs", "ConsignmentReceivingService.cs", "TransitController.cs", "ShipmentReads.cs", "ConsignmentsController.cs", "StockReservationsController.cs",
+        // FI-D57: the trip board shows a return leg (leaving from another branch) under the van of an outbound leg the caller already reads.
+        "VehicleTripsController.cs",
     ];
 
     // Phase 5: auth/middleware read assignments/branches before a company context exists; they bypass "Company" with explicit CompanyId predicates.

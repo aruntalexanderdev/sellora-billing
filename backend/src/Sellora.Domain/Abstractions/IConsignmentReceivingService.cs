@@ -15,6 +15,9 @@ public interface IConsignmentReceivingService
     /// Idempotent by state: an arrived consignment is returned unchanged. Recording the first receipt stamps arrival too.</summary>
     Task<Consignment?> ArriveAsync(Guid consignmentId, Guid userId, string? correlationId = null, CancellationToken ct = default);
 
+    /// <summary>FI-D57: crates / empties handed back to the driver at the destination (count, null clears); once dispatched; Receive at the destination, else null.</summary>
+    Task<Consignment?> SetCratesBackAsync(Guid consignmentId, int? cratesBack, Guid userId, string? correlationId = null, CancellationToken ct = default);
+
     Task<ConsignmentReceipt?> RecordAsync(Guid consignmentId, RecordReceiptInput input, Guid userId, string? correlationId = null, CancellationToken ct = default);
 
     /// <summary>Posting an already Posted receipt is a no-op that returns it (idempotent by state).</summary>

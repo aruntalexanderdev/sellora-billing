@@ -40,6 +40,13 @@ public interface IShipmentService
     /// <summary>FI-D54: sets or clears a consignment's expected arrival (Planned / Loaded / InTransit and not yet arrived). Shipments.Plan at the source.</summary>
     Task<Shipment?> SetExpectedArrivalAsync(Guid id, Guid consignmentId, DateTimeOffset? expectedArrivalAt, Guid userId, string? correlationId = null, CancellationToken ct = default);
 
+    /// <summary>FI-D57: opens (or returns the live) return leg on the van of an ARRIVED consignment: a Draft shipment out of the consignment's destination,
+    /// carrying that van (driver copied), linked to the outbound leg. Shipments.Plan at the destination; null = unknown / not plannable there (404).</summary>
+    Task<Shipment?> CreateReturnLegAsync(Guid outboundConsignmentId, string? idempotencyKey, Guid userId, string? correlationId = null, CancellationToken ct = default);
+
+    /// <summary>FI-D57: crates / empties sent with a consignment (count, null clears); until dispatch, Shipments.Plan or Shipments.Load at the source.</summary>
+    Task<Shipment?> SetCratesOutAsync(Guid id, Guid consignmentId, int? cratesOut, Guid userId, string? correlationId = null, CancellationToken ct = default);
+
     Task<Shipment?> LoadAsync(Guid id, Guid consignmentId, LoadConsignmentInput input, Guid userId, string? correlationId = null, CancellationToken ct = default);
 
     /// <summary>FI-D34: ReadyToDispatch only. Consumes the reservations, moves the loaded quantity FIFO source to Transit, releases any allocated-but-unloaded remainder, sets the
