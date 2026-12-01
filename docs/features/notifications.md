@@ -1,6 +1,6 @@
 # Notifications
 
-status: design-approved
+status: db-done
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -456,3 +456,15 @@ Recorded from the owner (Alexa) in conversation. Numbers follow the owner's list
 - **Static Web Apps** (`frontend/staticwebapp.config.json`): exclude `/manifest.webmanifest`, the service worker files and `/ngsw.json` from `navigationFallback`; `Cache-Control: no-cache` for the worker and `ngsw.json`; mime type `".webmanifest": "application/manifest+json"`. If a CSP is added later, `connect-src` must include the API origin.
 - **Migrations:** four per-slice additive migrations (N1, N3, N4, N5) released per D10 with the validation SQL above.
 - **Work order:** database-engineer (N1 schema) → backend-engineer (access service, publisher, interceptor, endpoints) → frontend-engineer (bell); test-engineer in parallel on parity and visibility tests. N2–N5 follow in slice order.
+
+### N1 migration (`20261201124639_AddNotifications`)
+- **Tables created (additive, no backfill):** `Notifications`, `NotificationAudiences`, `NotificationReads`, `NotificationReadStates`, with their CHECK constraints (Category, Kind, Priority, ActionType/Kind, IsOpen/Kind), partial/INCLUDE indexes and FKs. Audiences/Reads cascade from `Notifications`.
+- **Validation SQL (run after applying the idempotent script; expect 0 rows):**
+```sql
+SELECT "CompanyId","ActionType","SubjectId" FROM "Notifications" WHERE "IsOpen" GROUP BY 1,2,3 HAVING count(*)>1;
+SELECT n."Id" FROM "Notifications" n WHERE NOT EXISTS (SELECT 1 FROM "NotificationAudiences" a WHERE a."NotificationId"=n."Id");
+SELECT a."NotificationId" FROM "NotificationAudiences" a JOIN "Notifications" n ON n."Id"=a."NotificationId"
+ WHERE a."PublishedAt"<>n."PublishedAt" OR a."CompanyId"<>n."CompanyId";
+```
+  On a fresh deploy all three return 0 rows because the tables are empty; they guard later data.
+- **Rollback:** pre-deploy snapshot restore (D10). Dev/local only: `dotnet ef database update 20261201104823_AddConsignmentSendBacks --project backend/src/Sellora.Infrastructure --startup-project backend/src/Sellora.Api` (drops the four tables; all notification data is lost).
