@@ -18,6 +18,14 @@ The proxy reads this file before answering, so a reversal note works as guidance
 - Status: pending-owner-review
 ```
 
+## Waiting for owner
+
+Items escalated (or blocked by a hard limit) while the owner was offline. The owner answers them at the start of the working day; the lead removes an item once it is answered and notes the answer in the matching entry.
+
+| Ref | Date (IST) | Branch / phase | What needs the owner | Work paused |
+|---|---|---|---|---|
+| _none_ | | | | |
+
 ## Entries
 
 _None yet._
