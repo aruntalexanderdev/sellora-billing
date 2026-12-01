@@ -18,7 +18,7 @@ import { ShipmentAllocatePanel } from '../shipment-allocate-panel/shipment-alloc
 import { ShipmentForm } from '../shipment-form/shipment-form';
 import { ShipmentVehiclesPanel } from '../shipment-vehicles-panel/shipment-vehicles-panel';
 import {
-  activeLines, arrivalBadge, canChangeExpectedArrival, fromLocalInput, shortDateTime, toLocalInput, consignmentStatusTone, liveConsignments, missingLegs, modeLabel, plannerProblemMessage, referenceLabel, shipmentCapabilities,
+  activeLines, arrivalBadge, consignmentsByLeg, legClash, validateMove, canChangeExpectedArrival, fromLocalInput, shortDateTime, toLocalInput, consignmentStatusTone, liveConsignments, missingLegs, modeLabel, plannerProblemMessage, referenceLabel, shipmentCapabilities,
   shipmentStatusLabel, shipmentStatusTone, validateAllocationTotal, vehicleLabel, TRANSPORT_VIA_LABELS,
 } from '../shipment-rules';
 import type { Consignment, ConsignmentLine, Shipment } from '../shipments.models';
@@ -56,6 +56,9 @@ export class ShipmentDetail implements OnInit {
 
   readonly caps = computed(() => shipmentCapabilities(this.shipment()?.status ?? 'Cancelled', (c) => this.auth.hasPermission(c)));
   readonly live = computed(() => liveConsignments(this.shipment()?.consignments ?? []));
+  /** FI-D56: consignments grouped by vehicle leg (one consignment per destination per vehicle). */
+  readonly groups = computed(() => consignmentsByLeg(this.live(), this.shipment()?.vehicles ?? []));
+  readonly moving = signal<{ lineId: string; legId: string | null; qty: number | null; error: string | null } | null>(null);
   readonly cancelledConsignments = computed(() => (this.shipment()?.consignments ?? []).filter((c) => c.status === 'Cancelled'));
   readonly legsMissing = computed(() => {
     const s = this.shipment();
@@ -223,6 +226,55 @@ export class ShipmentDetail implements OnInit {
     const iso = fromLocalInput(value);
     if ((iso ?? null) === (c.expectedArrivalAt ?? null)) return;
     this.run(this.service.setExpectedArrival(s.id, c.id, iso), iso ? 'Expected arrival saved.' : 'Expected arrival cleared.');
+  }
+
+  // ---- FI-D56 split across vehicles ----
+
+  readonly clash = (c: Consignment, legId: string | null) => legClash(c, legId, this.live());
+  readonly movableQty = (l: ConsignmentLine) => (l.allocatedBaseQty - l.loadedBaseQty) / l.conversionFactorToBase;
+
+  startMove(c: Consignment, l: ConsignmentLine): void {
+    const s = this.shipment();
+    if (!s) return;
+    const target = s.vehicles.find((v) => v.id !== c.shipmentVehicleId)?.id ?? null;
+    this.actionError.set(null);
+    this.editing.set(null);
+    this.moving.set({ lineId: l.id, legId: target, qty: this.movableQty(l), error: null });
+  }
+
+  setMoveQty(raw: string): void {
+    this.moving.update((m) => (m ? { ...m, qty: raw === '' ? null : Number(raw), error: null } : m));
+  }
+
+  setMoveLeg(value: string): void {
+    this.moving.update((m) => (m ? { ...m, legId: value || null, error: null } : m));
+  }
+
+  saveMove(l: ConsignmentLine): void {
+    const s = this.shipment();
+    const m = this.moving();
+    if (!s || !m || this.busy()) return;
+    const error = validateMove(m.qty, l, this.decimalsOf(l));
+    if (error) {
+      this.moving.set({ ...m, error });
+      return;
+    }
+    const body = { shipmentVehicleId: m.legId, quantity: m.qty! };
+    const sub = this.submissionFor('move:' + l.id);
+    this.busy.set(true);
+    this.service.moveAllocation(s.id, l.id, body, sub.keyFor(body)).subscribe({
+      next: (u) => {
+        sub.succeeded();
+        this.busy.set(false);
+        this.moving.set(null);
+        this.onUpdated(u, 'Allocation moved to the other vehicle.');
+      },
+      error: (err) => {
+        sub.failed(err);
+        this.busy.set(false);
+        this.moving.set({ ...m, error: plannerProblemMessage(toProblem(err)) });
+      },
+    });
   }
 
   removeAllocation(l: ConsignmentLine): void {

@@ -104,6 +104,7 @@ internal static class Idempotency
     public const string CashReversal = "cash-reversal";
     public const string Shipment = "shipment";
     public const string ShipmentAllocate = "shipment-allocate";
+    public const string ShipmentAllocationMove = "shipment-allocation-move";
     public const string ShipmentLoad = "shipment-load";
     public const string ShipmentCancel = "shipment-cancel";
     public const string ShipmentDispatch = "shipment-dispatch";

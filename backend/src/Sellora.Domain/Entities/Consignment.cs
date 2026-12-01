@@ -3,7 +3,7 @@ using Sellora.Domain.Abstractions;
 namespace Sellora.Domain.Entities;
 
 /// <summary>
-/// FI-D29: the part of a <see cref="Shipment"/> bound for ONE destination location (at most one non-cancelled per destination, partial unique index).
+/// FI-D29 / FI-D56: the part of a <see cref="Shipment"/> bound for ONE destination location on ONE vehicle leg (at most one non-cancelled per destination per leg, plus at most one without a leg; partial unique indexes).
 /// <see cref="ShipmentVehicleId"/> is the leg carrying it; the composite FK (ShipmentId, ShipmentVehicleId) keeps it inside the same shipment.
 /// "Destination differs from the shipment source" crosses tables and is a service rule.
 /// </summary>

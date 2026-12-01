@@ -75,3 +75,29 @@ describe('ShipmentAllocatePanel', () => {
     expect(allocate).toHaveBeenCalledWith('s1', { stockTransferLineId: 'l1', productUnitId: 'box', quantity: 2 }, expect.any(String));
   });
 });
+
+describe('ShipmentAllocatePanel vehicle choice (FI-D56)', () => {
+  const v = (id: string, sequence: number) => ({ id, sequence, vehicleId: null, vehicleNumber: null, vehicleName: null, externalVehicleNumber: `KA-0${sequence}`, externalDescription: null, driverName: null, driverPhone: null });
+
+  it('defaults to the only vehicle and sends it with the allocation', () => {
+    const { fixture, el, allocate } = setup();
+    fixture.componentRef.setInput('shipment', shipment('Draft', { vehicles: [v('v1', 1)] }));
+    fixture.detectChanges();
+    expect((el.querySelector('[data-testid="alloc-leg"]') as HTMLSelectElement).value).toBe('v1');
+    (el.querySelector('[data-testid="alloc-add-1"] button') as HTMLButtonElement).click();
+    expect(allocate).toHaveBeenLastCalledWith('s1', expect.objectContaining({ shipmentVehicleId: 'v1' }), expect.any(String));
+  });
+
+  it('with two vehicles starts on "No vehicle yet" and uses the vehicle the planner picks', () => {
+    const { fixture, el, allocate, component } = setup();
+    fixture.componentRef.setInput('shipment', shipment('Draft', { vehicles: [v('v1', 1), v('v2', 2)] }));
+    fixture.detectChanges();
+    expect(component.targetLeg()).toBeNull();
+    const select = el.querySelector('[data-testid="alloc-leg"]') as HTMLSelectElement;
+    select.value = 'v2';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    (el.querySelector('[data-testid="alloc-add-1"] button') as HTMLButtonElement).click();
+    expect(allocate).toHaveBeenLastCalledWith('s1', expect.objectContaining({ shipmentVehicleId: 'v2' }), expect.any(String));
+  });
+});

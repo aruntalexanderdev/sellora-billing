@@ -1,6 +1,17 @@
 <div class="detail-card" data-testid="allocate-panel">
   <div class="card-title">Add requests from {{ label(shipment().source) }}</div>
   <p class="hint">Approved requests that ship from this source. Enter how much to put on this shipment, in any unit; the allocation reserves that stock.</p>
+  @if (vehicles().length > 0) {
+    <label class="leg-pick">Put on vehicle
+      <select class="field-input" data-testid="alloc-leg" (change)="setTargetLeg($any($event.target).value)">
+        <option value="" [selected]="!targetLeg()">No vehicle yet</option>
+        @for (v of vehicles(); track v.id) {
+          <option [value]="v.id" [selected]="v.id === targetLeg()">{{ v.sequence }}. {{ vehicleName(v) }}</option>
+        }
+      </select>
+      <span class="hint">Split a request across vans by adding part on one vehicle and part on another: each vehicle gets its own consignment.</span>
+    </label>
+  }
   <input class="field-input search" type="search" placeholder="Search transfer no…" [value]="search()" (change)="onSearch($any($event.target).value)" data-testid="queue-search" />
 
   @if (loadError(); as e) {

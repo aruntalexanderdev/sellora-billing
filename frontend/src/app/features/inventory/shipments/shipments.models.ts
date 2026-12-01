@@ -42,6 +42,8 @@ export interface AddShipmentVehicleRequest {
 }
 
 export interface AllocateShipmentRequest {
+  /** FI-D56: the vehicle leg whose consignment for the destination receives it; null / absent = the destination's unassigned consignment. */
+  shipmentVehicleId?: string | null;
   stockTransferLineId: string;
   productUnitId: string;
   quantity: number;
@@ -537,4 +539,10 @@ export interface VehicleTripBoardItem {
   state: VehicleTripState;
   active: VehicleTrip[];
   recent: VehicleTrip[];
+}
+
+/** FI-D56: POST /shipments/{id}/allocations/{lineId}/move - quantity in the line's own unit, not loaded yet. */
+export interface MoveAllocationRequest {
+  shipmentVehicleId: string | null;
+  quantity: number;
 }

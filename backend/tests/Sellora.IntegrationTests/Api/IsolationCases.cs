@@ -353,6 +353,8 @@ public static class IsolationCases
         "ConsignmentsController.ApproveReceipt", "ConsignmentsController.RejectReceipt", "ConsignmentsController.RecordDisposition", "ConsignmentsController.ListDispositions",
         // FI-D53..D55 vehicle tracking: the same ShipmentsApiTests isolation test - arrive / expected arrival / leg update on A's ids are 404 from B, and B's trip board never shows A's vehicle or trip.
         "ConsignmentsController.Arrive", "ShipmentsController.SetExpectedArrival", "ShipmentsController.UpdateVehicle", "VehicleTripsController.List",
+        // FI-D56: moving A's allocation line from B is a 404 in the same test.
+        "ShipmentsController.MoveAllocation",
         // Phase 08: category / subcategory masters - ProductCategoriesApiTests.OtherCompanysCategory_IsNeverListedAnd404OnUpdateAndStatus (never listed, 404 on every write)
         // and Product_WithAnotherCompanysCategoryOrSubcategory_Is400AndChangesNothing (product create/update naming a foreign category / subcategory is a 400).
         "ProductCategoriesController.List", "ProductCategoriesController.Create", "ProductCategoriesController.Update", "ProductCategoriesController.SetActive",

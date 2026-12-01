@@ -355,8 +355,9 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
         var unit = RequireUnit(units, input.ProductUnitId, productId, "productUnitId", requireActive: true);
         var baseQty = ConvertEntered(unit, product, input.Quantity, "quantity");
 
-        // Find or create the consignment of this destination, then the line.
-        var consignment = shipment.Consignments.SingleOrDefault(c => c.Status != ConsignmentStatus.Cancelled && c.DestinationLocationId == transfer.DestinationLocationId);
+        // FI-D56: find or create the consignment of this destination ON this vehicle (null = the destination's unassigned consignment), then the line.
+        EnsureLegOnShipment(shipment, input.ShipmentVehicleId);
+        var consignment = FindLiveConsignment(shipment, transfer.DestinationLocationId, input.ShipmentVehicleId);
         var line = consignment?.Lines.SingleOrDefault(l => l.Status == ConsignmentLineStatus.Active && l.StockTransferLineId == requestLine.Id);
         if (line is not null && line.ProductUnitId != unit.Id)
         {
@@ -366,70 +367,15 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
         await EnsureCapacityAsync(ctx, requestLine, shipment.SourceLocationId, baseQty, product, "quantity", ct);
 
         var now = DateTimeOffset.UtcNow;
-        var created = false;
+        var created = line is null;
         if (consignment is null)
         {
             await EnsureLocationActiveAsync(transfer.DestinationLocationId, ct);
-
-            var numberBranch = shipment.BranchId is { } b
-                ? await db.Branches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == b, ct) ?? await BranchRules.ResolveWorkingBranchAsync(db, ct)
-                : await BranchRules.ResolveWorkingBranchAsync(db, ct);
-            consignment = new Consignment
-            {
-                CompanyId = shipment.CompanyId,
-                Id = Guid.NewGuid(),
-                ShipmentId = shipment.Id,
-                ConsignmentNo = await DocumentNumbers.NextNumberAsync(db, DocumentSeries.Consignment, numberBranch, ct),
-                DestinationLocationId = transfer.DestinationLocationId,
-                DestinationBranchId = transfer.DestinationBranchId,
-                Status = ConsignmentStatus.Planned,
-                CreatedAt = now,
-                CreatedByUserId = userId,
-            };
-            db.Consignments.Add(consignment);
+            consignment = await NewConsignmentAsync(shipment, transfer, input.ShipmentVehicleId, userId, now, ct);
         }
 
         var item = ctx.Items[(shipment.SourceLocationId, productId)];
-        if (line is null)
-        {
-            created = true;
-            line = new ConsignmentLine
-            {
-                CompanyId = shipment.CompanyId,
-                Id = Guid.NewGuid(),
-                ConsignmentId = consignment.Id,
-                StockTransferId = transfer.Id,
-                StockTransferLineId = requestLine.Id,
-                ProductId = productId,
-                ProductUnitId = unit.Id,
-                UnitId = unit.UnitId,
-                UnitCode = unit.Unit.ShortCode,
-                ConversionFactorToBase = unit.ConversionFactorToBase,
-                EnteredQty = input.Quantity,
-                AllocatedBaseQty = baseQty,
-                CreatedAt = now,
-            };
-            db.ConsignmentLines.Add(line);
-            db.StockReservations.Add(new StockReservation
-            {
-                CompanyId = shipment.CompanyId,
-                Id = Guid.NewGuid(),
-                SourceLocationId = shipment.SourceLocationId,
-                ProductId = productId,
-                BaseQty = baseQty,
-                ConsignmentLineId = line.Id,
-                CreatedAt = now,
-                CreatedByUserId = userId,
-            });
-        }
-        else
-        {
-            line.EnteredQty += input.Quantity;
-            line.AllocatedBaseQty = line.EnteredQty * line.ConversionFactorToBase;
-            line.UpdatedAt = now;
-            var reservation = await db.StockReservations.SingleAsync(r => r.ConsignmentLineId == line.Id && r.Status == StockReservationStatus.Active, ct);
-            reservation.BaseQty += baseQty;
-        }
+        line = await AddToLineAsync(shipment, consignment, line, transfer, requestLine, productId, unit, input.Quantity, baseQty, userId, now, ct);
 
         // StockItem first (its row is locked), then the reservation / request line that the DB constraint reads against it.
         item.ReservedQuantity += baseQty;
@@ -517,6 +463,169 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
         return Finish(shipment);
     }
 
+    public async Task<Shipment?> MoveAllocationAsync(Guid id, Guid consignmentLineId, MoveAllocationInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
+    {
+        if (input.Quantity <= 0) throw new DomainValidationException("quantity", "Quantity must be greater than zero.");
+
+        await using var transaction = await StockLocks.BeginAsync(db, ct);
+
+        if (await Idempotency.FindAsync(db, userId, Idempotency.ShipmentAllocationMove, input.IdempotencyKey, ct) is { } existingId)
+        {
+            if (existingId != id) throw new DomainValidationException("IdempotencyKey", "This key was already used for a different shipment.");
+            return await LoadGraphAsync(id, ct) ?? throw ReplayHidden();
+        }
+
+        var shipment = await LockAndLoadAsync(id, ct);
+        if (shipment is null) return null;
+        EnsureStatus(shipment, ShipmentStatus.Draft, ShipmentStatus.Loading);
+        await EnsureFitAsync("Shipments.Plan", await LoadSourceAsync(shipment, ct), ct);
+
+        var (from, line) = FindActiveLine(shipment, consignmentLineId);
+        EnsureLegOnShipment(shipment, input.ShipmentVehicleId);
+        if (from.ShipmentVehicleId == input.ShipmentVehicleId)
+        {
+            throw new DomainValidationException("shipmentVehicleId", "The allocation is already on this vehicle.");
+        }
+
+        var target = FindLiveConsignment(shipment, from.DestinationLocationId, input.ShipmentVehicleId);
+        var targetLine = target?.Lines.SingleOrDefault(l => l.Status == ConsignmentLineStatus.Active && l.StockTransferLineId == line.StockTransferLineId);
+        var ctx = await PrepareAsync(shipment, [line.StockTransferId], [line.ProductId], targetLine is null ? [line.Id] : [line.Id, targetLine.Id], ct);
+        var transfer = ctx.Transfers[line.StockTransferId];
+        var requestLine = transfer.Lines.Single(l => l.Id == line.StockTransferLineId);
+
+        var (products, units) = await LoadProductsAndUnitsAsync([line.ProductId], [line.ProductUnitId], ct);
+        // The target line grows (or is created), so the unit must still be active, as for any allocation increase.
+        var unit = RequireUnit(units, line.ProductUnitId, line.ProductId, "productUnitId", requireActive: true);
+        ConvertEntered(unit, products[line.ProductId], input.Quantity, "quantity"); // decimals / storable checks
+        var baseQty = input.Quantity * line.ConversionFactorToBase;               // the source line's own snapshot
+        var movable = line.AllocatedBaseQty - line.LoadedBaseQty;
+        if (baseQty > movable)
+        {
+            throw new DomainValidationException("quantity", line.LoadedBaseQty > 0
+                ? $"Only {StockQuantity.Format(movable)} is not loaded yet; unload before moving more."
+                : $"Only {StockQuantity.Format(movable)} is allocated on this line.");
+        }
+        if (targetLine is not null && targetLine.ProductUnitId != line.ProductUnitId)
+        {
+            throw new DomainValidationException("quantity", $"The target vehicle carries this request line in {targetLine.UnitCode}; change that allocation instead.");
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        // Release from the source line, then reserve on the target: StockItem.ReservedQuantity and the request's AllocatedBaseQty end where they started.
+        ReduceLine(ctx, line, line.EnteredQty - input.Quantity, line.EnteredQty == input.Quantity ? "Allocation moved to another vehicle" : null, userId, now);
+        if (target is null)
+        {
+            await EnsureLocationActiveAsync(from.DestinationLocationId, ct);
+            target = await NewConsignmentAsync(shipment, transfer, input.ShipmentVehicleId, userId, now, ct);
+        }
+        ctx.Items[(shipment.SourceLocationId, line.ProductId)].ReservedQuantity += baseQty;
+        requestLine.AllocatedBaseQty += baseQty;
+        var moved = await AddToLineAsync(shipment, target, targetLine, transfer, requestLine, line.ProductId, unit, input.Quantity, baseQty, userId, now, ct,
+            targetLine is null ? null : ctx.Reservations[targetLine.Id], snapshot: line);
+
+        Touch(from, userId, now);
+        Touch(target, userId, now);
+        Touch(shipment, userId, now);
+        RecomputeShipment(shipment, userId, now);
+        Audit(userId, correlationId, AuditActions.ShipmentAllocationMoved, AuditTargets.Shipment, shipment.Id, null,
+            new { consignmentId = from.Id, consignmentNo = from.ConsignmentNo, consignmentLineId = line.Id, shipmentVehicleId = from.ShipmentVehicleId },
+            new
+            {
+                shipmentNo = shipment.ShipmentNo, consignmentId = target.Id, consignmentNo = target.ConsignmentNo, consignmentLineId = moved.Id, shipmentVehicleId = input.ShipmentVehicleId,
+                stockTransferLineId = line.StockTransferLineId, movedQty = input.Quantity, movedBaseQty = baseQty,
+            });
+
+        Idempotency.Record(db, userId, Idempotency.ShipmentAllocationMove, input.IdempotencyKey, shipment.Id);
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return Finish(shipment);
+    }
+
+    // FI-D56: the live (non-cancelled) consignment of a destination on a vehicle; null vehicle = the destination's unassigned consignment.
+    private static Consignment? FindLiveConsignment(Shipment shipment, Guid destinationLocationId, Guid? shipmentVehicleId) =>
+        shipment.Consignments.SingleOrDefault(c => c.Status != ConsignmentStatus.Cancelled
+            && c.DestinationLocationId == destinationLocationId && c.ShipmentVehicleId == shipmentVehicleId);
+
+    private static void EnsureLegOnShipment(Shipment shipment, Guid? shipmentVehicleId)
+    {
+        if (shipmentVehicleId is { } legId && shipment.Vehicles.All(v => v.Id != legId))
+        {
+            throw new DomainValidationException("shipmentVehicleId", "This vehicle is not on the shipment.");
+        }
+    }
+
+    private async Task<Consignment> NewConsignmentAsync(Shipment shipment, StockTransfer transfer, Guid? shipmentVehicleId, Guid userId, DateTimeOffset now, CancellationToken ct)
+    {
+        var numberBranch = shipment.BranchId is { } b
+            ? await db.Branches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == b, ct) ?? await BranchRules.ResolveWorkingBranchAsync(db, ct)
+            : await BranchRules.ResolveWorkingBranchAsync(db, ct);
+        var consignment = new Consignment
+        {
+            CompanyId = shipment.CompanyId,
+            Id = Guid.NewGuid(),
+            ShipmentId = shipment.Id,
+            ConsignmentNo = await DocumentNumbers.NextNumberAsync(db, DocumentSeries.Consignment, numberBranch, ct),
+            DestinationLocationId = transfer.DestinationLocationId,
+            DestinationBranchId = transfer.DestinationBranchId,
+            ShipmentVehicleId = shipmentVehicleId,
+            Status = ConsignmentStatus.Planned,
+            CreatedAt = now,
+            CreatedByUserId = userId,
+        };
+        db.Consignments.Add(consignment);
+        if (!shipment.Consignments.Contains(consignment)) shipment.Consignments.Add(consignment); // fix-up normally did it already
+        return consignment;
+    }
+
+    // Adds entered / base quantity to the request line's active line on the consignment (creating it with its reservation), and grows the reservation.
+    // The caller moves StockItem.ReservedQuantity and the request's AllocatedBaseQty.
+    private async Task<ConsignmentLine> AddToLineAsync(
+        Shipment shipment, Consignment consignment, ConsignmentLine? line, StockTransfer transfer, StockTransferLine requestLine, Guid productId, ProductUnit unit,
+        decimal enteredQty, decimal baseQty, Guid userId, DateTimeOffset now, CancellationToken ct, StockReservation? reservation = null, ConsignmentLine? snapshot = null)
+    {
+        if (line is null)
+        {
+            line = new ConsignmentLine
+            {
+                CompanyId = shipment.CompanyId,
+                Id = Guid.NewGuid(),
+                ConsignmentId = consignment.Id,
+                StockTransferId = transfer.Id,
+                StockTransferLineId = requestLine.Id,
+                ProductId = productId,
+                // A moved allocation keeps the unit snapshot of the line it came from; a fresh one snapshots the unit now.
+                ProductUnitId = snapshot?.ProductUnitId ?? unit.Id,
+                UnitId = snapshot?.UnitId ?? unit.UnitId,
+                UnitCode = snapshot?.UnitCode ?? unit.Unit.ShortCode,
+                ConversionFactorToBase = snapshot?.ConversionFactorToBase ?? unit.ConversionFactorToBase,
+                EnteredQty = enteredQty,
+                AllocatedBaseQty = baseQty,
+                CreatedAt = now,
+            };
+            db.ConsignmentLines.Add(line);
+            if (!consignment.Lines.Contains(line)) consignment.Lines.Add(line);
+            db.StockReservations.Add(new StockReservation
+            {
+                CompanyId = shipment.CompanyId,
+                Id = Guid.NewGuid(),
+                SourceLocationId = shipment.SourceLocationId,
+                ProductId = productId,
+                BaseQty = baseQty,
+                ConsignmentLineId = line.Id,
+                CreatedAt = now,
+                CreatedByUserId = userId,
+            });
+            return line;
+        }
+
+        line.EnteredQty += enteredQty;
+        line.AllocatedBaseQty = line.EnteredQty * line.ConversionFactorToBase;
+        line.UpdatedAt = now;
+        reservation ??= await db.StockReservations.SingleAsync(r => r.ConsignmentLineId == line.Id && r.Status == StockReservationStatus.Active, ct);
+        reservation.BaseQty += baseQty;
+        return line;
+    }
+
     public Task<Shipment?> CancelAllocationAsync(Guid id, Guid consignmentLineId, Guid userId, string? correlationId = null, CancellationToken ct = default) =>
         ChangeAllocationAsync(id, consignmentLineId, new ChangeAllocationInput(0m), userId, correlationId, ct);
 
@@ -531,9 +640,14 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
         await EnsureFitAsync("Shipments.Plan", await LoadSourceAsync(shipment, ct), ct);
 
         var consignment = FindConsignment(shipment, consignmentId);
-        if (shipmentVehicleId is { } vehicleId && shipment.Vehicles.All(v => v.Id != vehicleId))
+        EnsureLegOnShipment(shipment, shipmentVehicleId);
+        // FI-D56: one live consignment per destination per vehicle; never merge implicitly (consignment numbers stay stable) - move allocations instead.
+        if (shipmentVehicleId != consignment.ShipmentVehicleId
+            && FindLiveConsignment(shipment, consignment.DestinationLocationId, shipmentVehicleId) is { } clash)
         {
-            throw new DomainValidationException("shipmentVehicleId", "This vehicle is not on the shipment.");
+            throw new DomainValidationException("shipmentVehicleId", shipmentVehicleId is null
+                ? $"{clash.ConsignmentNo} is already the unassigned consignment for this destination; move the allocations instead."
+                : $"This vehicle already carries {clash.ConsignmentNo} for the same destination; move the allocations to it instead.");
         }
 
         var now = DateTimeOffset.UtcNow;

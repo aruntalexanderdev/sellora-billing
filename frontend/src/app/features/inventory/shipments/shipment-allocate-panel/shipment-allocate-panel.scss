@@ -18,3 +18,7 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; 
 th { text-align: left; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--color-text-fainter); padding: 6px 8px; }
 td { padding: 8px; border-top: 1px solid var(--color-border); vertical-align: top; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.leg-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 13px; font-weight: 600; }
+.leg-pick .field-input { max-width: 280px; }
+.leg-pick .hint { font-weight: 400; flex-basis: 100%; }

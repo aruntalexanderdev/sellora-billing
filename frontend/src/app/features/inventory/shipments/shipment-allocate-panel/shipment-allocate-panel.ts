@@ -11,8 +11,7 @@ import type { ReadyForShipmentItem, StockTransfer, StockTransferLine } from '../
 import { StockTransfersService } from '../../stock-transfers/stock-transfers.service';
 import {
   baseOf, floorUnitQty, limitsView, maxAllocatableBase, plannerProblemMessage, requestRemainingBase, validateAllocation,
-  type AllocUnit, type AllocationLimits, type LimitsView,
-} from '../shipment-rules';
+  type AllocUnit, type AllocationLimits, type LimitsView, defaultAllocationLeg, vehicleLabel } from '../shipment-rules';
 import type { Shipment } from '../shipments.models';
 import { ShipmentsService } from '../shipments.service';
 
@@ -62,12 +61,25 @@ export class ShipmentAllocatePanel implements OnInit {
   readonly step = (l: AllocLine) => quantityStep(this.unitOf(l)?.decimalPlaces ?? 3);
 
   readonly requests = computed(() => this.items());
+  /** FI-D56: the vehicle the next allocations go onto (null = the destination's unassigned consignment); defaults to the only vehicle. */
+  readonly targetLeg = signal<string | null>(null);
+  private legTouched = false;
+  readonly vehicles = computed(() => this.shipment().vehicles);
+  readonly vehicleName = vehicleLabel;
 
   constructor() {
     // A fresh shipment state (after an add / change) refreshes the locks and remaining quantities of open requests.
     effect(() => {
       this.shipment();
       untracked(() => this.refreshOpen());
+    });
+    effect(() => {
+      const vehicles = this.vehicles();
+      untracked(() => {
+        const current = this.targetLeg();
+        if (current && !vehicles.some((v) => v.id === current)) this.targetLeg.set(null);
+        if (!this.legTouched) this.targetLeg.set(defaultAllocationLeg(vehicles));
+      });
     });
   }
 
@@ -146,7 +158,8 @@ export class ShipmentAllocatePanel implements OnInit {
       this.patch(req, l, { error });
       return;
     }
-    const body = { stockTransferLineId: l.line.id, productUnitId: unit!.id, quantity: l.qty! };
+    const leg = this.targetLeg();
+    const body = { stockTransferLineId: l.line.id, productUnitId: unit!.id, quantity: l.qty!, ...(leg ? { shipmentVehicleId: leg } : {}) };
     this.patch(req, l, { busy: true, error: null });
     this.shipments.allocate(this.shipment().id, body, l.submission.keyFor(body)).subscribe({
       next: (s) => {
@@ -159,6 +172,11 @@ export class ShipmentAllocatePanel implements OnInit {
         this.patch(req, l, { busy: false, error: plannerProblemMessage(toProblem(err)) });
       },
     });
+  }
+
+  setTargetLeg(value: string): void {
+    this.legTouched = true;
+    this.targetLeg.set(value || null);
   }
 
   private refreshOpen(): void {

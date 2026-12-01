@@ -116,3 +116,42 @@ describe('ShipmentDetail dispatch', () => {
     expect(component.shipment()!.status).toBe('ReadyToDispatch');
   });
 });
+
+describe('ShipmentDetail split across vehicles (FI-D56)', () => {
+  const v = (id: string, sequence: number, num: string) => ({ id, sequence, vehicleId: null, vehicleNumber: null, vehicleName: null, externalVehicleNumber: num, externalDescription: null, driverName: null, driverPhone: null });
+  const twoVans = (over: Partial<Shipment> = {}) => shipment('Draft', {
+    transportVia: 'ExternalProvider', providerName: 'Blue Dart', vehicles: [v('v1', 1, 'KA-01'), v('v2', 2, 'KA-02')],
+    consignments: [consignment({ id: 'c1', consignmentNo: 'CON-0001', shipmentVehicleId: 'v1' })], ...over,
+  });
+
+  it('groups consignments under their vehicle', () => {
+    const { has, el } = setup(twoVans());
+    expect(has('leg-group-1')).toBe(true);
+    expect(el.querySelector('[data-testid="leg-group-1"]')?.textContent).toContain('KA-01');
+    expect(el.querySelector('[data-testid="leg-group-2"]')?.textContent).toContain('0 consignments');
+  });
+
+  it('moves part of an allocation to the other vehicle', () => {
+    const moved = twoVans();
+    const moveAllocation = vi.fn((_id: string, _line: string, _body: unknown, _key: string) => of(moved));
+    const { el, fixture, component } = setup(twoVans(), ALL, { moveAllocation });
+    (el.querySelector('[data-testid="move-cl1"] button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(component.moving()).toMatchObject({ lineId: 'cl1', legId: 'v2', qty: 5 }); // default: everything unloaded, to the other van
+    component.setMoveQty('2');
+    (el.querySelector('[data-testid="move-save"] button') as HTMLButtonElement).click();
+    expect(moveAllocation).toHaveBeenCalledWith('s1', 'cl1', { shipmentVehicleId: 'v2', quantity: 2 }, expect.any(String));
+  });
+
+  it('refuses a move above the unloaded quantity without calling the server', () => {
+    const moveAllocation = vi.fn();
+    const { el, fixture, component } = setup(twoVans(), ALL, { moveAllocation });
+    component.startMove(component.shipment()!.consignments[0], component.shipment()!.consignments[0].lines[0]);
+    component.setMoveQty('9');
+    fixture.detectChanges();
+    (el.querySelector('[data-testid="move-save"] button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(moveAllocation).not.toHaveBeenCalled();
+    expect(el.querySelector('[data-testid="move-error"]')?.textContent).toContain('Only 5');
+  });
+});
