@@ -148,6 +148,8 @@ BEGIN
             ('2 Inventory', 'ConsignmentReceiptLines',           NULL,                 'truncate', 'remove all'),
             ('2 Inventory', 'ConsignmentDispositions',           NULL,                 'truncate', 'remove all'),
             ('2 Inventory', 'ConsignmentDispositionLines',       NULL,                 'truncate', 'remove all'),
+            ('2 Inventory', 'ConsignmentSendBacks',              NULL,                 'truncate', 'remove all'),
+            ('2 Inventory', 'ConsignmentSendBackLines',          NULL,                 'truncate', 'remove all'),
             ('3 Purchases', 'PurchaseOrders',                    NULL,                 'truncate', 'remove all'),
             ('3 Purchases', 'PurchaseOrderLines',                NULL,                 'truncate', 'remove all'),
             ('3 Purchases', 'PurchaseReturns',                   NULL,                 'truncate', 'remove all'),

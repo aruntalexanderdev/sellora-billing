@@ -29,3 +29,7 @@ public enum DispositionBucket { Damaged, Rejected, Missing }
 
 /// <summary>FI-D40 what a disposition does with the quantity: write off from Transit, return Transit to the shipment source, or accept it into the destination.</summary>
 public enum DispositionAction { WriteOff, ReturnToSource, AcceptToDestination }
+
+/// <summary>FI-D58 send-back lifecycle: Planned (earmarked on the van's return leg) → InTransit (return leg dispatched; no stock moves) → Received (the
+/// warehouse counted it; the count is booked Transit → source like a Return-to-source disposition). Cancelled releases the earmark (Planned only).</summary>
+public enum SendBackStatus { Planned, InTransit, Received, Cancelled }

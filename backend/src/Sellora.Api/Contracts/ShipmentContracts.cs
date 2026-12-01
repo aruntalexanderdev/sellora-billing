@@ -163,7 +163,8 @@ public record ConsignmentDetailLineDto(
     Guid ProductUnitId, string UnitCode, decimal EnteredQty, decimal AllocatedBaseQty, decimal LoadedBaseQty, decimal LoadedQty,
     decimal DispatchedBaseQty, decimal AcceptedBaseQty, decimal DamagedBaseQty, decimal RejectedBaseQty, decimal MissingBaseQty, decimal PostedBaseQty,
     decimal ConversionFactorToBase,
-    decimal DispositionedDamagedBaseQty = 0, decimal DispositionedRejectedBaseQty = 0, decimal DispositionedMissingBaseQty = 0, decimal OpenDiscrepancyBaseQty = 0);
+    decimal DispositionedDamagedBaseQty = 0, decimal DispositionedRejectedBaseQty = 0, decimal DispositionedMissingBaseQty = 0, decimal OpenDiscrepancyBaseQty = 0,
+    decimal SendBackPendingDamagedBaseQty = 0, decimal SendBackPendingRejectedBaseQty = 0);
 
 /// <summary>One consignment as its reader sees it. Incoming readers never get ShipmentId, other destinations, vehicles other than this leg, or costs.</summary>
 public record ConsignmentDetailDto(
@@ -228,7 +229,7 @@ public record VehicleTripStopDto(
 public record VehicleTripDto(
     Guid ShipmentVehicleId, Guid ShipmentId, string ShipmentNo, ShipmentStatus ShipmentStatus, string State,
     StockTransferLocationDto Source, string? DriverName, string? DriverPhone, string? SealNumber,
-    DateOnly? PlannedDispatchDate, DateTimeOffset? DispatchedAt, IReadOnlyList<VehicleTripStopDto> Stops, string? ReturnOfShipmentNo = null);
+    DateOnly? PlannedDispatchDate, DateTimeOffset? DispatchedAt, IReadOnlyList<VehicleTripStopDto> Stops, string? ReturnOfShipmentNo = null, int SendBackItems = 0);
 
 /// <summary>A vehicle and its trips. Own-fleet vehicles are listed even when idle; external vehicles only while they have trips.
 /// State: OnTrip &gt; Loading &gt; Idle (from the active trips).</summary>
@@ -251,3 +252,29 @@ public record ConsignmentDispositionDto(
 
 /// <summary>Own-fleet vehicle a shipment planner may add (GET /shipments/{id}/eligible-vehicles); AssignedBranchId null = central vehicle.</summary>
 public record ShipmentEligibleVehicleDto(Guid Id, string VehicleNumber, string VehicleName, string VehicleType, Guid? AssignedBranchId, bool IsActive);
+
+// ---- FI-D58: send back on the van ----
+
+/// <summary>Quantity in the consignment line's own unit of its Damaged or Rejected bucket.</summary>
+public record SendBackLineRequest([Required] Guid? ConsignmentLineId, [Required] DispositionBucket? Bucket, [Range(0.000001, 999999999)] decimal Quantity);
+
+/// <summary>Earmarks posted, still-open damaged / rejected goods onto the van's return trip. Header key: Idempotency-Key.</summary>
+public record CreateSendBackRequest([Required, MinLength(1)] List<SendBackLineRequest> Lines, [MaxLength(500)] string? Notes);
+
+/// <summary>What the warehouse counted per send-back line, in the line's own unit (0 = nothing arrived).</summary>
+public record ReceiveSendBackLineRequest([Required] Guid? SendBackLineId, [Range(0, 999999999)] decimal ReceivedQuantity);
+
+/// <summary>Every line must be counted. Header key: Idempotency-Key.</summary>
+public record ReceiveSendBackRequest([Required, MinLength(1)] List<ReceiveSendBackLineRequest> Lines);
+
+public record SendBackLineDto(
+    Guid Id, Guid ConsignmentLineId, Guid ProductId, string? ProductSku, string? ProductName, string? BaseUnitCode, string UnitCode, decimal ConversionFactorToBase,
+    DispositionBucket Bucket, decimal EnteredQty, decimal BaseQty, decimal? ReceivedBaseQty);
+
+/// <summary>Direction "returning" = the caller reads the warehouse it comes back to (counts it); "sending" = the caller reads the branch that sent it.</summary>
+public record SendBackDto(
+    Guid Id, Guid ConsignmentId, string ConsignmentNo, int Sequence, SendBackStatus Status, string Direction,
+    Guid ReturnShipmentId, string ReturnShipmentNo, string? VehicleLabel,
+    StockTransferLocationDto Warehouse, StockTransferLocationDto Branch, string? Notes,
+    StockTransferActorDto Created, DateTimeOffset? DispatchedAt, StockTransferActorDto? Received, StockTransferActorDto? Cancelled,
+    IReadOnlyList<SendBackLineDto> Lines);

@@ -357,6 +357,9 @@ public static class IsolationCases
         "ShipmentsController.MoveAllocation",
         // FI-D57: a return leg on A's consignment, A's crates out / back from B are 404 in the same test.
         "ShipmentsController.CreateReturnLeg", "ShipmentsController.SetCratesOut", "ConsignmentsController.SetCratesBack",
+        // FI-D58: send-backs on A's consignment from B are 404 (create, list) and B's send-back list never shows A's; A's send-back id is 404 for get / receive / cancel.
+        "ConsignmentsController.CreateSendBack", "ConsignmentsController.ListSendBacks",
+        "SendBacksController.List", "SendBacksController.Get", "SendBacksController.Receive", "SendBacksController.Cancel",
         // Phase 08: category / subcategory masters - ProductCategoriesApiTests.OtherCompanysCategory_IsNeverListedAnd404OnUpdateAndStatus (never listed, 404 on every write)
         // and Product_WithAnotherCompanysCategoryOrSubcategory_Is400AndChangesNothing (product create/update naming a foreign category / subcategory is a 400).
         "ProductCategoriesController.List", "ProductCategoriesController.Create", "ProductCategoriesController.Update", "ProductCategoriesController.SetActive",

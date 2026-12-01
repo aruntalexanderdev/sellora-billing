@@ -526,8 +526,14 @@ export function postedBucketBase(receipts: readonly ConsignmentReceipt[], lineId
 }
 
 /** Open and posted: what a disposition may still take for one line and bucket, base units. */
-export const dispositionableBase = (l: LineQty & { id: string }, receipts: readonly ConsignmentReceipt[], b: DispositionBucket): number =>
-  Math.max(0, round10(postedBucketBase(receipts, l.id, b) - bucketDispositionedBase(l, b)));
+/** FI-D58: base quantity of a bucket earmarked by a live send-back. */
+export const sendBackPendingBase = (l: { sendBackPendingDamagedBaseQty?: number; sendBackPendingRejectedBaseQty?: number }, b: DispositionBucket): number =>
+  b === 'Damaged' ? (l.sendBackPendingDamagedBaseQty ?? 0) : b === 'Rejected' ? (l.sendBackPendingRejectedBaseQty ?? 0) : 0;
+
+/** Posted minus already dispositioned minus earmarked for a send-back (FI-D58): what Resolve or another send-back may still take. */
+export const dispositionableBase = (l: LineQty & { id: string; sendBackPendingDamagedBaseQty?: number; sendBackPendingRejectedBaseQty?: number },
+  receipts: readonly ConsignmentReceipt[], b: DispositionBucket): number =>
+  Math.max(0, round10(postedBucketBase(receipts, l.id, b) - bucketDispositionedBase(l, b) - sendBackPendingBase(l, b)));
 
 export interface DispositionRow {
   lineId: string;
@@ -716,4 +722,38 @@ export function parseCrates(raw: string): { value: number | null; error: string 
   const n = Number(t);
   if (!Number.isInteger(n) || n < 0) return { value: null, error: 'Enter a whole number of crates (0 or more).' };
   return { value: n, error: null };
+}
+
+// ---- FI-D58: send back on the van ----
+
+export const SEND_BACK_BUCKETS: readonly DispositionBucket[] = ['Damaged', 'Rejected'];
+
+export const SEND_BACK_STATUS_LABELS: Record<'Planned' | 'InTransit' | 'Received' | 'Cancelled', string> = {
+  Planned: 'Waiting for the van', InTransit: 'On the van', Received: 'Counted at the warehouse', Cancelled: 'Cancelled',
+};
+
+export function sendBackStatusTone(s: 'Planned' | 'InTransit' | 'Received' | 'Cancelled'): BadgeTone {
+  switch (s) {
+    case 'Planned': return 'warn';
+    case 'InTransit': return 'info';
+    case 'Received': return 'good';
+    default: return 'mute';
+  }
+}
+
+/** "Send back on this van": the destination's receiver, a consignment with a vehicle and posted, still-open damaged / rejected goods. */
+export function canSendBack(
+  c: { direction: 'incoming' | 'outgoing'; leg?: unknown | null; status: ConsignmentStatus },
+  openBase: number, hasPermission: (code: string) => boolean,
+): boolean {
+  return c.direction === 'incoming' && !!c.leg && openBase > 0 && hasPermission('StockTransfers.Receive')
+    && (c.status === 'InTransit' || c.status === 'PartiallyReceived' || c.status === 'Received');
+}
+
+/** Send-back / count quantity in the line's unit: > 0 (or >= 0 when counting), within the unit's decimals, at most the given maximum (line unit). */
+export function validateSendBackQty(qty: number | null, maxInUnit: number, decimals: number, allowZero = false): string | null {
+  if (qty === null || !Number.isFinite(qty) || qty < 0 || (!allowZero && qty === 0)) return allowZero ? 'Enter 0 or more.' : 'Enter a quantity greater than zero.';
+  if (!hasAtMostDecimals(qty, decimals)) return decimals === 0 ? 'Use a whole number.' : `Use at most ${decimals} decimal places.`;
+  if (qty > round10(maxInUnit)) return `At most ${round10(maxInUnit)}.`;
+  return null;
 }

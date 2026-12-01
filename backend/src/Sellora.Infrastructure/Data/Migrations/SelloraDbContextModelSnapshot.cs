@@ -755,6 +755,16 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasColumnType("numeric(18,3)")
                         .HasDefaultValue(0m);
 
+                    b.Property<decimal>("SendBackPendingDamagedBaseQty")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,3)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("SendBackPendingRejectedBaseQty")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,3)")
+                        .HasDefaultValue(0m);
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -817,6 +827,8 @@ namespace Sellora.Infrastructure.Data.Migrations
                             t.HasCheckConstraint("CK_ConsignmentLines_Receiving_Max", "\"AcceptedBaseQty\" + \"DamagedBaseQty\" + \"RejectedBaseQty\" + \"MissingBaseQty\" <= \"DispatchedBaseQty\"");
 
                             t.HasCheckConstraint("CK_ConsignmentLines_Receiving_NonNegative", "\"AcceptedBaseQty\" >= 0 AND \"DamagedBaseQty\" >= 0 AND \"RejectedBaseQty\" >= 0 AND \"MissingBaseQty\" >= 0 AND \"PostedBaseQty\" >= 0");
+
+                            t.HasCheckConstraint("CK_ConsignmentLines_SendBackPending_Valid", "\"SendBackPendingDamagedBaseQty\" >= 0 AND \"SendBackPendingRejectedBaseQty\" >= 0 AND \"DispositionedDamagedBaseQty\" + \"SendBackPendingDamagedBaseQty\" <= \"DamagedBaseQty\" AND \"DispositionedRejectedBaseQty\" + \"SendBackPendingRejectedBaseQty\" <= \"RejectedBaseQty\"");
 
                             t.HasCheckConstraint("CK_ConsignmentLines_Status_Cancellation", "(\"Status\" = 'Cancelled') = (\"CancelledAt\" IS NOT NULL)");
 
@@ -1001,6 +1013,138 @@ namespace Sellora.Infrastructure.Data.Migrations
                             t.HasCheckConstraint("CK_ConsignmentReceiptLines_Factor_Positive", "\"ConversionFactorToBase\" > 0");
 
                             t.HasCheckConstraint("CK_ConsignmentReceiptLines_Qty_NonNegative", "\"AcceptedEnteredQty\" >= 0 AND \"AcceptedBaseQty\" >= 0 AND \"DamagedEnteredQty\" >= 0 AND \"DamagedBaseQty\" >= 0 AND \"RejectedEnteredQty\" >= 0 AND \"RejectedBaseQty\" >= 0 AND \"MissingEnteredQty\" >= 0 AND \"MissingBaseQty\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.ConsignmentSendBack", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CancelledByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ConsignmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("DispatchedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DispositionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReceivedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ReturnShipmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CancelledByUserId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("ReceivedByUserId");
+
+                    b.HasIndex("CompanyId", "ConsignmentId");
+
+                    b.HasIndex("CompanyId", "DispositionId");
+
+                    b.HasIndex(new[] { "CompanyId", "ReturnShipmentId" }, "IX_ConsignmentSendBacks_CompanyId_ReturnShipmentId");
+
+                    b.HasIndex(new[] { "CompanyId", "Status" }, "IX_ConsignmentSendBacks_CompanyId_Status");
+
+                    b.HasIndex(new[] { "ConsignmentId", "Sequence" }, "IX_ConsignmentSendBacks_ConsignmentId_Sequence")
+                        .IsUnique();
+
+                    b.ToTable("ConsignmentSendBacks", t =>
+                        {
+                            t.HasCheckConstraint("CK_ConsignmentSendBacks_Cancelled", "(\"Status\" = 'Cancelled') = (\"CancelledAt\" IS NOT NULL) AND (\"CancelledAt\" IS NULL) = (\"CancelledByUserId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_ConsignmentSendBacks_Dispatched", "(\"Status\" IN ('InTransit', 'Received')) = (\"DispatchedAt\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_ConsignmentSendBacks_Received", "(\"Status\" = 'Received') = (\"ReceivedAt\" IS NOT NULL) AND (\"ReceivedAt\" IS NULL) = (\"ReceivedByUserId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_ConsignmentSendBacks_Sequence_Positive", "\"Sequence\" > 0");
+
+                            t.HasCheckConstraint("CK_ConsignmentSendBacks_Status_Valid", "\"Status\" IN ('Planned', 'InTransit', 'Received', 'Cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.ConsignmentSendBackLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("BaseQty")
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<string>("Bucket")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ConsignmentLineId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("EnteredQty")
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<decimal?>("ReceivedBaseQty")
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<Guid>("SendBackId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "SendBackId");
+
+                    b.HasIndex(new[] { "CompanyId", "ConsignmentLineId" }, "IX_ConsignmentSendBackLines_CompanyId_ConsignmentLineId");
+
+                    b.HasIndex(new[] { "SendBackId", "ConsignmentLineId", "Bucket" }, "IX_ConsignmentSendBackLines_SendBack_Line_Bucket")
+                        .IsUnique();
+
+                    b.ToTable("ConsignmentSendBackLines", t =>
+                        {
+                            t.HasCheckConstraint("CK_ConsignmentSendBackLines_Bucket_Valid", "\"Bucket\" IN ('Damaged', 'Rejected')");
+
+                            t.HasCheckConstraint("CK_ConsignmentSendBackLines_Qty_Valid", "\"BaseQty\" > 0 AND \"EnteredQty\" > 0 AND (\"ReceivedBaseQty\" IS NULL OR (\"ReceivedBaseQty\" >= 0 AND \"ReceivedBaseQty\" <= \"BaseQty\"))");
                         });
                 });
 
@@ -6032,6 +6176,82 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasConstraintName("FK_ConsignmentReceiptLines_ProductUnits");
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.ConsignmentSendBack", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CancelledByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_ConsignmentSendBacks_Users_CancelledBy");
+
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ConsignmentSendBacks_Users_CreatedBy");
+
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReceivedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_ConsignmentSendBacks_Users_ReceivedBy");
+
+                    b.HasOne("Sellora.Domain.Entities.Consignment", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ConsignmentId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ConsignmentSendBacks_Consignments");
+
+                    b.HasOne("Sellora.Domain.Entities.ConsignmentDisposition", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "DispositionId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_ConsignmentSendBacks_Dispositions");
+
+                    b.HasOne("Sellora.Domain.Entities.Shipment", null)
+                        .WithMany("SendBacks")
+                        .HasForeignKey("CompanyId", "ReturnShipmentId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ConsignmentSendBacks_Shipments_Return");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.ConsignmentSendBackLine", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.ConsignmentLine", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ConsignmentLineId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ConsignmentSendBackLines_ConsignmentLines");
+
+                    b.HasOne("Sellora.Domain.Entities.ConsignmentSendBack", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("CompanyId", "SendBackId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ConsignmentSendBackLines_SendBacks");
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.Customer", b =>
                 {
                     b.HasOne("Sellora.Domain.Entities.Company", null)
@@ -8166,6 +8386,11 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Navigation("Lines");
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.ConsignmentSendBack", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.Permission", b =>
                 {
                     b.Navigation("RolePermissions");
@@ -8243,6 +8468,8 @@ namespace Sellora.Infrastructure.Data.Migrations
             modelBuilder.Entity("Sellora.Domain.Entities.Shipment", b =>
                 {
                     b.Navigation("Consignments");
+
+                    b.Navigation("SendBacks");
 
                     b.Navigation("Vehicles");
                 });

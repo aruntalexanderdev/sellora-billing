@@ -50,7 +50,7 @@ INSERT INTO dev_reset_tables (name) VALUES
     ('StockTransfers'), ('StockTransferLines'), ('StockTransferLineBatches'), ('StockTransferReceipts'), ('StockTransferReceiptLines'),
     ('Shipments'), ('ShipmentVehicles'),
     ('Consignments'), ('ConsignmentLines'), ('ConsignmentReceipts'), ('ConsignmentReceiptLines'),
-    ('ConsignmentDispositions'), ('ConsignmentDispositionLines'),
+    ('ConsignmentDispositions'), ('ConsignmentDispositionLines'), ('ConsignmentSendBacks'), ('ConsignmentSendBackLines'),
     -- purchases
     ('PurchaseOrders'), ('PurchaseOrderLines'), ('PurchaseReturns'), ('PurchaseReturnLines'), ('PurchasePayments'),
     -- sales & billing

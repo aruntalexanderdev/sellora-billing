@@ -44,6 +44,7 @@
             <div class="trip-head">
               <a [routerLink]="['/inventory/shipments', t.shipmentId]" data-testid="trip-shipment">{{ t.shipmentNo }}</a>
               @if (t.returnOfShipmentNo) {<span class="return-tag" data-testid="trip-return">Return of {{ t.returnOfShipmentNo }}</span>}
+              @if (t.sendBackItems) {<span class="return-tag" data-testid="trip-send-backs">{{ t.sendBackItems }} send-back item{{ t.sendBackItems === 1 ? '' : 's' }}</span>}
               <ui-badge [text]="stateLabels[t.state]" [tone]="stateTone(t.state)" />
             </div>
             <div class="sub">

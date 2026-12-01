@@ -32,7 +32,7 @@ const rcpt = (over: Partial<ConsignmentReceipt> = {}): ConsignmentReceipt => ({
 
 function render(d: ConsignmentDetail, permissions: string[], receipts: ConsignmentReceipt[], opts: { userId?: string; dispositions?: ConsignmentDisposition[]; companyPermissions?: string[] } = {}) {
   const service = {
-    get: vi.fn(() => of(d)), receipts: vi.fn(() => of(receipts)), dispositions: vi.fn(() => of(opts.dispositions ?? [])),
+    get: vi.fn(() => of(d)), receipts: vi.fn(() => of(receipts)), sendBacks: vi.fn(() => of([])), dispositions: vi.fn(() => of(opts.dispositions ?? [])),
     postReceipt: vi.fn(() => of(rcpt({ status: 'Posted' }))), approveReceipt: vi.fn(() => of(rcpt({ status: 'Posted' }))), rejectReceipt: vi.fn(() => of(rcpt({ status: 'RejectedForCorrection' }))),
     recordReceipt: vi.fn(), recordDisposition: vi.fn(),
   };
