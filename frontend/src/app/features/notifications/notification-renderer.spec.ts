@@ -68,3 +68,35 @@ describe('helpers', () => {
     expect(documentRoute('Mystery', 'x')).toBeNull();
   });
 });
+
+describe('renderNotification payload contract (backend keys)', () => {
+  it('labels the backend sellingPrice field as "Selling price"', () => {
+    const r = renderNotification(notif({
+      type: 'price.changed',
+      payload: { productName: 'Basmati 5kg', unitLabel: 'Bag', field: 'sellingPrice', old: 120, new: 125 },
+    }));
+    expect(r.text).toContain('Selling price Basmati 5kg (Bag)');
+    expect(r.text).toContain('→');
+    expect(r.text).not.toContain('sellingPrice');
+  });
+
+  it('formats purchase amounts in the payload currency', () => {
+    const r = renderNotification(notif({ type: 'purchase.payment-partial', documentNo: 'PO-7', payload: { amount: 50, currencyCode: 'AED' } }));
+    expect(r.text).toContain('AED');
+    expect(r.text).not.toContain('₹');
+  });
+
+  it('falls back to INR without a currency code', () => {
+    const r = renderNotification(notif({ type: 'purchase.payment-paid', documentNo: 'PO-8', payload: { amount: 50 } }));
+    expect(r.text).toContain('₹');
+  });
+
+  it('lists changes[] as old -> new detail lines for edits', () => {
+    const r = renderNotification(notif({
+      type: 'product.updated',
+      payload: { name: 'Basmati 5kg', changes: [{ field: 'name', old: 'Basmati', new: 'Basmati 5kg' }, { field: 'category', old: 'Rice', new: 'Grains' }] },
+    }));
+    expect(r.details).toContain('Name: Basmati → Basmati 5kg');
+    expect(r.details).toContain('Category: Rice → Grains');
+  });
+});

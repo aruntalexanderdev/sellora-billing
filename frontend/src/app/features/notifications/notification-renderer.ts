@@ -14,7 +14,7 @@ export interface RenderedNotification {
 type Payload = Record<string, unknown>;
 type Template = (n: NotificationDto, p: Payload) => string;
 
-const INR = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
+const moneyFormats = new Map<string, Intl.NumberFormat>();
 
 function str(p: Payload, ...keys: string[]): string | null {
   for (const k of keys) {
@@ -33,8 +33,25 @@ function num(p: Payload, ...keys: string[]): number | null {
   return null;
 }
 
-export function formatMoney(v: number): string {
-  return INR.format(v);
+/** Money in the payload's currency (`currencyCode`), INR when absent or unknown. */
+export function formatMoney(v: number, currency?: string | null): string {
+  const code = currency && /^[A-Z]{3}$/.test(currency) ? currency : 'INR';
+  let fmt = moneyFormats.get(code);
+  if (!fmt) {
+    try {
+      fmt = new Intl.NumberFormat('en-IN', { style: 'currency', currency: code, maximumFractionDigits: 2 });
+    } catch {
+      fmt = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
+    }
+    moneyFormats.set(code, fmt);
+  }
+  return fmt.format(v);
+}
+
+/** 'sellingPrice' / 'selling_price' -> 'Selling price'. */
+export function humanizeField(field: string): string {
+  const words = field.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim().toLowerCase();
+  return words ? words[0].toUpperCase() + words.slice(1) : field;
 }
 
 /** "1 Jan" style effective date (year added only when it is not the current one). */
@@ -65,7 +82,7 @@ const withBy = (verb: string, label: string): Template => (n) => `${label} ${doc
 const transfer = (verb: string): Template => (n) => `Transfer ${doc(n, '')}`.trim() + ` ${verb}${by(n)}`;
 const purchase = (verb: string): Template => (n, p) => {
   const amt = num(p, 'amount', 'paidAmount', 'total');
-  return `Purchase ${doc(n, '')}`.trim() + ` ${verb}${amt !== null ? ` (${formatMoney(amt)})` : ''}${by(n)}`;
+  return `Purchase ${doc(n, '')}`.trim() + ` ${verb}${amt !== null ? ` (${formatMoney(amt, str(p, 'currencyCode'))})` : ''}${by(n)}`;
 };
 const entity = (label: string, verb: string): Template => (n, p) => {
   const name = str(p, 'name', 'code', 'productName') ?? n.documentNo;
@@ -125,8 +142,8 @@ const TEMPLATES: Record<string, Template> = {
   'price.changed': (n, p) => {
     const name = str(p, 'productName', 'name') ?? n.documentNo ?? 'product';
     const unit = str(p, 'unitLabel', 'unit');
-    const field = str(p, 'field') ?? 'Selling price';
-    const label = /^selling price$/i.test(field) || field === 'price' ? 'Selling price' : field;
+    const field = str(p, 'field');
+    const label = !field || field === 'price' ? 'Selling price' : humanizeField(field);
     const o = p['old'] ?? p['oldPrice'];
     const nw = p['new'] ?? p['newPrice'];
     return `${label} ${name}${unit ? ` (${unit})` : ''} ${change('price', o, nw)}${by(n)}`;
@@ -149,6 +166,15 @@ function detailLines(p: Payload): string[] {
   const lines: string[] = [];
   const reason = str(p, 'reason', 'note');
   if (reason) lines.push(`Reason: ${reason}`);
+  // Old -> new for edits (products, tax profiles/components): changes[{field, old, new}] (BR14).
+  const changes = p['changes'];
+  if (Array.isArray(changes)) {
+    for (const c of changes as Payload[]) {
+      if (!c || typeof c !== 'object') continue;
+      const field = str(c, 'field');
+      lines.push(`${field ? humanizeField(field) : 'Change'}: ${change(field, c['old'], c['new'])}`);
+    }
+  }
   const items = p['items'];
   if (Array.isArray(items)) {
     for (const it of items as Payload[]) {
