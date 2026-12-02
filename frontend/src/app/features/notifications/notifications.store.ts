@@ -255,21 +255,21 @@ export class NotificationsStore {
     try {
       target = await firstValueFrom(this.api.target(n.id));
     } catch {
-      this.toast.show('This notification is no longer available.');
+      this.toast.warning('This notification is no longer available.');
       void this.refresh();
       return 'unavailable';
     }
     if (target.status === 'NotFound') {
-      this.toast.show('This item no longer exists.');
+      this.toast.warning('This item no longer exists.');
       return 'not-found';
     }
     if (target.status === 'NoAccess') {
-      this.toast.show("You don't have access to this item any more.");
+      this.toast.warning("You don't have access to this item any more.");
       return 'no-access';
     }
     const route = documentRoute(target.documentType, target.documentId, this.context.hasPermission('Inventory.Edit'));
     if (!route) {
-      this.toast.show('This notification has no page to open.');
+      this.toast.warning('This notification has no page to open.');
       return 'failed';
     }
     if (target.switchToBranchId && target.switchToBranchId !== this.context.workingBranchId()) {

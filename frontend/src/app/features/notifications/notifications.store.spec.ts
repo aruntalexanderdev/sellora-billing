@@ -158,7 +158,7 @@ describe('NotificationsStore', () => {
   it('shows a friendly message and does not navigate when the target is gone (AC24)', async () => {
     const { store, router, toast } = setup({ target: { status: 'NotFound' } });
     expect(await store.open({ id: 'x' })).toBe('not-found');
-    expect(toast).toHaveBeenCalledWith('This item no longer exists.');
+    expect(toast).toHaveBeenCalledWith('This item no longer exists.', expect.objectContaining({ kind: 'warning' }));
     expect(router.navigateByUrl).not.toHaveBeenCalled();
   });
 
