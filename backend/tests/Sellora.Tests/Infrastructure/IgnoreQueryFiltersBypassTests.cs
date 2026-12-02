@@ -32,7 +32,9 @@ public class IgnoreQueryFiltersBypassTests
     // Phase 7: platform reference-data endpoints (units/currencies) read in-use flags across every company's BusinessSettings; CurrencyService refuses deactivating any company's base currency.
     private static readonly string[] PlatformBypass = ["PlatformService.cs", "PlatformReferenceDataController.cs", "CurrencyService.cs",
         // Notifications N4: the cleanup / scheduled-release job is a platform job across every company (no request, no company context); it names only the Company filter.
-        "NotificationMaintenance.cs"];
+        "NotificationMaintenance.cs",
+        // Notifications N5: a browser push endpoint belongs to one user in one company; registering it deletes the same endpoint's rows of other companies (names only the Company filter; deletes only).
+        "PushSubscriptionService.cs"];
 
     private static string SrcRoot()
     {

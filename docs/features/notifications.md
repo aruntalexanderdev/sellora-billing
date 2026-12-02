@@ -1,6 +1,6 @@
 # Notifications
 
-status: n1-done · n2-done · n3-done · n4 in review
+status: n1-done · n2-done · n3-done · n4-done · n5 in progress
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -493,6 +493,17 @@ SELECT "JobName" FROM "MaintenanceJobRuns" WHERE "JobName"='notifications-cleanu
 ```
 - **Rollback:** pre-deploy snapshot restore (D10). Dev/local only: `dotnet ef database update 20261202075602_AddAnnouncements --project backend/src/Sellora.Infrastructure --startup-project backend/src/Sellora.Api` (drops the table, CHECK and column; custom retention values are lost).
 
+### N5 migration (`20261202095606_AddPushSubscriptions`)
+- **Additive, no backfill:** new table `PushSubscriptions` (Id PK; CompanyId FK Companies Restrict; UserId FK Users ON DELETE CASCADE; Channel varchar(20) with `CK_PushSubscriptions_Channel` IN ('WebPush'), widened later for Fcm/Apns by CK change only; Endpoint varchar(2000); P256dh varchar(200) / Auth varchar(100) null with `CK_PushSubscriptions_WebPushKeys`; UserAgent varchar(300); CreatedAt, LastSuccessAt, LastFailureAt, FailureCount int default 0). Indexes `UX_PushSubscriptions_CompanyId_Endpoint` UNIQUE, `IX_PushSubscriptions_CompanyId_UserId`, `IX_PushSubscriptions_UserId` (FK).
+- **Validation SQL (run after the idempotent script):**
+```sql
+SELECT count(*) FROM "PushSubscriptions";                                                          -- expect 0 on first deploy
+SELECT conname FROM pg_constraint WHERE conname IN ('CK_PushSubscriptions_Channel','CK_PushSubscriptions_WebPushKeys');  -- expect 2 rows
+SELECT 1 FROM pg_indexes WHERE indexname='UX_PushSubscriptions_CompanyId_Endpoint';                -- expect 1 row
+```
+- **Rollback:** pre-deploy snapshot restore (D10). Dev/local only: `dotnet ef database update 20261202091258_AddNotificationRetention --project backend/src/Sellora.Infrastructure --startup-project backend/src/Sellora.Api` (drops the table; all device subscriptions are lost, users must re-subscribe).
+- **Dev reset:** `scripts/sql/dev-reset-fresh-setup.sql` does NOT empty the table (classified like `RefreshTokens`: it ties users' devices to kept users; wiping it would silently stop push for every user without any UI signal).
+
 ## N1 completion report (2026-12-01)
 Branch `feature/notifications`: d777122 (schema) · 57c9769, 59fc63b (frontend) · 6e51478 (backend) · a5ed2fc (tests + review fixes).
 
@@ -537,3 +548,15 @@ Accepted (owner may revisit):
 - m5: the advisory lock relies on Npgsql's default connection reset (`pg_advisory_unlock_all`) if an unlock fails on a broken connection — keep `No Reset On Close` off in connection strings.
 - m6: the cleanup DELETE has no index on `RevokedAt`/`ExpiresAt`; each batch may scan `Notifications`, bounded by the 60 s budget. Check the plan if the table grows large.
 
+
+## N5 review notes
+
+Fixed after code review:
+- SSRF: subscription endpoints must be https on port 443, a DNS host (no IP literal, no userinfo) on the `Push:AllowedEndpointHosts` allowlist (defaults: fcm.googleapis.com, push.services.mozilla.com, notify.windows.com, web.push.apple.com; exact or subdomain match); otherwise 400 `endpoint`. The sender re-checks at send time (unsupported stored rows are treated as Gone and deleted), uses no redirects, and at most 10 subscriptions are kept per user and company (the oldest is dropped).
+- Shared browser: registering an endpoint deletes the same endpoint's rows of other users and companies (lookup bypasses only the Company filter), so one endpoint belongs to one user in one company. Delete stays own-only.
+- Disabled users are skipped in recipient resolution.
+- `WebPushSender` logs only the exception type on invalid VAPID settings (never the message).
+- The sender is a singleton owning one `SocketsHttpHandler` client (10 min connection lifetime, no redirects), matching the singleton dispatcher.
+- `appsettings.json` line endings restored (diff is the `Push` block only).
+
+Accepted (m4): `WebPush` 1.0.13 depends on `Portable.BouncyCastle` 1.9.0 (unmaintained fork). Usage is limited to P-256 ECDH/ECDSA and AES-GCM. Follow-up: re-check advisories and consider a maintained implementation before production.

@@ -6,7 +6,10 @@ import { Header } from '../../../layout/header/header';
 import { notif } from '../notification-fixtures';
 import { NotificationsService } from '../notifications.service';
 import { NotificationsStore } from '../notifications.store';
+import { WebPushService } from '../push/web-push.service';
 import { NotificationBell } from './notification-bell';
+
+const pushStub = { init: () => Promise.resolve(), state: signal('hidden'), busy: signal(false), error: signal(null), enable: vi.fn(), disable: vi.fn() };
 
 function storeStub(unread: number, items = [notif()]) {
   const _unread = signal(unread);
@@ -21,7 +24,7 @@ describe('Notification bell', () => {
   it('is rendered in the header with an accessible label and starts polling', () => {
     const stub = storeStub(3);
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: NotificationsStore, useValue: stub }, { provide: NotificationsService, useValue: {} }],
+      providers: [provideRouter([]), { provide: NotificationsStore, useValue: stub }, { provide: WebPushService, useValue: pushStub }, { provide: NotificationsService, useValue: {} }],
     });
     const f = TestBed.createComponent(Header);
     f.detectChanges();
@@ -33,7 +36,7 @@ describe('Notification bell', () => {
 
   it('shows the 99+ badge and opens a panel with tabs, pinned action and read controls', () => {
     const stub = storeStub(150);
-    TestBed.configureTestingModule({ providers: [{ provide: NotificationsStore, useValue: stub }] });
+    TestBed.configureTestingModule({ providers: [{ provide: NotificationsStore, useValue: stub }, { provide: WebPushService, useValue: pushStub }] });
     const f = TestBed.createComponent(NotificationBell);
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;

@@ -15,7 +15,7 @@ public partial class FreshSetupResetScriptTests
     private static readonly string[] NeverEmptied =
     [
         "AuditEvents", "Branches", "BusinessSettings", "Companies", "CompanyGovernanceMembers", "Countries", "Currencies", "DocumentSequences",
-        "ExchangeRates", "GovernanceMemberPermissions", "GovernancePermissions", "MaintenanceJobRuns", "Permissions", "PlatformAdministrators", "PlatformAuditEvents",
+        "ExchangeRates", "GovernanceMemberPermissions", "GovernancePermissions", "MaintenanceJobRuns", "Permissions", "PlatformAdministrators", "PlatformAuditEvents", "PushSubscriptions",
         "RefreshTokens", "RolePermissions", "Roles", "States", "StockLocations", "UserBranchAssignments", "UserCompanyMemberships",
         "UserRoleAssignments", "Users", "Vehicles", "Warehouses",
     ];
