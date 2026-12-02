@@ -328,6 +328,8 @@ public static class IsolationCases
         // matches A's reader exactly is never listed, counted, read, targeted or pending - NotificationVisibilityPostgresTests.AnotherCompanysNotification_IsNeverListedReadOrTargeted_EvenWithAMatchingAudienceKey.
         "NotificationsController.List", "NotificationsController.Get", "NotificationsController.UnreadCount", "NotificationsController.PendingActions",
         "NotificationsController.Target", "NotificationsController.MarkRead", "NotificationsController.MarkSelectedRead", "NotificationsController.ReadAll",
+        // Notifications N5: PushApiTests (own rows only: Delete of an unknown / foreign endpoint changes nothing) and PushSubscriptionServiceTests.Upsert_SameEndpointInAnotherCompany_IsALoneRow_PerCompany (company query filter on every read).
+        "PushController.VapidPublicKey", "PushController.Upsert", "PushController.Delete",
         // Notifications N3: AnnouncementsApiTests.OtherCompanysAnnouncementAndIds_Are404Or400_AndNothingChanges (same IsolationWorld) - B gets 404 for A's announcement on get and recall,
         // never lists it, and A's branch / role ids in a preview or create are a 400; the other actions only ever act on the caller's own company (company query filter on every read).
         "AnnouncementsController.List", "AnnouncementsController.Get", "AnnouncementsController.Preview", "AnnouncementsController.Create", "AnnouncementsController.Recall",

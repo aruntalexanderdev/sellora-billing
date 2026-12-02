@@ -49,6 +49,8 @@ public class EndpointAuthorizationTests
         // Notifications N1: the bell has no view permission of its own; every item is filtered per user at read time (BR1, BR3) by the visibility predicate.
         "NotificationsController.List", "NotificationsController.UnreadCount", "NotificationsController.PendingActions", "NotificationsController.Get", "NotificationsController.Target",
         "NotificationsController.MarkRead", "NotificationsController.MarkSelectedRead", "NotificationsController.ReadAll",
+        // Notifications N5: a push subscription always belongs to the caller (BR24); no permission, own rows only.
+        "PushController.VapidPublicKey", "PushController.Upsert", "PushController.Delete",
     ];
 
     /// <summary>The Phase 7 role routes that rely on service-level scope checks instead of a named policy (kept in sync with <see cref="SignedInOnly"/> by <see cref="RoleEndpoints_AreExactlyTheServiceCheckedRoutes"/>).</summary>

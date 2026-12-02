@@ -8,4 +8,10 @@ public interface INotificationSignal
 {
     /// <summary>Queues a "refresh" for the company. Non-blocking and exception-free; a full queue drops the oldest signal.</summary>
     void Signal(Guid companyId);
+
+    /// <summary>
+    /// Queues a new notification (Added row of kind Action or category Announcements) for the push sender (N5). The default does nothing so existing
+    /// implementations keep working. Recipients are resolved at send time, not here. Non-blocking and exception-free.
+    /// </summary>
+    void SignalPush(Guid companyId, Guid notificationId) { }
 }

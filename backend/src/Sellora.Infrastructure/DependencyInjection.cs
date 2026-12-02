@@ -37,6 +37,10 @@ public static class DependencyInjection
         // Notifications N4: cleanup / scheduled-announcement release (run by the API's hosted NotificationMaintenanceService) and the request poke throttle.
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<NotificationMaintenancePoke>();
+        // Notifications N5: Web Push. Subscriptions are own-user CRUD; the singleton dispatcher is driven by the API's hosted dispatch service (IPushSender: Program.cs).
+        services.Configure<PushOptions>(configuration.GetSection(PushOptions.SectionName));
+        services.AddScoped<IPushSubscriptionService, PushSubscriptionService>();
+        services.AddSingleton<INotificationPushDispatcher, NotificationPushDispatcher>();
         services.AddSingleton<NotificationMaintenanceJob>();
         services.AddDbContext<SelloraDbContext>((sp, options) => options
             .UseNpgsql(connectionString)
