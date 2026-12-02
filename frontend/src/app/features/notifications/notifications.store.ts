@@ -8,6 +8,7 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
 import { renderNotification } from './notification-renderer';
 import { documentRoute } from './notification-routes';
 import type { NotificationDto, NotificationGroup, NotificationTab, NotificationTargetDto } from './notifications.models';
+import { NotificationsRealtimeService } from './notifications-realtime.service';
 import { NotificationsService } from './notifications.service';
 
 export const POLL_INTERVAL_MS = 45_000;
@@ -54,6 +55,7 @@ export class NotificationsStore {
   private readonly router = inject(Router);
   private readonly context = inject(ContextService);
   private readonly auth = inject(AuthService);
+  private readonly realtime = inject(NotificationsRealtimeService);
   private readonly title = inject(Title);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -99,6 +101,8 @@ export class NotificationsStore {
         if (previous === key) return;
         if (previous !== null) this.reset();
         this._chime.set(this.readChimePref());
+        if (key === null) this.realtime.stop();
+        else if (this.started && (previous !== null || !this.realtime.connected)) this.connectRealtime();
         if (key !== null && this.started) void this.refresh();
       });
     });
@@ -123,12 +127,18 @@ export class NotificationsStore {
     window.addEventListener('focus', this.onFocus);
     this.destroyRef.onDestroy(() => this.stop());
     void this.refresh();
+    this.connectRealtime();
     if (document.visibilityState !== 'hidden') this.schedule();
+  }
+
+  private connectRealtime(): void {
+    this.realtime.start(() => void this.refresh());
   }
 
   stop(): void {
     if (!this.started) return;
     this.started = false;
+    this.realtime.stop();
     this.unschedule();
     document.removeEventListener('visibilitychange', this.onVisibility);
     window.removeEventListener('focus', this.onFocus);
