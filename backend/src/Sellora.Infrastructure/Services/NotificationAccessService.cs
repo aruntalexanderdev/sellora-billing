@@ -13,7 +13,7 @@ namespace Sellora.Infrastructure.Services;
 /// (membership creation, role assignment start, grant, allocation start). Cached in IMemoryCache by ("notif-access", membershipId, accessVersion), 5-minute TTL.
 /// Rules (spec "Access evaluation"): company role + CompanyWide membership (or Administrator) -> wide codes; company role + AssignedBranches membership, or a
 /// branch role at B with an active allocation to an active branch -> <c>p:code:b:B</c> plus <c>p:code:any</c> (branch-eligible codes only; company-only codes stay wide-only, NT-D47).
-/// Earliest "since" wins for duplicate keys; ended assignments are ignored; a re-grant has a new start, so older items stay hidden.
+/// Announcement keys (<c>a:branch:B</c>, <c>a:role:R</c>, <c>a:role:R:b:B</c>) are added by <see cref="AnnouncementKeys"/> for every member with an active role. Earliest "since" wins for duplicate keys; ended assignments are ignored; a re-grant has a new start, so older items stay hidden.
 /// </summary>
 public sealed class NotificationAccessService(SelloraDbContext db, IMemoryCache cache, IMembershipContext membership) : INotificationAccessService
 {
@@ -125,7 +125,74 @@ public sealed class NotificationAccessService(SelloraDbContext db, IMemoryCache 
             }
         }
 
+        // Announcement audiences (N3): every member with at least one active role assignment.
+        var isWide = m.AccessScope == CompanyAccessScope.CompanyWide || roles.Any(r => r.IsSystem && r.ScopeType == RoleScope.Company);
+        var companyBranchIds = isWide
+            ? await db.Branches.Where(b => b.CompanyId == cid && b.IsActive).Select(b => b.Id).ToListAsync(ct)
+            : [];
+        foreach (var (key, since) in AnnouncementKeys(
+            m.CreatedAt, isWide, roles.Select(r => new AnnouncementRole(r.RoleId, r.ScopeType, r.BranchId, r.StartAt)).ToList(), allocationStart, companyBranchIds))
+        {
+            Put(keys, key, since);
+        }
+
         return new NotificationAccess(membershipId, m.UserId, cid, wide, keys);
+    }
+
+    /// <summary>An active role assignment as the announcement audience rules see it.</summary>
+    public sealed record AnnouncementRole(Guid RoleId, RoleScope ScopeType, Guid? BranchId, DateTimeOffset StartAt);
+
+    /// <summary>
+    /// The announcement audience keys of one membership with at least one active role and at least one accessible branch (otherwise none), each with its "since" (earliest wins):
+    /// <list type="bullet">
+    /// <item><c>a:branch:B</c> for every branch the member can access: all active company branches for a company-wide member or Administrator (NT-D48),
+    /// otherwise the actively allocated, active branches;</item>
+    /// <item><c>a:role:R</c> for every active role assignment;</item>
+    /// <item><c>a:role:R:b:B</c> for a branch role at B (when B is accessible) and, for a company role, for every accessible branch.</item>
+    /// </list>
+    /// Pure so <see cref="AnnouncementService"/> can evaluate the same rules for every membership (preview count = actual reach).
+    /// </summary>
+    public static Dictionary<string, DateTimeOffset> AnnouncementKeys(
+        DateTimeOffset membershipCreatedAt, bool isWide, IReadOnlyList<AnnouncementRole> roles,
+        IReadOnlyDictionary<Guid, DateTimeOffset> allocationStart, IReadOnlyCollection<Guid> companyBranchIds)
+    {
+        var result = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+        if (roles.Count == 0) return result;
+
+        void Put(string key, DateTimeOffset since)
+        {
+            if (!result.TryGetValue(key, out var existing) || since < existing) result[key] = since;
+        }
+
+        var memberSince = Max(membershipCreatedAt, roles.Min(r => r.StartAt));
+        // Accessible branches with the instant access started (wide: from membership; allocated: from the allocation).
+        var accessible = new Dictionary<Guid, DateTimeOffset>();
+        if (isWide)
+        {
+            foreach (var b in companyBranchIds) accessible[b] = memberSince;
+        }
+        foreach (var (branchId, start) in allocationStart)
+        {
+            var s = Max(memberSince, start);
+            if (!accessible.TryGetValue(branchId, out var existing) || s < existing) accessible[branchId] = s;
+        }
+        if (accessible.Count == 0) return result; // no branch access (ended allocations, inactive branches): nothing reaches this member, like the permission keys
+        foreach (var (branchId, since) in accessible) Put(NotificationAudienceKeys.AnnouncementBranch(branchId), since);
+
+        foreach (var role in roles)
+        {
+            var roleSince = Max(membershipCreatedAt, role.StartAt);
+            Put(NotificationAudienceKeys.AnnouncementRole(role.RoleId), roleSince);
+            if (role.ScopeType == RoleScope.Company)
+            {
+                foreach (var (branchId, since) in accessible) Put(NotificationAudienceKeys.AnnouncementRoleAtBranch(role.RoleId, branchId), Max(roleSince, since));
+            }
+            else if (role.BranchId is { } roleBranch && accessible.TryGetValue(roleBranch, out var since))
+            {
+                Put(NotificationAudienceKeys.AnnouncementRoleAtBranch(role.RoleId, roleBranch), Max(roleSince, since));
+            }
+        }
+        return result;
     }
 
     private static DateTimeOffset Max(DateTimeOffset a, DateTimeOffset b) => a >= b ? a : b;

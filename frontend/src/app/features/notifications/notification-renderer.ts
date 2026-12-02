@@ -159,7 +159,8 @@ const TEMPLATES: Record<string, Template> = {
   'category.created': entity('Category', 'created'),
   'category.updated': entity('Category', 'updated'),
   'category.status-changed': (n, p) => entity('Category', p['isActive'] === false ? 'deactivated' : 'activated')(n, p),
-  announcement: (n, p) => [str(p, 'title'), str(p, 'message')].filter(Boolean).join(': ') || `Announcement${by(n)}`,
+  // Title is the headline; the (possibly multi-line) message goes to the expandable details (see renderNotification).
+  announcement: (n, p) => str(p, 'title') ?? str(p, 'message') ?? `Announcement${by(n)}`,
 };
 
 function detailLines(p: Payload): string[] {
@@ -188,6 +189,13 @@ function detailLines(p: Payload): string[] {
   return lines.filter((l) => l !== '');
 }
 
+/** Announcement body as lines; empty when the message is already the headline (no title). */
+function announcementLines(p: Payload): string[] {
+  const message = typeof p['message'] === 'string' ? (p['message'] as string) : '';
+  if (!str(p, 'title') || message.trim() === '') return [];
+  return message.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '');
+}
+
 export function renderNotification(n: NotificationDto): RenderedNotification {
   const p: Payload = n.payload && typeof n.payload === 'object' ? n.payload : {};
   const template = TEMPLATES[n.type];
@@ -200,7 +208,7 @@ export function renderNotification(n: NotificationDto): RenderedNotification {
   if (!text) text = `${n.documentNo ? `${n.documentNo}: ` : ''}Update received${by(n)}`;
   let details: string[] = [];
   try {
-    details = detailLines(p);
+    details = n.type === 'announcement' ? announcementLines(p) : detailLines(p);
   } catch {
     details = [];
   }

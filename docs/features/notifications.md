@@ -1,6 +1,6 @@
 # Notifications
 
-status: n1-done · n2 in progress
+status: n1-done · n2-done · n3 in review
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -469,6 +469,20 @@ SELECT a."NotificationId" FROM "NotificationAudiences" a JOIN "Notifications" n 
   On a fresh deploy all three return 0 rows because the tables are empty; they guard later data.
 - **Rollback:** pre-deploy snapshot restore (D10). Dev/local only: `dotnet ef database update 20261201104823_AddConsignmentSendBacks --project backend/src/Sellora.Infrastructure --startup-project backend/src/Sellora.Api` (drops the four tables; all notification data is lost).
 
+### N3 migration (`20261202075602_AddAnnouncements`)
+- **Additive, no backfill:** tables `Announcements` (CKs Priority IN ('Info','Warning'), ExpiresAt > COALESCE(ScheduledAt, CreatedAt); `NotificationId` UNIQUE FK to `Notifications` ON DELETE SET NULL) and `AnnouncementTargets` (cascade from the announcement; `(CompanyId, BranchId)` same-company FK to Branches; `RoleId` FK Roles; CK Kind matches the set column). Plus the `Notifications.Announce` row in `Permissions` (`ON CONFLICT ("Code") DO NOTHING`, id `md5('perm:Notifications.Announce')::uuid`); no `RolePermissions` grant, Administrator holds it implicitly (NT-D40). `backend/db/repeatable/R__seed-permissions.sql` carries the same row. The permission is branch-eligible. SenderUserId / RecalledByUserId are snapshots (no FK).
+- **Validation SQL (run after the idempotent script):**
+```sql
+SELECT 1 FROM "Permissions" WHERE "Code"='Notifications.Announce';                               -- expect 1 row
+SELECT count(*) FROM "Announcements";                                                            -- expect 0 on first deploy
+SELECT a."Id" FROM "Announcements" a JOIN "Notifications" n ON n."Id"=a."NotificationId"
+ WHERE n."CompanyId"<>a."CompanyId" OR n."Category"<>'Announcements';                            -- expect 0 rows
+SELECT t."Id" FROM "AnnouncementTargets" t JOIN "Announcements" a ON a."Id"=t."AnnouncementId"
+ WHERE t."CompanyId"<>a."CompanyId";                                                             -- expect 0 rows
+```
+- **Rollback:** pre-deploy snapshot restore (D10). Dev/local only: `dotnet ef database update 20261201124639_AddNotifications --project backend/src/Sellora.Infrastructure --startup-project backend/src/Sellora.Api` (drops both tables and the permission row; announcements are lost).
+- **Dev reset:** `scripts/sql/dev-reset-fresh-setup.sql` truncates both tables (business data, like notifications).
+
 ## N1 completion report (2026-12-01)
 Branch `feature/notifications`: d777122 (schema) · 57c9769, 59fc63b (frontend) · 6e51478 (backend) · a5ed2fc (tests + review fixes).
 
@@ -494,4 +508,14 @@ Branch `feature/notifications`: d777122 (schema) · 57c9769, 59fc63b (frontend) 
 - **Accepted (review m2):** an open socket outlives token expiry/membership revocation until the client reconnects; it only ever receives the argument-less `refresh()`, and every fetch is re-authorised.
 - **Client resilience (review M1, fixed):** the browser keeps retrying (initial start and after close, backoff 2 s → 60 s; SignalR's own reconnect never stops) and reconnects at once on tab focus/visibility, so real-time returns after the F1 app sleeps or restarts.
 - No migrations, permissions or settings. New frontend dependency `@microsoft/signalr`.
+
+## N3 review notes (announcements)
+Fixed: targets capped at 50 branches and 50 roles per request (m3); a scheduled time up to 1 minute in the past counts as "send now" (m6); the client's HTML check matches the server's (tag openers and `&#`) (m7).
+Accepted (owner may revisit):
+- m1: announcement access is cached per access version for up to 5 minutes, so a newly created or deactivated branch reaches company-wide members' bells within 5 minutes (same window as NT-D54).
+- m2: the "Will reach N users" preview counts at the current time; for a scheduled send, people whose access starts or ends before the send time can make the stored count differ slightly.
+- m4: the preview counts by loading the company's memberships (fine for pilot size; move to SQL aggregation if a company grows to thousands of users).
+- m5: recall answers 403 for another sender's announcement (as in the API contract) and 404 for an unknown id.
+- m7: the compose form lists all branches the user can access; branches where they do not hold `Notifications.Announce` are refused by the server with a clear message.
+- m8: the permission's display label is "Send announcements" (catalogue, migration and seed agree); the Design text said "Announce".
 

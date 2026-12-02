@@ -1,0 +1,41 @@
+<div class="page-head">
+  <div>
+    <h1>Announcements</h1>
+    <p>Send a message to the bell of selected branches and roles. Announcements cannot be edited; recall and resend instead.</p>
+  </div>
+  <ui-button variant="primary" (onClick)="compose()">+ New announcement</ui-button>
+</div>
+
+<ui-data-table
+  [cols]="cols"
+  [rows]="rows()"
+  [state]="state()"
+  emptyTitle="No announcements yet"
+  emptyBody="Compose an announcement to notify branches or roles."
+  (retry)="load()"
+/>
+
+@if (hasPrev() || hasNext()) {
+  <div class="pager" style="display: flex; gap: 8px; margin-top: 12px; justify-content: flex-end">
+    <ui-button [disabled]="!hasPrev()" (onClick)="goTo(-1)">Previous</ui-button>
+    <ui-button [disabled]="!hasNext()" (onClick)="goTo(1)">Next</ui-button>
+  </div>
+}
+
+@if (recallTarget(); as t) {
+  <ui-modal title="Recall announcement" (closed)="closeRecall()">
+    <p>"{{ t.title }}" will be removed for everyone, including people who already read it. This cannot be undone.</p>
+    <label class="field-label" for="recall-reason">Reason</label>
+    <textarea id="recall-reason" class="field-input" rows="3" [maxlength]="reasonMax" [formControl]="reason"></textarea>
+    @if (reason.touched && reason.errors?.['required']) {
+      <div class="field-error">Enter a reason for the recall.</div>
+    }
+    @if (recallError()) {
+      <div class="field-error">{{ recallError() }}</div>
+    }
+    <div modal-footer style="display: flex; gap: 8px; justify-content: flex-end">
+      <ui-button [disabled]="recalling()" (onClick)="closeRecall()">Cancel</ui-button>
+      <ui-button variant="destructive" [disabled]="recalling()" (onClick)="confirmRecall()">{{ recalling() ? 'Recalling...' : 'Recall' }}</ui-button>
+    </div>
+  </ui-modal>
+}

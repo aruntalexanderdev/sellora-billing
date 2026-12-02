@@ -22,6 +22,121 @@ namespace Sellora.Infrastructure.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Sellora.Domain.Entities.Announcement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid?>("NotificationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("RecallReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("RecalledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("RecalledByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("RecipientCountAtSend")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTimeOffset?>("ScheduledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SenderName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("SenderUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("SignalSentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "CompanyId", "CreatedAt" }, "IX_Announcements_CompanyId_CreatedAt")
+                        .IsDescending(false, true);
+
+                    b.HasIndex(new[] { "NotificationId" }, "UX_Announcements_NotificationId")
+                        .IsUnique();
+
+                    b.ToTable("Announcements", t =>
+                        {
+                            t.HasCheckConstraint("CK_Announcements_ExpiresAt", "\"ExpiresAt\" IS NULL OR \"ExpiresAt\" > COALESCE(\"ScheduledAt\", \"CreatedAt\")");
+
+                            t.HasCheckConstraint("CK_Announcements_Priority", "\"Priority\" IN ('Info', 'Warning')");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.AnnouncementTarget", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AnnouncementId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<Guid?>("RoleId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "AnnouncementId" }, "IX_AnnouncementTargets_AnnouncementId");
+
+                    b.HasIndex(new[] { "CompanyId", "BranchId" }, "IX_AnnouncementTargets_CompanyId_BranchId");
+
+                    b.HasIndex(new[] { "RoleId" }, "IX_AnnouncementTargets_RoleId");
+
+                    b.ToTable("AnnouncementTargets", t =>
+                        {
+                            t.HasCheckConstraint("CK_AnnouncementTargets_Kind", "(\"Kind\" = 'Branch' AND \"BranchId\" IS NOT NULL AND \"RoleId\" IS NULL) OR (\"Kind\" = 'Role' AND \"RoleId\" IS NOT NULL AND \"BranchId\" IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.AuditEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5968,6 +6083,51 @@ namespace Sellora.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.Announcement", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.Notification", null)
+                        .WithOne()
+                        .HasForeignKey("Sellora.Domain.Entities.Announcement", "NotificationId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_Announcements_Notifications_NotificationId");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.AnnouncementTarget", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Announcement", "Announcement")
+                        .WithMany("Targets")
+                        .HasForeignKey("AnnouncementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.Role", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_AnnouncementTargets_Roles_RoleId");
+
+                    b.HasOne("Sellora.Domain.Entities.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "BranchId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_AnnouncementTargets_Branches_CompanyId_BranchId");
+
+                    b.Navigation("Announcement");
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.AuditEvent", b =>
                 {
                     b.HasOne("Sellora.Domain.Entities.User", null)
@@ -8637,6 +8797,11 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_Warehouses_StockLocations_Typed");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.Announcement", b =>
+                {
+                    b.Navigation("Targets");
                 });
 
             modelBuilder.Entity("Sellora.Domain.Entities.CompanyGovernanceMember", b =>

@@ -27,3 +27,22 @@ public record PendingActionsDto(int Total, IReadOnlyList<PendingActionGroupDto> 
 
 /// <summary><see cref="Status"/> is Ok, NotFound or NoAccess; always HTTP 200 so the UI shows the friendly message (BR17).</summary>
 public record NotificationTargetDto(string Status, string? DocumentType, Guid? DocumentId, Guid? SwitchToBranchId);
+
+// ---- Announcements (N3). Validation lives in AnnouncementService (field names title, message, priority, branchIds, roleIds, scheduledAt, expiresAt, recipients, reason),
+// so these positional records carry no attributes and a missing property surfaces as the same field-level 400.
+
+public record AnnouncementTargetsRequest(Guid[]? BranchIds, Guid[]? RoleIds);
+
+public record AnnouncementPreviewDto(int RecipientCount);
+
+public record CreateAnnouncementRequest(
+    string? Title, string? Message, string? Priority, Guid[]? BranchIds, Guid[]? RoleIds, DateTimeOffset? ScheduledAt, DateTimeOffset? ExpiresAt);
+
+public record RecallRequest(string? Reason);
+
+/// <summary><see cref="Status"/> is Scheduled, Active, Expired or Recalled (computed at read time).</summary>
+public record AnnouncementDto(
+    Guid Id, string Title, string Message, string Priority, string SenderName,
+    IReadOnlyList<Guid> BranchIds, IReadOnlyList<Guid> RoleIds,
+    DateTimeOffset? ScheduledAt, DateTimeOffset? ExpiresAt, DateTimeOffset CreatedAt,
+    DateTimeOffset? RecalledAt, int? RecipientCountAtSend, string Status);

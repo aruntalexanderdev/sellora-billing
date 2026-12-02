@@ -18,6 +18,7 @@ public class PermissionScopeCatalogueTests
         "Branch.Roles.View", "Branch.Roles.Manage", "Branch.Users.AssignRoles",
         // Phase 01b (FI-D44): branch user administration
         "Branch.Users.View", "Branch.Users.Create", "Branch.Users.Edit", "Branch.Users.Disable", "Branch.Users.ResetPassword",
+        "Notifications.Announce", // NT-D30, N3
     ];
 
     [Fact]

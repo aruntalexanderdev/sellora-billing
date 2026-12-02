@@ -46,6 +46,19 @@ export const ADMINISTRATION_ROUTES: Routes = [
     data: { group: 'Administration', page: 'Edit role' },
   },
   {
+    path: 'announcements',
+    loadComponent: () => import('./announcements/announcement-list/announcement-list').then((m) => m.AnnouncementList),
+    canActivate: [permissionGuard('Notifications.Announce')],
+    data: { group: 'Administration', page: 'Announcements' },
+  },
+  {
+    path: 'announcements/new',
+    loadComponent: () => import('./announcements/announcement-form/announcement-form').then((m) => m.AnnouncementForm),
+    canActivate: [permissionGuard('Notifications.Announce')],
+    canDeactivate: [unsavedChangesGuard],
+    data: { group: 'Administration', page: 'New announcement' },
+  },
+  {
     path: 'permissions',
     loadComponent: () => import('./permissions/permission-list/permission-list').then((m) => m.PermissionList),
     canActivate: [permissionGuard('Permissions.View')],

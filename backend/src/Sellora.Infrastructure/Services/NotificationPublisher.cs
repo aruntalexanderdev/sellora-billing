@@ -39,13 +39,14 @@ public sealed class NotificationPublisher(SelloraDbContext db, IMembershipContex
 
         var companyId = db.CompanyContext.RequireCompanyId();
         var now = DateTimeOffset.UtcNow;
+        var publishedAt = e.PublishedAt ?? now;
         var excluded = e.ExcludedUserIds.Append(actor.UserId).Distinct().ToArray();
         var related = e.AudienceBranches.Where(b => b.HasValue).Select(b => b!.Value)
             .Concat(e.LabelBranchId is { } l ? [l] : []).Distinct().ToArray();
 
         var notification = new Notification
         {
-            Id = Guid.NewGuid(),
+            Id = e.Id ?? Guid.NewGuid(),
             CompanyId = companyId,
             Type = e.Type,
             Category = e.Category,
@@ -67,13 +68,14 @@ public sealed class NotificationPublisher(SelloraDbContext db, IMembershipContex
             Payload = JsonSerializer.Serialize(e.Payload ?? new { }, Json),
             DedupKey = e.DedupKey,
             CreatedAt = now,
-            PublishedAt = now,
+            PublishedAt = publishedAt,
+            ExpiresAt = e.ExpiresAt,
         };
-        foreach (var (key, code) in audience)
+        foreach (var (key, code) in audience) // code is null for explicit (announcement) keys
         {
             notification.Audiences.Add(new NotificationAudience
             {
-                CompanyId = companyId, NotificationId = notification.Id, AudienceKey = key, PermissionCode = code, PublishedAt = now,
+                CompanyId = companyId, NotificationId = notification.Id, AudienceKey = key, PermissionCode = code, PublishedAt = publishedAt,
             });
         }
         db.Notifications.Add(notification);
@@ -112,9 +114,10 @@ public sealed class NotificationPublisher(SelloraDbContext db, IMembershipContex
     }
 
     // (AudienceKey, PermissionCode) pairs: required permissions (any-of) x audience branches, plus the any-holder key per code.
-    private static List<(string Key, string Code)> BuildAudienceKeys(NotificationEvent e)
+    private static List<(string Key, string? Code)> BuildAudienceKeys(NotificationEvent e)
     {
-        var rows = new List<(string, string)>();
+        if (e.AudienceKeys.Count > 0) return e.AudienceKeys.Distinct().Select(k => (k, (string?)null)).ToList();
+        var rows = new List<(string, string?)>();
         foreach (var code in e.RequiredPermissions.Distinct())
         {
             foreach (var branch in e.AudienceBranches.Distinct())
@@ -133,7 +136,7 @@ public sealed class NotificationPublisher(SelloraDbContext db, IMembershipContex
         {
             throw new ArgumentException("An Action notification needs an ActionType and a SubjectId; an Info notification must have neither.", nameof(e));
         }
-        if (e.RequiredPermissions.Count == 0) throw new ArgumentException("A notification needs at least one required permission.", nameof(e));
+        if (e.RequiredPermissions.Count == 0 && e.AudienceKeys.Count == 0) throw new ArgumentException("A notification needs at least one required permission or audience key.", nameof(e));
     }
 
     private async Task<Actor> ResolveActorAsync(CancellationToken ct)

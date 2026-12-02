@@ -328,6 +328,9 @@ public static class IsolationCases
         // matches A's reader exactly is never listed, counted, read, targeted or pending - NotificationVisibilityPostgresTests.AnotherCompanysNotification_IsNeverListedReadOrTargeted_EvenWithAMatchingAudienceKey.
         "NotificationsController.List", "NotificationsController.Get", "NotificationsController.UnreadCount", "NotificationsController.PendingActions",
         "NotificationsController.Target", "NotificationsController.MarkRead", "NotificationsController.MarkSelectedRead", "NotificationsController.ReadAll",
+        // Notifications N3: AnnouncementsApiTests.OtherCompanysAnnouncementAndIds_Are404Or400_AndNothingChanges (same IsolationWorld) - B gets 404 for A's announcement on get and recall,
+        // never lists it, and A's branch / role ids in a preview or create are a 400; the other actions only ever act on the caller's own company (company query filter on every read).
+        "AnnouncementsController.List", "AnnouncementsController.Get", "AnnouncementsController.Preview", "AnnouncementsController.Create", "AnnouncementsController.Recall",
         // Phase 5 access API: a user (or assignment) of another company answers 404 - UserAccessApiTests.Get_UnknownUserAndNonMemberAndForeignCompanyUser_AreNotFound_WithIdenticalBodies
         // (read, events and a write against a foreign-company user); assignments carry their own company id and composite FKs (AddUserBranchAssignmentsMigrationTests constraint test).
         "UserAccessController.Get", "UserAccessController.Events", "UserAccessController.SetScope", "UserAccessController.AddAssignment",

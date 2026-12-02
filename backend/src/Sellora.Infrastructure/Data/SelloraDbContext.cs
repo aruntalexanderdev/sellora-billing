@@ -32,6 +32,8 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
     public DbSet<NotificationAudience> NotificationAudiences => Set<NotificationAudience>();
     public DbSet<NotificationRead> NotificationReads => Set<NotificationRead>();
     public DbSet<NotificationReadState> NotificationReadStates => Set<NotificationReadState>();
+    public DbSet<Announcement> Announcements => Set<Announcement>();
+    public DbSet<AnnouncementTarget> AnnouncementTargets => Set<AnnouncementTarget>();
 
     // Phase 6: governance tables are company-owned (filtered); platform tables are not (no company context in a platform session).
     public DbSet<CompanyGovernanceMember> CompanyGovernanceMembers => Set<CompanyGovernanceMember>();
