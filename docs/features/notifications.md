@@ -1,6 +1,6 @@
 # Notifications
 
-status: reviewed
+status: n1-done · n2 in progress
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -487,4 +487,11 @@ Branch `feature/notifications`: d777122 (schema) · 57c9769, 59fc63b (frontend) 
 **Deployment (N1):** migration `20261201124639_AddNotifications` (additive; release per D10 with the validation SQL above). No new permissions, settings or secrets. The dev fresh-setup reset script now wipes the four notification tables.
 
 **Not started:** N2 real-time, N3 announcements, N4 retention job, N5 Web Push — each needs owner approval.
+
+## N2 deployment notes (real-time)
+- **WebSockets:** enable on the API App Service (`az webapp config set --web-sockets-enabled true`, or Configuration → General settings). Without it SignalR falls back to Server-Sent Events / long polling (each holds a request open). On F1 the number of concurrent WebSocket connections is limited; extra clients fall back the same way, and the 45 s polling still covers everyone.
+- **Token in the URL:** the hub reads the JWT from `?access_token=` on `/hubs/*` only (WebSockets/SSE cannot send headers). App code does not log it (`Microsoft.AspNetCore` logging is at Warning). Keep App Service HTTP/web-server logs and any Application Insights request telemetry off for `/hubs`, or strip the query string, before enabling them. Never lower `Microsoft.AspNetCore` logging to Information in production.
+- **Accepted (review m2):** an open socket outlives token expiry/membership revocation until the client reconnects; it only ever receives the argument-less `refresh()`, and every fetch is re-authorised.
+- **Client resilience (review M1, fixed):** the browser keeps retrying (initial start and after close, backoff 2 s → 60 s; SignalR's own reconnect never stops) and reconnects at once on tab focus/visibility, so real-time returns after the F1 app sleeps or restarts.
+- No migrations, permissions or settings. New frontend dependency `@microsoft/signalr`.
 
