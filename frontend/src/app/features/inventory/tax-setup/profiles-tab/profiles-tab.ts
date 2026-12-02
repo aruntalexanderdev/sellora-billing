@@ -348,7 +348,7 @@ export class ProfilesTab {
         this.toast.show(updated.isActive ? 'Profile activated.' : 'Profile deactivated.');
         this.load();
       },
-      error: (err: HttpErrorResponse) => this.toast.show(Object.values(problemFields(err.error as ApiProblem))[0] ?? problemTitle(err.error as ApiProblem)),
+      error: (err: HttpErrorResponse) => this.toast.error(Object.values(problemFields(err.error as ApiProblem))[0] ?? problemTitle(err.error as ApiProblem)),
     });
   }
 
@@ -373,7 +373,7 @@ export class ProfilesTab {
       },
       error: (err: HttpErrorResponse) => {
         this.busy.set(false);
-        this.toast.show(problemTitle(err.error as ApiProblem, 'Could not seed the profiles.'));
+        this.toast.error(problemTitle(err.error as ApiProblem, 'Could not seed the profiles.'));
       },
     });
   }

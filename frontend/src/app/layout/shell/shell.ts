@@ -87,7 +87,7 @@ export class Shell {
     if (companyId === this.context.company()?.id) return;
     if (!(await this.context.confirmDiscardIfDirty())) return;
     this.context.switchCompany(companyId).subscribe({
-      error: (err: unknown) => this.toast.show(problemMessage(toProblem(err))),
+      error: (err: unknown) => this.toast.error(problemMessage(toProblem(err))),
     });
   }
 

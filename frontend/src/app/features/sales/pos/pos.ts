@@ -535,7 +535,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
         this.productQuery.set('');
       },
       error: (err: HttpErrorResponse) =>
-        this.toast.show(err.status === 404 ? `No sellable item found for barcode ${code}.` : 'Could not look up that barcode.'),
+        this.toast.error(err.status === 404 ? `No sellable item found for barcode ${code}.` : 'Could not look up that barcode.'),
     });
   }
 

@@ -48,6 +48,11 @@ export const CONFLICT_MESSAGE = 'This record was changed elsewhere. Reload and t
 export const GENERIC_MESSAGE = 'Something went wrong. Please try again.';
 export const NETWORK_MESSAGE = 'Could not reach the server. Check your connection and try again.';
 export const FORBIDDEN_MESSAGE = 'You do not have permission to do that.';
+export const NOT_FOUND_MESSAGE = 'This record no longer exists, or you cannot open it. Reload the page.';
+export const SERVER_MESSAGE = 'Something went wrong on our side. Please try again in a moment.';
+
+/** ASP.NET's generic validation title: never shown when a field message is available. */
+const GENERIC_VALIDATION_TITLES = new Set(['One or more validation errors occurred.', 'Bad Request', 'Not Found', 'Internal Server Error']);
 
 export const LOGIN_REASON_MESSAGES: Record<string, string> = {
   expired: 'Your session has expired. Please sign in again.',
@@ -71,9 +76,15 @@ export function problemMessage(problem: ApiProblem | null | undefined, fallback 
   if (!problem) return NETWORK_MESSAGE;
   let text = (problem.code && PROBLEM_MESSAGES[problem.code]) || '';
   if (!text) {
+    const title = problem.title && !GENERIC_VALIDATION_TITLES.has(problem.title) ? problem.title : '';
+    const firstFieldError = Object.values(problem.errors ?? {}).flat().find((m) => typeof m === 'string' && m.trim() !== '');
     if (problem.status === 409) text = CONFLICT_MESSAGE;
     else if (problem.status === 403 && !problem.title) text = FORBIDDEN_MESSAGE;
-    else text = problem.title || problem.detail || fallback;
+    else if (title) text = title;
+    else if (firstFieldError) text = firstFieldError;
+    else if (problem.status === 404) text = NOT_FOUND_MESSAGE;
+    else if ((problem.status ?? 0) >= 500) text = SERVER_MESSAGE;
+    else text = problem.detail || fallback;
   }
   return problem.traceId ? `${text} (Ref: ${problem.traceId})` : text;
 }

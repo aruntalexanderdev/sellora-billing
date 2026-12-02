@@ -151,7 +151,7 @@ export class StockTransferForm implements OnInit, HasUnsavedChanges {
       error: (err) => {
         this.saved = true;
         this.saving.set(false);
-        this.toast.show(`Draft saved, but it could not be submitted: ${problemMessage(toProblem(err))}`);
+        this.toast.error(`Draft saved, but it could not be submitted: ${problemMessage(toProblem(err))}`);
         this.router.navigate(['/inventory/stock-transfers', saved.id]);
       },
     });

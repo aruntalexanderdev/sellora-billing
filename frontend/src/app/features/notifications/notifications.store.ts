@@ -232,7 +232,7 @@ export class NotificationsStore {
     try {
       await firstValueFrom(ids.length === 1 ? this.api.markRead(ids[0]) : this.api.markManyRead(ids));
     } catch {
-      this.toast.show('Could not mark as read. Please try again.');
+      this.toast.error('Could not mark as read. Please try again.');
     }
     void this.refresh();
   }
@@ -243,7 +243,7 @@ export class NotificationsStore {
     try {
       await firstValueFrom(this.api.readAll(upTo));
     } catch {
-      this.toast.show('Could not mark all as read. Please try again.');
+      this.toast.error('Could not mark all as read. Please try again.');
     }
     await this.refresh();
     if (this.panelOpen) await this.loadTab(this._tab(), true);

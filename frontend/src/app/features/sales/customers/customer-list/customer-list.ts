@@ -1,3 +1,4 @@
+import { problemMessage, toProblem } from '../../../../core/http/api-errors';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { UiDataTable } from '../../../../shared/ui/data-table/data-table';
@@ -119,7 +120,7 @@ export class CustomerList implements OnInit {
             this.toast.show(`${c.name} ${disabling ? 'deactivated' : 'activated'}.`);
             this.load();
           },
-          error: (err) => this.toast.show(err.error?.title ?? 'Could not update this customer.'),
+          error: (err) => this.toast.error(problemMessage(toProblem(err), 'Could not update this customer.')),
         });
       });
   }

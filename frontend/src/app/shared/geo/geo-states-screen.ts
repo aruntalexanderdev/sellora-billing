@@ -265,7 +265,7 @@ export class GeoStatesScreen implements OnInit {
       },
       error: (err: HttpErrorResponse) => {
         const p = toProblem(err);
-        this.toast.show(p?.errors?.['isActive']?.[0] ?? p?.errors?.['IsActive']?.[0] ?? problemMessage(p, 'Could not update this state.'));
+        this.toast.error(p?.errors?.['isActive']?.[0] ?? p?.errors?.['IsActive']?.[0] ?? problemMessage(p, 'Could not update this state.'));
       },
     });
   }

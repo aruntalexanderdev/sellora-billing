@@ -27,7 +27,7 @@ function api(canEdit: boolean, over: Partial<GeographyApi> = {}): GeographyApi {
 }
 
 function mount<T>(cmp: new () => T, a: GeographyApi, allowWrite = true) {
-  const toast = { show: vi.fn() };
+  const toast = { show: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   TestBed.configureTestingModule({ imports: [cmp as never], providers: [{ provide: ToastService, useValue: toast }] });
   const fixture = TestBed.createComponent(cmp);
   fixture.componentRef.setInput('api', a);
@@ -184,6 +184,6 @@ describe('States screen', () => {
     const a = api(true, { setStateActive: vi.fn(() => throwError(() => new HttpErrorResponse({ status: 400, error: { status: 400, errors: { isActive: ['Country is inactive.'] } } }))) });
     const { click, toast } = mount(GeoStatesScreen, a);
     click('Activate');
-    expect(toast.show).toHaveBeenCalledWith('Country is inactive.');
+    expect(toast.error).toHaveBeenCalledWith('Country is inactive.');
   });
 });

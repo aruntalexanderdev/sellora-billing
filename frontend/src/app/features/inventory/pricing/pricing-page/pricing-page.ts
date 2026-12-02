@@ -1,3 +1,4 @@
+import { problemMessage, toProblem } from '../../../../core/http/api-errors';
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
@@ -106,7 +107,7 @@ export class PricingPage implements OnInit {
       },
       error: (err) => {
         this.savingUnitId.set(null);
-        this.toast.show(err.error?.title ?? 'Could not update this price.');
+        this.toast.error(problemMessage(toProblem(err), 'Could not update this price.'));
         input.value = row.currentPrice?.toString() ?? '';
       },
     });

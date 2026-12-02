@@ -56,12 +56,12 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         } else if (status === 403 && !code) {
           if (!path.startsWith('/auth/')) {
             void context.resyncPermissions();
-            toast.show(FORBIDDEN_MESSAGE);
+            toast.error(FORBIDDEN_MESSAGE);
             // Only the screen's primary load leaves the page; background GETs just toast (see PRIMARY_LOAD).
             if (req.method === 'GET' && req.context.get(PRIMARY_LOAD)) void router.navigate(['/permission-denied']);
           }
         } else if (status === 409) {
-          toast.show(CONFLICT_MESSAGE);
+          toast.warning(CONFLICT_MESSAGE);
         }
       }
       return throwError(() => error);

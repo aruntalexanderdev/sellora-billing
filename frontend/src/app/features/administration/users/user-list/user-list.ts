@@ -1,3 +1,4 @@
+import { problemMessage, toProblem } from '../../../../core/http/api-errors';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { UiDataTable } from '../../../../shared/ui/data-table/data-table';
@@ -131,7 +132,7 @@ export class UserList implements OnInit {
             this.toast.show(`${u.firstName} ${u.lastName} ${disabling ? 'deactivated' : 'activated'}.`);
             this.load();
           },
-          error: (err) => this.toast.show(err.error?.title ?? 'Could not update this user.'),
+          error: (err) => this.toast.error(problemMessage(toProblem(err), 'Could not update this user.')),
         });
       });
   }
@@ -147,7 +148,7 @@ export class UserList implements OnInit {
         if (!confirmed) return;
         this.usersService.resetPassword(u.id).subscribe({
           next: (res) => this.toast.show(`Temporary password for ${u.username}: ${res.temporaryPassword}`, 8000),
-          error: (err) => this.toast.show(err.error?.title ?? 'Could not reset the password.'),
+          error: (err) => this.toast.error(problemMessage(toProblem(err), 'Could not reset the password.')),
         });
       });
   }

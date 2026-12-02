@@ -394,7 +394,7 @@ export class PurchaseDetail implements OnInit {
       },
       error: (err) => {
         this.saving.set(false);
-        this.toast.show(problemText(err, 'Could not update this purchase.'));
+        this.toast.error(problemText(err, 'Could not update this purchase.'));
       },
     });
   }
@@ -420,7 +420,7 @@ export class PurchaseDetail implements OnInit {
             this.load();
           },
           error: (err) => {
-            this.toast.show(problemText(err, 'Could not cancel this purchase.'));
+            this.toast.error(problemText(err, 'Could not cancel this purchase.'));
           },
         });
       });

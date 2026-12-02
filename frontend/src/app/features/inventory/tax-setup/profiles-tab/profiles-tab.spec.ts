@@ -28,7 +28,7 @@ function render(canManage = true, overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
   const confirm = { ask: vi.fn(() => Promise.resolve(true)) };
-  const toast = { show: vi.fn() };
+  const toast = { show: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   TestBed.configureTestingModule({
     imports: [ProfilesTab],
     providers: [
