@@ -101,9 +101,9 @@ public class PlatformDataResetApiTests(PostgresFixture postgres)
         Assert.Equal(units, report.Tables.Single(t => t.Table == "Units").RowsBefore);
         Assert.Equal(products, report.Tables.Single(t => t.Table == "Products").RowsBefore);
         Assert.All(report.Tables, t => Assert.Null(t.RowsAfter));
-        Assert.Equal(55, everything!.Tables.Count);   // 44 + the nine tax profile tables + the two FI-D58 send-back tables
+        Assert.Equal(59, everything!.Tables.Count);   // 44 + the nine tax profile tables + the two FI-D58 send-back tables + the four notification tables
         Assert.Empty(everything.KeptMasters);
-        Assert.Equal(44, keeping!.Tables.Count);   // 55 listed tables minus customers, suppliers, the five tax masters, two category tables, expense categories, accounts
+        Assert.Equal(48, keeping!.Tables.Count);   // 59 listed tables minus customers, suppliers, the five tax masters, two category tables, expense categories, accounts
         Assert.DoesNotContain(keeping.Tables, t => t.Table is "Taxes" or "TaxComponents" or "TaxProfiles" or "TaxProfileVersions" or "TaxProfileVersionComponents"
             or "ProductCategories" or "ProductSubcategories" or "ExpenseCategories" or "FinancialAccounts");
         // T23: TaxAssignments is always listed, and reported as a partial action when taxes are kept.
