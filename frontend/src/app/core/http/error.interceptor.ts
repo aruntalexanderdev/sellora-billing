@@ -45,7 +45,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             void context.probeBranchAccess().then((outcome) => {
               if (outcome === 'revoked') {
                 const name = context.workingBranch()?.name;
-                toast.show(`Your access to that branch was removed${name ? `; switched to ${name}` : ''}.`);
+                toast.warning(`Your access to that branch was removed${name ? `; switched to ${name}` : ''}.`);
               }
               // 'resource': a hidden location; the caller shows the readable branch_access_denied message.
             });

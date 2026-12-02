@@ -2,9 +2,11 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ErrorHandler, Injectable, inject } from '@angular/core';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { toProblem, problemMessage } from './api-errors';
+import { apiPath, isPlatformEndpoint } from './api-url';
 
 /** Branch/context codes the error interceptor already handles (redirect or its own toast). */
-const HANDLED_CODES = new Set(['branch_required', 'no_branch_access', 'branch_header_invalid', 'branch_access_denied', 'company_scope_denied', 'company_context_invalid', 'invalid_refresh_token']);
+// branch_access_denied / company_scope_denied are NOT here: the interceptor leaves their message to the caller (it only toasts a revoked branch).
+const HANDLED_CODES = new Set(['branch_required', 'no_branch_access', 'branch_header_invalid', 'company_context_invalid', 'invalid_refresh_token']);
 
 /** The HTTP error inside whatever reached the handler (a rejected promise wraps it in `rejection`, some paths in `originalError`). */
 export function findHttpError(error: unknown, depth = 0): HttpErrorResponse | null {
@@ -19,8 +21,11 @@ export function alreadyHandled(error: HttpErrorResponse): boolean {
   const code = toProblem(error)?.code;
   if (error.status === 401) return true; // session end: the auth interceptor signs out / refreshes
   if (code && HANDLED_CODES.has(code)) return true;
-  if (error.status === 403 && !code) return true; // FORBIDDEN_MESSAGE toast + resync
-  if (error.status === 409) return true; // CONFLICT_MESSAGE toast
+  // The interceptor toasts a plain 403 and a 409 only for company API paths (not /platform/*, and a plain 403 not for /auth/*).
+  const path = error.url ? apiPath(error.url) : null;
+  const companyPath = path !== null && !isPlatformEndpoint(path);
+  if (error.status === 403 && !code && companyPath && !path.startsWith('/auth/')) return true; // FORBIDDEN_MESSAGE toast + resync
+  if (error.status === 409 && companyPath) return true; // CONFLICT_MESSAGE toast
   return false;
 }
 

@@ -1,10 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { environment } from '../../../environments/environment';
 import { TestBed } from '@angular/core/testing';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { FORBIDDEN_MESSAGE, NETWORK_MESSAGE, NOT_FOUND_MESSAGE, SERVER_MESSAGE, problemMessage } from './api-errors';
 import { AppErrorHandler, alreadyHandled, findHttpError } from './global-error-handler';
 
-const http = (status: number, error: unknown = null) => new HttpErrorResponse({ status, error, url: '/api/v1/x' });
+const http = (status: number, error: unknown = null, path = '/products') => new HttpErrorResponse({ status, error, url: `${environment.apiBaseUrl}${path}` });
 
 describe('AppErrorHandler (unhandled API errors)', () => {
   let toast: ToastService;
@@ -35,12 +36,20 @@ describe('AppErrorHandler (unhandled API errors)', () => {
   });
 
   it('stays quiet for errors the interceptor or auth already handled', () => {
-    for (const e of [http(401), http(403), http(409), http(403, { code: 'branch_access_denied' }), http(400, { code: 'branch_header_invalid' })]) {
+    for (const e of [http(401), http(403), http(409), http(403, { code: 'no_branch_access' }), http(400, { code: 'branch_header_invalid' })]) {
       expect(alreadyHandled(e)).toBe(true);
       handler.handleError(e);
     }
     expect(toast.messages()).toEqual([]);
     expect(alreadyHandled(http(400, { title: 'x' }))).toBe(false);
+  });
+
+  it('still toasts what the interceptor does not: platform 403/409, a plain 403 on /auth, and branch codes left to the caller', () => {
+    expect(alreadyHandled(http(403, null, '/platform/companies'))).toBe(false);
+    expect(alreadyHandled(http(409, null, '/platform/units/1'))).toBe(false);
+    expect(alreadyHandled(http(403, null, '/auth/switch-company'))).toBe(false);
+    expect(alreadyHandled(http(403, { code: 'branch_access_denied' }))).toBe(false);
+    expect(alreadyHandled(http(403, { code: 'company_scope_denied' }))).toBe(false);
   });
 
   it('passes non-HTTP errors to the default handler (no toast)', () => {
