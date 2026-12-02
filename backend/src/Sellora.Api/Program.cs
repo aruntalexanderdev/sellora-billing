@@ -128,6 +128,8 @@ builder.Services.AddHostedService(sp => new NotificationDispatchService(
     sp.GetRequiredService<INotificationBroadcaster>(),
     sp.GetRequiredService<ILogger<NotificationDispatchService>>(),
     sp.GetRequiredService<TimeProvider>()));
+// Notifications N4: hourly cleanup + 1-minute scheduled-announcement release + request poke. Every run is exception-safe, so an unreachable database at startup only logs.
+builder.Services.AddHostedService<NotificationMaintenanceService>();
 
 builder.Services.AddScoped<IBranchService, BranchService>();
 builder.Services.AddScoped<IStockLocationUsage, StockLocationUsageService>();
@@ -251,6 +253,7 @@ app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseMiddleware<CompanyContextMiddleware>();
 app.UseAuthorization();
+app.UseMiddleware<NotificationMaintenancePokeMiddleware>(); // N4: non-blocking, arms the maintenance poke only
 
 app.MapControllers();
 // After UseAuthorization so CompanyContextMiddleware runs on negotiate/connect. The hub needs the company only: X-Branch-Id is optional in the

@@ -1,6 +1,6 @@
 # Notifications
 
-status: n1-done · n2-done · n3 in review
+status: n1-done · n2-done · n3-done · n4 in review
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -483,6 +483,16 @@ SELECT t."Id" FROM "AnnouncementTargets" t JOIN "Announcements" a ON a."Id"=t."A
 - **Rollback:** pre-deploy snapshot restore (D10). Dev/local only: `dotnet ef database update 20261201124639_AddNotifications --project backend/src/Sellora.Infrastructure --startup-project backend/src/Sellora.Api` (drops both tables and the permission row; announcements are lost).
 - **Dev reset:** `scripts/sql/dev-reset-fresh-setup.sql` truncates both tables (business data, like notifications).
 
+### N4 migration (`20261202091258_AddNotificationRetention`)
+- **Additive:** `BusinessSettings.NotificationRetentionDays` integer NOT NULL DEFAULT 90 (existing companies get 90, the NT-D31 default) with `CK_BusinessSettings_NotificationRetentionDays` CHECK BETWEEN 7 AND 365 (NT-D49). New global table `MaintenanceJobRuns` (JobName varchar(100) PK, LastStartedAt/LastCompletedAt timestamptz null, LastDeletedCount int default 0, LastError varchar(1000) null), no CompanyId, no company filter. Seed row `notifications-cleanup` inserted by the migration (`ON CONFLICT DO NOTHING`). The table is operational state: the dev fresh-setup reset never empties it.
+- **Validation SQL (run after the idempotent script):**
+```sql
+SELECT count(*) FROM "BusinessSettings" WHERE "NotificationRetentionDays" <> 90;               -- expect 0 on first deploy
+SELECT 1 FROM pg_constraint WHERE conname='CK_BusinessSettings_NotificationRetentionDays';     -- expect 1 row
+SELECT "JobName" FROM "MaintenanceJobRuns" WHERE "JobName"='notifications-cleanup';            -- expect 1 row
+```
+- **Rollback:** pre-deploy snapshot restore (D10). Dev/local only: `dotnet ef database update 20261202075602_AddAnnouncements --project backend/src/Sellora.Infrastructure --startup-project backend/src/Sellora.Api` (drops the table, CHECK and column; custom retention values are lost).
+
 ## N1 completion report (2026-12-01)
 Branch `feature/notifications`: d777122 (schema) · 57c9769, 59fc63b (frontend) · 6e51478 (backend) · a5ed2fc (tests + review fixes).
 
@@ -500,7 +510,7 @@ Branch `feature/notifications`: d777122 (schema) · 57c9769, 59fc63b (frontend) 
 
 **Deployment (N1):** migration `20261201124639_AddNotifications` (additive; release per D10 with the validation SQL above). No new permissions, settings or secrets. The dev fresh-setup reset script now wipes the four notification tables.
 
-**Not started:** N2 real-time, N3 announcements, N4 retention job, N5 Web Push — each needs owner approval.
+**Status after N1:** N2 real-time and N3 announcements merged or in review; N4 retention job on `feature/notifications-n4`; N5 Web Push not started (needs owner approval).
 
 ## N2 deployment notes (real-time)
 - **WebSockets:** enable on the API App Service (`az webapp config set --web-sockets-enabled true`, or Configuration → General settings). Without it SignalR falls back to Server-Sent Events / long polling (each holds a request open). On F1 the number of concurrent WebSocket connections is limited; extra clients fall back the same way, and the 45 s polling still covers everyone.
@@ -518,4 +528,12 @@ Accepted (owner may revisit):
 - m5: recall answers 403 for another sender's announcement (as in the API contract) and 404 for an unknown id.
 - m7: the compose form lists all branches the user can access; branches where they do not hold `Notifications.Announce` are refused by the server with a clear message.
 - m8: the permission's display label is "Send announcements" (catalogue, migration and seed agree); the Design text said "Announce".
+
+## N4 review notes (retention and cleanup job)
+Fixed: scheduled-announcement release claims rows atomically on PostgreSQL (`UPDATE … WHERE "SignalSentAt" IS NULL … FOR UPDATE SKIP LOCKED … RETURNING`) and is serialised in-process, so a restart overlap or the poke and 1-minute loops cannot double-signal (M1); a cleanup run that hits its 60 s budget is not recorded as completed, so the next poke continues the backlog (m3).
+Accepted (owner may revisit):
+- m2: `SignalSentAt` is stamped before the refresh signal; a crash in between loses only the live push (the announcement still appears by polling, NT-D56).
+- m4: a cleanup failure before the job row is read (e.g. database down) is logged only; `LastError` is written when the row is reachable.
+- m5: the advisory lock relies on Npgsql's default connection reset (`pg_advisory_unlock_all`) if an unlock fails on a broken connection — keep `No Reset On Close` off in connection strings.
+- m6: the cleanup DELETE has no index on `RevokedAt`/`ExpiresAt`; each batch may scan `Notifications`, bounded by the 60 s budget. Check the plan if the table grows large.
 

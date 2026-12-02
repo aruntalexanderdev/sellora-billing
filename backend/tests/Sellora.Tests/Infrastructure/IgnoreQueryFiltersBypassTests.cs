@@ -30,7 +30,9 @@ public class IgnoreQueryFiltersBypassTests
 
     // Phase 6: platform sessions carry no company context; PlatformService reads company-owned rows with explicit CompanyId grouping/predicates.
     // Phase 7: platform reference-data endpoints (units/currencies) read in-use flags across every company's BusinessSettings; CurrencyService refuses deactivating any company's base currency.
-    private static readonly string[] PlatformBypass = ["PlatformService.cs", "PlatformReferenceDataController.cs", "CurrencyService.cs"];
+    private static readonly string[] PlatformBypass = ["PlatformService.cs", "PlatformReferenceDataController.cs", "CurrencyService.cs",
+        // Notifications N4: the cleanup / scheduled-release job is a platform job across every company (no request, no company context); it names only the Company filter.
+        "NotificationMaintenance.cs"];
 
     private static string SrcRoot()
     {

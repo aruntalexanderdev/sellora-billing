@@ -34,6 +34,10 @@ public static class DependencyInjection
         services.AddSingleton<NotificationSignalQueue>();
         services.AddSingleton<INotificationSignal>(sp => sp.GetRequiredService<NotificationSignalQueue>());
         services.AddScoped<NotificationCommitInterceptor>();
+        // Notifications N4: cleanup / scheduled-announcement release (run by the API's hosted NotificationMaintenanceService) and the request poke throttle.
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<NotificationMaintenancePoke>();
+        services.AddSingleton<NotificationMaintenanceJob>();
         services.AddDbContext<SelloraDbContext>((sp, options) => options
             .UseNpgsql(connectionString)
             .AddInterceptors(sp.GetRequiredService<NotificationCommitInterceptor>()));

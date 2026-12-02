@@ -173,6 +173,25 @@
         </div>
       </div>
 
+      <h2 class="section-title" style="margin-top: 24px">Notifications</h2>
+      <div class="grid-2">
+        <div>
+          <label class="field-label" for="notificationRetentionDays">Keep notifications for (days)</label>
+          <input id="notificationRetentionDays" type="number" min="7" max="365" step="1" formControlName="notificationRetentionDays" class="field-input" data-testid="notification-retention-days" />
+          <div class="field-hint">Open action items are kept until they are done.</div>
+          @if (form.controls.notificationRetentionDays.errors?.['required']) {
+            <div class="field-error" data-testid="notification-retention-error">Enter the number of days.</div>
+          } @else if (form.controls.notificationRetentionDays.errors?.['integer']) {
+            <div class="field-error" data-testid="notification-retention-error">Enter a whole number of days.</div>
+          } @else if (form.controls.notificationRetentionDays.errors?.['min'] || form.controls.notificationRetentionDays.errors?.['max']) {
+            <div class="field-error" data-testid="notification-retention-error">Enter a number of days between 7 and 365.</div>
+          }
+          @if (form.controls.notificationRetentionDays.errors?.['server']) {
+            <div class="field-error" data-testid="notification-retention-error">{{ form.controls.notificationRetentionDays.errors?.['server'] }}</div>
+          }
+        </div>
+      </div>
+
       @if (canEdit()) {
         <div class="actions">
           <ui-button type="submit" variant="primary" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save settings' }}</ui-button>

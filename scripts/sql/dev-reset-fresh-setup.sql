@@ -25,7 +25,7 @@
 --                  create one); one empty "Main Cash" account per company (as PlatformService creates for a new company).
 --   Resets         every document number series (INV, PUR, ...) starts again at 1.
 --   Never touches  companies, branches, stock locations, warehouses, vehicles, users, roles, permissions, governance, business
---                  settings, currencies, exchange rates, countries, states, sessions, audit history, migrations.
+--                  settings, currencies, exchange rates, countries, states, sessions, audit history, maintenance job state, migrations.
 --
 -- HOW TO RUN (DBeaver; other tools are the same idea)
 --   1. Open a SQL editor on the database. Keep the editor in Auto-commit mode (the default).
