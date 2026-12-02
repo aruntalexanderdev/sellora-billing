@@ -68,7 +68,7 @@ public sealed class NotificationPushDispatcher(
 
         var userIds = subscriptions.Select(s => s.UserId).Distinct().ToList();
         var memberships = await db.UserCompanyMemberships.AsNoTracking()
-            .Where(m => userIds.Contains(m.UserId) && m.Status == MembershipStatus.Active)
+            .Where(m => userIds.Contains(m.UserId) && m.Status == MembershipStatus.Active && m.User.Status != UserStatus.Disabled)
             .Select(m => new { m.Id, m.UserId }).ToListAsync(ct);
         var access = new Dictionary<Guid, NotificationAccess>();
         foreach (var m in memberships)

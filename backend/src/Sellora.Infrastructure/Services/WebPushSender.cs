@@ -21,6 +21,18 @@ public sealed class WebPushSender : IPushSender
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    /// <summary>
+    /// The sender is a singleton (the singleton dispatcher holds it), so it owns one long-lived client instead of a transient typed client: a
+    /// <see cref="SocketsHttpHandler"/> with a bounded connection lifetime (DNS changes are picked up) and no redirects (a push service must not bounce the POST elsewhere).
+    /// </summary>
+    public static HttpClient CreateHttpClient() => new(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+        ConnectTimeout = TimeSpan.FromSeconds(10),
+    }) { Timeout = TimeSpan.FromSeconds(15) };
+
+    private readonly PushOptions _options;
     private readonly WebPushClient? _client;
     private readonly VapidDetails? _vapid;
     private readonly ILogger<WebPushSender> _logger;
@@ -28,7 +40,7 @@ public sealed class WebPushSender : IPushSender
     public WebPushSender(HttpClient http, IOptions<PushOptions> options, ILogger<WebPushSender> logger)
     {
         _logger = logger;
-        var o = options.Value;
+        var o = _options = options.Value;
         if (!o.IsConfigured) return;
         try
         {
@@ -39,7 +51,8 @@ public sealed class WebPushSender : IPushSender
         {
             _vapid = null;
             _client = null;
-            logger.LogError(ex, "Push:* settings are invalid (subject must be mailto: or https:, keys URL-safe base64); Web Push is disabled.");
+            // Never log the exception itself: its message can echo the key material.
+            logger.LogError("Push:* settings are invalid ({Type}); Web Push is disabled.", ex.GetType().Name);
         }
     }
 
@@ -50,6 +63,8 @@ public sealed class WebPushSender : IPushSender
     public async Task<PushSendResult> SendAsync(DomainPushSubscription subscription, PushPayload payload, CancellationToken ct)
     {
         if (_client is null || _vapid is null) return PushSendResult.Failed;
+        // Defence in depth: rows stored before the allowlist (or with a changed allowlist) never get a request; Gone deletes them.
+        if (!_options.IsEndpointAllowed(subscription.Endpoint)) return PushSendResult.Gone;
         try
         {
             var target = new WebPush.PushSubscription(subscription.Endpoint, subscription.P256dh, subscription.Auth);

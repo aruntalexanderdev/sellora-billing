@@ -129,8 +129,11 @@ builder.Services.AddHostedService(sp => new NotificationDispatchService(
     sp.GetRequiredService<ILogger<NotificationDispatchService>>(),
     sp.GetRequiredService<TimeProvider>(),
     push: sp.GetRequiredService<Sellora.Domain.Abstractions.INotificationPushDispatcher>()));
-// Notifications N5: the Web Push channel (disabled without Push:* VAPID settings). A typed client so the push services get a pooled, time-limited HttpClient.
-builder.Services.AddHttpClient<Sellora.Domain.Abstractions.IPushSender, Sellora.Infrastructure.Services.WebPushSender>(c => c.Timeout = TimeSpan.FromSeconds(15));
+// Notifications N5: the Web Push channel (disabled without Push:* VAPID settings). A singleton owning one long-lived client (pooled, no redirects), as the dispatcher is a singleton too.
+builder.Services.AddSingleton<Sellora.Domain.Abstractions.IPushSender>(sp => new Sellora.Infrastructure.Services.WebPushSender(
+    Sellora.Infrastructure.Services.WebPushSender.CreateHttpClient(),
+    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Sellora.Infrastructure.Services.PushOptions>>(),
+    sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Sellora.Infrastructure.Services.WebPushSender>>()));
 // Notifications N4: hourly cleanup + 1-minute scheduled-announcement release + request poke. Every run is exception-safe, so an unreachable database at startup only logs.
 builder.Services.AddHostedService<NotificationMaintenanceService>();
 

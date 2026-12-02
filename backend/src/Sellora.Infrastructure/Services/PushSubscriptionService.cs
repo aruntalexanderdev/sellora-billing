@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
 using Sellora.Domain.Notifications;
@@ -8,10 +9,11 @@ using Sellora.Infrastructure.Data;
 namespace Sellora.Infrastructure.Services;
 
 /// <summary>
-/// Own-user push subscriptions (AC49, BR24). One row per (company, endpoint): the company query filter scopes every read, and an endpoint that another
-/// user of the company registers (shared POS terminal) moves to the caller. Delete touches the caller's own rows only (another user's endpoint is simply "not found").
+/// Own-user push subscriptions (AC49, BR24). A browser endpoint belongs to exactly one user in one company: registering it removes any row of the same
+/// endpoint held by another user or company (shared terminal; the lookup bypasses only the Company filter), and the caller keeps at most
+/// <see cref="PushOptions.MaxSubscriptionsPerUser"/> rows per company (the oldest is dropped). Delete touches the caller's own rows only (another user's endpoint is "not found").
 /// </summary>
-public sealed partial class PushSubscriptionService(SelloraDbContext db, IMembershipContext membership, TimeProvider time) : IPushSubscriptionService
+public sealed partial class PushSubscriptionService(SelloraDbContext db, IMembershipContext membership, TimeProvider time, IOptions<PushOptions> options) : IPushSubscriptionService
 {
     public const int MaxEndpointLength = 2000;
     public const int MaxKeyLength = 200;
@@ -23,16 +25,28 @@ public sealed partial class PushSubscriptionService(SelloraDbContext db, IMember
 
     public async Task UpsertAsync(PushSubscriptionInput input, CancellationToken ct = default)
     {
-        var endpoint = Validate(input, out var p256dh, out var auth);
+        var endpoint = Validate(input, options.Value, out var p256dh, out var auth);
         var userAgent = string.IsNullOrWhiteSpace(input.UserAgent) ? null : Truncate(input.UserAgent.Trim(), MaxUserAgentLength);
         var userId = await CurrentUserIdAsync(ct);
         var companyId = db.CompanyContext.RequireCompanyId();
 
         for (var attempt = 0; ; attempt++)
         {
-            var row = await db.PushSubscriptions.FirstOrDefaultAsync(p => p.Endpoint == endpoint, ct);
+            // Company filter bypassed on purpose: the endpoint may be registered in another company on the same browser. Only deletes happen across companies.
+            var existing = await db.PushSubscriptions.IgnoreQueryFilters([CompanyQueryFilter.Name]).Where(p => p.Endpoint == endpoint).ToListAsync(ct);
+            var stale = existing.Where(p => p.CompanyId != companyId || p.UserId != userId).ToList();
+            if (stale.Count > 0)
+            {
+                db.PushSubscriptions.RemoveRange(stale);
+                await db.SaveChangesAsync(ct);
+            }
+
+            var row = existing.FirstOrDefault(p => p.CompanyId == companyId && p.UserId == userId);
             if (row is null)
             {
+                var others = await db.PushSubscriptions.Where(p => p.UserId == userId).ToListAsync(ct);
+                var surplus = others.Count - (PushOptions.MaxSubscriptionsPerUser - 1);
+                if (surplus > 0) db.PushSubscriptions.RemoveRange(others.OrderBy(p => p.LastSuccessAt ?? p.CreatedAt).Take(surplus));
                 db.PushSubscriptions.Add(new PushSubscription
                 {
                     Id = Guid.NewGuid(), CompanyId = companyId, UserId = userId, Channel = PushChannels.WebPush, Endpoint = endpoint,
@@ -41,8 +55,7 @@ public sealed partial class PushSubscriptionService(SelloraDbContext db, IMember
             }
             else
             {
-                // Re-registration (key rotation, shared terminal): new owner and keys, and a clean failure history.
-                row.UserId = userId;
+                // Re-registration (key rotation): new keys and a clean failure history.
                 row.Channel = PushChannels.WebPush;
                 row.P256dh = p256dh;
                 row.Auth = auth;
@@ -82,7 +95,7 @@ public sealed partial class PushSubscriptionService(SelloraDbContext db, IMember
         return await db.UserCompanyMemberships.Where(m => m.Id == membershipId).Select(m => m.UserId).SingleAsync(ct);
     }
 
-    private static string Validate(PushSubscriptionInput input, out string p256dh, out string auth)
+    private static string Validate(PushSubscriptionInput input, PushOptions options, out string p256dh, out string auth)
     {
         var endpoint = input.Endpoint?.Trim();
         if (string.IsNullOrEmpty(endpoint)) throw new DomainValidationException("endpoint", "Endpoint is required.");
@@ -91,6 +104,7 @@ public sealed partial class PushSubscriptionService(SelloraDbContext db, IMember
         {
             throw new DomainValidationException("endpoint", "Endpoint must be an https:// URL.");
         }
+        if (!options.IsEndpointAllowed(uri)) throw new DomainValidationException("endpoint", "This browser's push service is not supported.");
 
         p256dh = Key("p256dh", input.P256dh, MaxKeyLength);
         auth = Key("auth", input.Auth, MaxAuthLength);

@@ -28,7 +28,7 @@ public class PushApiTests(PostgresFixture postgres)
     [Theory]
     [InlineData("GET", "/vapid-public-key")]
     [InlineData("PUT", "/subscriptions")]
-    [InlineData("DELETE", "/subscriptions?endpoint=https://push.example.test/x")]
+    [InlineData("DELETE", "/subscriptions?endpoint=https://fcm.googleapis.com/x")]
     public async Task WithoutAToken_Is401(string method, string suffix)
     {
         var w = await WorldAsync();
@@ -48,7 +48,7 @@ public class PushApiTests(PostgresFixture postgres)
     public async Task Put_ThenPutAgain_IsNoContent_AndKeepsOneRow_ThenDeleteRemovesIt()
     {
         var w = await WorldAsync();
-        var endpoint = $"https://push.example.test/{Guid.NewGuid():N}";
+        var endpoint = $"https://fcm.googleapis.com/{Guid.NewGuid():N}";
 
         Assert.Equal(HttpStatusCode.NoContent, (await w.SendAsync(HttpMethod.Put, Route + "/subscriptions", Body(endpoint))).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await w.SendAsync(HttpMethod.Put, Route + "/subscriptions", Body(endpoint))).StatusCode);
@@ -59,7 +59,7 @@ public class PushApiTests(PostgresFixture postgres)
     }
 
     [Theory]
-    [InlineData("http://push.example.test/x", "endpoint")]
+    [InlineData("http://fcm.googleapis.com/x", "endpoint")]
     [InlineData("not a url", "endpoint")]
     [InlineData("", "endpoint")]
     public async Task Put_BadEndpoint_Is400OnTheEndpointField(string endpoint, string field)
@@ -74,7 +74,7 @@ public class PushApiTests(PostgresFixture postgres)
     public async Task Put_MissingOrOversizedKeys_Is400OnThatField()
     {
         var w = await WorldAsync();
-        var endpoint = $"https://push.example.test/{Guid.NewGuid():N}";
+        var endpoint = $"https://fcm.googleapis.com/{Guid.NewGuid():N}";
 
         var noKey = await w.SendAsync(HttpMethod.Put, Route + "/subscriptions", Body(endpoint, p256dh: null));
         Assert.Equal(HttpStatusCode.BadRequest, noKey.StatusCode);
@@ -91,10 +91,10 @@ public class PushApiTests(PostgresFixture postgres)
     public async Task Delete_UnknownEndpoint_IsNoContent_AndChangesNothing_AndMissingEndpointIs400()
     {
         var w = await WorldAsync();
-        var kept = $"https://push.example.test/{Guid.NewGuid():N}";
+        var kept = $"https://fcm.googleapis.com/{Guid.NewGuid():N}";
         await w.SendAsync(HttpMethod.Put, Route + "/subscriptions", Body(kept));
 
-        var unknown = await w.SendAsync(HttpMethod.Delete, $"{Route}/subscriptions?endpoint={Uri.EscapeDataString("https://push.example.test/unknown")}");
+        var unknown = await w.SendAsync(HttpMethod.Delete, $"{Route}/subscriptions?endpoint={Uri.EscapeDataString("https://fcm.googleapis.com/unknown")}");
         Assert.Equal(HttpStatusCode.NoContent, unknown.StatusCode);
         Assert.Equal(1, await CountAsync(w, kept));
 

@@ -548,3 +548,15 @@ Accepted (owner may revisit):
 - m5: the advisory lock relies on Npgsql's default connection reset (`pg_advisory_unlock_all`) if an unlock fails on a broken connection — keep `No Reset On Close` off in connection strings.
 - m6: the cleanup DELETE has no index on `RevokedAt`/`ExpiresAt`; each batch may scan `Notifications`, bounded by the 60 s budget. Check the plan if the table grows large.
 
+
+## N5 review notes
+
+Fixed after code review:
+- SSRF: subscription endpoints must be https on port 443, a DNS host (no IP literal, no userinfo) on the `Push:AllowedEndpointHosts` allowlist (defaults: fcm.googleapis.com, push.services.mozilla.com, notify.windows.com, web.push.apple.com; exact or subdomain match); otherwise 400 `endpoint`. The sender re-checks at send time (unsupported stored rows are treated as Gone and deleted), uses no redirects, and at most 10 subscriptions are kept per user and company (the oldest is dropped).
+- Shared browser: registering an endpoint deletes the same endpoint's rows of other users and companies (lookup bypasses only the Company filter), so one endpoint belongs to one user in one company. Delete stays own-only.
+- Disabled users are skipped in recipient resolution.
+- `WebPushSender` logs only the exception type on invalid VAPID settings (never the message).
+- The sender is a singleton owning one `SocketsHttpHandler` client (10 min connection lifetime, no redirects), matching the singleton dispatcher.
+- `appsettings.json` line endings restored (diff is the `Push` block only).
+
+Accepted (m4): `WebPush` 1.0.13 depends on `Portable.BouncyCastle` 1.9.0 (unmaintained fork). Usage is limited to P-256 ECDH/ECDSA and AES-GCM. Follow-up: re-check advisories and consider a maintained implementation before production.

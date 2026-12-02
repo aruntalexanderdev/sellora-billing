@@ -62,7 +62,7 @@ public class PushTests
         public async Task<(User User, UserCompanyMembership M)> MemberWithSubAsync(string name, string[] codes, params Guid[] branches)
         {
             var (u, m) = branches.Length == 0 ? Kit.CompanyWide(name, codes) : Kit.BranchMember(name, codes, branches);
-            await SubscribeAsync(u, $"https://push.example.test/{name}");
+            await SubscribeAsync(u, $"https://fcm.googleapis.com/{name}");
             return (u, m);
         }
 
@@ -89,7 +89,7 @@ public class PushTests
     {
         var f = new Fixture();
         var (_, actor) = f.Kit.CompanyWide("actor", Approve);
-        await f.SubscribeAsync((await f.W.Db.Users.AsNoTracking().SingleAsync(u => u.Id == actor.UserId)), "https://push.example.test/actor");
+        await f.SubscribeAsync((await f.W.Db.Users.AsNoTracking().SingleAsync(u => u.Id == actor.UserId)), "https://fcm.googleapis.com/actor");
         await f.MemberWithSubAsync("b1", [Approve], f.W.B1.Id);
         var (excluded, _) = await f.MemberWithSubAsync("excluded", [Approve], f.W.B1.Id);
         await f.MemberWithSubAsync("b2", [Approve], f.W.B2.Id);              // holds it at another branch only
@@ -100,7 +100,7 @@ public class PushTests
         await f.Kit.PublishAsync(actor, e);
         await f.DispatchAsync(await f.LastNotificationAsync());
 
-        Assert.Equal(["https://push.example.test/b1"], f.Sender.Calls.Select(c => c.Endpoint).ToArray());
+        Assert.Equal(["https://fcm.googleapis.com/b1"], f.Sender.Calls.Select(c => c.Endpoint).ToArray());
     }
 
     [Fact]
@@ -255,10 +255,10 @@ public class PushTests
         var f = new Fixture();
         var (a, ma) = f.Kit.CompanyWide("a", Approve);
         var (b, mb) = f.Kit.CompanyWide("b", Approve);
-        const string endpoint = "https://push.example.test/shared-terminal";
+        const string endpoint = "https://fcm.googleapis.com/shared-terminal";
 
-        await new PushSubscriptionService(f.W.Db, NotificationKit.Context(ma), TimeProvider.System).UpsertAsync(Sub(endpoint));
-        await new PushSubscriptionService(f.W.Db, NotificationKit.Context(mb), TimeProvider.System).UpsertAsync(Sub(endpoint));
+        await new PushSubscriptionService(f.W.Db, NotificationKit.Context(ma), TimeProvider.System, Options.Create(new PushOptions())).UpsertAsync(Sub(endpoint));
+        await new PushSubscriptionService(f.W.Db, NotificationKit.Context(mb), TimeProvider.System, Options.Create(new PushOptions())).UpsertAsync(Sub(endpoint));
 
         var row = Assert.Single(await f.SubsAsync());
         Assert.Equal(b.Id, row.UserId);
@@ -266,21 +266,109 @@ public class PushTests
     }
 
     [Fact]
-    public async Task Upsert_SameEndpointInAnotherCompany_IsALoneRow_PerCompany()
+    public async Task Upsert_SameEndpointInAnotherCompany_RemovesTheOtherCompanysRow_AndOnlyTheNewUserReceivesPushes()
     {
         var f = new Fixture();
-        var (u, m) = f.Kit.CompanyWide("a", Approve);
-        const string endpoint = "https://push.example.test/x";
+        var (u, m) = f.Kit.BranchMember("a", [Approve], f.W.B1.Id);
+        const string endpoint = "https://fcm.googleapis.com/x";
         await using (var other = new SelloraDbContext(f.W.Options, TestCompany.For(TestCompany.OtherId), TestCompany.Branch))
         {
             other.PushSubscriptions.Add(new PushSubscription { Id = Guid.NewGuid(), CompanyId = TestCompany.OtherId, UserId = Guid.NewGuid(), Endpoint = endpoint, P256dh = Key, Auth = "x" });
             await other.SaveChangesAsync();
         }
 
-        await new PushSubscriptionService(f.W.Db, NotificationKit.Context(m), TimeProvider.System).UpsertAsync(Sub(endpoint));
+        await new PushSubscriptionService(f.W.Db, NotificationKit.Context(m), TimeProvider.System, Options.Create(new PushOptions())).UpsertAsync(Sub(endpoint));
 
-        Assert.Equal(2, await f.W.Db.PushSubscriptions.IgnoreQueryFilters().CountAsync(s => s.Endpoint == endpoint));
-        Assert.Equal(u.Id, Assert.Single(await f.SubsAsync()).UserId);
+        var all = await f.W.Db.PushSubscriptions.IgnoreQueryFilters().Where(s => s.Endpoint == endpoint).ToListAsync();
+        var row = Assert.Single(all);
+        Assert.Equal(TestCompany.DefaultId, row.CompanyId);
+        Assert.Equal(u.Id, row.UserId);
+
+        var (_, actor) = f.Kit.CompanyWide("actor", Approve);
+        await f.Kit.PublishAsync(actor, NotificationKit.Action([Approve], [f.W.B1.Id], Guid.NewGuid()));
+        await f.DispatchAsync(await f.LastNotificationAsync());
+        Assert.Equal([endpoint], f.Sender.Calls.Select(c => c.Endpoint).ToArray());
+    }
+
+    [Theory]
+    [InlineData("https://evil.example.test/x")]
+    [InlineData("https://fcm.googleapis.com.evil.test/x")]
+    [InlineData("https://notfcm.googleapis.com/x")]
+    [InlineData("https://127.0.0.1/x")]
+    [InlineData("https://[::1]/x")]
+    [InlineData("https://user:pw@fcm.googleapis.com/x")]
+    [InlineData("https://fcm.googleapis.com:8443/x")]
+    public async Task Upsert_UnsupportedPushServiceHost_IsRejectedOnTheEndpointField(string endpoint)
+    {
+        var f = new Fixture();
+        var (_, m) = f.Kit.CompanyWide("a", Approve);
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
+            new PushSubscriptionService(f.W.Db, NotificationKit.Context(m), TimeProvider.System, Options.Create(new PushOptions())).UpsertAsync(Sub(endpoint)));
+        Assert.Equal("endpoint", ex.Field);
+        Assert.Empty(await f.SubsAsync());
+    }
+
+    [Theory]
+    [InlineData("https://fcm.googleapis.com/fcm/send/abc")]
+    [InlineData("https://updates.push.services.mozilla.com/wpush/v2/abc")]
+    [InlineData("https://FCM.Googleapis.com/x")]
+    [InlineData("https://wns2-par02p.notify.windows.com/w/?token=abc")]
+    [InlineData("https://web.push.apple.com/abc")]
+    public void PushOptions_Defaults_AllowTheKnownPushServices(string endpoint) => Assert.True(new PushOptions().IsEndpointAllowed(endpoint));
+
+    [Fact]
+    public async Task Upsert_EleventhSubscription_DropsTheOldestOne()
+    {
+        var f = new Fixture();
+        var (u, m) = f.Kit.CompanyWide("a", Approve);
+        var service = new PushSubscriptionService(f.W.Db, NotificationKit.Context(m), TimeProvider.System, Options.Create(new PushOptions()));
+        for (var i = 0; i < 10; i++)
+        {
+            f.W.Db.PushSubscriptions.Add(new PushSubscription { Id = Guid.NewGuid(), CompanyId = TestCompany.DefaultId, UserId = u.Id, Endpoint = $"https://fcm.googleapis.com/old{i:00}", P256dh = Key, Auth = "a", CreatedAt = DateTimeOffset.UtcNow.AddDays(-30 + i) });
+        }
+        await f.W.Db.SaveChangesAsync();
+
+        await service.UpsertAsync(Sub("https://fcm.googleapis.com/new"));
+        await service.UpsertAsync(Sub("https://fcm.googleapis.com/new2"));
+
+        var endpoints = (await f.SubsAsync()).Select(s => s.Endpoint).ToList();
+        Assert.Equal(10, endpoints.Count);
+        Assert.DoesNotContain("https://fcm.googleapis.com/old00", endpoints);
+        Assert.DoesNotContain("https://fcm.googleapis.com/old01", endpoints);
+        Assert.Contains("https://fcm.googleapis.com/new", endpoints);
+        Assert.Contains("https://fcm.googleapis.com/new2", endpoints);
+    }
+
+    [Fact]
+    public async Task Sender_StoredRowWithUnsupportedHost_IsGone_WithoutARequest()
+    {
+        var vapid = WebPush.VapidHelper.GenerateVapidKeys();
+        var sender = new WebPushSender(new HttpClient(new ThrowingHandler()), Options.Create(new PushOptions { VapidPublicKey = vapid.PublicKey, VapidPrivateKey = vapid.PrivateKey, Subject = "mailto:ops@example.test" }), NullLogger<WebPushSender>.Instance);
+        var sub = new PushSubscription { Endpoint = "https://169.254.169.254/latest", P256dh = Key, Auth = "tBHItJI5svbpez7KI4CCXg" };
+        Assert.True(sender.IsEnabled);
+        Assert.Equal(PushSendResult.Gone, await sender.SendAsync(sub, new PushPayload("t", "b", "/", "tag"), CancellationToken.None));
+    }
+
+    private sealed class ThrowingHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => throw new InvalidOperationException("no request expected");
+    }
+
+    [Fact]
+    public async Task DisabledUser_IsNotPushed()
+    {
+        var f = new Fixture();
+        var (_, actor) = f.Kit.CompanyWide("actor", Approve);
+        var (off, _) = await f.MemberWithSubAsync("off", [Approve], f.W.B1.Id);
+        await f.MemberWithSubAsync("on", [Approve], f.W.B1.Id);
+        var user = await f.W.Db.Users.SingleAsync(x => x.Id == off.Id);
+        user.Status = UserStatus.Disabled;
+        await f.W.Db.SaveChangesAsync();
+
+        await f.Kit.PublishAsync(actor, NotificationKit.Action([Approve], [f.W.B1.Id], Guid.NewGuid()));
+        await f.DispatchAsync(await f.LastNotificationAsync());
+
+        Assert.Equal(["https://fcm.googleapis.com/on"], f.Sender.Calls.Select(c => c.Endpoint).ToArray());
     }
 
     [Fact]
@@ -289,28 +377,28 @@ public class PushTests
         var f = new Fixture();
         var (a, ma) = f.Kit.CompanyWide("a", Approve);
         var (b, _) = f.Kit.CompanyWide("b", Approve);
-        await f.SubscribeAsync(a, "https://push.example.test/a");
-        await f.SubscribeAsync(b, "https://push.example.test/b");
-        var service = new PushSubscriptionService(f.W.Db, NotificationKit.Context(ma), TimeProvider.System);
+        await f.SubscribeAsync(a, "https://fcm.googleapis.com/a");
+        await f.SubscribeAsync(b, "https://fcm.googleapis.com/b");
+        var service = new PushSubscriptionService(f.W.Db, NotificationKit.Context(ma), TimeProvider.System, Options.Create(new PushOptions()));
 
-        Assert.False(await service.DeleteAsync("https://push.example.test/b")); // someone else's
-        Assert.True(await service.DeleteAsync("https://push.example.test/a"));
+        Assert.False(await service.DeleteAsync("https://fcm.googleapis.com/b")); // someone else's
+        Assert.True(await service.DeleteAsync("https://fcm.googleapis.com/a"));
 
-        Assert.Equal(["https://push.example.test/b"], (await f.SubsAsync()).Select(s => s.Endpoint).ToArray());
+        Assert.Equal(["https://fcm.googleapis.com/b"], (await f.SubsAsync()).Select(s => s.Endpoint).ToArray());
     }
 
     [Theory]
-    [InlineData("http://push.example.test/x", Key, "auth", "endpoint")]
+    [InlineData("http://fcm.googleapis.com/x", Key, "auth", "endpoint")]
     [InlineData("", Key, "auth", "endpoint")]
-    [InlineData("https://push.example.test/x", "", "auth", "p256dh")]
-    [InlineData("https://push.example.test/x", Key, "", "auth")]
-    [InlineData("https://push.example.test/x", "has spaces!", "auth", "p256dh")]
+    [InlineData("https://fcm.googleapis.com/x", "", "auth", "p256dh")]
+    [InlineData("https://fcm.googleapis.com/x", Key, "", "auth")]
+    [InlineData("https://fcm.googleapis.com/x", "has spaces!", "auth", "p256dh")]
     public async Task Upsert_Invalid_ThrowsOnTheField(string endpoint, string p256dh, string auth, string field)
     {
         var f = new Fixture();
         var (_, m) = f.Kit.CompanyWide("a", Approve);
         var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
-            new PushSubscriptionService(f.W.Db, NotificationKit.Context(m), TimeProvider.System).UpsertAsync(new PushSubscriptionInput(endpoint, p256dh, auth, null)));
+            new PushSubscriptionService(f.W.Db, NotificationKit.Context(m), TimeProvider.System, Options.Create(new PushOptions())).UpsertAsync(new PushSubscriptionInput(endpoint, p256dh, auth, null)));
         Assert.Equal(field, ex.Field);
         Assert.Empty(await f.SubsAsync());
     }
@@ -320,10 +408,10 @@ public class PushTests
     {
         var f = new Fixture();
         var (_, m) = f.Kit.CompanyWide("a", Approve);
-        var service = new PushSubscriptionService(f.W.Db, NotificationKit.Context(m), TimeProvider.System);
-        var longEndpoint = await Assert.ThrowsAsync<DomainValidationException>(() => service.UpsertAsync(Sub("https://push.example.test/" + new string('a', 2000))));
+        var service = new PushSubscriptionService(f.W.Db, NotificationKit.Context(m), TimeProvider.System, Options.Create(new PushOptions()));
+        var longEndpoint = await Assert.ThrowsAsync<DomainValidationException>(() => service.UpsertAsync(Sub("https://fcm.googleapis.com/" + new string('a', 2000))));
         Assert.Equal("endpoint", longEndpoint.Field);
-        var longAuth = await Assert.ThrowsAsync<DomainValidationException>(() => service.UpsertAsync(new PushSubscriptionInput("https://push.example.test/x", Key, new string('a', 101), null)));
+        var longAuth = await Assert.ThrowsAsync<DomainValidationException>(() => service.UpsertAsync(new PushSubscriptionInput("https://fcm.googleapis.com/x", Key, new string('a', 101), null)));
         Assert.Equal("auth", longAuth.Field);
     }
 
