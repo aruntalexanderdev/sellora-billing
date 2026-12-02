@@ -32,7 +32,8 @@ public class AddNotificationsMigrationTests(PostgresFixture postgres)
     [Fact]
     public async Task Up_FromPrevious_CreatesFourEmptyTables_AndTheValidationQueriesReturnNoRows()
     {
-        await using var database = await CreateAtAsync(postgres, Previous);
+        await using var database = await CreateAtAsync(postgres);
+        await MigrateToAsync(database, Previous); // MigrateToAsync prepares the legacy fixture for the AddTaxProfiles preflight
         Assert.Equal(0L, await ScalarAsync<long>(database, """SELECT count(*) FROM information_schema.tables WHERE table_name LIKE 'Notification%'"""));
 
         await MigrateToAsync(database, This);
@@ -93,7 +94,8 @@ public class AddNotificationsMigrationTests(PostgresFixture postgres)
         await ExecuteAsync(database, $"""UPDATE "Notifications" SET "IsOpen" = false, "ClosedAt" = now() WHERE "Id" = '{N1}'""");
         await ExecuteAsync(database, Action(G(0xa005), Subject));                                          // reopened after the close
         Assert.Equal(5L, await ScalarAsync<long>(database, """SELECT count(*) FROM "Notifications" """));
-        await AssertValidationQueriesEmptyAsync(database);
+        // Validation query 1 (no duplicate open action) holds; the bare rows here have no audiences, which query 2 is meant to flag (tested separately).
+        Assert.Empty(await QueryAsync(database, """SELECT "CompanyId" FROM "Notifications" WHERE "IsOpen" GROUP BY "CompanyId","ActionType","SubjectId" HAVING count(*)>1""", r => r.GetGuid(0)));
     }
 
     [Fact]
@@ -147,7 +149,8 @@ public class AddNotificationsMigrationTests(PostgresFixture postgres)
     [Fact]
     public async Task Down_DropsTheFourTables_AndLeavesThePreviousSchemaIntact()
     {
-        await using var database = await CreateAtAsync(postgres, This);
+        await using var database = await CreateAtAsync(postgres);
+        await MigrateToAsync(database, This);
         await ExecuteAsync(database, Insert(N1));
 
         await using (var db = database.CreateDbContext())
