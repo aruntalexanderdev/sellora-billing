@@ -3,7 +3,7 @@ import type { BadgeTone } from '../../../shared/ui/badge/badge';
 import type { AnnouncementStatus } from './announcements.models';
 
 /** Plain text only (NT-D39): anything that looks like an HTML tag, comment or closing tag is refused. A lone "<" ("a < b") is fine. */
-const HTML_LIKE = /<\s*[a-z/!?]/i;
+const HTML_LIKE = /<\s*[a-z/!?]|&#/i; // same as the server: tag openers and numeric character references
 
 export function containsHtml(text: string): boolean {
   return HTML_LIKE.test(text);

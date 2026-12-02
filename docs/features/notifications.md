@@ -509,3 +509,13 @@ Branch `feature/notifications`: d777122 (schema) · 57c9769, 59fc63b (frontend) 
 - **Client resilience (review M1, fixed):** the browser keeps retrying (initial start and after close, backoff 2 s → 60 s; SignalR's own reconnect never stops) and reconnects at once on tab focus/visibility, so real-time returns after the F1 app sleeps or restarts.
 - No migrations, permissions or settings. New frontend dependency `@microsoft/signalr`.
 
+## N3 review notes (announcements)
+Fixed: targets capped at 50 branches and 50 roles per request (m3); a scheduled time up to 1 minute in the past counts as "send now" (m6); the client's HTML check matches the server's (tag openers and `&#`) (m7).
+Accepted (owner may revisit):
+- m1: announcement access is cached per access version for up to 5 minutes, so a newly created or deactivated branch reaches company-wide members' bells within 5 minutes (same window as NT-D54).
+- m2: the "Will reach N users" preview counts at the current time; for a scheduled send, people whose access starts or ends before the send time can make the stored count differ slightly.
+- m4: the preview counts by loading the company's memberships (fine for pilot size; move to SQL aggregation if a company grows to thousands of users).
+- m5: recall answers 403 for another sender's announcement (as in the API contract) and 404 for an unknown id.
+- m7: the compose form lists all branches the user can access; branches where they do not hold `Notifications.Announce` are refused by the server with a clear message.
+- m8: the permission's display label is "Send announcements" (catalogue, migration and seed agree); the Design text said "Announce".
+

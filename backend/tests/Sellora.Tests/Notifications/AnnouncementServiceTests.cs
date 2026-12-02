@@ -472,4 +472,33 @@ public class AnnouncementServiceTests
         Assert.Equal(1, await f.BellAsync(early));
         Assert.Equal(0, await f.BellAsync(late)); // joined after it was published
     }
+
+    [Fact]
+    public async Task Create_MoreThanTheTargetCap_IsRefusedOnTheField()
+    {
+        // N3 review m3: role x branch keys stay bounded.
+        var f = new Fixture();
+        var (_, sender) = f.CompanyLevelSender();
+        var tooMany = Enumerable.Range(0, AnnouncementService.MaxTargets + 1).Select(_ => Guid.NewGuid()).ToArray();
+
+        Assert.Equal("branchIds", (await RefusedAsync(() => f.Service(sender).CreateAsync(Input(tooMany)))).Field);
+        Assert.Equal("roleIds", (await RefusedAsync(() => f.Service(sender).CreateAsync(Input(roles: tooMany)))).Field);
+    }
+
+    [Fact]
+    public async Task Create_ScheduledSlightlyInThePast_WithinTheSkew_IsSentNow_ButFurtherBackIsRefused()
+    {
+        // N3 review m6: a client clock a little behind the server must not get a 400 for "send now".
+        var f = new Fixture();
+        var (_, sender) = f.CompanyLevelSender();
+        var (_, atB1) = f.Kit.BranchMember("b1", ["Sales.View"], f.W.B1.Id);
+
+        var item = await f.Service(sender).CreateAsync(Input([f.W.B1.Id], scheduledAt: DateTimeOffset.UtcNow.AddSeconds(-20)));
+        Assert.Null(item.ScheduledAt);                 // treated as immediate
+        Assert.Equal(1, await f.BellAsync(atB1));
+
+        var ex = await RefusedAsync(() => f.Service(sender).CreateAsync(Input([f.W.B1.Id], scheduledAt: DateTimeOffset.UtcNow.AddMinutes(-5))));
+        Assert.Equal("scheduledAt", ex.Field);
+    }
 }
+

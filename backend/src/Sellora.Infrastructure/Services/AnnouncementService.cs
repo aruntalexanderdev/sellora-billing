@@ -21,6 +21,10 @@ public sealed partial class AnnouncementService(
     public const int MessageMax = 1000;
     public const int MaxPageSize = 100;
     public const string AnnounceCode = "Notifications.Announce";
+    /// <summary>Per request: keeps role x branch audience keys (and the reader's key list) bounded (N3 review m3).</summary>
+    public const int MaxTargets = 50;
+    /// <summary>Tolerated client/server clock difference for a "send now"-ish scheduled time (N3 review m6).</summary>
+    public static readonly TimeSpan ClockSkew = TimeSpan.FromMinutes(1);
 
     // An HTML tag opener (<b, </b, <!--, <?) or a numeric character reference.
     [GeneratedRegex(@"<[/!?a-zA-Z]|&#", RegexOptions.CultureInvariant)]
@@ -81,7 +85,8 @@ public sealed partial class AnnouncementService(
         var priority = ParsePriority(input.Priority);
         var scheduledAt = input.ScheduledAt?.ToUniversalTime();
         var expiresAt = input.ExpiresAt?.ToUniversalTime();
-        if (scheduledAt is { } s && s < now) throw new DomainValidationException("scheduledAt", "The scheduled time cannot be in the past.");
+        if (scheduledAt is { } s && s < now - ClockSkew) throw new DomainValidationException("scheduledAt", "The scheduled time cannot be in the past.");
+        if (scheduledAt is { } past && past <= now) scheduledAt = null; // within the skew window: it is a "send now"
         var publishedAt = scheduledAt ?? now;
         if (expiresAt is { } e && e <= publishedAt) throw new DomainValidationException("expiresAt", "The expiry must be after the send time.");
 
@@ -183,6 +188,8 @@ public sealed partial class AnnouncementService(
     /// <summary>Targets exist in the company; a branch-level holder (AC35) must name at least one branch and only branches where they hold the permission. A company-level holder may target anything.</summary>
     private async Task ValidateTargetsAsync(IReadOnlyCollection<Guid> branches, IReadOnlyCollection<Guid> roles, CancellationToken ct)
     {
+        if (branches.Count > MaxTargets) throw new DomainValidationException("branchIds", $"Select at most {MaxTargets} branches.");
+        if (roles.Count > MaxTargets) throw new DomainValidationException("roleIds", $"Select at most {MaxTargets} roles.");
         var permitted = (await permissions.GetCurrentAsync(ct)).PermittedBranches(AnnounceCode);
         if (permitted is not null)
         {
