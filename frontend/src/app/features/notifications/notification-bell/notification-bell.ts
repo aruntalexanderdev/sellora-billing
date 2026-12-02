@@ -3,6 +3,8 @@ import { Component, ElementRef, HostListener, OnInit, computed, inject, signal }
 import { renderNotification, relativeTime } from '../notification-renderer';
 import type { NotificationDto, NotificationGroup, NotificationTab } from '../notifications.models';
 import { NotificationsStore } from '../notifications.store';
+import { PushOptIn } from '../push/push-optin';
+import { WebPushService } from '../push/web-push.service';
 
 export const NOTIFICATION_TABS: { id: NotificationTab; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -16,12 +18,13 @@ export const NOTIFICATION_TABS: { id: NotificationTab; label: string }[] = [
 @Component({
   selector: 'app-notification-bell',
   standalone: true,
-  imports: [NgTemplateOutlet],
+  imports: [NgTemplateOutlet, PushOptIn],
   templateUrl: './notification-bell.html',
   styleUrl: './notification-bell.scss',
 })
 export class NotificationBell implements OnInit {
   readonly store = inject(NotificationsStore);
+  private readonly push = inject(WebPushService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly tabs = NOTIFICATION_TABS;
@@ -37,6 +40,7 @@ export class NotificationBell implements OnInit {
 
   ngOnInit(): void {
     this.store.start();
+    void this.push.init(); // registers the worker and reads state; never prompts (AC48)
   }
 
   toggle(): void {
