@@ -80,7 +80,7 @@ public class CompanyQueryFilterTests
         string[] expected =
         [
             "Announcement", "AnnouncementTarget", "AuditEvent", "BatchLocationBalance", "Branch", "BusinessSettings", "CompanyGovernanceMember", "Consignment", "ConsignmentDisposition", "ConsignmentDispositionLine", "ConsignmentLine", "ConsignmentReceipt", "ConsignmentReceiptLine", "ConsignmentSendBack", "ConsignmentSendBackLine", "Customer", "DocumentSequence", "ExchangeRate", "Expense", "ExpenseCategory", "FinancialAccount",
-            "FinancialTransaction", "GovernanceMemberPermission", "IdempotencyKey", "Notification", "NotificationAudience", "NotificationRead", "NotificationReadState", "Product", "ProductCategory", "ProductSubcategory", "ProductUnit", "PurchaseBatch", "PurchaseOrder", "PurchaseReturn",
+            "FinancialTransaction", "GovernanceMemberPermission", "IdempotencyKey", "Notification", "NotificationAudience", "NotificationRead", "NotificationReadState", "Product", "ProductCategory", "ProductSubcategory", "ProductUnit", "PurchaseBatch", "PurchaseOrder", "PurchaseReturn", "PushSubscription",
             "Role", "SalesInvoice", "SalesReturn", "Shipment", "ShipmentVehicle", "StockAdjustment", "StockItem", "StockLocation", "StockMovement", "StockReservation", "StockTransfer", "StockTransferLine", "StockTransferLineBatch", "StockTransferReceipt", "StockTransferReceiptLine", "Supplier", "Tax", "TaxAssignment", "TaxComponent", "TaxProfile", "TaxProfileVersion", "TaxProfileVersionComponent", "UserBranchAssignment", "UserRoleAssignment", "Vehicle", "Warehouse",
         ];
         Assert.Equal(expected, owned);

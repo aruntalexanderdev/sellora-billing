@@ -70,6 +70,13 @@ public sealed class NotificationMaintenancePoke(TimeProvider time)
     }
 }
 
+/// <summary>Row shape of the release claim (<c>RETURNING</c>).</summary>
+public sealed class ReleasedAnnouncement
+{
+    public Guid CompanyId { get; set; }
+    public Guid? NotificationId { get; set; }
+}
+
 /// <summary>
 /// The work of the notifications maintenance service: cleanup (retention, recalled, expired) and the release of due scheduled announcements.
 /// This is a platform job, not a request: it deliberately runs across every company, so it uses raw SQL / the Company-filter bypass with explicit predicates.
@@ -196,17 +203,19 @@ public sealed class NotificationMaintenanceJob(IServiceScopeFactory scopes, INot
             {
                 // Atomic claim: only the statement that flips SignalSentAt from NULL gets the row, so a release is signalled exactly once,
                 // even with two instances (restart overlap). SKIP LOCKED lets a concurrent claimer take other rows instead of waiting.
-                var companies = await db.Database.SqlQuery<Guid>($"""
+                var released = await db.Database.SqlQuery<ReleasedAnnouncement>($"""
                     UPDATE "Announcements" SET "SignalSentAt" = {now}
                     WHERE "Id" IN (
                         SELECT "Id" FROM "Announcements"
                         WHERE "ScheduledAt" IS NOT NULL AND "ScheduledAt" <= {now} AND "RecalledAt" IS NULL AND "SignalSentAt" IS NULL
                         ORDER BY "ScheduledAt" LIMIT 500 FOR UPDATE SKIP LOCKED)
                       AND "SignalSentAt" IS NULL
-                    RETURNING "CompanyId" AS "Value"
+                    RETURNING "CompanyId", "NotificationId"
                     """).ToListAsync(ct);
-                foreach (var companyId in companies.Distinct()) signal.Signal(companyId);
-                return companies.Count;
+                foreach (var companyId in released.Select(r => r.CompanyId).Distinct()) signal.Signal(companyId);
+                // N5: the release is also the moment the announcement is pushed (it was skipped at creation because PublishedAt was in the future).
+                foreach (var r in released.Where(r => r.NotificationId is not null)) signal.SignalPush(r.CompanyId, r.NotificationId!.Value);
+                return released.Count;
             }
             // Non-relational provider (unit tests): tracked read-then-save, safe under the in-process gate.
             // Platform job across all companies: the Company filter is bypassed on purpose; each row carries its own CompanyId.
@@ -217,6 +226,7 @@ public sealed class NotificationMaintenanceJob(IServiceScopeFactory scopes, INot
             foreach (var a in due) a.SignalSentAt = now;
             await db.SaveChangesAsync(ct);
             foreach (var companyId in due.Select(a => a.CompanyId).Distinct()) signal.Signal(companyId);
+            foreach (var a in due.Where(a => a.NotificationId is not null)) signal.SignalPush(a.CompanyId, a.NotificationId!.Value);
             return due.Count;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

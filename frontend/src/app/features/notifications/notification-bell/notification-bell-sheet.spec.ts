@@ -2,7 +2,10 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { notif } from '../notification-fixtures';
 import { NotificationsStore } from '../notifications.store';
+import { WebPushService } from '../push/web-push.service';
 import { NotificationBell } from './notification-bell';
+
+const pushStub = { init: () => Promise.resolve(), state: signal('hidden'), busy: signal(false), error: signal(null), enable: vi.fn(), disable: vi.fn() };
 
 function stub(items = [notif()]) {
   return {
@@ -13,7 +16,7 @@ function stub(items = [notif()]) {
 }
 
 function open(s: ReturnType<typeof stub>) {
-  TestBed.configureTestingModule({ providers: [{ provide: NotificationsStore, useValue: s }] });
+  TestBed.configureTestingModule({ providers: [{ provide: NotificationsStore, useValue: s }, { provide: WebPushService, useValue: pushStub }] });
   const f = TestBed.createComponent(NotificationBell);
   f.detectChanges();
   const el = f.nativeElement as HTMLElement;

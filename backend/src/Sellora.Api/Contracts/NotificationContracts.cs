@@ -46,3 +46,8 @@ public record AnnouncementDto(
     IReadOnlyList<Guid> BranchIds, IReadOnlyList<Guid> RoleIds,
     DateTimeOffset? ScheduledAt, DateTimeOffset? ExpiresAt, DateTimeOffset CreatedAt,
     DateTimeOffset? RecalledAt, int? RecipientCountAtSend, string Status);
+
+/// <summary>Web Push subscription of the current browser (N5). Validated by the service (fields <c>endpoint</c>, <c>p256dh</c>, <c>auth</c>); nullable so a missing field is a field error, not a model-state key.</summary>
+public record PushSubscriptionRequest(string? Endpoint, string? P256dh, string? Auth, string? UserAgent);
+
+public record VapidPublicKeyDto(string PublicKey);
