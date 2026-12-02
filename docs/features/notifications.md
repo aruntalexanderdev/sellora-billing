@@ -1,6 +1,6 @@
 # Notifications
 
-status: n1-done · n2-done · n3-done · n4 in review
+status: n1-done · n2-done · n3-done · n4-done · n5 in progress
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
