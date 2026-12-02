@@ -102,7 +102,7 @@ export class NotificationsStore {
         if (previous !== null) this.reset();
         this._chime.set(this.readChimePref());
         if (key === null) this.realtime.stop();
-        else if (this.started && (previous !== null || !this.realtime.connected)) this.connectRealtime();
+        else if (this.started && (previous !== null || !this.realtime.active)) this.connectRealtime();
         if (key !== null && this.started) void this.refresh();
       });
     });
@@ -112,11 +112,15 @@ export class NotificationsStore {
     if (document.visibilityState === 'visible') {
       void this.refresh();
       this.schedule();
+      this.realtime.ensureConnected();
     } else {
       this.unschedule();
     }
   };
-  private readonly onFocus = () => void this.refresh();
+  private readonly onFocus = () => {
+    void this.refresh();
+    this.realtime.ensureConnected();
+  };
 
   /** Starts polling + focus/visibility triggers. Idempotent. */
   start(): void {

@@ -6,7 +6,7 @@ import { of } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { ContextService } from '../../core/context/context.service';
 import { ToastService } from '../../shared/ui/toast/toast.service';
-import { HUB_FACTORY, NotificationsRealtimeService, REFRESH_DEBOUNCE_MS, hubUrl, type RealtimeHub } from './notifications-realtime.service';
+import { HUB_FACTORY, NotificationsRealtimeService, REFRESH_DEBOUNCE_MS, RESTART_DELAYS_MS, hubUrl, reconnectPolicy, type RealtimeHub } from './notifications-realtime.service';
 import { NotificationsService } from './notifications.service';
 import { NotificationsStore, POLL_INTERVAL_MS } from './notifications.store';
 
@@ -17,6 +17,8 @@ class FakeHub implements RealtimeHub {
   stop = vi.fn(() => Promise.resolve());
   on(m: string, h: () => void) { this.handlers[m] = h; }
   onreconnected(h: () => void) { this.reconnected = h; }
+  closed: (e?: Error) => void = () => undefined;
+  onclose(h: (e?: Error) => void) { this.closed = h; }
 }
 
 function setup(startFails = false) {
@@ -118,5 +120,62 @@ describe('Notifications real-time (N2)', () => {
     expect(toast).not.toHaveBeenCalled();
     expect(debug).toHaveBeenCalledTimes(1);
     debug.mockRestore();
+  });
+
+  it('review M1: retries a failed first connection with backoff, never giving up', async () => {
+    const { store, hubs, toast } = setup(true);
+    store.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hubs).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(RESTART_DELAYS_MS[0]);
+    expect(hubs).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(RESTART_DELAYS_MS[1]);
+    expect(hubs).toHaveLength(3);
+    expect(TestBed.inject(NotificationsRealtimeService).connected).toBe(false);
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('review M1: restarts after the connection closes (automatic reconnect gave up) and refetches once connected', async () => {
+    const { store, hubs, api } = setup();
+    store.start();
+    await vi.advanceTimersByTimeAsync(REFRESH_DEBOUNCE_MS);
+    const realtime = TestBed.inject(NotificationsRealtimeService);
+    expect(realtime.connected).toBe(true);
+
+    hubs[0].closed(new Error('server gone'));
+    expect(realtime.connected).toBe(false);
+    const before = api.unreadCount.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(RESTART_DELAYS_MS[0]);
+    expect(hubs).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(REFRESH_DEBOUNCE_MS);
+    expect(realtime.connected).toBe(true);
+    expect(api.unreadCount.mock.calls.length).toBeGreaterThan(before); // catch-up fetch after reconnecting
+  });
+
+  it('review M1: window focus reconnects at once while disconnected, and does nothing while connected', async () => {
+    const { store, hubs } = setup();
+    store.start();
+    await vi.advanceTimersByTimeAsync(0);
+    window.dispatchEvent(new Event('focus'));
+    expect(hubs).toHaveLength(1); // connected: no new connection
+
+    hubs[0].closed();
+    window.dispatchEvent(new Event('focus'));
+    expect(hubs).toHaveLength(2); // reconnected immediately, not after the backoff
+  });
+
+  it('review M1: a stopped service does not reconnect after its connection closes', async () => {
+    const { store, hubs } = setup();
+    store.start();
+    await vi.advanceTimersByTimeAsync(0);
+    store.stop();
+    hubs[0].closed();
+    await vi.advanceTimersByTimeAsync(RESTART_DELAYS_MS[RESTART_DELAYS_MS.length - 1] * 2);
+    expect(hubs).toHaveLength(1);
+  });
+
+  it('review M1: SignalR automatic reconnect never stops retrying', () => {
+    for (const n of [0, 1, 4, 50]) expect(reconnectPolicy.nextRetryDelayInMilliseconds({ previousRetryCount: n })).toBeGreaterThanOrEqual(0);
+    expect(reconnectPolicy.nextRetryDelayInMilliseconds({ previousRetryCount: 50 })).toBe(60_000);
   });
 });
