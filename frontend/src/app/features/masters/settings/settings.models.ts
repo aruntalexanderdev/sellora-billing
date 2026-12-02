@@ -34,6 +34,8 @@ export interface BusinessSettings {
   hsnRequiredFrom?: string | null;
   /** Read-only: active products under a GST-taxable profile without HSN; null when the company has no country. */
   productsWithoutHsnCount?: number | null;
+  /** NT-D31: days notifications are kept (7-365); the UI treats a missing value as 90. */
+  notificationRetentionDays?: number | null;
 }
 
 export interface UpdateBusinessSettingsRequest {
@@ -63,4 +65,6 @@ export interface UpdateBusinessSettingsRequest {
   hsnRequiredFrom?: string | null;
   /** true removes the date (warning only again); wins over hsnRequiredFrom. */
   clearHsnRequiredFrom?: boolean;
+  /** NT-D49: integer 7-365. */
+  notificationRetentionDays: number;
 }
