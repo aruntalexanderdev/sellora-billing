@@ -3302,6 +3302,71 @@ namespace Sellora.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.PushSubscription", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Auth")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Endpoint")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<int>("FailureCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTimeOffset?>("LastFailureAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("LastSuccessAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("P256dh")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex(new[] { "CompanyId", "UserId" }, "IX_PushSubscriptions_CompanyId_UserId");
+
+                    b.HasIndex(new[] { "CompanyId", "Endpoint" }, "UX_PushSubscriptions_CompanyId_Endpoint")
+                        .IsUnique();
+
+                    b.ToTable("PushSubscriptions", t =>
+                        {
+                            t.HasCheckConstraint("CK_PushSubscriptions_Channel", "\"Channel\" IN ('WebPush')");
+
+                            t.HasCheckConstraint("CK_PushSubscriptions_WebPushKeys", "\"Channel\" <> 'WebPush' OR (\"P256dh\" IS NOT NULL AND \"Auth\" IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -7481,6 +7546,23 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasConstraintName("FK_PurchaseReturnLineTaxes_TaxComponents_TaxComponentId");
 
                     b.Navigation("Line");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PushSubscription", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Sellora.Domain.Entities.RefreshToken", b =>

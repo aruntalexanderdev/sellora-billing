@@ -32,6 +32,7 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
     public DbSet<NotificationAudience> NotificationAudiences => Set<NotificationAudience>();
     public DbSet<NotificationRead> NotificationReads => Set<NotificationRead>();
     public DbSet<NotificationReadState> NotificationReadStates => Set<NotificationReadState>();
+    public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
     public DbSet<Announcement> Announcements => Set<Announcement>();
     public DbSet<AnnouncementTarget> AnnouncementTargets => Set<AnnouncementTarget>();
 

@@ -493,6 +493,17 @@ SELECT "JobName" FROM "MaintenanceJobRuns" WHERE "JobName"='notifications-cleanu
 ```
 - **Rollback:** pre-deploy snapshot restore (D10). Dev/local only: `dotnet ef database update 20261202075602_AddAnnouncements --project backend/src/Sellora.Infrastructure --startup-project backend/src/Sellora.Api` (drops the table, CHECK and column; custom retention values are lost).
 
+### N5 migration (`20261202095606_AddPushSubscriptions`)
+- **Additive, no backfill:** new table `PushSubscriptions` (Id PK; CompanyId FK Companies Restrict; UserId FK Users ON DELETE CASCADE; Channel varchar(20) with `CK_PushSubscriptions_Channel` IN ('WebPush'), widened later for Fcm/Apns by CK change only; Endpoint varchar(2000); P256dh varchar(200) / Auth varchar(100) null with `CK_PushSubscriptions_WebPushKeys`; UserAgent varchar(300); CreatedAt, LastSuccessAt, LastFailureAt, FailureCount int default 0). Indexes `UX_PushSubscriptions_CompanyId_Endpoint` UNIQUE, `IX_PushSubscriptions_CompanyId_UserId`, `IX_PushSubscriptions_UserId` (FK).
+- **Validation SQL (run after the idempotent script):**
+```sql
+SELECT count(*) FROM "PushSubscriptions";                                                          -- expect 0 on first deploy
+SELECT conname FROM pg_constraint WHERE conname IN ('CK_PushSubscriptions_Channel','CK_PushSubscriptions_WebPushKeys');  -- expect 2 rows
+SELECT 1 FROM pg_indexes WHERE indexname='UX_PushSubscriptions_CompanyId_Endpoint';                -- expect 1 row
+```
+- **Rollback:** pre-deploy snapshot restore (D10). Dev/local only: `dotnet ef database update 20261202091258_AddNotificationRetention --project backend/src/Sellora.Infrastructure --startup-project backend/src/Sellora.Api` (drops the table; all device subscriptions are lost, users must re-subscribe).
+- **Dev reset:** `scripts/sql/dev-reset-fresh-setup.sql` does NOT empty the table (classified like `RefreshTokens`: it ties users' devices to kept users; wiping it would silently stop push for every user without any UI signal).
+
 ## N1 completion report (2026-12-01)
 Branch `feature/notifications`: d777122 (schema) · 57c9769, 59fc63b (frontend) · 6e51478 (backend) · a5ed2fc (tests + review fixes).
 
