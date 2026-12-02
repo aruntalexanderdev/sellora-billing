@@ -39,7 +39,9 @@ The main session is the **Lead Architect / Delivery Lead**. It plans, delegates,
 | `business-analyst` | Docs only | Requirements + acceptance criteria in `docs/features/<slug>.md` for work outside the restructuring programme |
 | `owner-proxy` | No | Owner-away mode only: answers gate questions as the owner would (DECIDE / DEFER / ESCALATE) |
 
-**Owner-away mode:** when the owner says they are offline, follow `.claude/rules/owner-away.md`. Gate questions go to `owner-proxy` instead of `AskUserQuestion`, and every verdict is logged in `docs/decisions/owner-proxy-log.md` for the owner to review. Phase starts, deploys, destructive changes and overrides of owner decisions are never delegated.
+**Working hours:** the owner is available Mon–Fri 09:00–18:00 IST (`Asia/Kolkata`). Outside those hours owner-away mode is on automatically, see `.claude/rules/working-hours.md`.
+
+**Owner-away mode:** outside working hours, or when the owner says they are offline, follow `.claude/rules/owner-away.md`. Gate questions go to `owner-proxy` instead of `AskUserQuestion`, and every verdict is logged in `docs/decisions/owner-proxy-log.md` for the owner to review. Phase starts, deploys, destructive changes and overrides of owner decisions are never delegated.
 
 Entry points:
 
