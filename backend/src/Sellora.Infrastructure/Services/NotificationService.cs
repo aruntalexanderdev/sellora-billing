@@ -20,10 +20,10 @@ public sealed class NotificationService(SelloraDbContext db, INotificationAccess
     public const int BadgeCap = 100;
     public const int MaxBatch = 200;
     public const int PendingItemsPerGroup = 5;
-    /// <summary>NT-OPEN: the company retention setting (BusinessSettings.NotificationRetentionDays) arrives with N4; until then the default applies.</summary>
+    /// <summary>Fallback when the company has no settings row (NT-D31). The setting itself is <c>BusinessSettings.NotificationRetentionDays</c>, 7-365 (NT-D49).</summary>
     public const int DefaultRetentionDays = 90;
 
-    private sealed record Scope(NotificationAccess Access, DateTimeOffset Now);
+    private sealed record Scope(NotificationAccess Access, DateTimeOffset Now, int RetentionDays);
 
     // ------------------------------------------------------------------ queries
 
@@ -206,7 +206,10 @@ public sealed class NotificationService(SelloraDbContext db, INotificationAccess
     private async Task<Scope?> ScopeAsync(CancellationToken ct)
     {
         var a = await access.GetCurrentAsync(ct);
-        return a.IsEmpty ? null : new Scope(a, DateTimeOffset.UtcNow);
+        if (a.IsEmpty) return null;
+        // AC42: read on every request (one tiny query, company-filtered), never cached, so a change applies immediately.
+        var days = await db.BusinessSettings.AsNoTracking().Select(s => (int?)s.NotificationRetentionDays).FirstOrDefaultAsync(ct);
+        return new Scope(a, DateTimeOffset.UtcNow, days ?? DefaultRetentionDays);
     }
 
     /// <summary>Everything the user may see regardless of read state.</summary>
@@ -214,7 +217,7 @@ public sealed class NotificationService(SelloraDbContext db, INotificationAccess
     {
         var me = scope.Access.UserId;
         var now = scope.Now;
-        var cutoff = now.AddDays(-DefaultRetentionDays);
+        var cutoff = now.AddDays(-scope.RetentionDays);
 
         var audience = Or(
             scope.Access.WideBuckets.Select(b => WideBucket(b.Items, b.Since))

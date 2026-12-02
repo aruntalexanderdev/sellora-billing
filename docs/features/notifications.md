@@ -510,7 +510,7 @@ Branch `feature/notifications`: d777122 (schema) · 57c9769, 59fc63b (frontend) 
 
 **Deployment (N1):** migration `20261201124639_AddNotifications` (additive; release per D10 with the validation SQL above). No new permissions, settings or secrets. The dev fresh-setup reset script now wipes the four notification tables.
 
-**Not started:** N2 real-time, N3 announcements, N4 retention job, N5 Web Push — each needs owner approval.
+**Status after N1:** N2 real-time and N3 announcements merged or in review; N4 retention job on `feature/notifications-n4`; N5 Web Push not started (needs owner approval).
 
 ## N2 deployment notes (real-time)
 - **WebSockets:** enable on the API App Service (`az webapp config set --web-sockets-enabled true`, or Configuration → General settings). Without it SignalR falls back to Server-Sent Events / long polling (each holds a request open). On F1 the number of concurrent WebSocket connections is limited; extra clients fall back the same way, and the 45 s polling still covers everyone.
