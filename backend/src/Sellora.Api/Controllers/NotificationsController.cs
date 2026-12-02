@@ -56,7 +56,7 @@ public class NotificationsController(INotificationService notifications) : Contr
     [HttpPost("read")]
     public async Task<IActionResult> MarkSelectedRead([FromBody] MarkReadRequest request, CancellationToken ct)
     {
-        await notifications.MarkReadAsync(request.Ids, ct);
+        await notifications.MarkReadAsync(request.Ids ?? [], ct);
         return NoContent();
     }
 

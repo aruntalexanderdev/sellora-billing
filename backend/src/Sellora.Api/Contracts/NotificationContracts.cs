@@ -1,4 +1,3 @@
-using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 
 namespace Sellora.Api.Contracts;
@@ -15,7 +14,8 @@ public record NotificationDto(
 /// <summary><see cref="Unread"/> is capped at 100 (badge "99+").</summary>
 public record NotificationCountDto(int Unread, int UnreadActions, DateTimeOffset? Latest);
 
-public record MarkReadRequest([property: Required, MaxLength(200)] Guid[] Ids);
+/// <summary>Ids are validated by the service (1..200, field "ids"); no attributes on a positional record (ASP.NET rejects property-targeted validation there).</summary>
+public record MarkReadRequest(Guid[]? Ids);
 
 public record ReadAllRequest(DateTimeOffset? UpTo);
 

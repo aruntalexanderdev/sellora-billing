@@ -361,4 +361,41 @@ public class NotificationVisibilityPostgresTests(PostgresFixture postgres)
 
         Assert.Equal(["old-open-action", "visible"], (await w.Reader(reader).ListAsync(null, 1, 50)).Items.Select(i => i.Type).Order().ToArray());
     }
+
+    [Fact]
+    public async Task AnotherCompanysNotification_IsNeverListedReadOrTargeted_EvenWithAMatchingAudienceKey()
+    {
+        // Company isolation for every NotificationsController action (IsolationCases.CoveredElsewhere): a row of company B whose
+        // audience key and permission code match company A's reader exactly is still invisible to A (company query filter).
+        await using var w = await World.CreateAsync(postgres);
+        var (_, actor) = await w.CompanyWideAsync("actor", Approve);
+        var (readerUser, reader) = await w.CompanyWideAsync("reader", Approve);
+        await w.PublishAsync(actor, Fyi([Approve], [w.B1], "own"));
+
+        var otherCompany = Guid.NewGuid();
+        var foreignId = Guid.NewGuid();
+        await w.Db.Database.ExecuteSqlRawAsync("""
+            INSERT INTO "Companies"
+            SELECT (jsonb_populate_record(NULL::"Companies", to_jsonb(c) || jsonb_build_object('Id', {0}::text, 'Code', 'ISO-B'))).*
+            FROM "Companies" c WHERE c."Id" = {1};
+            """, otherCompany, DefaultTenant.CompanyId);
+        await w.Db.Database.ExecuteSqlRawAsync("""
+            INSERT INTO "Notifications" ("Id","CompanyId","Type","Category","Kind","Priority","Payload","CreatedAt","PublishedAt","DocumentType","DocumentId","BranchId")
+            VALUES ({0},{1},'foreign','Stock','Info','Info','{{}}'::jsonb, now(), now(), 'StockTransfer', {0}, {2});
+            INSERT INTO "NotificationAudiences" ("NotificationId","AudienceKey","CompanyId","PermissionCode","PublishedAt")
+            SELECT {0}, {3}, {1}, {4}, n."PublishedAt" FROM "Notifications" n WHERE n."Id" = {0};
+            """, foreignId, otherCompany, w.B1, $"p:{Approve}:b:{w.B1}", Approve);
+
+        var r = w.Reader(reader);
+        Assert.Equal(["own"], (await r.ListAsync(null, 1, 50)).Items.Select(i => i.Type).ToArray());
+        Assert.Equal(1, (await r.UnreadCountAsync()).Unread);
+        Assert.Null(await r.GetAsync(foreignId));
+        Assert.Null(await r.CheckTargetAsync(foreignId));
+        Assert.False(await r.MarkReadAsync(foreignId));
+        await r.MarkReadAsync([foreignId]);
+        w.Db.ChangeTracker.Clear();
+        Assert.Equal(0L, await w.Db.NotificationReads.IgnoreQueryFilters().LongCountAsync(x => x.UserId == readerUser.Id));
+        Assert.Equal(0, (await r.GetPendingActionsAsync()).Total);
+    }
 }
+

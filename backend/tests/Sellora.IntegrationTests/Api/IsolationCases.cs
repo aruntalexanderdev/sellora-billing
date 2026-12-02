@@ -324,6 +324,10 @@ public static class IsolationCases
         "ExpenseCategoriesController.Create", "FinancialAccountsController.Create", "ExchangeRatesController.Create",
         // Phase 07: reversing another company's transaction id is a 404 and writes nothing - CashBankOperationsApiTests.Reverse_AnotherCompanysTransaction_IsNotFound_AndUnknownIdIsNotFound.
         "FinancialTransactionsController.Reverse",
+        // Notifications N1: every action reads through NotificationService.Visible (company query filter + per-user audience); a company-B row whose audience key
+        // matches A's reader exactly is never listed, counted, read, targeted or pending - NotificationVisibilityPostgresTests.AnotherCompanysNotification_IsNeverListedReadOrTargeted_EvenWithAMatchingAudienceKey.
+        "NotificationsController.List", "NotificationsController.Get", "NotificationsController.UnreadCount", "NotificationsController.PendingActions",
+        "NotificationsController.Target", "NotificationsController.MarkRead", "NotificationsController.MarkSelectedRead", "NotificationsController.ReadAll",
         // Phase 5 access API: a user (or assignment) of another company answers 404 - UserAccessApiTests.Get_UnknownUserAndNonMemberAndForeignCompanyUser_AreNotFound_WithIdenticalBodies
         // (read, events and a write against a foreign-company user); assignments carry their own company id and composite FKs (AddUserBranchAssignmentsMigrationTests constraint test).
         "UserAccessController.Get", "UserAccessController.Events", "UserAccessController.SetScope", "UserAccessController.AddAssignment",
