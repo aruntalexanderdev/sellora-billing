@@ -237,7 +237,7 @@ export class PlatformUnits implements OnInit {
         this.toast.show(`${u.name} ${u.isActive ? 'deactivated' : 'activated'}.`);
         this.load();
       },
-      error: (err: HttpErrorResponse) => this.toast.show(applyProblem(this.form, toProblem(err)) ?? 'Could not update this unit.'),
+      error: (err: HttpErrorResponse) => this.toast.error(applyProblem(this.form, toProblem(err)) ?? 'Could not update this unit.'),
     });
   }
 }

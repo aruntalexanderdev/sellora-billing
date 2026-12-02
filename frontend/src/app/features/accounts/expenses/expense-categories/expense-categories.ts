@@ -1,3 +1,4 @@
+import { problemMessage, toProblem } from '../../../../core/http/api-errors';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -100,7 +101,7 @@ export class ExpenseCategories implements OnInit {
             this.toast.show(`${c.name} ${disabling ? 'deactivated' : 'activated'}.`);
             this.load();
           },
-          error: (err: HttpErrorResponse) => this.toast.show(err.error?.title ?? 'Could not update this category.'),
+          error: (err: HttpErrorResponse) => this.toast.error(problemMessage(toProblem(err), 'Could not update this category.')),
         });
       });
   }

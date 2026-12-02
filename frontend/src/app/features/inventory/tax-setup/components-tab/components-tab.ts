@@ -214,7 +214,7 @@ export class ComponentsTab {
         this.toast.show(c.isActive ? 'Component deactivated.' : 'Component activated.');
         this.load();
       },
-      error: (err: HttpErrorResponse) => this.toast.show(Object.values(problemFields(err.error as ApiProblem))[0] ?? problemTitle(err.error as ApiProblem)),
+      error: (err: HttpErrorResponse) => this.toast.error(Object.values(problemFields(err.error as ApiProblem))[0] ?? problemTitle(err.error as ApiProblem)),
     });
   }
 }

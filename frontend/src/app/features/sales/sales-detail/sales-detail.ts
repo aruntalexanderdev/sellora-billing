@@ -350,7 +350,7 @@ export class SalesDetail implements OnInit {
             this.load();
           },
           error: (err) => {
-            this.toast.show(problemText(err, 'Could not cancel this sale.'));
+            this.toast.error(problemText(err, 'Could not cancel this sale.'));
           },
         });
       });

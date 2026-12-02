@@ -24,7 +24,7 @@ const problem = (status: number, body: Record<string, unknown>) => throwError(()
 const pending = () => new Observable<never>(() => undefined);
 
 function mountWith<T>(component: new () => T, service: Partial<Record<keyof PlatformService, unknown>>, extra: unknown[] = []) {
-  const toast = { show: vi.fn() };
+  const toast = { show: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   TestBed.configureTestingModule({
     imports: [component],
     providers: [

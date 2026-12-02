@@ -38,7 +38,7 @@ function mount(perms: string[], query: Record<string, string> = {}) {
     addAssignment: vi.fn(() => of(ACCESS)), setPrimary: vi.fn(() => of(ACCESS)), reassign: vi.fn(() => of(ACCESS)), endAssignment: vi.fn(() => of(ACCESS)),
     setScope: vi.fn(() => of(ACCESS)), setStatus: vi.fn(() => of(ACCESS)), assignRole: vi.fn(() => of(ROLES)), endRole: vi.fn(() => of(ROLES)),
   };
-  const toast = { show: vi.fn() };
+  const toast = { show: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   TestBed.configureTestingModule({
     imports: [UserAccessPage],
     providers: [

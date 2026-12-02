@@ -78,7 +78,7 @@ function setup(opts: {
   preview?: (r: TaxDocumentPreviewRequest) => unknown; rate?: number;
 } = {}) {
   const permissions = opts.permissions ?? [];
-  const toast = { show: vi.fn() };
+  const toast = { show: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   const lookupBarcode = vi.fn(opts.lookup ?? (() => throwError(() => new HttpErrorResponse({ status: 404 }))));
   const create = vi.fn<(...args: unknown[]) => unknown>(opts.create ?? (() => of({ id: 'inv-1', invoiceNo: 'INV-1' })));
   const catalog = vi.fn((..._args: unknown[]) => of([PEN, RICE]));
@@ -156,7 +156,7 @@ describe('POS barcode scanning', () => {
     const { component, toast, scan } = setup();
     scan('2012345678905');
     expect(component.lines.length).toBe(0);
-    expect(toast.show).toHaveBeenCalledWith('No sellable item found for barcode 2012345678905.');
+    expect(toast.error).toHaveBeenCalledWith('No sellable item found for barcode 2012345678905.');
   });
 });
 

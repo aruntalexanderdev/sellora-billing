@@ -61,7 +61,7 @@ function setup(opts: { create?: () => unknown; locations?: StockLocation[]; canV
   const detail = vi.fn((..._args: unknown[]) => of(opts.detailResult ?? { quantityOnHand: 0, baseUnitLabel: 'pc' }));
   const create = vi.fn(opts.create ?? (() => of(result())));
   const list = vi.fn((..._a: unknown[]) => of(opts.locations ?? []));
-  const toast = { show: vi.fn() };
+  const toast = { show: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   TestBed.configureTestingModule({
     imports: [StockAdjustmentForm],
     providers: [

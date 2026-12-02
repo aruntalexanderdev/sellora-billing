@@ -219,7 +219,7 @@ export class GeoCountriesScreen implements OnInit {
         this.toast.show(`${c.name} ${c.isActive ? 'deactivated' : 'activated'}.`);
         this.load();
       },
-      error: (err: HttpErrorResponse) => this.toast.show(problemMessage(toProblem(err), 'Could not update this country.')),
+      error: (err: HttpErrorResponse) => this.toast.error(problemMessage(toProblem(err), 'Could not update this country.')),
     });
   }
 }

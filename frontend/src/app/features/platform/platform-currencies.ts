@@ -177,7 +177,7 @@ export class PlatformCurrencies implements OnInit {
         this.toast.show(`${c.code} ${c.isActive ? 'deactivated' : 'activated'}.`);
         this.load();
       },
-      error: (err: HttpErrorResponse) => this.toast.show(problemMessage(toProblem(err), 'Could not update this currency.')),
+      error: (err: HttpErrorResponse) => this.toast.error(problemMessage(toProblem(err), 'Could not update this currency.')),
     });
   }
 }
