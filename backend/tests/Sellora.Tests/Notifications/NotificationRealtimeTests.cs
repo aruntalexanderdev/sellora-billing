@@ -141,4 +141,22 @@ public class NotificationRealtimeTests
             return Task.CompletedTask;
         }
     }
+
+    [Fact]
+    public void HubCompany_PrefersTheMiddlewareContext_FallsBackToTheSignedClaim_ForLongPolling()
+    {
+        // PR #65 CI: long polling gives the hub a cloned HttpContext with a new DI scope, so the scoped company context is empty there.
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        System.Security.Claims.ClaimsPrincipal User(string? company) => new(new System.Security.Claims.ClaimsIdentity(
+            company is null ? [] : [new System.Security.Claims.Claim(Sellora.Domain.Auth.AuthClaimTypes.CompanyId, company)], "test"));
+
+        Assert.Equal(a, NotificationsHub.ResolveCompanyId(User(b.ToString()), a));         // WebSockets / SSE: the middleware's context wins
+        Assert.Equal(b, NotificationsHub.ResolveCompanyId(User(b.ToString()), null));      // long polling: the validated claim
+        Assert.Equal(b, NotificationsHub.ResolveCompanyId(User(b.ToString()), Guid.Empty));
+        Assert.Null(NotificationsHub.ResolveCompanyId(User(null), null));                  // no company: the hub aborts
+        Assert.Null(NotificationsHub.ResolveCompanyId(User("not-a-guid"), null));
+        Assert.Null(NotificationsHub.ResolveCompanyId(User(Guid.Empty.ToString()), null));
+        Assert.Null(NotificationsHub.ResolveCompanyId(null, null));
+    }
 }
