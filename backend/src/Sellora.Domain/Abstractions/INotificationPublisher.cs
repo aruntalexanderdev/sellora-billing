@@ -24,11 +24,20 @@ public sealed record NotificationDocument(string Type, Guid Id, string? No);
 /// </summary>
 public sealed record NotificationEvent
 {
+    /// <summary>Preassigned notification id (announcements link their record to it); null = generated.</summary>
+    public Guid? Id { get; init; }
     public required string Type { get; init; }
     public required string Category { get; init; }
     public required string Kind { get; init; }
     public required string Priority { get; init; }
-    public required IReadOnlyList<string> RequiredPermissions { get; init; }
+    /// <summary>May be empty when <see cref="AudienceKeys"/> is given.</summary>
+    public IReadOnlyList<string> RequiredPermissions { get; init; } = [];
+    /// <summary>Explicit audience keys (announcements: <c>a:branch:B</c>, <c>a:role:R</c>, <c>a:role:R:b:B</c>). When set, they replace the permission x branch keys and carry no permission code.</summary>
+    public IReadOnlyList<string> AudienceKeys { get; init; } = [];
+    /// <summary>When the item becomes visible (scheduled announcements); null = now.</summary>
+    public DateTimeOffset? PublishedAt { get; init; }
+    /// <summary>When the item stops being visible; null = never.</summary>
+    public DateTimeOffset? ExpiresAt { get; init; }
     /// <summary>Qualifying branches; a null entry is the company-level endpoint. Empty with <see cref="AnyHolder"/> = master event.</summary>
     public IReadOnlyList<Guid?> AudienceBranches { get; init; } = [];
     public bool AnyHolder { get; init; }

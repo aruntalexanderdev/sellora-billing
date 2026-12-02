@@ -128,6 +128,7 @@ public static class AuditTargets
     public const string GovernanceMember = "CompanyGovernanceMember";
     public const string RoleAssignment = "UserRoleAssignment";
     public const string StockTransfer = "StockTransfer";
+    public const string Announcement = "Announcement";
     public const string Branch = "Branch";
     public const string Warehouse = "Warehouse";
     public const string Vehicle = "Vehicle";

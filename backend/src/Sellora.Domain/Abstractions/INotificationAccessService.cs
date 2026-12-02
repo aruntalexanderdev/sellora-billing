@@ -69,4 +69,9 @@ public static class NotificationAudienceKeys
     public static string Branch(string code, Guid branchId) => $"p:{code}:b:{branchId}";
     public static string Company(string code) => $"p:{code}:company";
     public static string Any(string code) => $"p:{code}:any";
+
+    // Announcement audiences (N3, NT-D48): no permission code; matched purely on the key and the holder's "since".
+    public static string AnnouncementBranch(Guid branchId) => $"a:branch:{branchId}";
+    public static string AnnouncementRole(Guid roleId) => $"a:role:{roleId}";
+    public static string AnnouncementRoleAtBranch(Guid roleId, Guid branchId) => $"a:role:{roleId}:b:{branchId}";
 }

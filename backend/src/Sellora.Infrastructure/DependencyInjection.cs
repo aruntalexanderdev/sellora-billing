@@ -29,6 +29,7 @@ public static class DependencyInjection
         services.AddScoped<INotificationAccessService, NotificationAccessService>();
         services.AddScoped<INotificationPublisher, NotificationPublisher>();
         services.AddScoped<INotificationService, NotificationService>();
+        services.AddScoped<IAnnouncementService, AnnouncementService>();
         // Notifications N2: the commit interceptor (one per scope) posts company ids to the singleton queue after commit; the API's hosted dispatch service reads it.
         services.AddSingleton<NotificationSignalQueue>();
         services.AddSingleton<INotificationSignal>(sp => sp.GetRequiredService<NotificationSignalQueue>());

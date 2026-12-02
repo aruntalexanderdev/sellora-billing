@@ -59,6 +59,9 @@ public static class NotificationTypes
     public const string CategoryCreated = "category.created";
     public const string CategoryUpdated = "category.updated";
     public const string CategoryStatusChanged = "category.status-changed";
+
+    // Announcements (N3)
+    public const string Announcement = "announcement";
 }
 
 /// <summary>Action-needed item types (<c>Notifications.ActionType</c>); an open action is unique per (ActionType, SubjectId) and closes for everyone (NT-D10).</summary>
