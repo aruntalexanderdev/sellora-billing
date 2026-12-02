@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
 using Sellora.Domain.Inventory;
+using Sellora.Domain.Notifications;
 using Sellora.Domain.Stock;
 using Sellora.Infrastructure.Data;
 
@@ -16,7 +17,7 @@ namespace Sellora.Infrastructure.Services;
 /// SHARE → locations KEY SHARE {endpoint, Transit} → StockItems ensure + FOR UPDATE over {(endpoint, p), (Transit, p)}.
 /// Create / edit: products KEY SHARE → endpoint locations KEY SHARE → TRF number; no stock locks.
 /// </summary>
-public class StockTransferService(SelloraDbContext db, IEffectivePermissionService? permissions = null) : IStockTransferService
+public class StockTransferService(SelloraDbContext db, IEffectivePermissionService? permissions = null, INotificationPublisher? notifications = null) : IStockTransferService
 {
     private const int MaxText = 300;
     private const int MaxCloseReason = 500;
@@ -78,6 +79,7 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
         if (input.Submit)
         {
             Audit(userId, correlationId, AuditActions.StockTransferSubmitted, transfer, StockTransferStatus.Draft, Snapshot(transfer));
+            await NotifyTransitionAsync(transfer, StockTransferStatus.Draft, AuditActions.StockTransferSubmitted, null, ct);
         }
 
         Idempotency.Record(db, userId, Idempotency.StockTransfer, input.IdempotencyKey, transfer.Id);
@@ -370,10 +372,81 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
         var before = transfer.Status;
         await apply(transfer, DateTimeOffset.UtcNow);
         Audit(userId, correlationId, auditAction, transfer, before, Snapshot(transfer), reason);
+        await NotifyTransitionAsync(transfer, before, auditAction, reason, ct);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return Finish(transfer);
     }
+
+    // Notifications (NT-D10, NT-D38): raised in the same unit of work as the transition; the actor is excluded by the publisher.
+    // Maker-checker (FI-D46) and two-different-approvers (FI-D51) users never get the approval item (ExcludedUserIds).
+    private async Task NotifyTransitionAsync(StockTransfer t, StockTransferStatus before, string auditAction, string? reason, CancellationToken ct)
+    {
+        if (notifications is null) return;
+        var doc = NotificationHooks.TransferDoc(t);
+        Guid?[] both = NotificationHooks.TransferBranches(t);
+        Guid?[] makerChecker = t.RequireApprovalSeparation ? [t.CreatedByUserId, t.SubmittedByUserId] : [];
+
+        switch (auditAction)
+        {
+            case AuditActions.StockTransferSubmitted:
+                if (t.Status == StockTransferStatus.AwaitingRequesterApproval)
+                {
+                    await notifications.PublishEventAsync(NotificationHooks.Action(NotificationTypes.TransferRequesterApprovalNeeded, NotificationCategories.Stock,
+                        NotificationActionTypes.TransferApproveRequest, ["StockTransfers.ApproveRequest"], [t.DestinationBranchId], t.DestinationBranchId, doc,
+                        NotificationDocumentTypes.StockTransfer, t.Id, NotificationHooks.TransferPayload(t), makerChecker), ct);
+                }
+                else
+                {
+                    await RaiseSourceApprovalAsync(t, doc, makerChecker, ct);
+                }
+                break;
+
+            case AuditActions.StockTransferRequesterApproved:
+                await notifications.CloseAsync(t.Id, ct, NotificationActionTypes.TransferApproveRequest);
+                await notifications.PublishEventAsync(NotificationHooks.Fyi(NotificationTypes.TransferRequesterApproved, NotificationCategories.Stock,
+                    ["StockTransfers.View"], both, t.DestinationBranchId, doc, NotificationHooks.TransferPayload(t)), ct);
+                // FI-D51: the level-1 approver never approves the same request again.
+                await RaiseSourceApprovalAsync(t, doc, [.. makerChecker, t.RequesterApprovedByUserId], ct);
+                break;
+
+            case AuditActions.StockTransferApproved:
+                await notifications.CloseAsync(t.Id, ct, NotificationActionTypes.TransferApprove);
+                await notifications.PublishEventAsync(NotificationHooks.Fyi(NotificationTypes.TransferApproved, NotificationCategories.Stock,
+                    ["StockTransfers.View"], both, t.SourceBranchId, doc, NotificationHooks.TransferPayload(t, t.ApprovalAdjustmentReason)), ct);
+                await notifications.PublishEventAsync(NotificationHooks.Action(NotificationTypes.TransferDispatchNeeded, NotificationCategories.Stock,
+                    NotificationActionTypes.TransferDispatch, ["StockTransfers.Dispatch", "Shipments.Plan"], [t.SourceBranchId], t.SourceBranchId, doc,
+                    NotificationDocumentTypes.StockTransfer, t.Id, NotificationHooks.TransferPayload(t)), ct);
+                break;
+
+            case AuditActions.StockTransferRejected:
+                await notifications.CloseAsync(t.Id, ct, NotificationActionTypes.TransferApproveRequest, NotificationActionTypes.TransferApprove);
+                await notifications.PublishEventAsync(NotificationHooks.Fyi(NotificationTypes.TransferRejected, NotificationCategories.Stock,
+                    ["StockTransfers.View"], both, t.SourceBranchId, doc, NotificationHooks.TransferPayload(t, reason), warning: true), ct);
+                break;
+
+            case AuditActions.StockTransferCancelled:
+                await notifications.CloseAsync(t.Id, ct, NotificationActionTypes.TransferApproveRequest, NotificationActionTypes.TransferApprove, NotificationActionTypes.TransferDispatch);
+                // A draft was never announced, so nobody needs to hear it was cancelled.
+                if (before != StockTransferStatus.Draft)
+                {
+                    await notifications.PublishEventAsync(NotificationHooks.Fyi(NotificationTypes.TransferCancelled, NotificationCategories.Stock,
+                        ["StockTransfers.View"], both, t.SourceBranchId, doc, NotificationHooks.TransferPayload(t, reason)), ct);
+                }
+                break;
+
+            case AuditActions.StockTransferClosed:
+                await notifications.CloseAsync(t.Id, ct, NotificationActionTypes.TransferApproveRequest, NotificationActionTypes.TransferApprove, NotificationActionTypes.TransferDispatch);
+                await notifications.PublishEventAsync(NotificationHooks.Fyi(NotificationTypes.TransferClosed, NotificationCategories.Stock,
+                    ["StockTransfers.View"], both, t.SourceBranchId, doc, NotificationHooks.TransferPayload(t, reason)), ct);
+                break;
+        }
+    }
+
+    private Task RaiseSourceApprovalAsync(StockTransfer t, NotificationDocument doc, IEnumerable<Guid?> excluded, CancellationToken ct) =>
+        notifications.PublishEventAsync(NotificationHooks.Action(NotificationTypes.TransferRequested, NotificationCategories.Stock,
+            NotificationActionTypes.TransferApprove, ["StockTransfers.Approve"], [t.SourceBranchId], t.SourceBranchId, doc,
+            NotificationDocumentTypes.StockTransfer, t.Id, NotificationHooks.TransferPayload(t), excluded), ct);
 
     // The caller can read the transfer (it loaded through the branch filter), so naming its source branch reveals nothing new.
     private async Task<string> NotTheApproverMessageAsync(StockTransfer transfer, CancellationToken ct)
@@ -567,6 +640,24 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
         CompleteIfSettled(transfer, userId, DateTimeOffset.UtcNow);
 
         Audit(userId, correlationId, AuditActions.StockTransferReceived, transfer, before, Snapshot(transfer, receiptId: receipt.Id), notes);
+        if (notifications is not null)
+        {
+            var fullyReceived = transfer.Status == StockTransferStatus.Completed;
+            await notifications.PublishEventAsync(NotificationHooks.Fyi(fullyReceived ? NotificationTypes.TransferReceived : NotificationTypes.TransferPartiallyReceived,
+                NotificationCategories.Stock, ["StockTransfers.View"], NotificationHooks.TransferBranches(transfer), transfer.DestinationBranchId,
+                NotificationHooks.TransferDoc(transfer), NotificationHooks.TransferPayload(transfer), warning: !fullyReceived), ct);
+            if (fullyReceived)
+            {
+                await notifications.CloseAsync(transfer.Id, ct, NotificationActionTypes.ShortageResolve);
+            }
+            else
+            {
+                // Legacy path: the shortfall waits for a company-level resolve (closed in ResolveAsync). The publisher skips a duplicate open action.
+                await notifications.PublishEventAsync(NotificationHooks.Action(NotificationTypes.TransferShortage, NotificationCategories.Stock, NotificationActionTypes.ShortageResolve,
+                    ["StockTransfers.Resolve"], NotificationHooks.TransferBranches(transfer), transfer.DestinationBranchId, NotificationHooks.TransferDoc(transfer),
+                    NotificationDocumentTypes.StockTransfer, transfer.Id, NotificationHooks.TransferPayload(transfer), warning: true), ct);
+            }
+        }
         Idempotency.Record(db, userId, Idempotency.StockTransferReceipt, input.IdempotencyKey, receipt.Id);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
@@ -698,6 +789,15 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
         CompleteIfSettled(transfer, userId, DateTimeOffset.UtcNow);
 
         Audit(userId, correlationId, AuditActions.StockTransferResolved, transfer, before, Snapshot(transfer, receiptId: receipt.Id), reason);
+        if (notifications is not null)
+        {
+            await notifications.CloseAsync(transfer.Id, ct, NotificationActionTypes.ShortageResolve);
+            var wroteOff = actions.Values.Any(a => a == StockTransferResolution.WriteOff);
+            await notifications.PublishEventAsync(NotificationHooks.Fyi(wroteOff ? NotificationTypes.TransferShortageWrittenOff : NotificationTypes.TransferClosed,
+                NotificationCategories.Stock, ["StockTransfers.View"], NotificationHooks.TransferBranches(transfer), transfer.DestinationBranchId,
+                NotificationHooks.TransferDoc(transfer), NotificationHooks.TransferPayload(transfer, reason, new { outcome = wroteOff ? "written-off" : "returned-to-source" }),
+                warning: wroteOff), ct);
+        }
         Idempotency.Record(db, userId, Idempotency.StockTransferResolve, input.IdempotencyKey, receipt.Id);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);

@@ -17,6 +17,8 @@
 
 <ui-company-view-toggle permission="Reports.Sales" (changed)="onCompanyViewChange()" />
 
+<app-pending-actions-card />
+
 @if (loading()) {
   <div class="dash-state">Loading…</div>
 } @else if (error()) {

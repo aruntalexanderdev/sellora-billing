@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
 using Sellora.Domain.Inventory;
+using Sellora.Domain.Notifications;
 using Sellora.Domain.Stock;
 using Sellora.Infrastructure.Data;
 
@@ -19,7 +20,7 @@ namespace Sellora.Infrastructure.Services;
 /// loading is corrected downwards or the plan changes. ReadyToDispatch accepts loading corrections, consignment/shipment cancellation and
 /// reservation release only; planning edits need Draft / Loading.
 /// </summary>
-public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? permissions = null) : IShipmentService
+public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? permissions = null, INotificationPublisher? notifications = null) : IShipmentService
 {
     private const int MaxText = 120;
     private const string SourceField = "sourceLocationId";
@@ -65,6 +66,9 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
         };
         db.Shipments.Add(shipment);
         Audit(userId, correlationId, AuditActions.ShipmentCreated, AuditTargets.Shipment, shipment.Id, null, null, Snapshot(shipment));
+        await notifications.PublishEventAsync(NotificationHooks.Fyi(NotificationTypes.ShipmentPlanned, NotificationCategories.Stock, ["Shipments.View"],
+            [shipment.BranchId], shipment.BranchId, new NotificationDocument(NotificationDocumentTypes.Shipment, shipment.Id, shipment.ShipmentNo),
+            new { shipmentNo = shipment.ShipmentNo, sourceBranchId = shipment.BranchId }), ct);
 
         Idempotency.Record(db, userId, Idempotency.Shipment, input.IdempotencyKey, shipment.Id);
         await db.SaveChangesAsync(ct);
@@ -381,6 +385,7 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
 
         var now = DateTimeOffset.UtcNow;
         var created = line is null;
+        var newConsignment = consignment is null;
         if (consignment is null)
         {
             await EnsureLocationActiveAsync(transfer.DestinationLocationId, ct);
@@ -405,6 +410,8 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
             stockTransferId = transfer.Id, stockTransferLineId = requestLine.Id, productId, productUnitId = unit.Id,
             addedQty = input.Quantity, addedBaseQty = baseQty, allocatedBaseQty = line.AllocatedBaseQty, newLine = created,
         });
+        // Only the first allocation to a destination plans a consignment; further allocations are not news.
+        if (newConsignment) await NotifyConsignmentAsync(NotificationTypes.ShipmentPlanned, shipment, consignment, ["Shipments.View"], dedupOnce: true, ct);
 
         Idempotency.Record(db, userId, Idempotency.ShipmentAllocate, input.IdempotencyKey, shipment.Id);
         await db.SaveChangesAsync(ct);
@@ -671,6 +678,7 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
         RecomputeShipment(shipment, userId, now);
         Audit(userId, correlationId, AuditActions.ShipmentVehicleAssigned, AuditTargets.Shipment, shipment.Id, null, null,
             new { shipmentNo = shipment.ShipmentNo, consignmentId = consignment.Id, consignment.ConsignmentNo, shipmentVehicleId, consignmentStatus = consignment.Status.ToString() });
+        if (shipmentVehicleId is not null) await NotifyConsignmentAsync(NotificationTypes.ShipmentVehicleAssigned, shipment, consignment, ["Shipments.View"], dedupOnce: false, ct);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return Finish(shipment);
@@ -903,6 +911,7 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
             consignmentStatus = consignment.Status.ToString(),
             lines = updates.Select(u => new { consignmentLineId = u.Line.Id, loadedBaseQty = u.Line.LoadedBaseQty }).ToList(),
         });
+        if (consignment.Status == ConsignmentStatus.Loaded) await NotifyConsignmentAsync(NotificationTypes.ConsignmentLoaded, shipment, consignment, ["Shipments.View"], dedupOnce: true, ct);
 
         Idempotency.Record(db, userId, Idempotency.ShipmentLoad, input.IdempotencyKey, shipment.Id);
         await db.SaveChangesAsync(ct);
@@ -1084,6 +1093,12 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
             requests = ctx.Transfers.Values.Select(t => new { t.Id, t.TransferNo, status = t.Status.ToString() }).ToList(),
             lines = dispatched,
         });
+        foreach (var c in consignments) await NotifyConsignmentAsync(NotificationTypes.ShipmentDispatched, shipment, c, ["StockTransfers.View", "Shipments.View"], dedupOnce: true, ct);
+        // The dispatch action closes once nothing approved remains undispatched (the request is Fulfilled).
+        foreach (var transfer in ctx.Transfers.Values.Where(t => t.Status == StockTransferStatus.Fulfilled))
+        {
+            await notifications.CloseAsync(transfer.Id, ct, NotificationActionTypes.TransferDispatch);
+        }
 
         Idempotency.Record(db, userId, Idempotency.ShipmentDispatch, input.IdempotencyKey, shipment.Id);
         await db.SaveChangesAsync(ct);
@@ -1535,6 +1550,13 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
     }
 
     // ------------------------------------------------------------------ audit
+
+    // Notifications: consignment-level items link to the consignment (the destination reads it through the consignment endpoints, not the source-only shipment filter).
+    private Task NotifyConsignmentAsync(string type, Shipment shipment, Consignment consignment, string[] permissions, bool dedupOnce, CancellationToken ct) =>
+        notifications.PublishEventAsync(NotificationHooks.Fyi(type, NotificationCategories.Stock, permissions,
+            [shipment.BranchId, consignment.DestinationBranchId], shipment.BranchId, NotificationHooks.ConsignmentDoc(consignment),
+            NotificationHooks.ConsignmentPayload(shipment, consignment),
+            dedupKey: dedupOnce ? $"{type}:{consignment.Id}" : null, subjectType: NotificationDocumentTypes.Consignment, subjectId: consignment.Id), ct);
 
     private void Audit(Guid userId, string? correlationId, string action, string target, Guid targetId, string? reason, object? before, object? after) =>
         AuditLog.Append(db, userId, correlationId, action, target, targetId, reason, before, after);

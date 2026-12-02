@@ -72,7 +72,7 @@ public partial class FreshSetupResetScriptTests
     {
         var listed = ResetList().Select(r => r.Table).ToList();
 
-        Assert.Equal(55, listed.Count); // FI-D58: + ConsignmentSendBacks, ConsignmentSendBackLines
+        Assert.Equal(59, listed.Count); // FI-D58: + ConsignmentSendBacks, ConsignmentSendBackLines; Notifications N1: + 4 notification tables
         Assert.Equal(listed.Count, listed.Distinct(StringComparer.Ordinal).Count());
         Assert.Empty(listed.Intersect(NeverEmptied, StringComparer.Ordinal));
         Assert.Equal(ModelTables(), listed.Concat(NeverEmptied).Order(StringComparer.Ordinal).ToList());

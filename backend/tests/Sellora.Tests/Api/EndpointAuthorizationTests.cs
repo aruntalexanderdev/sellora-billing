@@ -46,6 +46,9 @@ public class EndpointAuthorizationTests
         // (RoleRules, R1-R4; 403 role_management_forbidden / role_assignment_forbidden, 404 outside reach). ScopedRolesApiTests.EveryServiceCheckedRoleRoute_RefusesASignedInUserWithoutAnyCode proves each route refuses a signed-in user with no codes.
         "RolesController.List", "RolesController.Get", "RolesController.Create", "RolesController.Update", "RolesController.Duplicate", "RolesController.SetActive",
         "RoleAssignmentsController.Get", "RoleAssignmentsController.Assign", "RoleAssignmentsController.End", "RoleAssignmentsController.Members",
+        // Notifications N1: the bell has no view permission of its own; every item is filtered per user at read time (BR1, BR3) by the visibility predicate.
+        "NotificationsController.List", "NotificationsController.UnreadCount", "NotificationsController.PendingActions", "NotificationsController.Get", "NotificationsController.Target",
+        "NotificationsController.MarkRead", "NotificationsController.MarkSelectedRead", "NotificationsController.ReadAll",
     ];
 
     /// <summary>The Phase 7 role routes that rely on service-level scope checks instead of a named policy (kept in sync with <see cref="SignedInOnly"/> by <see cref="RoleEndpoints_AreExactlyTheServiceCheckedRoutes"/>).</summary>

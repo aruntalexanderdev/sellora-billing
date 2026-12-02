@@ -113,3 +113,11 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+/* backdrop-filter would make the bell's full-screen sheet (position: fixed) relative to the header on phones. */
+@media (max-width: 640px) {
+  :host {
+    backdrop-filter: none;
+    background: #fff;
+  }
+}
