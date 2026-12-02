@@ -21,6 +21,8 @@ public class CompanyQueryFilterTests
         typeof(Country), typeof(State),
         // Phase 6: the governance catalogue, platform administrators and the platform audit trail belong to no company.
         typeof(GovernancePermission), typeof(PlatformAdministrator), typeof(PlatformAuditEvent),
+        // Notifications N4: operational job state, global.
+        typeof(MaintenanceJobRun),
     ];
 
     // Children without their own CompanyId: filtered through their parent navigation.

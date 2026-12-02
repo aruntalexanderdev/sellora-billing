@@ -377,6 +377,11 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<decimal?>("MaxBillDiscountPercent")
                         .HasColumnType("numeric(5,2)");
 
+                    b.Property<int>("NotificationRetentionDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(90);
+
                     b.Property<string>("Phone")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
@@ -422,6 +427,8 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.ToTable("BusinessSettings", t =>
                         {
                             t.HasCheckConstraint("CK_BusinessSettings_MaxBillDiscountPercent_Range", "\"MaxBillDiscountPercent\" IS NULL OR (\"MaxBillDiscountPercent\" >= 0 AND \"MaxBillDiscountPercent\" <= 100)");
+
+                            t.HasCheckConstraint("CK_BusinessSettings_NotificationRetentionDays", "\"NotificationRetentionDays\" BETWEEN 7 AND 365");
 
                             t.HasCheckConstraint("CK_BusinessSettings_ReceiptPostingMode_Valid", "\"ReceiptPostingMode\" IN ('Direct', 'SupervisorApproval')");
 
@@ -1888,6 +1895,32 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("IdempotencyKeys");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.MaintenanceJobRun", b =>
+                {
+                    b.Property<string>("JobName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset?>("LastCompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("LastDeletedCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTimeOffset?>("LastStartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("JobName");
+
+                    b.ToTable("MaintenanceJobRuns");
                 });
 
             modelBuilder.Entity("Sellora.Domain.Entities.Notification", b =>

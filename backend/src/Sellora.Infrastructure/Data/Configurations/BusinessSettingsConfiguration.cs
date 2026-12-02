@@ -23,11 +23,13 @@ public class BusinessSettingsConfiguration : IEntityTypeConfiguration<BusinessSe
         // SellingPricesIncludeTax (T18): NOT NULL, no model default; the migration adds it DEFAULT false and drops the default.
         builder.Property(s => s.MaxBillDiscountPercent).HasColumnType("numeric(5,2)");
         builder.Property(s => s.TransferRequesterApprovalThreshold).HasColumnType("numeric(18,2)"); // FI-D48: null = off
+        builder.Property(s => s.NotificationRetentionDays).HasDefaultValue(90); // Notifications N4 (NT-D31/D49)
         builder.Property(s => s.HsnRequiredFrom).HasColumnType("date");
         builder.ToTable(t =>
         {
             t.HasCheckConstraint("CK_BusinessSettings_ReceiptPostingMode_Valid", "\"ReceiptPostingMode\" IN ('Direct', 'SupervisorApproval')");
             t.HasCheckConstraint("CK_BusinessSettings_MaxBillDiscountPercent_Range", "\"MaxBillDiscountPercent\" IS NULL OR (\"MaxBillDiscountPercent\" >= 0 AND \"MaxBillDiscountPercent\" <= 100)");
+            t.HasCheckConstraint("CK_BusinessSettings_NotificationRetentionDays", "\"NotificationRetentionDays\" BETWEEN 7 AND 365");
         });
 
         // One profile per company (1:1 with Companies, ADR-07).

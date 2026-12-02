@@ -52,4 +52,7 @@ public class BusinessSettings : ICompanyOwned
 
     /// <summary>TP-5a (T11): documents dated on/after this date are refused for GST-taxable products without an HSN; NULL = warning only (existing companies).</summary>
     public DateOnly? HsnRequiredFrom { get; set; }
+
+    /// <summary>Notifications N4 (NT-D31, NT-D49): days a read/closed notification stays visible before cleanup. 7-365, default 90.</summary>
+    public int NotificationRetentionDays { get; set; } = 90;
 }

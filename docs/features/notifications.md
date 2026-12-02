@@ -483,6 +483,16 @@ SELECT t."Id" FROM "AnnouncementTargets" t JOIN "Announcements" a ON a."Id"=t."A
 - **Rollback:** pre-deploy snapshot restore (D10). Dev/local only: `dotnet ef database update 20261201124639_AddNotifications --project backend/src/Sellora.Infrastructure --startup-project backend/src/Sellora.Api` (drops both tables and the permission row; announcements are lost).
 - **Dev reset:** `scripts/sql/dev-reset-fresh-setup.sql` truncates both tables (business data, like notifications).
 
+### N4 migration (`20261202091258_AddNotificationRetention`)
+- **Additive:** `BusinessSettings.NotificationRetentionDays` integer NOT NULL DEFAULT 90 (existing companies get 90, the NT-D31 default) with `CK_BusinessSettings_NotificationRetentionDays` CHECK BETWEEN 7 AND 365 (NT-D49). New global table `MaintenanceJobRuns` (JobName varchar(100) PK, LastStartedAt/LastCompletedAt timestamptz null, LastDeletedCount int default 0, LastError varchar(1000) null), no CompanyId, no company filter. Seed row `notifications-cleanup` inserted by the migration (`ON CONFLICT DO NOTHING`). The table is operational state: the dev fresh-setup reset never empties it.
+- **Validation SQL (run after the idempotent script):**
+```sql
+SELECT count(*) FROM "BusinessSettings" WHERE "NotificationRetentionDays" <> 90;               -- expect 0 on first deploy
+SELECT 1 FROM pg_constraint WHERE conname='CK_BusinessSettings_NotificationRetentionDays';     -- expect 1 row
+SELECT "JobName" FROM "MaintenanceJobRuns" WHERE "JobName"='notifications-cleanup';            -- expect 1 row
+```
+- **Rollback:** pre-deploy snapshot restore (D10). Dev/local only: `dotnet ef database update 20261202075602_AddAnnouncements --project backend/src/Sellora.Infrastructure --startup-project backend/src/Sellora.Api` (drops the table, CHECK and column; custom retention values are lost).
+
 ## N1 completion report (2026-12-01)
 Branch `feature/notifications`: d777122 (schema) · 57c9769, 59fc63b (frontend) · 6e51478 (backend) · a5ed2fc (tests + review fixes).
 

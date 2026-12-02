@@ -40,6 +40,7 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
     public DbSet<GovernancePermission> GovernancePermissions => Set<GovernancePermission>();
     public DbSet<GovernanceMemberPermission> GovernanceMemberPermissions => Set<GovernanceMemberPermission>();
     public DbSet<PlatformAdministrator> PlatformAdministrators => Set<PlatformAdministrator>();
+    public DbSet<MaintenanceJobRun> MaintenanceJobRuns => Set<MaintenanceJobRun>();
     public DbSet<PlatformAuditEvent> PlatformAuditEvents => Set<PlatformAuditEvent>();
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<StockLocation> StockLocations => Set<StockLocation>();
