@@ -100,3 +100,20 @@ describe('renderNotification payload contract (backend keys)', () => {
     expect(r.details).toContain('Category: Rice → Grains');
   });
 });
+
+describe('renderNotification announcements (N3)', () => {
+  it('uses the title as headline and the multi-line message as details', () => {
+    const r = renderNotification(notif({
+      type: 'announcement', category: 'Announcements', kind: 'Info', priority: 'Warning', documentNo: null, actorName: 'Sam',
+      payload: { title: 'Store closed', message: 'Closed Monday.\nReopens Tuesday.' },
+    }));
+    expect(r.text).toBe('Store closed');
+    expect(r.details).toEqual(['Closed Monday.', 'Reopens Tuesday.']);
+  });
+
+  it('falls back to the message when there is no title', () => {
+    const r = renderNotification(notif({ type: 'announcement', documentNo: null, payload: { message: 'Hello all' } }));
+    expect(r.text).toBe('Hello all');
+    expect(r.details).toEqual([]);
+  });
+});
