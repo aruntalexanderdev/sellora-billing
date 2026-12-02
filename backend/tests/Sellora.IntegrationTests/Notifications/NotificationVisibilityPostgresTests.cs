@@ -232,14 +232,21 @@ public class NotificationVisibilityPostgresTests(PostgresFixture postgres)
     public async Task AnyHolderMasterEvent_ReachesBranchLevelHolders_ButNotOtherPermissions()
     {
         await using var w = await World.CreateAsync(postgres);
-        var (_, actor) = await w.CompanyWideAsync("actor", "Tax.Manage");
-        var (_, branchViewer) = await w.BranchMemberAsync("tv", ["Tax.View"], w.B1);
-        var (_, other) = await w.BranchMemberAsync("sales", ["Sales.View"], w.B1);
+        var (_, actor) = await w.CompanyWideAsync("actor", "Inventory.Price", "Tax.Manage");
+        var (_, branchSales) = await w.BranchMemberAsync("sales", ["Sales.View"], w.B1);
+        var (_, other) = await w.BranchMemberAsync("buyer", ["Purchase.View"], w.B1);
+        var (_, branchTax) = await w.BranchMemberAsync("tv", ["Tax.View"], w.B1);
+        var (_, wideTax) = await w.CompanyWideAsync("wide-tax", "Tax.View");
 
+        // NT-D47: a branch-less master event reaches any holder of a branch-eligible code, incl. branch-level holders.
+        await w.PublishAsync(actor, Fyi(["Sales.View", "Inventory.Price"], [], "price.changed", anyHolder: true, category: NotificationCategories.Masters));
+        // Tax.* are company-only codes: a branch role cannot carry them (as EffectivePermissionService), so only company-wide holders see tax events.
         await w.PublishAsync(actor, Fyi(["Tax.View", "Tax.Manage"], [], "tax.changed", anyHolder: true, category: NotificationCategories.Masters));
 
-        Assert.Equal(1, await TotalAsync(w, branchViewer, "masters"));
+        Assert.Equal(1, await TotalAsync(w, branchSales, "masters"));
         Assert.Equal(0, await TotalAsync(w, other));
+        Assert.Equal(0, await TotalAsync(w, branchTax));
+        Assert.Equal(1, await TotalAsync(w, wideTax, "masters"));
     }
 
     [Fact]
@@ -343,8 +350,14 @@ public class NotificationVisibilityPostgresTests(PostgresFixture postgres)
         await w.Db.Notifications.Where(n => n.Type == "recalled").ExecuteUpdateAsync(s => s.SetProperty(n => n.RevokedAt, DateTimeOffset.UtcNow));
         await w.Db.Notifications.Where(n => n.Type == "future").ExecuteUpdateAsync(s => s.SetProperty(n => n.PublishedAt, DateTimeOffset.UtcNow.AddDays(1)));
         // Older than the 90-day retention: hidden for items, never for an open action.
-        await w.Db.Notifications.Where(n => n.Type == "old-open-action").ExecuteUpdateAsync(s => s.SetProperty(n => n.PublishedAt, DateTimeOffset.UtcNow.AddDays(-200)).SetProperty(n => n.ExpiresAt, DateTimeOffset.UtcNow.AddDays(-100)));
+        await w.Db.Notifications.Where(n => n.Type == "old-open-action").ExecuteUpdateAsync(s => s.SetProperty(n => n.PublishedAt, DateTimeOffset.UtcNow.AddDays(-200)));
         await w.Db.NotificationAudiences.Where(a => a.Notification.Type == "old-open-action").ExecuteUpdateAsync(s => s.SetProperty(a => a.PublishedAt, DateTimeOffset.UtcNow.AddDays(-200)));
+        // NT-D4: the reader must have had access before the old item was published, or since-access hides it regardless of retention.
+        var longAgo = DateTimeOffset.UtcNow.AddDays(-365);
+        await w.Db.UserCompanyMemberships.Where(m => m.Id == reader.Id).ExecuteUpdateAsync(s => s.SetProperty(m => m.CreatedAt, longAgo));
+        await w.Db.RolePermissions.ExecuteUpdateAsync(s => s.SetProperty(rp => rp.GrantedAt, longAgo));
+        await w.Db.UserRoleAssignments.ExecuteUpdateAsync(s => s.SetProperty(a => a.StartAt, longAgo));
+        w.Db.ChangeTracker.Clear();
 
         Assert.Equal(["old-open-action", "visible"], (await w.Reader(reader).ListAsync(null, 1, 50)).Items.Select(i => i.Type).Order().ToArray());
     }
