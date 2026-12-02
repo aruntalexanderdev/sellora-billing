@@ -34,7 +34,7 @@ public class NotificationRealtimeTests
 
     private static Notification NewNotification() => new()
     {
-        Id = Guid.NewGuid(), CompanyId = TestCompany.DefaultId, Type = "test.event", Category = "Stock", Kind = "Fyi", Priority = "Normal", Payload = "{}",
+        Id = Guid.NewGuid(), CompanyId = TestCompany.DefaultId, Type = "test.event", Category = "Stock", Kind = NotificationKinds.Info, Priority = NotificationPriorities.Info, Payload = "{}",
     };
 
     [Fact]
