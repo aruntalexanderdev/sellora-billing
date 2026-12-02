@@ -15,7 +15,7 @@ namespace Sellora.Infrastructure.Services;
 /// receives their own announcement (the publisher records them as the actor, BR5). Scheduled ones are visible at read time once <c>PublishedAt</c> passes.
 /// </summary>
 public sealed partial class AnnouncementService(
-    SelloraDbContext db, IMembershipContext membership, IEffectivePermissionService permissions, INotificationPublisher publisher) : IAnnouncementService
+    SelloraDbContext db, IMembershipContext membership, IEffectivePermissionService permissions, INotificationPublisher publisher, IBranchContext branchAccess) : IAnnouncementService
 {
     public const int TitleMax = 120;
     public const int MessageMax = 1000;
@@ -190,7 +190,12 @@ public sealed partial class AnnouncementService(
     {
         if (branches.Count > MaxTargets) throw new DomainValidationException("branchIds", $"Select at most {MaxTargets} branches.");
         if (roles.Count > MaxTargets) throw new DomainValidationException("roleIds", $"Select at most {MaxTargets} roles.");
+        // PermittedBranches: null = a company-level grant, valid at every branch the membership may ACCESS (the caller must intersect, see
+        // EffectivePermissionSet). A company role held by an AssignedBranches member is therefore limited to those branches, like a branch role (AC35).
         var permitted = (await permissions.GetCurrentAsync(ct)).PermittedBranches(AnnounceCode);
+        var allowed = branchAccess.AllowedBranchIds;
+        if (permitted is null) permitted = allowed;
+        else if (allowed is not null) permitted = permitted.Where(allowed.Contains).ToHashSet();
         if (permitted is not null)
         {
             if (branches.Count == 0) throw new DomainValidationException("branchIds", "Select at least one of your branches.");

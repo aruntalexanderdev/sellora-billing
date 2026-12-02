@@ -3,6 +3,7 @@ using Microsoft.Extensions.Caching.Memory;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
 using Sellora.Domain.Notifications;
+using Sellora.Infrastructure.Data;
 using Sellora.Infrastructure.Services;
 using Sellora.Tests.TestData;
 
@@ -25,10 +26,10 @@ public class AnnouncementServiceTests
 
         private readonly MemoryCache _cache = new(new MemoryCacheOptions { SizeLimit = 1024 });
 
-        public AnnouncementService Service(UserCompanyMembership m)
+        public AnnouncementService Service(UserCompanyMembership m, IBranchContext? access = null)
         {
             var ctx = NotificationKit.Context(m);
-            return new AnnouncementService(W.Db, ctx, new EffectivePermissionService(W.Db, _cache, ctx), Kit.Publisher(m));
+            return new AnnouncementService(W.Db, ctx, new EffectivePermissionService(W.Db, _cache, ctx), Kit.Publisher(m), access ?? BranchContext.Unrestricted());
         }
 
         public (User, UserCompanyMembership) Admin(string name = "admin") => Kit.Member(name, CompanyAccessScope.CompanyWide, [W.Administrator]);
@@ -499,6 +500,24 @@ public class AnnouncementServiceTests
 
         var ex = await RefusedAsync(() => f.Service(sender).CreateAsync(Input([f.W.B1.Id], scheduledAt: DateTimeOffset.UtcNow.AddMinutes(-5))));
         Assert.Equal("scheduledAt", ex.Field);
+    }
+
+    [Fact]
+    public async Task Create_CompanyRoleHolderLimitedToAssignedBranches_MayTargetOnlyThoseBranches()
+    {
+        // PR #66 CI: a company-level grant (PermittedBranches = null) still only reaches the branches the membership may access (AC35, NT-D30).
+        var f = new Fixture();
+        var (_, sender) = f.CompanyLevelSender();
+        var (_, atB1) = f.Kit.BranchMember("b1", ["Sales.View"], f.W.B1.Id);
+        var limited = new BranchContext();
+        limited.Set(f.W.B1.Id, new HashSet<Guid> { f.W.B1.Id }, f.W.B1.Id);
+        var service = f.Service(sender, limited);
+
+        Assert.Equal("branchIds", (await RefusedAsync(() => service.CreateAsync(Input([f.W.B2.Id])))).Field);
+        Assert.Equal("branchIds", (await RefusedAsync(() => service.PreviewAsync([f.W.B2.Id], []))).Field);
+        Assert.Equal("branchIds", (await RefusedAsync(() => service.CreateAsync(Input(roles: [Guid.NewGuid()])))).Field); // must name a branch
+        await service.CreateAsync(Input([f.W.B1.Id]));
+        Assert.Equal(1, await f.BellAsync(atB1));
     }
 }
 

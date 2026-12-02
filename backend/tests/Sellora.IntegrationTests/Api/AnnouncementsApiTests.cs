@@ -83,7 +83,8 @@ public class AnnouncementsApiTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(w.Admin, HttpMethod.Post, $"{Route}/{id}/recall", new RecallRequest("Wrong date"))).StatusCode);
         await using var db = w.Host.Database.CreateDbContext();
         Assert.Equal(1, await db.AuditEvents.CountAsync(e => e.Action == "announcement.recalled" && e.TargetId == id));
-        var notification = await db.Notifications.SingleAsync(n => n.Type == "announcement" && n.Payload.Contains(title));
+        var notificationId = await db.Announcements.Where(a => a.Id == id).Select(a => a.NotificationId).SingleAsync(); // Payload is jsonb: no LIKE
+        var notification = await db.Notifications.SingleAsync(n => n.Id == notificationId);
         Assert.NotNull(notification.RevokedAt);
     }
 
