@@ -29,7 +29,13 @@ public static class DependencyInjection
         services.AddScoped<INotificationAccessService, NotificationAccessService>();
         services.AddScoped<INotificationPublisher, NotificationPublisher>();
         services.AddScoped<INotificationService, NotificationService>();
-        services.AddDbContext<SelloraDbContext>(options => options.UseNpgsql(connectionString));
+        // Notifications N2: the commit interceptor (one per scope) posts company ids to the singleton queue after commit; the API's hosted dispatch service reads it.
+        services.AddSingleton<NotificationSignalQueue>();
+        services.AddSingleton<INotificationSignal>(sp => sp.GetRequiredService<NotificationSignalQueue>());
+        services.AddScoped<NotificationCommitInterceptor>();
+        services.AddDbContext<SelloraDbContext>((sp, options) => options
+            .UseNpgsql(connectionString)
+            .AddInterceptors(sp.GetRequiredService<NotificationCommitInterceptor>()));
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.AddScoped<IPasswordHasher, PasswordHasher>();
