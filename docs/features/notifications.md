@@ -469,6 +469,20 @@ SELECT a."NotificationId" FROM "NotificationAudiences" a JOIN "Notifications" n 
   On a fresh deploy all three return 0 rows because the tables are empty; they guard later data.
 - **Rollback:** pre-deploy snapshot restore (D10). Dev/local only: `dotnet ef database update 20261201104823_AddConsignmentSendBacks --project backend/src/Sellora.Infrastructure --startup-project backend/src/Sellora.Api` (drops the four tables; all notification data is lost).
 
+### N3 migration (`20261202075602_AddAnnouncements`)
+- **Additive, no backfill:** tables `Announcements` (CKs Priority IN ('Info','Warning'), ExpiresAt > COALESCE(ScheduledAt, CreatedAt); `NotificationId` UNIQUE FK to `Notifications` ON DELETE SET NULL) and `AnnouncementTargets` (cascade from the announcement; `(CompanyId, BranchId)` same-company FK to Branches; `RoleId` FK Roles; CK Kind matches the set column). Plus the `Notifications.Announce` row in `Permissions` (`ON CONFLICT ("Code") DO NOTHING`, id `md5('perm:Notifications.Announce')::uuid`); no `RolePermissions` grant, Administrator holds it implicitly (NT-D40). `backend/db/repeatable/R__seed-permissions.sql` carries the same row. The permission is branch-eligible. SenderUserId / RecalledByUserId are snapshots (no FK).
+- **Validation SQL (run after the idempotent script):**
+```sql
+SELECT 1 FROM "Permissions" WHERE "Code"='Notifications.Announce';                               -- expect 1 row
+SELECT count(*) FROM "Announcements";                                                            -- expect 0 on first deploy
+SELECT a."Id" FROM "Announcements" a JOIN "Notifications" n ON n."Id"=a."NotificationId"
+ WHERE n."CompanyId"<>a."CompanyId" OR n."Category"<>'Announcements';                            -- expect 0 rows
+SELECT t."Id" FROM "AnnouncementTargets" t JOIN "Announcements" a ON a."Id"=t."AnnouncementId"
+ WHERE t."CompanyId"<>a."CompanyId";                                                             -- expect 0 rows
+```
+- **Rollback:** pre-deploy snapshot restore (D10). Dev/local only: `dotnet ef database update 20261201124639_AddNotifications --project backend/src/Sellora.Infrastructure --startup-project backend/src/Sellora.Api` (drops both tables and the permission row; announcements are lost).
+- **Dev reset:** `scripts/sql/dev-reset-fresh-setup.sql` truncates both tables (business data, like notifications).
+
 ## N1 completion report (2026-12-01)
 Branch `feature/notifications`: d777122 (schema) · 57c9769, 59fc63b (frontend) · 6e51478 (backend) · a5ed2fc (tests + review fixes).
 

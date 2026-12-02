@@ -25,6 +25,7 @@ public static class PermissionCatalog
         "Reports.Sales", "Reports.Purchase", "Reports.Stock", "Reports.Movement", "Reports.Tax",
         BranchRolesView, BranchRolesManage, BranchUsersAssignRoles,
         BranchUsersView, BranchUsersCreate, BranchUsersEdit, BranchUsersDisable, BranchUsersResetPassword, // Phase 01b, FI-D44
+        "Notifications.Announce", // NT-D30: branch-eligible per the notifications spec (announcement targets are validated against the sender in the service layer)
     };
 
     public const string CompanyUsersAssignRoles = "Company.Users.AssignRoles";
@@ -108,6 +109,7 @@ public static class PermissionCatalog
         // Administration — Basic Masters / Settings
         new("Masters.View", "Administration", "View", "View units, taxes, currencies, exchange rates and business settings."),
         new("Masters.Edit", "Administration", "Edit", "Edit units, taxes, currencies, exchange rates and business settings."),
+        new("Notifications.Announce", "Administration", "Send announcements", "Send, schedule and recall announcements to branches and roles."),
 
         // Inventory
         new("Inventory.View", "Inventory", "View", "View stock overview, details and movement."),

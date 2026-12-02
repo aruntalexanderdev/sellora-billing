@@ -18,7 +18,7 @@
 --                  Sales      SalesInvoices (+ lines, batch consumptions), SalesReturns (+ lines), SalesPayments
 --                  Accounts   FinancialTransactions, Expenses, ExpenseCategories, FinancialAccounts
 --                  System     IdempotencyKeys (request replay cache; its stored responses point at removed documents)
---                             Notifications (+ audiences, reads, read states; they point at removed documents)
+--                             Notifications (+ audiences, reads, read states; they point at removed documents) and Announcements (+ targets)
 --   Keeps by default, removes only on request (v_wipe)   Customers, Suppliers. Their outstanding amounts are computed from the
 --                  removed documents, so they read 0 afterwards.
 --   Puts back      the walk-in customer is never removed, not even with v_wipe = 'customers' (POS defaults to it and no API can
@@ -176,7 +176,9 @@ BEGIN
             ('6 System',    'Notifications',                     NULL,                 'truncate', 'remove all'),
             ('6 System',    'NotificationAudiences',             NULL,                 'truncate', 'remove all'),
             ('6 System',    'NotificationReads',                 NULL,                 'truncate', 'remove all'),
-            ('6 System',    'NotificationReadStates',            NULL,                 'truncate', 'remove all')
+            ('6 System',    'NotificationReadStates',            NULL,                 'truncate', 'remove all'),
+            ('6 System',    'Announcements',                     NULL,                 'truncate', 'remove all'),
+            ('6 System',    'AnnouncementTargets',               NULL,                 'truncate', 'remove all')
         ) AS v (area, name, keep_token, via, note)
         WHERE v.keep_token IS NULL OR v.keep_token <> ALL (v_kept);
         UPDATE pg_temp.sellora_reset_report SET action = CASE
