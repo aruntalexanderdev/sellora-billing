@@ -2,13 +2,14 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
+using Sellora.Domain.Notifications;
 using Sellora.Domain.Taxes;
 using Sellora.Infrastructure.Data;
 
 namespace Sellora.Infrastructure.Services;
 
 /// <summary>Tax components (BR1, BR6). Unique code and name per company and country.</summary>
-public class TaxComponentService(SelloraDbContext db, TimeProvider? time = null) : ITaxComponentService
+public class TaxComponentService(SelloraDbContext db, TimeProvider? time = null, INotificationPublisher? notifications = null) : ITaxComponentService
 {
     private const string CodeIndex = "IX_TaxComponents_CompanyId_CountryId_Code";
     private const string NameIndex = "UX_TaxComponents_Country_Name_Lower";
@@ -27,6 +28,7 @@ public class TaxComponentService(SelloraDbContext db, TimeProvider? time = null)
             IsActive = true, CreatedAt = (time ?? TimeProvider.System).GetUtcNow().UtcDateTime,
         };
         db.TaxComponents.Add(component);
+        await NotifyAsync(NotificationTypes.TaxComponentCreated, component, null, ct);
         await SaveAsync(ct);
         return component;
     }
@@ -60,14 +62,18 @@ public class TaxComponentService(SelloraDbContext db, TimeProvider? time = null)
             db.TaxComponents.Remove(component);
             await SaveAsync(ct);
             db.TaxComponents.Add(replacement);
+            await NotifyAsync(NotificationTypes.TaxComponentUpdated, replacement,
+                MasterNotifications.Changes(("code", component.Code, code), ("name", component.Name, name), ("kind", component.Kind.ToString(), input.Kind.ToString()), ("method", component.Method.ToString(), input.Method.ToString())), ct);
             await SaveAsync(ct);
             if (transaction is not null) await transaction.CommitAsync(ct);
             return replacement;
         }
 
+        var changes = MasterNotifications.Changes(("code", component.Code, code), ("name", component.Name, name), ("kind", component.Kind.ToString(), input.Kind.ToString()));
         component.Code = code;
         component.Name = name;
         component.Kind = input.Kind;
+        await NotifyAsync(NotificationTypes.TaxComponentUpdated, component, changes, ct);
         await SaveAsync(ct);
         return component;
     }
@@ -79,6 +85,7 @@ public class TaxComponentService(SelloraDbContext db, TimeProvider? time = null)
         if (component.IsActive != isActive)
         {
             component.IsActive = isActive;
+            await NotifyAsync(NotificationTypes.TaxComponentStatusChanged, component, MasterNotifications.Changes(("isActive", !isActive, isActive)), ct);
             await db.SaveChangesAsync(ct);
         }
         return component;
@@ -91,6 +98,10 @@ public class TaxComponentService(SelloraDbContext db, TimeProvider? time = null)
         || await db.PurchaseOrderLineTaxes.AnyAsync(r => r.TaxComponentId == id, ct)
         || await db.SalesReturnLineTaxes.AnyAsync(r => r.TaxComponentId == id, ct)
         || await db.PurchaseReturnLineTaxes.AnyAsync(r => r.TaxComponentId == id, ct);
+
+    private Task NotifyAsync(string type, TaxComponent c, List<object>? changes, CancellationToken ct) =>
+        MasterNotifications.PublishAsync(notifications, type, MasterNotifications.Tax, NotificationDocumentTypes.TaxComponent, c.Id, c.Code,
+            new { code = c.Code, name = c.Name, kind = c.Kind.ToString(), method = c.Method.ToString(), isActive = c.IsActive, changes }, ct);
 
     private static void ValidateEnums(TaxComponentKind kind, TaxCalculationMethod method)
     {

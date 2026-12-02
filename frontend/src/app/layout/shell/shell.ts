@@ -10,6 +10,7 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
 import { problemMessage, toProblem } from '../../core/http/api-errors';
 import { NAV_DEF, filterNav } from './nav-def';
 import type { SidebarNavGroup } from '../sidebar/sidebar.types';
+import { openPushLinkOnce } from '../../features/notifications/push/push-link';
 
 const SIDEBAR_STORAGE_KEY = 'sellora.sidebarOpen';
 const DESKTOP_BREAKPOINT = 900;
@@ -77,6 +78,8 @@ export class Shell {
       return component?.hasUnsavedChanges?.() ?? false;
     });
     inject(DestroyRef).onDestroy(unregister);
+    // N5: a push notification click lands on /?notification=<id>; open it through the normal flow.
+    openPushLinkOnce();
   }
 
   switchBranch(branchId: string): void {
@@ -87,7 +90,7 @@ export class Shell {
     if (companyId === this.context.company()?.id) return;
     if (!(await this.context.confirmDiscardIfDirty())) return;
     this.context.switchCompany(companyId).subscribe({
-      error: (err: unknown) => this.toast.show(problemMessage(toProblem(err))),
+      error: (err: unknown) => this.toast.error(problemMessage(toProblem(err))),
     });
   }
 

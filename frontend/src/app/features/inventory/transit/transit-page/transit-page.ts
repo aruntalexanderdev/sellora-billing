@@ -101,7 +101,7 @@ export class TransitPage implements OnInit {
       },
       error: (err) => {
         this.arrivingId.set(null);
-        this.toast.show(problemMessage(toProblem(err)));
+        this.toast.error(problemMessage(toProblem(err)));
       },
     });
   }

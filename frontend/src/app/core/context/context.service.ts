@@ -211,7 +211,7 @@ export class ContextService {
         else this.clearPreference(user);
       }
       this.setStatus('ready');
-      this.toast.show('Could not switch branch. You are still working in the previous one.');
+      this.toast.error('Could not switch branch. You are still working in the previous one.');
       return false;
     }
 

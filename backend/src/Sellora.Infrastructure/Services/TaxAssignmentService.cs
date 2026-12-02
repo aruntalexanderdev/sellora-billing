@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
+using Sellora.Domain.Notifications;
 using Sellora.Domain.Taxes;
 using Sellora.Infrastructure.Data;
 
@@ -12,7 +13,7 @@ namespace Sellora.Infrastructure.Services;
 /// Tax assignments (BR7, BR10). One row per (scope target, country). Every write runs in a transaction under the per-company advisory lock
 /// <c>sellora:tax-assign:&lt;company&gt;</c> and re-syncs <c>Products.TaxId</c> (D3) for the products it affects when the country is the company's.
 /// </summary>
-public class TaxAssignmentService(SelloraDbContext db, TimeProvider? time = null) : ITaxAssignmentService
+public class TaxAssignmentService(SelloraDbContext db, TimeProvider? time = null, INotificationPublisher? notifications = null) : ITaxAssignmentService
 {
     private TimeProvider Clock => time ?? TimeProvider.System;
 
@@ -32,6 +33,7 @@ public class TaxAssignmentService(SelloraDbContext db, TimeProvider? time = null
         if (purchase is { } purchaseId) await EnsureAssignableAsync(purchaseId, input.CountryId, existing?.PurchaseTaxProfileId, "purchaseProfileId", ct);
 
         var now = Clock.GetUtcNow().UtcDateTime;
+        var previous = existing is null ? null : new { Sales = (Guid?)existing.SalesTaxProfileId, Purchase = existing.PurchaseTaxProfileId };
         if (existing is null)
         {
             existing = new TaxAssignment
@@ -46,6 +48,10 @@ public class TaxAssignmentService(SelloraDbContext db, TimeProvider? time = null
             existing.SalesTaxProfileId = input.SalesProfileId;
             existing.PurchaseTaxProfileId = purchase;
             existing.UpdatedAt = now;
+        }
+        if (previous is null || previous.Sales != input.SalesProfileId || previous.Purchase != purchase)
+        {
+            await NotifyAssignmentAsync(existing, previous is null ? "created" : "changed", previous?.Sales, previous?.Purchase, ct);
         }
         await SaveAsync(ct);
 
@@ -67,6 +73,7 @@ public class TaxAssignmentService(SelloraDbContext db, TimeProvider? time = null
         }
 
         db.TaxAssignments.Remove(assignment);
+        await NotifyAssignmentAsync(assignment, "removed", assignment.SalesTaxProfileId, assignment.PurchaseTaxProfileId, ct);
         await db.SaveChangesAsync(ct);
         await SyncMirrorAsync(assignment.CountryId, ScopeFilter(assignment.Scope, assignment.CategoryId, assignment.SubcategoryId, assignment.ProductId), ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
@@ -111,10 +118,53 @@ public class TaxAssignmentService(SelloraDbContext db, TimeProvider? time = null
         }
 
         db.TaxAssignments.RemoveRange(redundant);
+        await NotifyClearedAsync(countryId, redundant, ct);
         await db.SaveChangesAsync(ct);
         await SyncMirrorAsync(countryId, null, ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return redundant.Count;
+    }
+
+    // ------------------------------------------------------------------ notifications
+
+    // Product / category tax mapping changes (company-wide FYI, Tax.View or Tax.Manage holders).
+    private async Task NotifyAssignmentAsync(TaxAssignment a, string change, Guid? oldSales, Guid? oldPurchase, CancellationToken ct)
+    {
+        if (notifications is null) return;
+        var ids = new[] { a.SalesTaxProfileId, a.PurchaseTaxProfileId, oldSales, oldPurchase }.Where(i => i.HasValue).Select(i => i!.Value).Distinct().ToList();
+        var names = await db.TaxProfiles.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+        string? Name(Guid? id) => id is { } i && names.TryGetValue(i, out var n) ? n : null;
+
+        var (documentType, documentId, targetName) = a.Scope switch
+        {
+            TaxScope.Product => (NotificationDocumentTypes.Product, a.ProductId, await db.Products.AsNoTracking().Where(p => p.Id == a.ProductId).Select(p => p.Name).FirstOrDefaultAsync(ct)),
+            TaxScope.Category => (NotificationDocumentTypes.ProductCategory, a.CategoryId, await db.ProductCategories.AsNoTracking().Where(c => c.Id == a.CategoryId).Select(c => c.Name).FirstOrDefaultAsync(ct)),
+            TaxScope.Subcategory => (NotificationDocumentTypes.ProductCategory, a.CategoryId, await db.ProductSubcategories.AsNoTracking().Where(s => s.Id == a.SubcategoryId).Select(s => s.Name).FirstOrDefaultAsync(ct)),
+            _ => (NotificationDocumentTypes.TaxProfile, (Guid?)null, (string?)null),
+        };
+        await MasterNotifications.PublishAsync(notifications, NotificationTypes.TaxAssignmentChanged, MasterNotifications.Tax, documentType, documentId, targetName,
+            new
+            {
+                change, scope = a.Scope.ToString(), targetName, countryId = a.CountryId,
+                salesProfile = new { id = a.SalesTaxProfileId, name = Name(a.SalesTaxProfileId), old = Name(oldSales) },
+                purchaseProfile = new { id = a.PurchaseTaxProfileId, name = Name(a.PurchaseTaxProfileId), old = Name(oldPurchase) },
+            }, ct);
+    }
+
+    // NT-D50 / DQ4: removing redundant product overrides is ONE grouped item (items capped at 2,000, count is the true total).
+    private async Task NotifyClearedAsync(Guid countryId, List<TaxAssignment> removed, CancellationToken ct)
+    {
+        if (notifications is null) return;
+        var productIds = removed.Where(r => r.ProductId != null).Select(r => r.ProductId!.Value).Distinct().Take(2000).ToList();
+        var names = new Dictionary<Guid, string>();
+        foreach (var chunk in productIds.Chunk(1000))
+        {
+            foreach (var p in await db.Products.AsNoTracking().Where(x => chunk.Contains(x.Id)).Select(x => new { x.Id, x.Name }).ToListAsync(ct)) names[p.Id] = p.Name;
+        }
+        var items = removed.Where(r => r.ProductId != null).Take(2000)
+            .Select(r => new { productId = r.ProductId, productName = names.GetValueOrDefault(r.ProductId!.Value), salesProfileId = r.SalesTaxProfileId, purchaseProfileId = r.PurchaseTaxProfileId }).ToList();
+        await MasterNotifications.PublishAsync(notifications, NotificationTypes.TaxAssignmentOverridesCleared, MasterNotifications.Tax, NotificationDocumentTypes.TaxProfile, null, null,
+            new { countryId, count = removed.Count, items }, ct);
     }
 
     // ------------------------------------------------------------------ helpers

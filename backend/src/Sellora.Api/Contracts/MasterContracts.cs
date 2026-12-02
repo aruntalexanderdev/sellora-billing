@@ -35,7 +35,8 @@ public record BusinessSettingsDto(
     // ProductsWithoutHsnCount is read-only: active products under a GST-taxable profile with no HSN of their own or their subcategory's (null when the company has no country).
     DateOnly? HsnRequiredFrom = null, int? ProductsWithoutHsnCount = null,
     bool TransferApprovalSeparationOfDuties = true,
-    decimal? TransferRequesterApprovalThreshold = null // FI-D48: null = two-level approval off
+    decimal? TransferRequesterApprovalThreshold = null, // FI-D48: null = two-level approval off
+    int NotificationRetentionDays = 90 // Notifications N4 (NT-D31/D49): days a notification stays visible, 7-365
 );
 
 /// <summary>The settings PUT is a full replace for the nullable fields marked below: an omitted <c>maxBillDiscountPercent</c> clears the cap and an omitted
@@ -63,7 +64,8 @@ public record UpdateBusinessSettingsRequest(
     bool? TransferApprovalSeparationOfDuties = null, // omitted = unchanged; pending requests keep their submit-time snapshot
     // FI-D48: omitted/null = unchanged (an old client must not switch the control off); ClearTransferRequesterApprovalThreshold = true turns it off.
     [Range(typeof(decimal), "0", "9999999999999999.99", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] decimal? TransferRequesterApprovalThreshold = null,
-    bool? ClearTransferRequesterApprovalThreshold = null
+    bool? ClearTransferRequesterApprovalThreshold = null,
+    int? NotificationRetentionDays = null // Notifications N4 (NT-D49): 7-365; omitted/null = unchanged (an old client must not reset it)
 );
 
 public record SetActiveRequest(bool IsActive);

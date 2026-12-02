@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
+using Sellora.Domain.Notifications;
 using Sellora.Domain.Payments;
 using Sellora.Domain.Purchasing;
 using Sellora.Domain.Taxes;
@@ -8,9 +9,27 @@ using Sellora.Infrastructure.Data;
 
 namespace Sellora.Infrastructure.Services;
 
-public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeRateService, IEffectivePermissionService? permissions = null, ITaxResolver? taxResolver = null) : IPurchaseService
+public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeRateService, IEffectivePermissionService? permissions = null, ITaxResolver? taxResolver = null,
+    INotificationPublisher? notifications = null) : IPurchaseService
 {
     private readonly ITaxResolver resolver = taxResolver ?? new TaxResolver(db);
+
+    // Notifications (BR7, NT-D36, NT-D52): purchase items go to Purchase.View holders at the purchase's branch. Payloads carry document / payment amounts
+    // and never unit or average cost; Pay / Refund / Return events are also visible to holders of that action's permission.
+    private Task NotifyPurchaseAsync(string type, PurchaseOrder purchase, string[] permissions, object payload, bool warning, CancellationToken ct) =>
+        notifications.PublishEventAsync(NotificationHooks.Fyi(type, NotificationCategories.Purchase, permissions, [purchase.BranchId], purchase.BranchId,
+            new NotificationDocument(NotificationDocumentTypes.Purchase, purchase.Id, purchase.PurchaseNo), payload, warning: warning), ct);
+
+    private static object PaymentInfo(PurchaseOrder purchase, string currencyCode, decimal amount, string? reason = null) => new
+    {
+        purchaseNo = purchase.PurchaseNo,
+        currencyCode,
+        amount,
+        paidAmount = purchase.OriginalPaidAmount,
+        dueAmount = purchase.OriginalDueAmount,
+        paymentStatus = purchase.PaymentStatus.ToString(),
+        reason,
+    };
 
     public async Task<PurchaseOrder> CreatePurchaseAsync(CreatePurchaseInput input, Guid createdByUserId, CancellationToken ct = default)
     {
@@ -169,6 +188,8 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         }
 
         db.PurchaseOrders.Add(purchase);
+        await NotifyPurchaseAsync(NotificationTypes.PurchaseCreated, purchase, ["Purchase.View"],
+            new { purchaseNo = purchase.PurchaseNo, supplierName = supplier.Name, currencyCode = transactionCurrency.Code, grandTotal = purchase.OriginalGrandTotal, paidAmount = purchase.OriginalPaidAmount, lineCount = purchase.Lines.Count }, false, ct);
         Idempotency.Record(db, createdByUserId, Idempotency.Purchase, input.IdempotencyKey, purchase.Id);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
@@ -189,8 +210,10 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
 
         BranchRules.EnsureCanAccessDocument(db, purchase.BranchId);
 
+        var changed = purchase.SupplierInvoiceNumber != input.SupplierInvoiceNumber || purchase.Notes != input.Notes;
         purchase.SupplierInvoiceNumber = input.SupplierInvoiceNumber;
         purchase.Notes = input.Notes;
+        if (changed) await NotifyPurchaseAsync(NotificationTypes.PurchaseEdited, purchase, ["Purchase.View"], new { purchaseNo = purchase.PurchaseNo }, false, ct);
 
         await db.SaveChangesAsync(ct);
         return purchase;
@@ -238,6 +261,8 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         var basePrecision = (await db.GetCurrentCompanySettingsAsync(ct)).BaseCurrencyDecimalPrecision;
 
         RecordPayment(purchase, amount, input.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow), paidByUserId, input.AccountId, precision, basePrecision);
+        await NotifyPurchaseAsync(purchase.PaymentStatus == PaymentStatus.Paid ? NotificationTypes.PurchasePaymentPaid : NotificationTypes.PurchasePaymentPartial,
+            purchase, ["Purchase.View", "Purchase.Pay"], PaymentInfo(purchase, currency.Code, amount), false, ct);
 
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
@@ -363,6 +388,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         ValidateRefund(purchase, currency, input.Amount, input.ExpectedRefundable);
         RecordEntry(purchase, PaymentEntryKind.Refund, input.Amount, input.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow),
             userId, input.AccountId, input.Reason, null, input.PurchaseReturnId, currency.DecimalPrecision, basePrecision);
+        await NotifyPurchaseAsync(NotificationTypes.PurchaseRefund, purchase, ["Purchase.View", "Purchase.Refund"], PaymentInfo(purchase, currency.Code, input.Amount, input.Reason), false, ct);
 
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
@@ -423,6 +449,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         var accountId = await db.FinancialTransactions.Where(t => t.PurchasePaymentId == payment.Id).Select(t => t.AccountId).SingleOrDefaultAsync(ct);
         RecordEntry(purchase, PaymentEntryKind.Reversal, payment.Amount, payment.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow),
             userId, accountId, input.Reason, payment.Id, null, currency.DecimalPrecision, basePrecision, reversedBaseAmount: payment.BaseAmount);
+        await NotifyPurchaseAsync(NotificationTypes.PurchasePaymentReversed, purchase, ["Purchase.View", "Purchase.Pay"], PaymentInfo(purchase, currency.Code, payment.Amount, input.Reason), true, ct);
 
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
@@ -673,7 +700,10 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
             ValidateRefund(purchase, currency, refund.Amount, null);
             RecordEntry(purchase, PaymentEntryKind.Refund, refund.Amount, refund.PaymentMethod, input.ReturnDate,
                 userId, refund.AccountId, refund.Reason, null, purchaseReturn.Id, currency.DecimalPrecision, basePrecision);
+            await NotifyPurchaseAsync(NotificationTypes.PurchaseRefund, purchase, ["Purchase.View", "Purchase.Refund"], PaymentInfo(purchase, currency.Code, refund.Amount, refund.Reason), false, ct);
         }
+        await NotifyPurchaseAsync(NotificationTypes.PurchaseReturn, purchase, ["Purchase.View", "Purchase.Return"],
+            new { purchaseNo = purchase.PurchaseNo, returnNo = purchaseReturn.ReturnNo, returnId = purchaseReturn.Id, currencyCode = currency.Code, total = purchaseReturn.OriginalTotal }, false, ct);
 
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
@@ -748,6 +778,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         purchase.Status = PurchaseStatus.Cancelled;
         purchase.CancelledAt = DateTimeOffset.UtcNow;
         purchase.CancelledByUserId = cancelledByUserId;
+        await NotifyPurchaseAsync(NotificationTypes.PurchaseCancelled, purchase, ["Purchase.View"], new { purchaseNo = purchase.PurchaseNo }, true, ct);
 
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);

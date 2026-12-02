@@ -25,7 +25,26 @@ public static class DependencyInjection
         services.AddScoped<IMembershipContext>(sp => sp.GetRequiredService<MembershipContext>());
         services.AddMemoryCache(o => o.SizeLimit = 10_000);
         services.AddScoped<IEffectivePermissionService, EffectivePermissionService>();
-        services.AddDbContext<SelloraDbContext>(options => options.UseNpgsql(connectionString));
+        // Notifications N1: the publisher stages rows in the caller's unit of work; the access/read services serve the bell. (Hub, commit interceptor, dispatch: N2.)
+        services.AddScoped<INotificationAccessService, NotificationAccessService>();
+        services.AddScoped<INotificationPublisher, NotificationPublisher>();
+        services.AddScoped<INotificationService, NotificationService>();
+        services.AddScoped<IAnnouncementService, AnnouncementService>();
+        // Notifications N2: the commit interceptor (one per scope) posts company ids to the singleton queue after commit; the API's hosted dispatch service reads it.
+        services.AddSingleton<NotificationSignalQueue>();
+        services.AddSingleton<INotificationSignal>(sp => sp.GetRequiredService<NotificationSignalQueue>());
+        services.AddScoped<NotificationCommitInterceptor>();
+        // Notifications N4: cleanup / scheduled-announcement release (run by the API's hosted NotificationMaintenanceService) and the request poke throttle.
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<NotificationMaintenancePoke>();
+        // Notifications N5: Web Push. Subscriptions are own-user CRUD; the singleton dispatcher is driven by the API's hosted dispatch service (IPushSender: Program.cs).
+        services.Configure<PushOptions>(configuration.GetSection(PushOptions.SectionName));
+        services.AddScoped<IPushSubscriptionService, PushSubscriptionService>();
+        services.AddSingleton<INotificationPushDispatcher, NotificationPushDispatcher>();
+        services.AddSingleton<NotificationMaintenanceJob>();
+        services.AddDbContext<SelloraDbContext>((sp, options) => options
+            .UseNpgsql(connectionString)
+            .AddInterceptors(sp.GetRequiredService<NotificationCommitInterceptor>()));
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.AddScoped<IPasswordHasher, PasswordHasher>();

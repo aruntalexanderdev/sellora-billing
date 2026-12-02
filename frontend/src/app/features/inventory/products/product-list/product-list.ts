@@ -1,3 +1,4 @@
+import { problemMessage, toProblem } from '../../../../core/http/api-errors';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { UiDataTable } from '../../../../shared/ui/data-table/data-table';
@@ -136,7 +137,7 @@ export class ProductList implements OnInit {
             if (this.items().length === 1 && this.page() > 1) this.page.update((n) => n - 1);
             this.load();
           },
-          error: (err) => this.toast.show(problemText(err, 'Could not delete this product.')),
+          error: (err) => this.toast.error(problemText(err, 'Could not delete this product.')),
         });
       });
   }
@@ -159,7 +160,7 @@ export class ProductList implements OnInit {
             this.toast.show(`${p.name} ${disabling ? 'deactivated' : 'activated'}.`);
             this.load();
           },
-          error: (err) => this.toast.show(err.error?.title ?? 'Could not update this product.'),
+          error: (err) => this.toast.error(problemMessage(toProblem(err), 'Could not update this product.')),
         });
       });
   }

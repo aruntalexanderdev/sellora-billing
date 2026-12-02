@@ -1,3 +1,4 @@
+import { problemMessage, toProblem } from '../../../../core/http/api-errors';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -77,7 +78,7 @@ export class AccountList implements OnInit {
             this.toast.show(`${a.name} ${disabling ? 'deactivated' : 'activated'}.`);
             this.load();
           },
-          error: (err: HttpErrorResponse) => this.toast.show(err.error?.title ?? 'Could not update this account.'),
+          error: (err: HttpErrorResponse) => this.toast.error(problemMessage(toProblem(err), 'Could not update this account.')),
         });
       });
   }

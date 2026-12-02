@@ -20,6 +20,8 @@ public class IgnoreQueryFiltersBypassTests
         "VehicleTripsController.cs",
         // FI-D58: a send-back joins the outbound and return shipments of two branches; the warehouse / branch location visibility is the scope.
         "SendBacksController.cs",
+        // Notifications N1: the deep-link check reads the target document of another branch than the working one; access to it is checked explicitly (IBranchContext.CanAccess).
+        "NotificationService.cs",
     ];
 
     // Phase 5: auth/middleware read assignments/branches before a company context exists; they bypass "Company" with explicit CompanyId predicates.
@@ -28,7 +30,11 @@ public class IgnoreQueryFiltersBypassTests
 
     // Phase 6: platform sessions carry no company context; PlatformService reads company-owned rows with explicit CompanyId grouping/predicates.
     // Phase 7: platform reference-data endpoints (units/currencies) read in-use flags across every company's BusinessSettings; CurrencyService refuses deactivating any company's base currency.
-    private static readonly string[] PlatformBypass = ["PlatformService.cs", "PlatformReferenceDataController.cs", "CurrencyService.cs"];
+    private static readonly string[] PlatformBypass = ["PlatformService.cs", "PlatformReferenceDataController.cs", "CurrencyService.cs",
+        // Notifications N4: the cleanup / scheduled-release job is a platform job across every company (no request, no company context); it names only the Company filter.
+        "NotificationMaintenance.cs",
+        // Notifications N5: a browser push endpoint belongs to one user in one company; registering it deletes the same endpoint's rows of other companies (names only the Company filter; deletes only).
+        "PushSubscriptionService.cs"];
 
     private static string SrcRoot()
     {

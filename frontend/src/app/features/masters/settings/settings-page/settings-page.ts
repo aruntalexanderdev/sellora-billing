@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { GeoSelect } from '../../../../shared/geo/geo-select';
 import type { GeoStoredLink } from '../../../../shared/geo/geo.models';
 import { UiButton } from '../../../../shared/ui/button/button';
@@ -12,6 +12,14 @@ import type { CurrencyItem } from '../../../administration/currencies/currencies
 import type { ApiProblem } from '../../../../core/auth/auth.models';
 import type { ReceiptPostingMode, UpdateBusinessSettingsRequest } from '../settings.models';
 import type { HasUnsavedChanges } from '../../../../core/unsaved-changes.guard';
+
+export const DEFAULT_NOTIFICATION_RETENTION_DAYS = 90;
+
+/** Whole numbers only (NT-D49); empty is handled by `required`. */
+function integerValidator(c: AbstractControl): ValidationErrors | null {
+  const v = c.value;
+  return v === null || v === '' || Number.isInteger(Number(v)) ? null : { integer: true };
+}
 
 @Component({
   selector: 'app-settings-page',
@@ -47,6 +55,7 @@ export class SettingsPage implements OnInit, HasUnsavedChanges {
     hsnRequiredFrom: [''],
     transferApprovalSeparationOfDuties: [true],
     transferRequesterApprovalThreshold: [null as number | null, [Validators.min(0)]],
+    notificationRetentionDays: [DEFAULT_NOTIFICATION_RETENTION_DAYS as number | null, [Validators.required, Validators.min(7), Validators.max(365), integerValidator]],
   });
 
   /** Products without HSN (read-only, from the server); null = unknown. */
@@ -100,6 +109,7 @@ export class SettingsPage implements OnInit, HasUnsavedChanges {
           hsnRequiredFrom: s.hsnRequiredFrom ?? '',
           transferApprovalSeparationOfDuties: s.transferApprovalSeparationOfDuties ?? true,
           transferRequesterApprovalThreshold: s.transferRequesterApprovalThreshold ?? null,
+          notificationRetentionDays: s.notificationRetentionDays ?? DEFAULT_NOTIFICATION_RETENTION_DAYS,
         });
         this.hsnDate.set(s.hsnRequiredFrom ?? '');
         this.productsWithoutHsnCount.set(s.productsWithoutHsnCount ?? null);
@@ -116,8 +126,8 @@ export class SettingsPage implements OnInit, HasUnsavedChanges {
   buildRequest() {
     const v = this.form.getRawValue();
     // maxBillDiscountPercent is always posted: empty clears the cap (T15).
-    const { hsnRequiredFrom, transferRequesterApprovalThreshold, ...rest } = v;
-    const request: UpdateBusinessSettingsRequest = { ...rest, countryId: v.countryId || null, stateId: v.countryId ? v.stateId || null : null, maxBillDiscountPercent: v.maxBillDiscountPercent ?? null };
+    const { hsnRequiredFrom, transferRequesterApprovalThreshold, notificationRetentionDays, ...rest } = v;
+    const request: UpdateBusinessSettingsRequest = { ...rest, countryId: v.countryId || null, stateId: v.countryId ? v.stateId || null : null, maxBillDiscountPercent: v.maxBillDiscountPercent ?? null, notificationRetentionDays: Number(notificationRetentionDays) };
     // T34: omitted = unchanged; a cleared date is sent as clearHsnRequiredFrom.
     if (hsnRequiredFrom) request.hsnRequiredFrom = hsnRequiredFrom;
     else if (this.hsnCleared()) request.clearHsnRequiredFrom = true;

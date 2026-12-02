@@ -152,3 +152,53 @@ describe('SettingsPage tax and discount fields (TP-1)', () => {
     expect(el.textContent).toContain('Must be between 0 and 100.');
   });
 });
+
+describe('SettingsPage notification retention (NT-D31/NT-D49)', () => {
+  const days = (v: unknown) => {
+    const r = render(settings());
+    r.fixture.componentInstance.form.controls.notificationRetentionDays.setValue(v as number);
+    return r;
+  };
+
+  it('loads the value, defaulting to 90 when the server omits it', () => {
+    const { fixture, el } = render(settings({ notificationRetentionDays: 30 }));
+    expect((el.querySelector('[data-testid="notification-retention-days"]') as HTMLInputElement).value).toBe('30');
+    TestBed.resetTestingModule();
+    const missing = render(settings());
+    expect(missing.fixture.componentInstance.form.controls.notificationRetentionDays.value).toBe(90);
+    void fixture;
+  });
+
+  it('accepts 7 and 365, rejects 6, 366 and non-integers', () => {
+    for (const [v, ok] of [[7, true], [365, true], [6, false], [366, false], [10.5, false], [null, false]] as const) {
+      TestBed.resetTestingModule();
+      expect(days(v).fixture.componentInstance.form.controls.notificationRetentionDays.valid, `${v}`).toBe(ok);
+    }
+  });
+
+  it('does not call the API with an invalid value', () => {
+    const { fixture, update } = days(6);
+    fixture.componentInstance.submit();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('sends the value on save', () => {
+    const { fixture, update } = days(45);
+    fixture.componentInstance.submit();
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ notificationRetentionDays: 45 }));
+  });
+
+  it('maps a 400 on notificationRetentionDays onto the control', () => {
+    const err = new HttpErrorResponse({ status: 400, error: { title: 'x', errors: { NotificationRetentionDays: ['Must be between 7 and 365.'] } } });
+    const { fixture, el } = render(settings(), vi.fn(() => throwError(() => err)));
+    fixture.componentInstance.submit();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.form.controls.notificationRetentionDays.errors?.['server']).toBe('Must be between 7 and 365.');
+    expect(el.textContent).toContain('Must be between 7 and 365.');
+  });
+
+  it('is read-only without Masters.Edit', () => {
+    const { fixture } = render(settings(), undefined, false);
+    expect(fixture.componentInstance.form.controls.notificationRetentionDays.disabled).toBe(true);
+  });
+});

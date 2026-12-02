@@ -1,3 +1,4 @@
+import { problemMessage, toProblem } from '../../../core/http/api-errors';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -125,7 +126,7 @@ export class ProductCategories implements OnInit {
             this.toast.show(`${name} ${isActive ? 'deactivated' : 'activated'}.`);
             this.load();
           },
-          error: (err: HttpErrorResponse) => this.toast.show(err.error?.title ?? 'Could not update status.'),
+          error: (err: HttpErrorResponse) => this.toast.error(problemMessage(toProblem(err), 'Could not update status.')),
         });
       });
   }

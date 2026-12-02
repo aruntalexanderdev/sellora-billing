@@ -4,6 +4,7 @@ import { Observable, finalize, from, map, shareReplay, switchMap, tap } from 'rx
 import { environment } from '../../../environments/environment';
 import { Router } from '@angular/router';
 import { ContextService, HARD_NAVIGATE } from '../context/context.service';
+import { WebPushService } from '../../features/notifications/push/web-push.service';
 import type { AuthResponse, AuthenticatedUser, LoginRequest } from './auth.models';
 
 export const AUTH_STORAGE_KEY = 'sellora.auth';
@@ -110,6 +111,11 @@ export class AuthService {
 
   logout(): void {
     const refreshToken = this.session()?.refreshToken;
+    try {
+      this.injector.get(WebPushService).signOutCleanup(); // needs the bearer token, so before the session is cleared
+    } catch {
+      // best effort
+    }
     this.session.set(null);
     try {
       localStorage.removeItem(AUTH_STORAGE_KEY);

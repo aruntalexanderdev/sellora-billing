@@ -34,6 +34,7 @@ export const NAV_DEF: NavGroupDef[] = [
       // User access (branch allocations, roles) is a tab inside a user: /administration/users/:id/access.
       { label: 'Users', routerLink: '/administration/users', permission: ['Users.View', 'Branch.Users.View'] },
       { label: 'Roles & Permissions', routerLink: '/administration/roles', permission: ['Roles.View', 'Branch.Roles.View'] },
+      { label: 'Announcements', routerLink: '/administration/announcements', permission: 'Notifications.Announce' },
       { label: 'Permissions', routerLink: '/administration/permissions', permission: 'Permissions.View' },
       { label: 'Units', routerLink: '/administration/units', permission: 'Masters.View' },
       { label: 'Currencies', routerLink: '/administration/currencies', permission: 'Masters.View' },

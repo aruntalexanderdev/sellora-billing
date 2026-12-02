@@ -28,12 +28,20 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
     public DbSet<UserRoleAssignment> UserRoleAssignments => Set<UserRoleAssignment>();
     public DbSet<UserBranchAssignment> UserBranchAssignments => Set<UserBranchAssignment>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<NotificationAudience> NotificationAudiences => Set<NotificationAudience>();
+    public DbSet<NotificationRead> NotificationReads => Set<NotificationRead>();
+    public DbSet<NotificationReadState> NotificationReadStates => Set<NotificationReadState>();
+    public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
+    public DbSet<Announcement> Announcements => Set<Announcement>();
+    public DbSet<AnnouncementTarget> AnnouncementTargets => Set<AnnouncementTarget>();
 
     // Phase 6: governance tables are company-owned (filtered); platform tables are not (no company context in a platform session).
     public DbSet<CompanyGovernanceMember> CompanyGovernanceMembers => Set<CompanyGovernanceMember>();
     public DbSet<GovernancePermission> GovernancePermissions => Set<GovernancePermission>();
     public DbSet<GovernanceMemberPermission> GovernanceMemberPermissions => Set<GovernanceMemberPermission>();
     public DbSet<PlatformAdministrator> PlatformAdministrators => Set<PlatformAdministrator>();
+    public DbSet<MaintenanceJobRun> MaintenanceJobRuns => Set<MaintenanceJobRun>();
     public DbSet<PlatformAuditEvent> PlatformAuditEvents => Set<PlatformAuditEvent>();
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<StockLocation> StockLocations => Set<StockLocation>();

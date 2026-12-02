@@ -1,0 +1,91 @@
+<div class="page-head">
+  <div>
+    <h1>New announcement</h1>
+    <p>Plain text only. Recipients see it in their bell under Announcements. It cannot be edited after sending; recall and resend instead.</p>
+  </div>
+</div>
+
+<div class="form-card">
+  @if (serverError()) {
+    <div class="server-error" role="alert">{{ serverError() }}</div>
+  }
+
+  <form [formGroup]="form" (ngSubmit)="submit()">
+    <label class="field-label" for="ann-title">Title</label>
+    <input id="ann-title" type="text" formControlName="title" class="field-input" [attr.maxlength]="null" />
+    @let t = form.controls.title;
+    @if (t.touched && t.errors?.['required']) { <div class="field-error">Enter a title.</div> }
+    @if (t.errors?.['maxlength']) { <div class="field-error">Title must be at most {{ titleMax }} characters.</div> }
+    @if (t.errors?.['html']) { <div class="field-error">{{ htmlMessage }}</div> }
+    @if (t.errors?.['server']) { <div class="field-error">{{ t.errors?.['server'] }}</div> }
+
+    <label class="field-label" for="ann-message" style="margin-top: 16px">Message</label>
+    <textarea id="ann-message" rows="5" formControlName="message" class="field-input"></textarea>
+    <div class="hint">{{ messageLength() }} / {{ messageMax }}</div>
+    @let m = form.controls.message;
+    @if (m.touched && m.errors?.['required']) { <div class="field-error">Enter a message.</div> }
+    @if (m.errors?.['maxlength']) { <div class="field-error">Message must be at most {{ messageMax }} characters.</div> }
+    @if (m.errors?.['html']) { <div class="field-error">{{ htmlMessage }}</div> }
+    @if (m.errors?.['server']) { <div class="field-error">{{ m.errors?.['server'] }}</div> }
+
+    <label class="field-label" for="ann-priority" style="margin-top: 16px">Priority</label>
+    <select id="ann-priority" formControlName="priority" class="field-input">
+      <option value="Info">Info</option>
+      <option value="Warning">Warning (highlighted in amber)</option>
+    </select>
+    @if (form.controls.priority.errors?.['server']) { <div class="field-error">{{ form.controls.priority.errors?.['server'] }}</div> }
+
+    <fieldset class="targets" style="margin-top: 16px; border: 0; padding: 0">
+      <legend class="field-label">Branches</legend>
+      @for (b of branches(); track b.id) {
+        <label style="display: block">
+          <input type="checkbox" [checked]="selectedBranchIds().includes(b.id)" (change)="toggleBranch(b.id, $any($event.target).checked)" />
+          {{ b.name }} ({{ b.code }})
+        </label>
+      }
+      @if (form.controls.branchIds.errors?.['server']) { <div class="field-error">{{ form.controls.branchIds.errors?.['server'] }}</div> }
+    </fieldset>
+
+    <fieldset class="targets" style="margin-top: 16px; border: 0; padding: 0">
+      <legend class="field-label">Roles</legend>
+      @for (r of roles(); track r.id) {
+        <label style="display: block">
+          <input type="checkbox" [checked]="selectedRoleIds().includes(r.id)" (change)="toggleRole(r.id, $any($event.target).checked)" />
+          {{ r.name }}
+        </label>
+      } @empty {
+        <div class="hint">No roles available to target.</div>
+      }
+      @if (form.controls.roleIds.errors?.['server']) { <div class="field-error">{{ form.controls.roleIds.errors?.['server'] }}</div> }
+    </fieldset>
+    <div class="hint">Branches and roles together reach only users holding that role at that branch. Roles alone reach the role everywhere.</div>
+
+    <div class="reach" role="status" aria-live="polite" data-testid="reach" style="margin-top: 12px; font-weight: 600">
+      {{ previewLoading() ? 'Checking who will receive this...' : previewError() ?? reach() }}
+    </div>
+
+    <div class="grid-2" style="margin-top: 16px">
+      <div>
+        <label class="field-label" for="ann-schedule">Send at (optional)</label>
+        <input id="ann-schedule" type="datetime-local" formControlName="scheduledAt" class="field-input" />
+        <div class="hint">Leave empty to send now.</div>
+        @let s = form.controls.scheduledAt;
+        @if (s.errors?.['past']) { <div class="field-error">Choose a time in the future.</div> }
+        @if (s.errors?.['server']) { <div class="field-error">{{ s.errors?.['server'] }}</div> }
+      </div>
+      <div>
+        <label class="field-label" for="ann-expiry">Expires at (optional)</label>
+        <input id="ann-expiry" type="datetime-local" formControlName="expiresAt" class="field-input" />
+        @let e = form.controls.expiresAt;
+        @if (e.errors?.['beforeSchedule']) { <div class="field-error">Expiry must be after the send time.</div> }
+        @if (e.errors?.['server']) { <div class="field-error">{{ e.errors?.['server'] }}</div> }
+      </div>
+    </div>
+
+    <div class="actions">
+      <ui-button type="submit" variant="primary" [disabled]="!canSend" [disabledReason]="sendBlockedReason()">{{ saving() ? 'Sending...' : form.controls.scheduledAt.value ? 'Schedule' : 'Send' }}</ui-button>
+      <a routerLink="/administration/announcements" class="cancel-link">Cancel</a>
+      @if (sendBlockedReason(); as why) { <span class="hint" data-testid="blocked-reason">{{ why }}</span> }
+    </div>
+  </form>
+</div>

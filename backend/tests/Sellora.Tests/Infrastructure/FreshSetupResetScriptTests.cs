@@ -15,7 +15,7 @@ public partial class FreshSetupResetScriptTests
     private static readonly string[] NeverEmptied =
     [
         "AuditEvents", "Branches", "BusinessSettings", "Companies", "CompanyGovernanceMembers", "Countries", "Currencies", "DocumentSequences",
-        "ExchangeRates", "GovernanceMemberPermissions", "GovernancePermissions", "Permissions", "PlatformAdministrators", "PlatformAuditEvents",
+        "ExchangeRates", "GovernanceMemberPermissions", "GovernancePermissions", "MaintenanceJobRuns", "Permissions", "PlatformAdministrators", "PlatformAuditEvents", "PushSubscriptions",
         "RefreshTokens", "RolePermissions", "Roles", "States", "StockLocations", "UserBranchAssignments", "UserCompanyMemberships",
         "UserRoleAssignments", "Users", "Vehicles", "Warehouses",
     ];
@@ -72,7 +72,7 @@ public partial class FreshSetupResetScriptTests
     {
         var listed = ResetList().Select(r => r.Table).ToList();
 
-        Assert.Equal(55, listed.Count); // FI-D58: + ConsignmentSendBacks, ConsignmentSendBackLines
+        Assert.Equal(61, listed.Count); // N3: + Announcements, AnnouncementTargets; FI-D58: + ConsignmentSendBacks, ConsignmentSendBackLines; Notifications N1: + 4 notification tables
         Assert.Equal(listed.Count, listed.Distinct(StringComparer.Ordinal).Count());
         Assert.Empty(listed.Intersect(NeverEmptied, StringComparer.Ordinal));
         Assert.Equal(ModelTables(), listed.Concat(NeverEmptied).Order(StringComparer.Ordinal).ToList());

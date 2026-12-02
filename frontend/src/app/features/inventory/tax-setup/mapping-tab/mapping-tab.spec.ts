@@ -45,7 +45,7 @@ function render(canManage = true) {
     clearRedundantOverrides: vi.fn(() => of({ cleared: 3 })),
   };
   const confirm = { ask: vi.fn(() => Promise.resolve(true)) };
-  const toast = { show: vi.fn() };
+  const toast = { show: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   TestBed.configureTestingModule({
     imports: [MappingTab],
     providers: [

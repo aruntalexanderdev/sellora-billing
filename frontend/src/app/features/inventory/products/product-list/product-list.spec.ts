@@ -18,7 +18,7 @@ const RICE: ProductListItem = {
 
 function setup(opts: { permissions?: string[]; confirm?: boolean; remove?: () => unknown; item?: Partial<ProductListItem> } = {}) {
   const permissions = opts.permissions ?? [];
-  const toast = { show: vi.fn() };
+  const toast = { show: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   const ask = vi.fn(() => Promise.resolve(opts.confirm ?? true));
   const list = vi.fn(() => of({ items: [{ ...RICE, ...opts.item }], total: 1, page: 1, pageSize: 20 }));
   const remove = vi.fn(opts.remove ?? (() => of(undefined)));
@@ -84,6 +84,6 @@ describe('ProductList delete', () => {
       remove: () => throwError(() => new HttpErrorResponse({ status: 400, error: { status: 400, errors: { Product: [message] } } })),
     });
     await click('Delete');
-    expect(toast.show).toHaveBeenCalledWith(message);
+    expect(toast.error).toHaveBeenCalledWith(message);
   });
 });

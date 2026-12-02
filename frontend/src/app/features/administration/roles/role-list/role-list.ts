@@ -1,3 +1,4 @@
+import { problemMessage, toProblem } from '../../../../core/http/api-errors';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import type { AccessibleBranch } from '../../../../shared/branches/branch-select';
@@ -124,7 +125,7 @@ export class RoleList implements OnInit {
         this.toast.show(`Created "${copy.name}" as a copy of ${r.name}.`);
         this.load();
       },
-      error: (err) => this.toast.show(err.error?.title ?? 'Could not duplicate this role.'),
+      error: (err) => this.toast.error(problemMessage(toProblem(err), 'Could not duplicate this role.')),
     });
   }
 
@@ -146,7 +147,7 @@ export class RoleList implements OnInit {
             this.toast.show(`${r.name} ${disabling ? 'deactivated' : 'activated'}.`);
             this.load();
           },
-          error: (err) => this.toast.show(err.error?.title ?? 'Could not update this role.'),
+          error: (err) => this.toast.error(problemMessage(toProblem(err), 'Could not update this role.')),
         });
       });
   }

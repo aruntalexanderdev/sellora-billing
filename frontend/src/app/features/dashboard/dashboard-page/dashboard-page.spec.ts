@@ -4,6 +4,7 @@ import { of } from 'rxjs';
 import { DashboardPage } from './dashboard-page';
 import { DashboardService } from '../dashboard.service';
 import { AuthService } from '../../../core/auth/auth.service';
+import { NotificationsService } from '../../notifications/notifications.service';
 import type { Dashboard } from '../dashboard.models';
 
 function mount(lowStockItems: NonNullable<Dashboard['lowStockItems']>) {
@@ -15,7 +16,8 @@ function mount(lowStockItems: NonNullable<Dashboard['lowStockItems']>) {
     providers: [
       provideRouter([]),
       { provide: DashboardService, useValue: { get: () => of(dash) } },
-      { provide: AuthService, useValue: { hasPermission: () => false } },
+      { provide: NotificationsService, useValue: { pendingActions: () => of({ total: 0, groups: [] }) } },
+      { provide: AuthService, useValue: { hasPermission: () => false, isAuthenticated: () => false, currentUser: () => null } },
     ],
   });
   const f = TestBed.createComponent(DashboardPage);

@@ -3,6 +3,7 @@ using Npgsql;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
 using Sellora.Domain.Inventory;
+using Sellora.Domain.Notifications;
 using Sellora.Domain.Taxes;
 using Sellora.Infrastructure.Data;
 
@@ -23,7 +24,7 @@ namespace Sellora.Infrastructure.Services;
 /// their structure cannot change. Omitted rows are kept inactive when locked or still contained in a kept row,
 /// otherwise deleted.</para>
 /// </remarks>
-public class ProductService(SelloraDbContext db) : IProductService
+public class ProductService(SelloraDbContext db, INotificationPublisher? notifications = null) : IProductService
 {
     private const string BarcodeIndex = "IX_ProductUnits_CompanyId_Barcode";
     private static readonly IReadOnlyDictionary<Guid, string> NoLocks = new Dictionary<Guid, string>();
@@ -67,6 +68,8 @@ public class ProductService(SelloraDbContext db) : IProductService
             product.Units.Add(row);
         }
         db.Products.Add(product);
+        await MasterNotifications.PublishAsync(notifications, NotificationTypes.ProductCreated, MasterNotifications.Product, NotificationDocumentTypes.Product, product.Id, product.Sku,
+            new { productId = product.Id, sku = product.Sku, name = product.Name, category = product.Category }, ct);
 
         await SaveMappingBarcodeAsync(plan, ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
@@ -106,6 +109,10 @@ public class ProductService(SelloraDbContext db) : IProductService
         await EnsureHsnAsync(input, hsnCode, ct);
         var mirrorTaxId = await ApplyTaxAssignmentAsync(productId, input, isNew: false, ct);
 
+        var changes = MasterNotifications.Changes(("sku", product.Sku, input.Sku.Trim()), ("name", product.Name, input.Name.Trim()), ("category", product.Category, categoryName),
+            ("hsnCode", product.HsnCode, hsnCode), ("priceIncludesTax", product.PriceIncludesTax, input.PriceIncludesTax), ("reorderLevel", product.ReorderLevel, input.ReorderLevel));
+        await MasterNotifications.PublishAsync(notifications, NotificationTypes.ProductUpdated, MasterNotifications.Product, NotificationDocumentTypes.Product, product.Id, input.Sku.Trim(),
+            new { productId = product.Id, sku = input.Sku.Trim(), name = input.Name.Trim(), changes }, ct);
         product.Sku = input.Sku.Trim();
         product.Name = input.Name.Trim();
         product.Category = categoryName;
@@ -146,6 +153,9 @@ public class ProductService(SelloraDbContext db) : IProductService
         db.StockItems.RemoveRange(await db.StockItems.Where(s => s.ProductId == productId).ToListAsync(ct)); // all zero (checked)
         db.ProductUnits.RemoveRange(product.Units); // EF orders the self-referencing rows (outer packs before inner ones)
         db.Products.Remove(product);
+        // NT-OPEN: the catalogue has no "product deleted" event; a delete is reported as a status change (change = deleted).
+        await MasterNotifications.PublishAsync(notifications, NotificationTypes.ProductStatusChanged, MasterNotifications.Product, NotificationDocumentTypes.Product, null, null,
+            new { productId = product.Id, sku = product.Sku, name = product.Name, change = "deleted" }, ct);
 
         AuditLog.Append(db, userId, correlationId, AuditActions.ProductDeleted, AuditTargets.Product, product.Id, null,
             new

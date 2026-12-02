@@ -21,6 +21,8 @@ public class CompanyQueryFilterTests
         typeof(Country), typeof(State),
         // Phase 6: the governance catalogue, platform administrators and the platform audit trail belong to no company.
         typeof(GovernancePermission), typeof(PlatformAdministrator), typeof(PlatformAuditEvent),
+        // Notifications N4: operational job state, global.
+        typeof(MaintenanceJobRun),
     ];
 
     // Children without their own CompanyId: filtered through their parent navigation.
@@ -77,8 +79,8 @@ public class CompanyQueryFilterTests
         var owned = ModelTypes(db).Select(t => t.ClrType).Where(t => typeof(ICompanyOwned).IsAssignableFrom(t)).Select(t => t.Name).Order().ToArray();
         string[] expected =
         [
-            "AuditEvent", "BatchLocationBalance", "Branch", "BusinessSettings", "CompanyGovernanceMember", "Consignment", "ConsignmentDisposition", "ConsignmentDispositionLine", "ConsignmentLine", "ConsignmentReceipt", "ConsignmentReceiptLine", "ConsignmentSendBack", "ConsignmentSendBackLine", "Customer", "DocumentSequence", "ExchangeRate", "Expense", "ExpenseCategory", "FinancialAccount",
-            "FinancialTransaction", "GovernanceMemberPermission", "IdempotencyKey", "Product", "ProductCategory", "ProductSubcategory", "ProductUnit", "PurchaseBatch", "PurchaseOrder", "PurchaseReturn",
+            "Announcement", "AnnouncementTarget", "AuditEvent", "BatchLocationBalance", "Branch", "BusinessSettings", "CompanyGovernanceMember", "Consignment", "ConsignmentDisposition", "ConsignmentDispositionLine", "ConsignmentLine", "ConsignmentReceipt", "ConsignmentReceiptLine", "ConsignmentSendBack", "ConsignmentSendBackLine", "Customer", "DocumentSequence", "ExchangeRate", "Expense", "ExpenseCategory", "FinancialAccount",
+            "FinancialTransaction", "GovernanceMemberPermission", "IdempotencyKey", "Notification", "NotificationAudience", "NotificationRead", "NotificationReadState", "Product", "ProductCategory", "ProductSubcategory", "ProductUnit", "PurchaseBatch", "PurchaseOrder", "PurchaseReturn", "PushSubscription",
             "Role", "SalesInvoice", "SalesReturn", "Shipment", "ShipmentVehicle", "StockAdjustment", "StockItem", "StockLocation", "StockMovement", "StockReservation", "StockTransfer", "StockTransferLine", "StockTransferLineBatch", "StockTransferReceipt", "StockTransferReceiptLine", "Supplier", "Tax", "TaxAssignment", "TaxComponent", "TaxProfile", "TaxProfileVersion", "TaxProfileVersionComponent", "UserBranchAssignment", "UserRoleAssignment", "Vehicle", "Warehouse",
         ];
         Assert.Equal(expected, owned);
@@ -99,6 +101,8 @@ public class CompanyQueryFilterTests
         string[] locations = ["StockLocation"];
         // Phase 7: Role.BranchId is set only for Branch-scoped roles and UserRoleAssignment.BranchId only for branch-role assignments (CK_Roles_Scope / CK_URA_Scope_Branch); neither is a document tag.
         string[] roleScope = ["Role", "UserRoleAssignment"];
+        // Notifications: AnnouncementTarget.BranchId is an audience target (null for role targets, CK_AnnouncementTargets_Kind). Notification.BranchId is a label / deep-link branch, NOT a document tag; visibility uses the audience predicate (no Branch filter).
+        string[] notificationLabel = ["Notification", "AnnouncementTarget"];
 
         var required_ = new List<string>();
         var optional_ = new List<string>();
@@ -112,7 +116,7 @@ public class CompanyQueryFilterTests
         // Phase 5: UserBranchAssignment.BranchId is mandatory (an allocation, not a document tag); it is NOT branch-filtered (the middleware reads it).
         string[] allocations = ["UserBranchAssignment"];
         Assert.Equal(required.Concat(allocations).Order(), required_.Order());
-        Assert.Equal(optional.Concat(counterScope).Concat(locations).Concat(roleScope).Order(), optional_.Order());
+        Assert.Equal(optional.Concat(counterScope).Concat(locations).Concat(roleScope).Concat(notificationLabel).Order(), optional_.Order());
         Assert.Null(db.Model.FindEntityType(typeof(Branch))!.FindProperty("BranchId"));
     }
 

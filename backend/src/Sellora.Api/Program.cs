@@ -6,6 +6,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using Sellora.Api.Authorization;
 using Sellora.Api.ErrorHandling;
+using Sellora.Api.Notifications;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Companies;
 using Sellora.Infrastructure;
@@ -64,6 +65,20 @@ builder.Services
             IssuerSigningKey = new SymmetricSecurityKey(Convert.FromBase64String(jwtOptions.SigningKey)),
             ClockSkew = TimeSpan.FromSeconds(30),
         };
+        // Browsers cannot set headers on a WebSocket / SSE connection: SignalR sends the token as ?access_token=. Accepted for /hubs/* only,
+        // never for REST. Request logging must not record these query strings (Microsoft.AspNetCore stays at Warning in appsettings.json).
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var token = context.Request.Query["access_token"];
+                if (!string.IsNullOrEmpty(token) && context.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                {
+                    context.Token = token;
+                }
+                return Task.CompletedTask;
+            },
+        };
     });
 
 builder.Services.AddAuthorization();
@@ -98,12 +113,29 @@ builder.Services.AddCors(options =>
         if (corsOrigins.Length == 0) return;
 
         policy.WithOrigins(corsOrigins)
-              .WithHeaders("Authorization", "Content-Type", "Idempotency-Key", "X-Branch-Id", "X-Correlation-Id")
+              .WithHeaders("Authorization", "Content-Type", "Idempotency-Key", "X-Branch-Id", "X-Correlation-Id", "X-Requested-With", "X-SignalR-User-Agent")
               .WithExposedHeaders("X-Correlation-Id")
               .AllowAnyMethod()
               .SetPreflightMaxAge(TimeSpan.FromMinutes(10));
     });
 });
+
+// Notifications N2: SignalR hub (refresh signal only) + hosted dispatcher that coalesces committed-notification signals per company.
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<INotificationBroadcaster, SignalRNotificationBroadcaster>();
+builder.Services.AddHostedService(sp => new NotificationDispatchService(
+    sp.GetRequiredService<NotificationSignalQueue>(),
+    sp.GetRequiredService<INotificationBroadcaster>(),
+    sp.GetRequiredService<ILogger<NotificationDispatchService>>(),
+    sp.GetRequiredService<TimeProvider>(),
+    push: sp.GetRequiredService<Sellora.Domain.Abstractions.INotificationPushDispatcher>()));
+// Notifications N5: the Web Push channel (disabled without Push:* VAPID settings). A singleton owning one long-lived client (pooled, no redirects), as the dispatcher is a singleton too.
+builder.Services.AddSingleton<Sellora.Domain.Abstractions.IPushSender>(sp => new Sellora.Infrastructure.Services.WebPushSender(
+    Sellora.Infrastructure.Services.WebPushSender.CreateHttpClient(),
+    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Sellora.Infrastructure.Services.PushOptions>>(),
+    sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Sellora.Infrastructure.Services.WebPushSender>>()));
+// Notifications N4: hourly cleanup + 1-minute scheduled-announcement release + request poke. Every run is exception-safe, so an unreachable database at startup only logs.
+builder.Services.AddHostedService<NotificationMaintenanceService>();
 
 builder.Services.AddScoped<IBranchService, BranchService>();
 builder.Services.AddScoped<IStockLocationUsage, StockLocationUsageService>();
@@ -227,8 +259,12 @@ app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseMiddleware<CompanyContextMiddleware>();
 app.UseAuthorization();
+app.UseMiddleware<NotificationMaintenancePokeMiddleware>(); // N4: non-blocking, arms the maintenance poke only
 
 app.MapControllers();
+// After UseAuthorization so CompanyContextMiddleware runs on negotiate/connect. The hub needs the company only: X-Branch-Id is optional in the
+// middleware (a WebSocket cannot send it), and [AllowWithoutBranch] metadata keeps a member without a branch allocation connected (the REST fetch filters).
+app.MapHub<NotificationsHub>(NotificationsHub.Route).WithMetadata(new AllowWithoutBranchAttribute());
 
 app.MapGet("/health", async (SelloraDbContext db) =>
 {

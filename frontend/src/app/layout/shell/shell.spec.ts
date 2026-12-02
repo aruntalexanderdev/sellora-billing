@@ -3,6 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import { NotificationsService } from '../../features/notifications/notifications.service';
 import { environment } from '../../../environments/environment';
 import { ContextService, HARD_NAVIGATE } from '../../core/context/context.service';
 import { MAIN, NORTH, authResponse, me, storeSession, tick } from '../../core/testing/auth-fixtures';
@@ -27,6 +29,7 @@ async function mount(meResponse: ReturnType<typeof me>) {
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: HARD_NAVIGATE, useValue: hardNavigate },
+      { provide: NotificationsService, useValue: { unreadCount: () => of({ unread: 0, unreadActions: 0 }), list: () => of({ items: [], total: 0, page: 1, pageSize: 50 }) } },
     ],
   });
   const http = TestBed.inject(HttpTestingController);
