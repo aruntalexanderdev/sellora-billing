@@ -529,3 +529,11 @@ Accepted (owner may revisit):
 - m7: the compose form lists all branches the user can access; branches where they do not hold `Notifications.Announce` are refused by the server with a clear message.
 - m8: the permission's display label is "Send announcements" (catalogue, migration and seed agree); the Design text said "Announce".
 
+## N4 review notes (retention and cleanup job)
+Fixed: scheduled-announcement release claims rows atomically on PostgreSQL (`UPDATE … WHERE "SignalSentAt" IS NULL … FOR UPDATE SKIP LOCKED … RETURNING`) and is serialised in-process, so a restart overlap or the poke and 1-minute loops cannot double-signal (M1); a cleanup run that hits its 60 s budget is not recorded as completed, so the next poke continues the backlog (m3).
+Accepted (owner may revisit):
+- m2: `SignalSentAt` is stamped before the refresh signal; a crash in between loses only the live push (the announcement still appears by polling, NT-D56).
+- m4: a cleanup failure before the job row is read (e.g. database down) is logged only; `LastError` is written when the row is reachable.
+- m5: the advisory lock relies on Npgsql's default connection reset (`pg_advisory_unlock_all`) if an unlock fails on a broken connection — keep `No Reset On Close` off in connection strings.
+- m6: the cleanup DELETE has no index on `RevokedAt`/`ExpiresAt`; each batch may scan `Notifications`, bounded by the 60 s budget. Check the plan if the table grows large.
+

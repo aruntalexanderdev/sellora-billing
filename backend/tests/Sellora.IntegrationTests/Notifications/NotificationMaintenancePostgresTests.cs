@@ -56,14 +56,20 @@ public class NotificationMaintenancePostgresTests(PostgresFixture postgres)
                 other.BusinessSettings.Add(new BusinessSettings { Id = Guid.NewGuid(), BusinessName = "B", InvoicePrefix = "BB", BaseCurrencyId = currency.Id, NotificationRetentionDays = retentionB });
                 await other.SaveChangesAsync();
             }
+            w.Job = w.NewJob(w.Signal);
+            return w;
+        }
+
+        /// <summary>A job on its own service provider: a second instance stands in for another process (no shared in-process gate).</summary>
+        public NotificationMaintenanceJob NewJob(INotificationSignal signal)
+        {
             var services = new ServiceCollection();
-            services.AddSingleton(new DbContextOptionsBuilder<SelloraDbContext>().UseNpgsql(w.Database.ConnectionString).Options);
+            services.AddSingleton(new DbContextOptionsBuilder<SelloraDbContext>().UseNpgsql(Database.ConnectionString).Options);
             services.AddScoped<ICompanyContext>(_ => CompanyContext.None);
             services.AddScoped<IBranchContext>(_ => BranchContext.None);
             services.AddScoped<SelloraDbContext>();
-            w.Job = new NotificationMaintenanceJob(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), w.Signal, TimeProvider.System,
+            return new NotificationMaintenanceJob(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), signal, TimeProvider.System,
                 NullLogger<NotificationMaintenanceJob>.Instance);
-            return w;
         }
 
         public async Task<Guid> AddAsync(Guid company, string type, TimeSpan age, bool open = false, bool recalled = false, TimeSpan? expiredAgo = null)
@@ -329,4 +335,31 @@ public class NotificationMaintenancePostgresTests(PostgresFixture postgres)
         Assert.Equal(45, (await kept.Content.ReadFromJsonAsync<BusinessSettingsDto>(ApiHost.Json))!.NotificationRetentionDays);
         Assert.Equal(45, (await db.BusinessSettings.AsNoTracking().SingleAsync()).NotificationRetentionDays);
     }
+
+    [Fact]
+    public async Task ReleaseScheduled_TwoProcessesAtOnce_ClaimEachAnnouncementExactlyOnce()
+    {
+        // N4 review M1: the atomic UPDATE ... WHERE "SignalSentAt" IS NULL ... RETURNING claim means a restart overlap cannot double-signal.
+        await using var w = await World.CreateAsync(postgres);
+        await using (var db = w.Database.CreateDbContext(A))
+        {
+            for (var i = 0; i < 40; i++)
+                db.Announcements.Add(new Announcement
+                {
+                    Id = Guid.NewGuid(), CompanyId = A, Title = "t" + i, Message = "m", Priority = AnnouncementPriorities.Info, SenderName = "s",
+                    CreatedAt = DateTimeOffset.UtcNow.AddHours(-3), ScheduledAt = DateTimeOffset.UtcNow.AddMinutes(-1),
+                });
+            await db.SaveChangesAsync();
+        }
+        var otherSignal = new RecordingSignal();
+        var other = w.NewJob(otherSignal);
+
+        var claimed = await Task.WhenAll(w.Job.ReleaseScheduledAsync(CancellationToken.None), other.ReleaseScheduledAsync(CancellationToken.None));
+
+        Assert.Equal(40, claimed.Sum());                                   // every announcement released, none twice
+        await using var check = w.Database.CreateDbContext(A);
+        Assert.Equal(0, await check.Announcements.CountAsync(a => a.SignalSentAt == null));
+        Assert.True(w.Signal.Signals.Count + otherSignal.Signals.Count is >= 1 and <= 2); // at most one signal per process for company A
+    }
 }
+

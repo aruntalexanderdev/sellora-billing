@@ -79,6 +79,7 @@ public sealed class NotificationMaintenanceJob(IServiceScopeFactory scopes, INot
 {
     public const string LockName = "sellora:job:notifications-cleanup";
     private static readonly string[] CompanyFilter = [CompanyQueryFilter.Name];
+    private readonly SemaphoreSlim _releaseGate = new(1, 1);
 
     public int BatchSize { get; init; } = NotificationCleanupPolicy.BatchSize;
     public TimeSpan Budget { get; init; } = NotificationCleanupPolicy.Budget;
@@ -139,7 +140,8 @@ public sealed class NotificationMaintenanceJob(IServiceScopeFactory scopes, INot
         try
         {
             var result = await NotificationCleanupPolicy.RunBatchesAsync(c => DeleteBatchAsync(db, BatchSize, c), BatchSize, Budget, time, ct);
-            job.LastCompletedAt = time.GetUtcNow();
+            // A run cut off by the time budget is not "completed": the next poke continues the backlog instead of waiting 24 h (N4 review m3).
+            if (!result.BudgetExhausted) job.LastCompletedAt = time.GetUtcNow();
             job.LastDeletedCount = result.Deleted;
             job.LastError = null;
             await db.SaveChangesAsync(CancellationToken.None);
@@ -183,11 +185,30 @@ public sealed class NotificationMaintenanceJob(IServiceScopeFactory scopes, INot
     /// </summary>
     public async Task<int> ReleaseScheduledAsync(CancellationToken ct)
     {
+        // The poke loop and the 1-minute loop may both call this: serialise them in-process; across processes the claim below is atomic (N4 review M1).
+        if (!await _releaseGate.WaitAsync(0, ct)) return 0;
         try
         {
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<SelloraDbContext>();
             var now = time.GetUtcNow();
+            if (db.Database.IsRelational())
+            {
+                // Atomic claim: only the statement that flips SignalSentAt from NULL gets the row, so a release is signalled exactly once,
+                // even with two instances (restart overlap). SKIP LOCKED lets a concurrent claimer take other rows instead of waiting.
+                var companies = await db.Database.SqlQuery<Guid>($"""
+                    UPDATE "Announcements" SET "SignalSentAt" = {now}
+                    WHERE "Id" IN (
+                        SELECT "Id" FROM "Announcements"
+                        WHERE "ScheduledAt" IS NOT NULL AND "ScheduledAt" <= {now} AND "RecalledAt" IS NULL AND "SignalSentAt" IS NULL
+                        ORDER BY "ScheduledAt" LIMIT 500 FOR UPDATE SKIP LOCKED)
+                      AND "SignalSentAt" IS NULL
+                    RETURNING "CompanyId" AS "Value"
+                    """).ToListAsync(ct);
+                foreach (var companyId in companies.Distinct()) signal.Signal(companyId);
+                return companies.Count;
+            }
+            // Non-relational provider (unit tests): tracked read-then-save, safe under the in-process gate.
             // Platform job across all companies: the Company filter is bypassed on purpose; each row carries its own CompanyId.
             var due = await db.Announcements.IgnoreQueryFilters(CompanyFilter)
                 .Where(a => a.ScheduledAt != null && a.ScheduledAt <= now && a.RecalledAt == null && a.SignalSentAt == null)
@@ -206,6 +227,10 @@ public sealed class NotificationMaintenanceJob(IServiceScopeFactory scopes, INot
         {
             logger.LogWarning(ex, "Releasing scheduled announcements failed.");
             return 0;
+        }
+        finally
+        {
+            _releaseGate.Release();
         }
     }
 }
