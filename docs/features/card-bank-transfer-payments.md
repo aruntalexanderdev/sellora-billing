@@ -1,6 +1,6 @@
 # Card and bank transfer payments
 
-status: draft
+status: requirements-approved
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: M (builds on UPI QR: `SalesPayments.Reference/Provider`, `PaymentReferenceClaims`, Bank-account rules)
 
@@ -60,6 +60,8 @@ Card and bank transfer (NEFT/RTGS/IMPS) payments are recorded today with no proo
 DB: `SalesPayments` + `CardLast4`, `CardNetwork`, `ReceivedOn` (nullable); `PurchasePayments` + `Reference` (if not present); claims reuse `PaymentReferenceClaims`. · API: `CreateSale`/`AddSalePayment` gain `reference?`, `cardLast4?`, `cardNetwork?`, `receivedOn?` (`utr?` stays for UPI); purchase payment gains `reference?`. · UI: POS and sale detail payment panels, refund dialogs, purchase payment, reports. · Permissions: none new. · Reports: sales payment report columns/search; purchase payment report reference column.
 
 ## Open questions
+Resolved: Q1 → CB-D5, Q2 → CB-D6, Q3 → CB-D7.
+
 - Q1: A customer pays two invoices with one bank transfer (one UTR). Allow one UTR across several invoices of the **same customer** (claim per customer + amount total ≤ transfer amount), or require it on one invoice only? Recommendation: v1 one invoice per UTR; the cashier puts the full amount on one invoice or settles via customer receipt (FI funding). Revisit with "allocate a receipt to many invoices".
 - Q2: Card approval code uniqueness (rule 3) — confirm not unique.
 - Q3: Should the bill print the card details (network, last 4, approval code)? Recommendation: yes, like a card slip summary.
@@ -75,6 +77,9 @@ DB: `SalesPayments` + `CardLast4`, `CardNetwork`, `ReceivedOn` (nullable); `Purc
 - CB-D2 (owner, 2026-12-03): a card payment requires a Bank account and an approval code or RRN; last 4 digits and card network are optional; the full card number is never stored.
 - CB-D3 (owner, 2026-12-03): MDR, card clearing account and settlement reconciliation are v2; v1 records the full amount into the Bank account.
 - CB-D4 (owner, 2026-12-03): a bank transfer requires a Bank account and a UTR (6–22 letters/digits), unique among active payments of the company via `PaymentReferenceClaims`.
+- CB-D5 (owner, 2026-12-03, Q1): one bank transfer UTR goes on one invoice only in v1; allocating one receipt to many invoices is a later feature.
+- CB-D6 (owner, 2026-12-03, Q2): card approval codes / RRNs are not unique.
+- CB-D7 (owner, 2026-12-03, Q3): the printed bill shows the card network, last 4 digits and approval code when entered.
 
 ## Deployment notes
 - Breaking for other clients: card and bank transfer payments without a Bank account and reference get 400. API and frontend ship together.
