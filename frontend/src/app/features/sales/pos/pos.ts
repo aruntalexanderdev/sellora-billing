@@ -22,7 +22,7 @@ import type { SaleCatalogProduct, SaleCatalogUnit, SalesInvoiceDetail } from '..
 import { UpiQrDialog } from '../upi-qr-dialog/upi-qr-dialog';
 import { withoutJsonPrefix } from '../../../shared/payments/payment-problem';
 import {
-  CARD_LAST4_MESSAGE, CARD_NETWORKS, NO_BANK_ACCOUNT_MESSAGE, PAYMENT_REFERENCE_MAX, bankUtrValidator, cardLast4Validator,
+  CARD_LAST4_MESSAGE, CARD_NETWORKS, NO_BANK_ACCOUNT_MESSAGE, UPI_NO_BANK_ACCOUNT_MESSAGE, PAYMENT_REFERENCE_MAX, bankUtrValidator, cardLast4Validator,
   cardReferenceValidator, defaultBankOnlyAccountId, isBankOnlyMethod, localToday, normalizeAlnumReference, receivedOnMessage, receivedOnValidator, referenceErrorMessage,
   type CardNetwork,
 } from '../../../shared/payments/payment-references';
@@ -132,7 +132,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
 
   readonly cardNetworks = CARD_NETWORKS;
   readonly cardLast4Message = CARD_LAST4_MESSAGE;
-  readonly noBankAccountMessage = NO_BANK_ACCOUNT_MESSAGE;
+  readonly noBankAccountMessage = computed(() => (this.isUpi() ? UPI_NO_BANK_ACCOUNT_MESSAGE : NO_BANK_ACCOUNT_MESSAGE));
   readonly referenceMax = PAYMENT_REFERENCE_MAX;
   readonly referenceError = referenceErrorMessage;
   readonly receivedOnError = receivedOnMessage;
@@ -462,8 +462,8 @@ export class Pos implements OnInit, HasUnsavedChanges {
   /** UPI, card and bank transfer money lands in a Bank account (UPI-D14, CB-D2, CB-D4): no cash accounts, no "Not tracked". */
   readonly bankOnly = computed(() => isBankOnlyMethod(this.method()));
   readonly payAccountOptions = computed(() => (this.bankOnly() ? upiAccounts(this.accountOptions()) : this.accountOptions()));
-  /** Card / bank transfer with no Bank account to receive into: explain instead of showing an empty picker. */
-  readonly noBankAccount = computed(() => (this.isCard() || this.isTransfer()) && this.payAccountOptions().length === 0);
+  /** UPI / card / bank transfer with no Bank account to receive into: explain instead of showing an empty picker. */
+  readonly noBankAccount = computed(() => (this.isUpi() || this.isCard() || this.isTransfer()) && this.payAccountOptions().length === 0);
   readonly selectedAccount = computed(() => this.accountOptions().find((a) => a.id === this.accountIdValue()) ?? null);
   /** The QR can be offered: UPI, the right permission and a chosen bank account with a VPA (AC18). */
   readonly canUseQr = computed(() => this.isUpi() && this.canReceive() && this.selectedAccount()?.hasUpiVpa === true);
@@ -520,6 +520,8 @@ export class Pos implements OnInit, HasUnsavedChanges {
       this.revalidatePaymentFields();
     });
     this.form.controls.paidAmount.valueChanges.subscribe(() => this.revalidatePaymentFields());
+    // Received-on may not be before the invoice date: re-check it when the invoice date moves.
+    this.form.controls.invoiceDate.valueChanges.subscribe(() => this.revalidatePaymentFields());
     this.customersService.list().subscribe({
       next: (res) => {
         const active = res.items.filter((c) => c.isActive);

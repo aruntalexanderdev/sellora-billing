@@ -228,7 +228,7 @@
 
           <label class="field-label" style="margin-top: 12px">Account</label>
           @if (noBankAccount()) {
-            <div class="field-error" data-testid="pos-no-bank">{{ noBankAccountMessage }}</div>
+            <div class="field-error" data-testid="pos-no-bank">{{ noBankAccountMessage() }}</div>
           } @else {
             <select formControlName="accountId" class="field-input" data-testid="pos-account">
               @if (!bankOnly()) {

@@ -122,6 +122,9 @@ export function defaultBankOnlyAccountId(
   return (method === 'Upi' ? (banks.find((o) => o.hasUpiVpa === true) ?? banks[0]) : banks[0])?.id ?? '';
 }
 
+/** UPI with no Bank account: UPI money is received into a bank account. */
+export const UPI_NO_BANK_ACCOUNT_MESSAGE = 'UPI payments are received into a bank account (with a UPI ID for QR), and none exists yet. Add a bank account under Cash & Bank first.';
+
 export const NO_BANK_ACCOUNT_MESSAGE = 'Card and bank transfer payments are received into a bank account, and none exists yet. Add a bank account under Cash & Bank first.';
 export const BANK_REFUND_ACCOUNT_MESSAGE = 'Choose the bank account the refund is paid from.';
 

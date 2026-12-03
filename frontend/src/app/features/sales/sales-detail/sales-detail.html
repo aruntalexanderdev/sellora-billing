@@ -130,7 +130,7 @@
             </select>
             <div class="field-hint">{{ refundHint() }}</div>
             @if (refundNoBank()) {
-              <div class="field-error" data-testid="refund-no-bank">{{ noBankAccountMessage }}</div>
+              <div class="field-error" data-testid="refund-no-bank">{{ noBankAccountMessage() }}</div>
             } @else if (refundForm.controls.accountId.touched && refundForm.controls.accountId.errors?.['required']) {
               <div class="field-error" data-testid="refund-account-error">{{ refundAccountMessage() }}</div>
             } @else if (refundForm.controls.accountId.errors?.['server']) {
@@ -219,7 +219,7 @@
           <div>
             <label class="field-label">Account</label>
             @if (noBankAccount()) {
-              <div class="field-error" data-testid="pay-no-bank">{{ noBankAccountMessage }}</div>
+              <div class="field-error" data-testid="pay-no-bank">{{ payNoBankMessage() }}</div>
             } @else {
               <select formControlName="accountId" class="field-input" data-testid="pay-account">
                 @if (!bankOnlyPayment()) {

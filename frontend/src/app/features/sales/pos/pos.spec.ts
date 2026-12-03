@@ -819,7 +819,7 @@ describe('POS card and bank transfer payments (CB-D1..D11)', () => {
   const testId = (el: HTMLElement, id: string) => el.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   const textOf = (el: HTMLElement, id: string) => (testId(el, id)?.textContent ?? '').replace(/\s+/g, ' ').trim();
 
-  const start = (method: 'Card' | 'BankTransfer', opts: Parameters<typeof setup>[0] = {}) => {
+  const start = (method: 'Card' | 'BankTransfer' | 'Upi', opts: Parameters<typeof setup>[0] = {}) => {
     const t = setup({ accounts: [CASH, BANK, BANK2], ...opts });
     t.component.addToCart(PEN);
     t.component.form.controls.paymentMethod.setValue(method);
@@ -950,6 +950,20 @@ describe('POS card and bank transfer payments (CB-D1..D11)', () => {
     submit(t);
     expect(t.create).not.toHaveBeenCalled();
     expect(textOf(t.el, 'pos-received-on-error')).toContain('before the invoice date');
+  });
+
+  it('BankTransfer: moving the invoice date after the received-on date re-checks received-on', () => {
+    const t = start('BankTransfer');
+    t.component.form.patchValue({ invoiceDate: '2026-01-10', receivedOn: '2026-01-10' });
+    expect(t.component.form.controls.receivedOn.valid).toBe(true);
+    t.component.form.controls.invoiceDate.setValue('2026-01-11');
+    expect(t.component.form.controls.receivedOn.valid).toBe(false);
+  });
+
+  it('Upi: with no Bank account it explains that UPI money goes into a bank account', () => {
+    const t = start('Upi', { accounts: [CASH] });
+    expect(testId(t.el, 'pos-no-bank')?.textContent).toContain('UPI payments are received into a bank account');
+    expect(testId(t.el, 'pos-account')).toBeNull();
   });
 
   it.each(['Card', 'BankTransfer'] as const)('%s: with no Bank account it explains instead of showing an empty picker, and money cannot be taken', (method) => {

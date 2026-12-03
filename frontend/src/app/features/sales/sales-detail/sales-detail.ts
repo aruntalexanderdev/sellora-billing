@@ -22,7 +22,7 @@ import { accountOptionLabel, CashBankService, defaultAccountId, shortfallMessage
 import type { AccountOption } from '../../accounts/cash-bank/cash-bank.models';
 import { MAX_DECIMALS_MESSAGE, UTR_MESSAGE, UPI_REFUND_ACCOUNT_MESSAGE, defaultRefundAccountId, maxTwoDecimalsValidator, normalizeUtr, refundAccounts, serverFieldError, upiAccounts, utrValidator } from '../../../shared/upi/upi-rules';
 import {
-  BANK_REFUND_ACCOUNT_MESSAGE, BANK_UTR_MESSAGE, CARD_LAST4_MESSAGE, CARD_NETWORKS, NO_BANK_ACCOUNT_MESSAGE, PAYMENT_REFERENCE_MAX,
+  BANK_REFUND_ACCOUNT_MESSAGE, BANK_UTR_MESSAGE, CARD_LAST4_MESSAGE, CARD_NETWORKS, NO_BANK_ACCOUNT_MESSAGE, UPI_NO_BANK_ACCOUNT_MESSAGE, PAYMENT_REFERENCE_MAX,
   bankUtrValidator, cardLast4Validator, defaultBankOnlyAccountId, cardReferenceValidator, localToday, isBankOnlyMethod, isCardOrTransfer, normalizeAlnumReference,
   paymentReferenceText, receivedOnMessage, receivedOnText, receivedOnValidator, referenceErrorMessage, type CardNetwork,
 } from '../../../shared/payments/payment-references';
@@ -160,8 +160,9 @@ export class SalesDetail implements OnInit {
   /** UPI, card and bank transfer money lands in a Bank account (UPI-D14, CB-D2, CB-D4): no cash accounts, no "Not tracked". */
   readonly bankOnlyPayment = computed(() => isBankOnlyMethod(this.payMethod()));
   readonly payAccountOptions = computed(() => (this.bankOnlyPayment() ? upiAccounts(this.accountOptions()) : this.accountOptions()));
-  /** Card / bank transfer with no Bank account to receive into: explain instead of showing an empty picker. */
-  readonly noBankAccount = computed(() => (this.isCardPayment() || this.isTransferPayment()) && this.payAccountOptions().length === 0);
+  /** UPI / card / bank transfer with no Bank account to receive into: explain instead of showing an empty picker. */
+  readonly noBankAccount = computed(() => (this.isUpiPayment() || this.isCardPayment() || this.isTransferPayment()) && this.payAccountOptions().length === 0);
+  readonly payNoBankMessage = computed(() => (this.isUpiPayment() ? UPI_NO_BANK_ACCOUNT_MESSAGE : NO_BANK_ACCOUNT_MESSAGE));
   readonly cardNetworks = CARD_NETWORKS;
   readonly cardLast4Message = CARD_LAST4_MESSAGE;
   readonly bankUtrMessage = BANK_UTR_MESSAGE;
@@ -222,9 +223,9 @@ export class SalesDetail implements OnInit {
   readonly bankRefundAccountMessage = BANK_REFUND_ACCOUNT_MESSAGE;
   readonly refundAccountMessage = computed(() => (this.isUpiRefund() ? UPI_REFUND_ACCOUNT_MESSAGE : BANK_REFUND_ACCOUNT_MESSAGE));
   readonly refundHint = computed(() => this.refundMethod() === 'Upi' ? 'The bank account the UPI refund is paid from.' : this.bankOnlyRefund() ? 'The bank account the refund is paid from.' : 'Where the money was paid from.');
-  /** Card / bank transfer refund with no Bank account: explain instead of showing an empty picker. */
-  readonly refundNoBank = computed(() => isCardOrTransfer(this.refundMethod()) && this.refundAccountOptions().length === 0);
-  readonly noBankAccountMessage = NO_BANK_ACCOUNT_MESSAGE;
+  /** UPI / card / bank transfer refund with no Bank account: explain instead of showing an empty picker. */
+  readonly refundNoBank = computed(() => (this.refundMethod() === 'Upi' || isCardOrTransfer(this.refundMethod())) && this.refundAccountOptions().length === 0);
+  readonly noBankAccountMessage = computed(() => (this.refundMethod() === 'Upi' ? UPI_NO_BANK_ACCOUNT_MESSAGE : NO_BANK_ACCOUNT_MESSAGE));
 
   private defaultRefundAccount(method: PaymentMethod): string {
     return defaultRefundAccountId(method, this.accountOptions(), (m) => defaultAccountId(this.accountOptions(), m as PaymentMethod));
