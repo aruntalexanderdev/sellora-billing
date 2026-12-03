@@ -18,7 +18,8 @@ public sealed record AddSalePaymentInput(
     decimal Amount,
     PaymentMethod PaymentMethod,
     decimal ExpectedDue,
-    Guid? AccountId = null
+    Guid? AccountId = null,
+    string? Utr = null
 );
 
 public sealed record CreateSaleInput(
@@ -35,7 +36,9 @@ public sealed record CreateSaleInput(
     decimal? BillDiscountPercent = null,
     decimal? BillDiscountAmount = null,
     decimal BillCharges = 0m,
-    decimal? ExpectedGrandTotal = null
+    decimal? ExpectedGrandTotal = null,
+    // ---- UPI QR payments: the 12-digit UTR of a UPI payment recorded with the sale (static-QR case, UPI-D14).
+    string? Utr = null
 );
 
 /// <summary>A soft finding of the save (field <c>lines[i].hsnCode</c>). Only the create response carries them; not stored.</summary>
@@ -62,5 +65,6 @@ public sealed record AddSaleRefundInput(
     decimal ExpectedRefundable,
     Guid? AccountId = null,
     string? Reason = null,
-    Guid? SalesReturnId = null
+    Guid? SalesReturnId = null,
+    string? Reference = null
 );

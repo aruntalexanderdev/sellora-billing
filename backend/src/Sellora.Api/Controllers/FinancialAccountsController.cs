@@ -35,8 +35,8 @@ public class FinancialAccountsController(SelloraDbContext db, IFinancialAccountS
 
         var balances = await BalancesAsync(accounts.Where(Visible).Select(a => a.Id).ToList(), ct);
         return Ok(accounts.Select(a => Visible(a)
-            ? new AccountOptionDto(a.Id, a.Name, a.Kind, a.BranchId, balances.GetValueOrDefault(a.Id)?.Book ?? 0m, a.Kind == FinancialAccountKind.Cash ? 0m : a.OverdraftLimit)
-            : new AccountOptionDto(a.Id, a.Name, a.Kind, a.BranchId)).ToList());
+            ? new AccountOptionDto(a.Id, a.Name, a.Kind, a.BranchId, balances.GetValueOrDefault(a.Id)?.Book ?? 0m, a.Kind == FinancialAccountKind.Cash ? 0m : a.OverdraftLimit, a.UpiVpa != null)
+            : new AccountOptionDto(a.Id, a.Name, a.Kind, a.BranchId, HasUpiVpa: a.UpiVpa != null)).ToList());
     }
 
     [HttpGet]
@@ -84,7 +84,7 @@ public class FinancialAccountsController(SelloraDbContext db, IFinancialAccountS
         {
             var account = await accountService.CreateAsync(
                 new CreateAccountInput(request.Name, request.Kind, request.Reference, request.OpeningBalance,
-                    request.OpeningDate ?? DateOnly.FromDateTime(DateTime.UtcNow)) { BranchId = request.BranchId, OverdraftLimit = request.OverdraftLimit },
+                    request.OpeningDate ?? DateOnly.FromDateTime(DateTime.UtcNow)) { BranchId = request.BranchId, OverdraftLimit = request.OverdraftLimit, UpiVpa = request.UpiVpa, UpiPayeeName = request.UpiPayeeName },
                 CurrentUserId(), ct);
             return await Get(account.Id, ct);
         }
@@ -103,7 +103,7 @@ public class FinancialAccountsController(SelloraDbContext db, IFinancialAccountS
 
         try
         {
-            var account = await accountService.UpdateAsync(id, new UpdateAccountInput(request.Name, request.Reference) { BranchId = request.BranchId, OverdraftLimit = request.OverdraftLimit }, ct);
+            var account = await accountService.UpdateAsync(id, new UpdateAccountInput(request.Name, request.Reference) { BranchId = request.BranchId, OverdraftLimit = request.OverdraftLimit, UpiVpa = request.UpiVpa, UpiPayeeName = request.UpiPayeeName }, ct);
             if (account is null) return NotFound();
             return await Get(id, ct);
         }
@@ -325,7 +325,7 @@ public class FinancialAccountsController(SelloraDbContext db, IFinancialAccountS
 
     private static FinancialAccountDto ToDto(FinancialAccount a, Balance? b, BranchLabels labels, bool sharedBalancesVisible) =>
         a.BranchId is null && !sharedBalancesVisible
-            ? new(a.Id, a.Name, a.Kind, a.Reference, a.IsActive, null, null, 0, a.BranchId, null, null, a.OverdraftLimit)
+            ? new(a.Id, a.Name, a.Kind, a.Reference, a.IsActive, null, null, 0, a.BranchId, null, null, a.OverdraftLimit, a.UpiVpa, a.UpiPayeeName)
             : new(a.Id, a.Name, a.Kind, a.Reference, a.IsActive, b?.Book ?? 0m, b?.Reconciled ?? 0m, b?.Unreconciled ?? 0,
-                a.BranchId, labels.Code(a.BranchId), labels.Name(a.BranchId), a.OverdraftLimit);
+                a.BranchId, labels.Code(a.BranchId), labels.Name(a.BranchId), a.OverdraftLimit, a.UpiVpa, a.UpiPayeeName);
 }

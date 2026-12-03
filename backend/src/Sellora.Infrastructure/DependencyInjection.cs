@@ -57,6 +57,7 @@ public static class DependencyInjection
         services.AddScoped<IConsignmentReceivingService, ConsignmentReceivingService>();
         services.AddScoped<IPricingService, PricingService>();
         services.AddScoped<ISalesService, SalesService>();
+        services.AddScoped<IUpiPaymentService, UpiPaymentService>();
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<IProductCategoryService, ProductCategoryService>();
         services.AddScoped<ITaxComponentService, TaxComponentService>();

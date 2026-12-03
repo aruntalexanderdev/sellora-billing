@@ -2,7 +2,7 @@
   <div class="page-head">
     <div>
       <h1>{{ a.name }}</h1>
-      <p>{{ a.kind }} account{{ a.reference ? ' · ' + a.reference : '' }}</p>
+      <p>{{ a.kind }} account{{ a.reference ? ' · ' + a.reference : '' }}{{ a.upiVpa ? ' · UPI ' + a.upiVpa : '' }}</p>
     </div>
     <div class="head-actions">
       @if (canFund() && a.isActive) {

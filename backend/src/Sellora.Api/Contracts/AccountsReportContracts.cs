@@ -12,7 +12,9 @@ public record BaseCurrencyDto(string Code, string Symbol, int DecimalPrecision);
 public record PaymentReportRowDto(
     Guid Id, DateOnly PaymentDate, PaymentEntryKind Kind, string Party, Guid DocumentId, string DocumentNo,
     PaymentMethod PaymentMethod, decimal Amount, string CurrencyCode, decimal ExchangeRateToBase, decimal BaseAmount,
-    PaymentStatus DocumentPaymentStatus, string? AccountName, string? Reason
+    PaymentStatus DocumentPaymentStatus, string? AccountName, string? Reason,
+    // UPI QR payments: the UTR of a UPI payment or a refund's reference (sales payments only; null on older rows).
+    string? Reference = null
 );
 
 /// <param name="Payments">Money paid or received.</param>

@@ -17,8 +17,11 @@ import type { TaxRowView } from '../../../shared/tax/tax-preview.models';
 import { DocumentScope, type DocumentScopeItem } from '../../../shared/scope/document-scope';
 import { placeLabel } from '../../../shared/scope/list-scope';
 import { loadErrorText, problemText } from '../../../shared/scope/problem-text';
+import { toProblem } from '../../../core/http/api-errors';
 import { accountOptionLabel, CashBankService, defaultAccountId, shortfallMessage } from '../../accounts/cash-bank/cash-bank.service';
 import type { AccountOption } from '../../accounts/cash-bank/cash-bank.models';
+import { MAX_DECIMALS_MESSAGE, UTR_MESSAGE, UPI_REFUND_ACCOUNT_MESSAGE, defaultRefundAccountId, defaultUpiAccountId, maxTwoDecimalsValidator, normalizeUtr, refundAccounts, serverFieldError, upiAccounts, utrValidator } from '../../../shared/upi/upi-rules';
+import { UpiQrDialog } from '../upi-qr-dialog/upi-qr-dialog';
 
 
 const INR = (n: number) => '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -26,7 +29,7 @@ const INR = (n: number) => '₹' + n.toLocaleString('en-IN', { minimumFractionDi
 @Component({
   selector: 'app-sales-detail',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton, UiBadge, DocumentScope],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, UiBadge, DocumentScope, UpiQrDialog],
   templateUrl: './sales-detail.html',
   styleUrls: ['../../purchases/purchase-detail/purchase-detail.scss', './sales-detail.scss'],
 })
@@ -113,6 +116,8 @@ export class SalesDetail implements OnInit {
   readonly paySaving = signal(false);
   readonly payError = signal<string | null>(null);
   private payRequested = this.route.snapshot.queryParamMap.get('pay') !== null;
+  /** Set by the POS after a UPI payment was confirmed (UPI-D15): print the bill, with its UTR, once it is loaded. */
+  private printRequested = ((history.state as { print?: boolean } | null)?.print) === true;
 
   readonly canReceive = computed(() => {
     const i = this.invoice();
@@ -128,11 +133,27 @@ export class SalesDetail implements OnInit {
       : { exceedsDue: true };
 
   readonly payForm = this.fb.nonNullable.group({
-    amount: [null as number | null, [Validators.required, this.positiveAmount, this.withinDue]],
+    amount: [null as number | null, [Validators.required, this.positiveAmount, maxTwoDecimalsValidator, this.withinDue]],
     paymentMethod: ['Cash' as PaymentMethod, Validators.required],
     accountId: [''],
+    // UPI-D14: every UPI payment needs its 12-digit UTR (required only while the method is Upi, see syncUpiRules).
+    utr: ['', utrValidator],
   });
   private readonly payAmount = toSignal(this.payForm.controls.amount.valueChanges, { initialValue: null as number | null });
+  private readonly payMethod = toSignal(this.payForm.controls.paymentMethod.valueChanges, { initialValue: this.payForm.controls.paymentMethod.value });
+  private readonly payAccountId = toSignal(this.payForm.controls.accountId.valueChanges, { initialValue: this.payForm.controls.accountId.value });
+  readonly isUpiPayment = computed(() => this.payMethod() === 'Upi');
+  /** UPI money lands in a Bank account (UPI-D14), so no cash accounts and no "Not tracked" for UPI. */
+  readonly payAccountOptions = computed(() => (this.isUpiPayment() ? upiAccounts(this.accountOptions()) : this.accountOptions()));
+  /** The QR needs the chosen Bank account to hold a VPA (AC18). */
+  readonly selectedPayAccount = computed(() => this.accountOptions().find((a) => a.id === this.payAccountId()) ?? null);
+  readonly canShowQr = computed(() => this.isUpiPayment() && this.canReceive() && this.selectedPayAccount()?.hasUpiVpa === true);
+  readonly noVpaHint = computed(() => this.isUpiPayment() && !!this.selectedPayAccount() && !this.selectedPayAccount()!.hasUpiVpa);
+  readonly utrMessage = UTR_MESSAGE;
+  readonly maxDecimalsMessage = MAX_DECIMALS_MESSAGE;
+  /** The QR dialog is open for this amount / account. */
+  readonly qr = signal<{ amount: number; accountId: string } | null>(null);
+  readonly qrError = signal<string | null>(null);
   readonly dueAfter = computed(() => Math.max(0, (this.invoice()?.dueAmount ?? 0) - (this.payAmount() ?? 0)));
 
   // ---- Return items / refund / reverse ----
@@ -159,12 +180,31 @@ export class SalesDetail implements OnInit {
   }
 
   readonly refundForm = this.fb.nonNullable.group({
-    amount: [null as number | null, [Validators.required, this.positiveAmount, this.withinRefundable]],
+    amount: [null as number | null, [Validators.required, this.positiveAmount, maxTwoDecimalsValidator, this.withinRefundable]],
     paymentMethod: ['Cash' as PaymentMethod, Validators.required],
     accountId: [''],
     reason: [''],
     salesReturnId: [''],
+    // UPI-D10: optional free-text reference of a refund (e.g. the UTR of a UPI refund), not unique.
+    reference: ['', Validators.maxLength(50)],
   });
+
+  private readonly refundMethod = toSignal(this.refundForm.controls.paymentMethod.valueChanges, { initialValue: this.refundForm.controls.paymentMethod.value });
+  readonly isUpiRefund = computed(() => this.refundMethod() === 'Upi');
+  /** UPI-D27: a UPI refund goes through a Bank account (no cash accounts, no "Not tracked"). */
+  readonly refundAccountOptions = computed(() => refundAccounts(this.refundMethod(), this.accountOptions()));
+  readonly upiRefundAccountMessage = UPI_REFUND_ACCOUNT_MESSAGE;
+
+  private defaultRefundAccount(method: PaymentMethod): string {
+    return defaultRefundAccountId(method, this.accountOptions(), (m) => defaultAccountId(this.accountOptions(), m as PaymentMethod));
+  }
+
+  /** The account is mandatory only for a UPI refund. */
+  private syncRefundRules(method: PaymentMethod): void {
+    const account = this.refundForm.controls.accountId;
+    account.setValidators(method === 'Upi' ? [Validators.required] : []);
+    account.updateValueAndValidity({ emitEvent: false });
+  }
 
   readonly reversing = signal<SalesPayment | null>(null);
   readonly reverseSaving = signal(false);
@@ -188,8 +228,9 @@ export class SalesDetail implements OnInit {
     // Money goes back the way it came in, so start from the invoice's last payment method.
     this.refundForm.reset({
       amount: this.invoice()!.refundableAmount, paymentMethod: this.invoice()!.paymentMethod,
-      accountId: defaultAccountId(this.accountOptions(), this.invoice()!.paymentMethod), reason: '', salesReturnId: '',
+      accountId: this.defaultRefundAccount(this.invoice()!.paymentMethod), reason: '', salesReturnId: '', reference: '',
     });
+    this.syncRefundRules(this.invoice()!.paymentMethod);
     this.refunding.set(true);
   }
 
@@ -197,6 +238,7 @@ export class SalesDetail implements OnInit {
     if (this.refundSaving()) return;
     this.refundError.set(null);
     this.refundForm.controls.amount.updateValueAndValidity();
+    this.refundForm.controls.accountId.updateValueAndValidity();
     if (this.refundForm.invalid) {
       this.refundForm.markAllAsTouched();
       return;
@@ -209,6 +251,7 @@ export class SalesDetail implements OnInit {
       .addRefund(i.id, {
         amount: v.amount!, paymentMethod: v.paymentMethod, expectedRefundable: i.refundableAmount,
         accountId: v.accountId || null, reason: v.reason || null, salesReturnId: v.salesReturnId || null,
+        reference: v.reference.trim() || null,
       })
       .subscribe({
         next: (updated) => {
@@ -219,6 +262,12 @@ export class SalesDetail implements OnInit {
         },
         error: (err) => {
           this.refundSaving.set(false);
+          const accountError = serverFieldError(toProblem(err)?.errors, 'accountId');
+          if (accountError) {
+            this.refundForm.controls.accountId.setErrors({ server: accountError });
+            this.refundForm.controls.accountId.markAsTouched();
+            return;
+          }
           this.refundError.set(problemText(err, 'Could not record this refund.'));
         },
       });
@@ -257,12 +306,14 @@ export class SalesDetail implements OnInit {
     if (this.auth.hasPermission('Masters.View')) {
       this.injector.get(SettingsService).get().subscribe({ next: (s) => this.seller.set(s), error: () => undefined });
     }
-    this.refundForm.controls.paymentMethod.valueChanges.subscribe((m) =>
-      this.refundForm.patchValue({ accountId: defaultAccountId(this.accountOptions(), m) }),
-    );
-    this.payForm.controls.paymentMethod.valueChanges.subscribe((m) =>
-      this.payForm.patchValue({ accountId: defaultAccountId(this.accountOptions(), m) }),
-    );
+    this.refundForm.controls.paymentMethod.valueChanges.subscribe((m) => {
+      this.refundForm.patchValue({ accountId: this.defaultRefundAccount(m) });
+      this.syncRefundRules(m);
+    });
+    this.payForm.controls.paymentMethod.valueChanges.subscribe((m) => {
+      this.payForm.patchValue({ accountId: this.defaultPayAccount(this.accountOptions(), m) });
+      this.syncUpiRules(m);
+    });
   }
 
   private load(): void {
@@ -273,6 +324,11 @@ export class SalesDetail implements OnInit {
       next: (i) => {
         this.invoice.set(i);
         this.loading.set(false);
+
+        if (this.printRequested) {
+          this.printRequested = false;
+          setTimeout(() => this.print(), 300);
+        }
 
         // Arriving from the list's Receive payment action opens the payment panel straight away.
         if (this.payRequested) {
@@ -297,11 +353,55 @@ export class SalesDetail implements OnInit {
     this.cashBank.options().subscribe({
       next: (o) => {
         this.accountOptions.set(o);
-        this.payForm.patchValue({ accountId: defaultAccountId(o, this.payForm.controls.paymentMethod.value) });
+        this.payForm.patchValue({ accountId: this.defaultPayAccount(o, this.payForm.controls.paymentMethod.value) });
       },
     });
-    this.payForm.reset({ amount: null, paymentMethod: method, accountId: defaultAccountId(this.accountOptions(), method) });
+    this.payForm.reset({ amount: null, paymentMethod: method, accountId: this.defaultPayAccount(this.accountOptions(), method), utr: '' });
+    this.syncUpiRules(method);
+    this.qr.set(null);
+    this.qrError.set(null);
     this.paying.set(true);
+  }
+
+  private defaultPayAccount(options: AccountOption[], method: PaymentMethod): string {
+    return method === 'Upi' ? defaultUpiAccountId(options) : defaultAccountId(options, method);
+  }
+
+  /** UTR is mandatory while the method is UPI, optional (and ignored) otherwise. */
+  private syncUpiRules(method: PaymentMethod): void {
+    const utr = this.payForm.controls.utr;
+    utr.setValidators(method === 'Upi' ? [Validators.required, utrValidator] : [utrValidator]);
+    if (method !== 'Upi') utr.setValue('');
+    utr.updateValueAndValidity();
+  }
+
+  /** Opens the QR for the amount typed (UPI-D6); the cashier then confirms with the UTR inside the dialog. */
+  showQr(): void {
+    this.qrError.set(null);
+    const { amount, accountId } = this.payForm.getRawValue();
+    this.payForm.controls.amount.markAsTouched();
+    this.payForm.controls.amount.updateValueAndValidity();
+    if (!this.canShowQr() || this.payForm.controls.amount.invalid || amount == null) {
+      if (this.payForm.controls.amount.invalid || amount == null) this.qrError.set('Enter a valid amount first.');
+      return;
+    }
+    this.qr.set({ amount, accountId });
+  }
+
+  onQrConfirmed(updated: SalesInvoiceDetailModel): void {
+    this.qr.set(null);
+    this.invoice.set(updated);
+    this.toast.show(updated.dueAmount > 0 ? `UPI payment confirmed · ${INR(updated.dueAmount)} still due.` : `${updated.invoiceNo} is fully paid.`);
+    this.closePay();
+  }
+
+  /** The dialog was closed without a payment; reload when the server state moved behind it. */
+  onQrClosed(changed: boolean): void {
+    this.qr.set(null);
+    if (changed) {
+      this.closePay();
+      this.load();
+    }
   }
 
   closePay(): void {
@@ -323,7 +423,8 @@ export class SalesDetail implements OnInit {
     const i = this.invoice()!;
     const v = this.payForm.getRawValue();
     this.paySaving.set(true);
-    this.salesService.addPayment(i.id, { amount: v.amount!, paymentMethod: v.paymentMethod, expectedDue: i.dueAmount, accountId: v.accountId || null }).subscribe({
+    const utr = v.paymentMethod === 'Upi' ? normalizeUtr(v.utr) : null;
+    this.salesService.addPayment(i.id, { amount: v.amount!, paymentMethod: v.paymentMethod, expectedDue: i.dueAmount, accountId: v.accountId || null, utr }).subscribe({
       next: (updated) => {
         this.paySaving.set(false);
         this.invoice.set(updated);
@@ -332,6 +433,13 @@ export class SalesDetail implements OnInit {
       },
       error: (err) => {
         this.paySaving.set(false);
+        const fieldError = (name: string) => Object.entries(toProblem(err)?.errors ?? {}).find(([k]) => k.toLowerCase() === name)?.[1]?.[0];
+        const utrError = fieldError('utr');
+        if (utrError) {
+          this.payForm.controls.utr.setErrors({ server: utrError });
+          this.payForm.controls.utr.markAsTouched();
+          return;
+        }
         this.payError.set(problemText(err, 'Could not record this payment.'));
       },
     });

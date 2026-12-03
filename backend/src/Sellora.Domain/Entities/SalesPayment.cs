@@ -37,6 +37,16 @@ public class SalesPayment
 
     public PaymentMethod PaymentMethod { get; set; }
 
+    /// <summary>The UTR (12 digits) of a UPI payment, or a free-text reference on a refund. Null on rows that predate UPI QR payments.</summary>
+    public string? Reference { get; set; }
+
+    /// <summary>How the payment was confirmed; <see cref="PaymentProvider.Manual"/> on every new UPI payment, null on older rows.</summary>
+    public PaymentProvider? Provider { get; set; }
+
+    /// <summary>Payee VPA / name shown on the QR this payment was confirmed from (QR payments only; both or neither).</summary>
+    public string? UpiVpa { get; set; }
+    public string? UpiPayeeName { get; set; }
+
     public Guid CreatedByUserId { get; set; }
     public User CreatedByUser { get; set; } = null!;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;

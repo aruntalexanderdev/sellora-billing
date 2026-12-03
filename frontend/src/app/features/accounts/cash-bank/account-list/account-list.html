@@ -54,6 +54,9 @@
                 @if (a.reference) {
                   <div class="sub">{{ a.reference }}</div>
                 }
+                @if (a.upiVpa) {
+                  <div class="sub" data-testid="account-upi">UPI {{ a.upiVpa }}{{ a.upiPayeeName ? ' · ' + a.upiPayeeName : '' }}</div>
+                }
               </td>
               <td>{{ a.kind }}</td>
               <td class="num strong" [class.negative]="a.balance !== null && a.balance < 0" [attr.title]="a.balance === null ? hiddenHint : null">{{ fmt(a.balance) }}</td>

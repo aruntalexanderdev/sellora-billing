@@ -94,6 +94,8 @@ internal static class Idempotency
     public const string Sale = "sale";
     public const string StockAdjustment = "stock-adjustment";
     public const string Announcement = "announcement";
+    public const string UpiAttempt = "upi-attempt";
+    public const string UpiAttemptConfirm = "upi-attempt-confirm";
     public const string SalesReturn = "sales-return";
     public const string PurchaseReturn = "purchase-return";
     public const string StockTransfer = "stock-transfer";

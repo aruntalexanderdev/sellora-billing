@@ -1,6 +1,9 @@
+import { MAX_DECIMALS_MESSAGE, UPI_REFUND_ACCOUNT_MESSAGE, defaultRefundAccountId, maxTwoDecimalsValidator, refundAccounts, serverFieldError } from '../../../../shared/upi/upi-rules';
 import { IdempotentSubmission } from '../../../../core/idempotency';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { toProblem } from '../../../../core/http/api-errors';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { UiButton } from '../../../../shared/ui/button/button';
@@ -84,10 +87,29 @@ export class SalesReturnForm implements OnInit, HasUnsavedChanges {
   }
 
   readonly refundForm = this.fb.nonNullable.group({
-    amount: [null as number | null, [Validators.min(0.01)]],
+    amount: [null as number | null, [Validators.min(0.01), maxTwoDecimalsValidator]],
     paymentMethod: ['Cash' as PaymentMethod, Validators.required],
     accountId: [''],
+    // UPI-D10: optional free-text reference of the refund (not unique).
+    reference: ['', Validators.maxLength(50)],
   });
+  readonly maxDecimalsMessage = MAX_DECIMALS_MESSAGE;
+  private readonly refundMethod = toSignal(this.refundForm.controls.paymentMethod.valueChanges, { initialValue: this.refundForm.controls.paymentMethod.value });
+  readonly isUpiRefund = computed(() => this.refundMethod() === 'Upi');
+  /** UPI-D27: a UPI refund goes through a Bank account (no cash accounts, no "Not tracked"). */
+  readonly refundAccountOptions = computed(() => refundAccounts(this.refundMethod(), this.accountOptions()));
+  readonly upiRefundAccountMessage = UPI_REFUND_ACCOUNT_MESSAGE;
+
+  private defaultRefundAccount(method: PaymentMethod): string {
+    return defaultRefundAccountId(method, this.accountOptions(), (m) => defaultAccountId(this.accountOptions(), m as PaymentMethod));
+  }
+
+  /** The account is mandatory only for a UPI refund. */
+  private syncRefundRules(method: PaymentMethod): void {
+    const account = this.refundForm.controls.accountId;
+    account.setValidators(method === 'Upi' ? [Validators.required] : []);
+    account.updateValueAndValidity({ emitEvent: false });
+  }
 
   readonly lines = computed(() => this.invoice()?.lines.filter((l) => l.returnableBaseQty > 0 && l.returnUnits.length > 0) ?? []);
 
@@ -131,14 +153,16 @@ export class SalesReturnForm implements OnInit, HasUnsavedChanges {
 
   ngOnInit(): void {
     this.cashBank.options().subscribe({ next: (o) => this.accountOptions.set(o) });
-    this.refundForm.controls.paymentMethod.valueChanges.subscribe((m) =>
-      this.refundForm.patchValue({ accountId: defaultAccountId(this.accountOptions(), m) }),
-    );
+    this.refundForm.controls.paymentMethod.valueChanges.subscribe((m) => {
+      this.refundForm.patchValue({ accountId: this.defaultRefundAccount(m) });
+      this.syncRefundRules(m);
+    });
 
     this.salesService.get(this.route.snapshot.paramMap.get('id')!).subscribe({
       next: (i) => {
         this.invoice.set(i);
-        this.refundForm.patchValue({ paymentMethod: i.paymentMethod, accountId: defaultAccountId(this.accountOptions(), i.paymentMethod) });
+        this.refundForm.patchValue({ paymentMethod: i.paymentMethod, accountId: this.defaultRefundAccount(i.paymentMethod) });
+        this.syncRefundRules(i.paymentMethod);
         this.loading.set(false);
       },
       error: () => this.loading.set(false),
@@ -171,8 +195,9 @@ export class SalesReturnForm implements OnInit, HasUnsavedChanges {
     if (checked) {
       this.refundForm.patchValue({
         amount: this.refundableAfter(),
-        accountId: defaultAccountId(this.accountOptions(), this.refundForm.controls.paymentMethod.value),
+        accountId: this.defaultRefundAccount(this.refundForm.controls.paymentMethod.value),
       });
+      this.syncRefundRules(this.refundForm.controls.paymentMethod.value);
     }
   }
 
@@ -191,6 +216,16 @@ export class SalesReturnForm implements OnInit, HasUnsavedChanges {
       return;
     }
 
+    this.refundForm.controls.accountId.updateValueAndValidity();
+    if (this.refundNow() && this.refundForm.invalid) {
+      this.refundForm.markAllAsTouched();
+      this.error.set(
+        this.refundForm.controls.amount.errors?.['maxDecimals'] ? MAX_DECIMALS_MESSAGE
+          : this.refundForm.controls.accountId.errors ? UPI_REFUND_ACCOUNT_MESSAGE : 'Check the refund details.',
+      );
+      return;
+    }
+
     const v = this.form.getRawValue();
     this.saving.set(true);
     const body = {
@@ -198,7 +233,7 @@ export class SalesReturnForm implements OnInit, HasUnsavedChanges {
         returnDate: v.returnDate,
         reason: v.reason || null,
         lines: this.chosen().map((l) => ({ salesInvoiceLineId: l.id, productUnitId: this.unitFor(l)?.productUnitId ?? null, qty: this.qty()[l.id]! })),
-        refund: this.refundNow() ? { amount: r.amount!, paymentMethod: r.paymentMethod, accountId: r.accountId || null } : null,
+        refund: this.refundNow() ? { amount: r.amount!, paymentMethod: r.paymentMethod, accountId: r.accountId || null, reference: r.reference.trim() || null } : null,
       };
     this.salesService
       .createReturn(body, this.submission.keyFor(body))
@@ -212,6 +247,13 @@ export class SalesReturnForm implements OnInit, HasUnsavedChanges {
         error: (err: HttpErrorResponse) => {
           this.saving.set(false);
           const problem = err.error as ApiProblem | undefined;
+          const accountError = this.refundNow() ? serverFieldError(toProblem(err)?.errors, 'accountId') : undefined;
+          if (accountError) {
+            this.refundForm.controls.accountId.setErrors({ server: accountError });
+            this.refundForm.controls.accountId.markAsTouched();
+            this.error.set(accountError);
+            return;
+          }
           this.error.set(Object.values(problem?.errors ?? {})[0]?.[0] ?? problem?.title ?? 'Could not record this return.');
         },
       });

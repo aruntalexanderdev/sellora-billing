@@ -99,7 +99,7 @@ public class FinancialAccountServiceTests
             PaymentMethod.BankTransfer, 3000m, [new PurchaseLineInput(f.Product.Id, f.Kg.Id, 100, 50, 0, 0)], bank.Id), f.UserId); // 5000, pay 3000 from bank
         var sale = await f.Sales.CreateSaleAsync(new CreateSaleInput(f.Customer.Id, new DateOnly(2026, 9, 6), PaymentMethod.Cash, 600m,
             [new SaleLineInput(f.Product.Id, f.Kg.Id, 10, 100, 0)], cash.Id), f.UserId);
-        await f.Sales.AddPaymentAsync(sale.Id, new AddSalePaymentInput(400m, PaymentMethod.Upi, 400m, bank.Id), f.UserId);
+        await f.Sales.AddPaymentAsync(sale.Id, new AddSalePaymentInput(400m, PaymentMethod.Upi, 400m, bank.Id, "111111111111"), f.UserId);
         await f.Purchases.AddPaymentAsync(purchase.Id, new AddPurchasePaymentInput(500m, PaymentMethod.Cash, 2000m, cash.Id), f.UserId);
         await f.Expenses.CreateAsync(new CreateExpenseInput(f.Rent.Id, new DateOnly(2026, 9, 7), (await f.Db.Currencies.SingleAsync()).Id, 250m, PaymentMethod.Cash, null, null, cash.Id), f.UserId);
         await f.Purchases.AddPaymentAsync(purchase.Id, new AddPurchasePaymentInput(100m, PaymentMethod.Cash, 1500m), f.UserId); // no account

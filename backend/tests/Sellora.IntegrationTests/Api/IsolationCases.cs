@@ -60,6 +60,8 @@ public static class IsolationCases
         new("PurchaseReturnsController.Get", i => $"/api/v1/purchase-returns/{i.PurchaseReturnId}", Detail: true),
         new("SalesController.List", _ => "/api/v1/sales"),
         new("SalesController.Get", i => $"/api/v1/sales/{i.SaleId}", Detail: true),
+        // UPI QR: no attempts are seeded, so the own list is empty (not vacuous-checked); the other company's sale must answer 404.
+        new("SalesController.ListUpiAttempts", i => $"/api/v1/sales/{i.SaleId}/upi-attempts", Detail: true, ShowsRowIds: false),
         new("SalesController.Catalog", _ => "/api/v1/sales/catalog"),
         new("SalesController.CatalogByBarcode", _ => $"/api/v1/sales/catalog/by-barcode/{SharedBarcode}"),
         new("SalesReturnsController.List", _ => "/api/v1/sales-returns"),
@@ -241,6 +243,16 @@ public static class IsolationCases
             ($"/api/v1/sales/{other.SaleId}/refunds", new AddSaleRefundRequest(1m, PaymentMethod.Cash, 0m))),
         new("SalesController.ReversePayment", "other company's invoice", Post, (own, other) =>
             ($"/api/v1/sales/{other.SaleId}/payments/{Guid.NewGuid()}/reverse", new ReversePaymentRequest("x"))),
+        new("SalesController.CreateUpiAttempt", "other company's invoice", Post, (own, other) =>
+            ($"/api/v1/sales/{other.SaleId}/upi-attempts", new CreateUpiAttemptRequest(own.AccountId, 1m))),
+        new("SalesController.CreateUpiAttempt", "other company's account", Post, (own, other) =>
+            ($"/api/v1/sales/{own.SaleId}/upi-attempts", new CreateUpiAttemptRequest(other.AccountId, 1m))),
+        new("SalesController.GetUpiAttempt", "other company's invoice", HttpMethod.Get, (own, other) =>
+            ($"/api/v1/sales/{other.SaleId}/upi-attempts/{Guid.NewGuid()}", null)),
+        new("SalesController.ConfirmUpiAttempt", "other company's invoice", Post, (own, other) =>
+            ($"/api/v1/sales/{other.SaleId}/upi-attempts/{Guid.NewGuid()}/confirm", new ConfirmUpiAttemptRequest("123456789012"))),
+        new("SalesController.CancelUpiAttempt", "other company's invoice", Post, (own, other) =>
+            ($"/api/v1/sales/{other.SaleId}/upi-attempts/{Guid.NewGuid()}/cancel", null)),
         new("SalesController.Cancel", "other company's invoice", Post, (own, other) =>
             ($"/api/v1/sales/{other.SaleId}/cancel", null)),
         new("SalesReturnsController.Create", "other company's invoice", Post, (own, other) =>
