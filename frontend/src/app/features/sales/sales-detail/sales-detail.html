@@ -121,16 +121,18 @@
           <div>
             <label class="field-label">Account</label>
             <select formControlName="accountId" class="field-input" data-testid="refund-account">
-              @if (!isUpiRefund()) {
+              @if (!bankOnlyRefund()) {
                 <option value="">Not tracked</option>
               }
               @for (a of refundAccountOptions(); track a.id) {
                 <option [value]="a.id">{{ accountLabel(a) }}</option>
               }
             </select>
-            <div class="field-hint">{{ isUpiRefund() ? 'The bank account the UPI refund is paid from.' : 'Where the money was paid from.' }}</div>
-            @if (refundForm.controls.accountId.touched && refundForm.controls.accountId.errors?.['required']) {
-              <div class="field-error" data-testid="refund-account-error">{{ upiRefundAccountMessage }}</div>
+            <div class="field-hint">{{ refundHint() }}</div>
+            @if (refundNoBank()) {
+              <div class="field-error" data-testid="refund-no-bank">{{ noBankAccountMessage }}</div>
+            } @else if (refundForm.controls.accountId.touched && refundForm.controls.accountId.errors?.['required']) {
+              <div class="field-error" data-testid="refund-account-error">{{ refundAccountMessage() }}</div>
             } @else if (refundForm.controls.accountId.errors?.['server']) {
               <div class="field-error" data-testid="refund-account-error">{{ refundForm.controls.accountId.errors?.['server'] }}</div>
             }
@@ -151,7 +153,7 @@
         <input type="text" formControlName="reason" class="field-input" maxlength="200" />
         <label class="field-label" style="margin-top: 10px">Reference (optional)</label>
         <input type="text" formControlName="reference" class="field-input" maxlength="50" data-testid="refund-reference" />
-        <div class="field-hint">For example the UTR of a UPI refund. It is only a note: it does not have to be unique.</div>
+        <div class="field-hint">For example the UTR of a UPI refund or the RRN of a card refund. It is only a note: it does not have to be unique.</div>
         @if (refundError()) {
           <div class="field-error">{{ refundError() }}</div>
         }
@@ -216,15 +218,24 @@
           </div>
           <div>
             <label class="field-label">Account</label>
-            <select formControlName="accountId" class="field-input" data-testid="pay-account">
-              @if (!isUpiPayment()) {
-                <option value="">Not tracked</option>
+            @if (noBankAccount()) {
+              <div class="field-error" data-testid="pay-no-bank">{{ noBankAccountMessage }}</div>
+            } @else {
+              <select formControlName="accountId" class="field-input" data-testid="pay-account">
+                @if (!bankOnlyPayment()) {
+                  <option value="">Not tracked</option>
+                }
+                @for (a of payAccountOptions(); track a.id) {
+                  <option [value]="a.id">{{ accountLabel(a) }}{{ a.hasUpiVpa ? ' · UPI QR' : '' }}</option>
+                }
+              </select>
+              <div class="field-hint">{{ isUpiPayment() ? 'The bank account that receives the UPI money.' : bankOnlyPayment() ? 'The bank account that receives the money.' : 'Where the money was received.' }}</div>
+              @if (payForm.controls.accountId.touched && payForm.controls.accountId.errors?.['required']) {
+                <div class="field-error" data-testid="pay-account-error">Choose the bank account that receives the payment.</div>
+              } @else if (payForm.controls.accountId.errors?.['server']) {
+                <div class="field-error" data-testid="pay-account-error">{{ payForm.controls.accountId.errors?.['server'] }}</div>
               }
-              @for (a of payAccountOptions(); track a.id) {
-                <option [value]="a.id">{{ accountLabel(a) }}{{ a.hasUpiVpa ? ' · UPI QR' : '' }}</option>
-              }
-            </select>
-            <div class="field-hint">{{ isUpiPayment() ? 'The bank account that receives the UPI money.' : 'Where the money was received.' }}</div>
+            }
             @if (noVpaHint()) {
               <div class="field-hint" data-testid="no-vpa-hint">No UPI VPA is set up for this account, so no QR can be shown. Record the payment with the UTR below.</div>
             }
@@ -239,6 +250,53 @@
                 <div class="field-error" data-testid="pay-utr-error">{{ utrMessage }}</div>
               } @else if (payForm.controls.utr.errors?.['server']) {
                 <div class="field-error" data-testid="pay-utr-error">{{ payForm.controls.utr.errors?.['server'] }}</div>
+              }
+            </div>
+          }
+          @if (isTransferPayment()) {
+            <div>
+              <label class="field-label" for="pay-bank-utr">UTR (6 to 22 letters or digits)</label>
+              <input id="pay-bank-utr" type="text" maxlength="50" autocomplete="off" formControlName="utr" class="field-input" data-testid="pay-bank-utr" (blur)="upperCase(payForm.controls.utr)" />
+              @if (payForm.controls.utr.touched && referenceError(payForm.controls.utr.errors, 'bank')) {
+                <div class="field-error" data-testid="pay-bank-utr-error">{{ referenceError(payForm.controls.utr.errors, 'bank') }}</div>
+              }
+            </div>
+            <div>
+              <label class="field-label" for="pay-received-on">Received on (optional)</label>
+              <input id="pay-received-on" type="date" formControlName="receivedOn" class="field-input" [max]="today" [min]="i.invoiceDate" data-testid="pay-received-on" />
+              <div class="field-hint">For your records only; the payment is dated today.</div>
+              @if (receivedOnError(payForm.controls.receivedOn.errors)) {
+                <div class="field-error" data-testid="pay-received-on-error">{{ receivedOnError(payForm.controls.receivedOn.errors) }}</div>
+              }
+            </div>
+          }
+          @if (isCardPayment()) {
+            <div>
+              <label class="field-label" for="pay-card-ref">Approval code / RRN</label>
+              <input id="pay-card-ref" type="text" maxlength="50" autocomplete="off" formControlName="reference" class="field-input" data-testid="pay-card-reference" (blur)="upperCase(payForm.controls.reference)" />
+              @if (payForm.controls.reference.touched && referenceError(payForm.controls.reference.errors, 'card')) {
+                <div class="field-error" data-testid="pay-card-reference-error">{{ referenceError(payForm.controls.reference.errors, 'card') }}</div>
+              }
+            </div>
+            <div>
+              <label class="field-label" for="pay-card-last4">Card last 4 digits (optional)</label>
+              <input id="pay-card-last4" type="text" inputmode="numeric" maxlength="8" autocomplete="off" formControlName="cardLast4" class="field-input" data-testid="pay-card-last4" />
+              @if (payForm.controls.cardLast4.errors?.['last4']) {
+                <div class="field-error" data-testid="pay-card-last4-error">{{ cardLast4Message }}</div>
+              } @else if (payForm.controls.cardLast4.errors?.['server']) {
+                <div class="field-error" data-testid="pay-card-last4-error">{{ payForm.controls.cardLast4.errors?.['server'] }}</div>
+              }
+            </div>
+            <div>
+              <label class="field-label" for="pay-card-network">Card network (optional)</label>
+              <select id="pay-card-network" formControlName="cardNetwork" class="field-input" data-testid="pay-card-network">
+                <option value="">Not recorded</option>
+                @for (n of cardNetworks; track n) {
+                  <option [value]="n">{{ n }}</option>
+                }
+              </select>
+              @if (payForm.controls.cardNetwork.errors?.['server']) {
+                <div class="field-error">{{ payForm.controls.cardNetwork.errors?.['server'] }}</div>
               }
             </div>
           }
@@ -415,7 +473,10 @@
                   </td>
                   <td>{{ pay.paymentMethod }}</td>
                   <td data-testid="pay-reference">
-                    {{ pay.reference || '' }}
+                    {{ referenceText(pay) }}
+                    @if (receivedText(pay); as received) {
+                      <div class="muted" data-testid="pay-received-on-cell">{{ received }}</div>
+                    }
                     @if (pay.upiVpa) {
                       <div class="muted">{{ pay.upiPayeeName ? pay.upiPayeeName + ' · ' : '' }}{{ pay.upiVpa }}</div>
                     }

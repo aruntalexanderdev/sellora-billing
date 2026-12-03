@@ -1,5 +1,6 @@
 import type { AbstractControl, ValidationErrors } from '@angular/forms';
 import { hasTooManyDecimals } from '../money/money';
+import { defaultBankOnlyAccountId, isBankOnlyMethod } from '../payments/payment-references';
 
 // Pure UPI helpers (docs/features/upi-qr-payments.md). They mirror the backend rules, so the screens can warn early;
 // the server stays authoritative.
@@ -121,12 +122,12 @@ export function defaultUpiAccountId(options: UpiAccountLike[]): string {
 
 // ---- Refunds (UPI-D27) -------------------------------------------------------------------------------------------
 
-/** Accounts a refund can be paid from: a UPI refund goes through a Bank account only, like a UPI payment (UPI-D14). */
-export const refundAccounts = <T extends UpiAccountLike>(method: string, options: T[]): T[] => (method === 'Upi' ? upiAccounts(options) : options);
+/** Accounts a refund can be paid from: a UPI, Card or BankTransfer refund goes through a Bank account only (UPI-D27, CB rule 10). */
+export const refundAccounts = <T extends UpiAccountLike>(method: string, options: T[]): T[] => (isBankOnlyMethod(method) ? upiAccounts(options) : options);
 
 /** Preselected refund account: the best Bank account for UPI, otherwise the caller's usual default for the method. */
 export const defaultRefundAccountId = (method: string, options: UpiAccountLike[], fallback: (method: string) => string): string =>
-  method === 'Upi' ? defaultUpiAccountId(options) : fallback(method);
+  defaultBankOnlyAccountId(method, options) ?? fallback(method);
 
 /** First server message for a field (case-insensitive key, also `Refund.AccountId` style), or undefined. */
 export const serverFieldError = (errors: Record<string, string[]> | undefined, field: string): string | undefined =>

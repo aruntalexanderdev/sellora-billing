@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { of, throwError } from 'rxjs';
+import { CashBankService } from '../../accounts/cash-bank/cash-bank.service';
 import { AuthService } from '../../../core/auth/auth.service';
 import { provideScopeStubs } from '../../../shared/scope/scope-testing';
 import { PurchasesService } from '../purchases.service';
@@ -64,5 +66,82 @@ describe('PurchaseDetail scope', () => {
     expect(el.querySelector('[data-testid="scope-branch"]')).not.toBeNull();
     c.onReturnLocationChange('loc-van');
     expect(get).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('PurchaseDetail payment reference (CB-D9)', () => {
+  const pay = (over: Record<string, unknown>) => ({
+    id: 'p' + Math.random(), kind: 'Payment', paymentDate: '2026-11-06', amount: 20, exchangeRateToBase: 1, baseAmount: 20, paymentMethod: 'Cash', createdByName: 'admin',
+    createdAt: '2026-11-06T10:00:00Z', isReversed: false, reason: null, returnNo: null, ...over,
+  }) as unknown as Detail['payments'][number];
+
+  function payingSetup(payments: Detail['payments'] = [], addPayment: (...a: unknown[]) => unknown = () => of(purchase)) {
+    const add = vi.fn(addPayment);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        ...provideScopeStubs(),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'p1' }), queryParamMap: convertToParamMap({}) } } },
+        { provide: PurchasesService, useValue: { get: () => of({ ...purchase, payments }), addPayment: add } },
+        { provide: CashBankService, useValue: { options: () => of([{ id: 'cash', name: 'Till', kind: 'Cash' }, { id: 'bank', name: 'SBI', kind: 'Bank' }]) } },
+        { provide: AuthService, useValue: { hasPermission: (c: string) => c === 'Purchase.Pay' } },
+      ],
+    });
+    const fixture = TestBed.createComponent(PurchaseDetail);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    return { fixture, c, add, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('shows the reference of each payment in the payment history', () => {
+    const { el } = payingSetup([pay({ paymentMethod: 'BankTransfer', reference: 'NEFT-778' }), pay({ paymentMethod: 'Cash' })]);
+    const cells = Array.from(el.querySelectorAll('[data-testid="pay-reference"]')).map((e) => e.textContent!.trim());
+    expect(cells).toEqual(['NEFT-778', '']);
+  });
+
+  it('shows the Reference field for Card and BankTransfer only, and sends it trimmed (null when empty)', () => {
+    const { c, fixture, add, el } = payingSetup();
+    c.openPay();
+    fixture.detectChanges();
+    const field = () => el.querySelector('[data-testid="pay-reference-input"]');
+
+    for (const [method, visible] of [['Cash', false], ['Upi', false], ['Credit', false], ['Card', true], ['BankTransfer', true]] as const) {
+      c.payForm.controls.paymentMethod.setValue(method);
+      fixture.detectChanges();
+      expect(field() !== null).toBe(visible);
+    }
+
+    c.payForm.patchValue({ amount: 10, reference: '  NEFT-778  ' });
+    c.submitPay();
+    expect(add).toHaveBeenLastCalledWith('p1', expect.objectContaining({ paymentMethod: 'BankTransfer', reference: 'NEFT-778' }));
+
+    c.payForm.patchValue({ reference: '   ' });
+    c.submitPay();
+    expect(add).toHaveBeenLastCalledWith('p1', expect.objectContaining({ reference: null }));
+  });
+
+  it('does not send a typed reference when the method is switched to Cash, and limits it to 50 characters', () => {
+    const { c, fixture, add } = payingSetup();
+    c.openPay();
+    c.payForm.patchValue({ paymentMethod: 'Card', reference: 'SLIP1' });
+    c.payForm.patchValue({ paymentMethod: 'Cash', amount: 10 });
+    fixture.detectChanges();
+    c.submitPay();
+    expect(add).toHaveBeenCalledWith('p1', expect.objectContaining({ paymentMethod: 'Cash', reference: null }));
+
+    c.payForm.controls.reference.setValue('x'.repeat(51));
+    expect(c.payForm.controls.reference.hasError('maxlength')).toBe(true);
+  });
+
+  it('maps a server Reference error onto the field', () => {
+    const { c, fixture, el } = payingSetup([], () => throwError(() => new HttpErrorResponse({ status: 400, error: { status: 400, title: 'Validation', errors: { Reference: ['Too long.'] } } })));
+    c.openPay();
+    c.payForm.patchValue({ paymentMethod: 'Card', amount: 10, reference: 'SLIP1' });
+    fixture.detectChanges();
+    c.submitPay();
+    fixture.detectChanges();
+    expect(c.payForm.controls.reference.errors).toEqual({ server: 'Too long.' });
+    expect(el.querySelector('[data-testid="pay-reference-error"]')?.textContent).toContain('Too long.');
+    expect(c.payError()).toBeNull();
   });
 });

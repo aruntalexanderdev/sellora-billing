@@ -121,7 +121,7 @@
           <div>
             <label class="field-label">Account</label>
             <select formControlName="accountId" class="field-input" data-testid="return-refund-account">
-              @if (!isUpiRefund()) {
+              @if (!bankOnlyRefund()) {
                 <option value="">Not tracked</option>
               }
               @for (a of refundAccountOptions(); track a.id) {
@@ -130,9 +130,13 @@
             </select>
             @if (isUpiRefund()) {
               <div class="field-hint">The bank account the UPI refund is paid from.</div>
+            } @else if (bankOnlyRefund()) {
+              <div class="field-hint">The bank account the refund is paid from.</div>
             }
-            @if (refundForm.controls.accountId.touched && refundForm.controls.accountId.errors?.['required']) {
-              <div class="field-error" data-testid="return-refund-account-error">{{ upiRefundAccountMessage }}</div>
+            @if (refundNoBank()) {
+              <div class="field-error" data-testid="return-refund-no-bank">{{ noBankAccountMessage }}</div>
+            } @else if (refundForm.controls.accountId.touched && refundForm.controls.accountId.errors?.['required']) {
+              <div class="field-error" data-testid="return-refund-account-error">{{ refundAccountMessage() }}</div>
             } @else if (refundForm.controls.accountId.errors?.['server']) {
               <div class="field-error" data-testid="return-refund-account-error">{{ refundForm.controls.accountId.errors?.['server'] }}</div>
             }
