@@ -171,6 +171,13 @@ public sealed class IsolationWorld
         var account = await db.FinancialAccounts.OrderBy(a => a.Name).FirstAsync();
         var currencyId = await db.BusinessSettings.Select(s => s.BaseCurrencyId).SingleAsync();
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        // FI-D59: the purchase below is paid from this account, so it needs money in it first.
+        db.FinancialTransactions.Add(new FinancialTransaction
+        {
+            Id = Guid.NewGuid(), Type = FinancialTransactionType.OpeningBalance, Direction = MoneyDirection.In, TransactionDate = today, AccountId = account.Id,
+            CurrencyId = currencyId, Amount = 1000m, ExchangeRateToBase = 1m, BaseAmount = 1000m, PaymentMethod = PaymentMethod.Cash, CreatedByUserId = userId,
+        });
+        await db.SaveChangesAsync();
 
         await new PricingService(db).SetPriceAsync(baseUnit.Id, 10m, userId);
         var purchases = new PurchaseService(db, new ExchangeRateService(db));

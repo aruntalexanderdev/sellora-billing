@@ -100,7 +100,7 @@ public class SalesReturnsController(SelloraDbContext db, ISalesService salesServ
         try
         {
             var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")!);
-            var refund = request.Refund is null ? null : new RefundDetails(request.Refund.Amount, request.Refund.PaymentMethod, request.Refund.AccountId, request.Refund.Reason);
+            var refund = request.Refund is null ? null : new RefundDetails(request.Refund.Amount, request.Refund.PaymentMethod, request.Refund.AccountId, request.Refund.Reason, request.Refund.Reference);
             var created = await salesService.CreateReturnAsync(
                 new CreateSaleReturnInput(request.SalesInvoiceId!.Value, request.ReturnDate, request.Reason,
                     request.Lines.Select(l => new SaleReturnLineInput(l.SalesInvoiceLineId!.Value, l.ProductUnitId, l.Qty)).ToList(), refund, key),

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Accounts;
 using Sellora.Domain.Entities;
+using Sellora.Domain.Expenses;
 using Sellora.Domain.Payments;
 using Sellora.Domain.Purchasing;
 using Sellora.Domain.Sales;
@@ -244,13 +245,14 @@ public class ReturnsAndRefundsTests
         await Fails(() => f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(0m, PaymentMethod.Cash, 1050m), f.UserId), "Amount");
         await Fails(() => f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(100m, PaymentMethod.Cash, 999m), f.UserId), "ExpectedRefundable");
 
-        var after = await f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(300m, PaymentMethod.Upi, 1050m), f.UserId);
+        var bank = await f.Accounts.CreateAsync(new CreateAccountInput("SBI", FinancialAccountKind.Bank, null, 5000m, D), f.UserId); // UPI-D27: a UPI refund names a Bank account
+        var after = await f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(300m, PaymentMethod.Upi, 1050m, bank.Id), f.UserId);
         Assert.Equal(750m, after!.PaidAmount);
         Assert.Equal(750m, after.RefundableAmount);
 
-        var last = await f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(750m, PaymentMethod.Upi, 750m), f.UserId);
+        var last = await f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(750m, PaymentMethod.Upi, 750m, bank.Id), f.UserId);
         Assert.Equal(0m, last!.PaidAmount);
-        await Fails(() => f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(1m, PaymentMethod.Upi, 0m), f.UserId), "Amount");
+        await Fails(() => f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(1m, PaymentMethod.Upi, 0m, bank.Id), f.UserId), "Amount");
         Assert.Null(await f.Sales.AddRefundAsync(Guid.NewGuid(), new AddSaleRefundInput(1m, PaymentMethod.Cash, 1m), f.UserId));
     }
 
@@ -273,7 +275,8 @@ public class ReturnsAndRefundsTests
         var cash = await f.Accounts.CreateAsync(new CreateAccountInput("Main Cash", FinancialAccountKind.Cash, null, 0m, D), f.UserId);
         await Buy(f, f.InrSupplier, 100, 50m);
         var sale = await Sell(f, 10, 100m, paid: 300m, account: cash.Id);
-        await f.Sales.AddPaymentAsync(sale.Id, new AddSalePaymentInput(200m, PaymentMethod.Upi, 750m), f.UserId);
+        var bank = await f.Accounts.CreateAsync(new CreateAccountInput("SBI", FinancialAccountKind.Bank, null, 0m, D), f.UserId);
+        await f.Sales.AddPaymentAsync(sale.Id, new AddSalePaymentInput(200m, PaymentMethod.Upi, 750m, bank.Id, "111111111111"), f.UserId);
         var wrong = await f.Db.SalesPayments.AsNoTracking().SingleAsync(p => p.Amount == 300m);
 
         var after = await f.Sales.ReversePaymentAsync(sale.Id, wrong.Id, new ReversePaymentInput("entered against the wrong sale"), f.UserId);
@@ -564,5 +567,157 @@ public class ReturnsAndRefundsTests
         }
 
         await ReturnPurchase(f, purchase, 10); // nothing reserved: allowed
+    }
+
+    // ---------------------------------------------------------------- FI-D59: payments respect the account balance
+
+    private static Task<FinancialAccount> Till(Fixture f, string name, decimal opening) =>
+        f.Accounts.CreateAsync(new CreateAccountInput(name, FinancialAccountKind.Cash, null, opening, D), f.UserId);
+
+    private static async Task<SalesInvoice> PaidSale(Fixture f, decimal qty, Guid? account)
+    {
+        var sale = await Sell(f, qty, 100m);
+        return (await f.Sales.AddPaymentAsync(sale.Id, new AddSalePaymentInput(sale.GrandTotal, PaymentMethod.Cash, sale.GrandTotal, account), f.UserId))!;
+    }
+
+    // A refused request is thrown away with its DbContext in production; the shared in-memory context must forget it too.
+    private static async Task<DomainValidationException> Refused(Fixture f, Func<Task> act, string? field = null)
+    {
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(act);
+        f.Db.ChangeTracker.Clear();
+        if (field is not null) Assert.Equal(field, ex.Field);
+        return ex;
+    }
+
+    private static async Task<int> Count<T>(Fixture f) where T : class => await f.Db.Set<T>().AsNoTracking().CountAsync();
+
+    [Fact]
+    public async Task Purchase_PaidFromAnAccountWithoutEnoughMoney_IsRefused_AndNothingIsPosted()
+    {
+        var f = await SeedAsync();
+        var cash = await Till(f, "Main Cash", 1000m);
+
+        var ex = await Refused(f, () => Buy(f, f.InrSupplier, 100, 50m, paid: 5000m, account: cash.Id));
+
+        Assert.Equal("AccountId", ex.Field);
+        Assert.Contains("Insufficient balance", ex.Message);
+        Assert.DoesNotContain("balance 1000", ex.Message); // FI-D12: the payer may not be allowed to view the balance
+        Assert.Equal(0, await Count<PurchaseOrder>(f));
+        Assert.Equal(1000m, await Balance(f, cash.Id));
+    }
+
+    [Fact]
+    public async Task PurchasePayment_UpToTheBalance_IsAllowed_ButOneRupeeMore_IsRefused()
+    {
+        var f = await SeedAsync();
+        var cash = await Till(f, "Main Cash", 1000m);
+        var purchase = await Buy(f, f.InrSupplier, 100, 50m);
+        var due = purchase.OriginalDueAmount;
+
+        await Refused(f, () => f.Purchases.AddPaymentAsync(purchase.Id, new AddPurchasePaymentInput(1001m, PaymentMethod.Cash, due, cash.Id), f.UserId), "AccountId");
+        var paid = await f.Purchases.AddPaymentAsync(purchase.Id, new AddPurchasePaymentInput(1000m, PaymentMethod.Cash, due, cash.Id), f.UserId);
+
+        Assert.Equal(1000m, paid!.PaidAmount);
+        Assert.Equal(0m, await Balance(f, cash.Id));
+    }
+
+    [Fact]
+    public async Task BankAccount_MayBePaidFromDownToItsOverdraftLimit_AndNoFurther()
+    {
+        var f = await SeedAsync();
+        var bank = await f.Accounts.CreateAsync(new CreateAccountInput("SBI OD", FinancialAccountKind.Bank, null, 500m, D) { OverdraftLimit = 1000m }, f.UserId);
+        var purchase = await Buy(f, f.InrSupplier, 100, 50m);
+
+        await f.Purchases.AddPaymentAsync(purchase.Id, new AddPurchasePaymentInput(1500m, PaymentMethod.BankTransfer, purchase.OriginalDueAmount, bank.Id), f.UserId);
+        var due = (await f.Db.PurchaseOrders.AsNoTracking().SingleAsync(p => p.Id == purchase.Id)).OriginalDueAmount;
+        var ex = await Refused(f, () =>
+            f.Purchases.AddPaymentAsync(purchase.Id, new AddPurchasePaymentInput(0.01m, PaymentMethod.BankTransfer, due, bank.Id), f.UserId));
+
+        Assert.Contains("overdraft limit of 1000", ex.Message);
+        Assert.Equal(-1000m, await Balance(f, bank.Id));
+    }
+
+    [Fact]
+    public async Task MoneyComingIn_IsNeverRefused_EvenIntoAnOverdrawnAccount()
+    {
+        var f = await SeedAsync();
+        var bank = await f.Accounts.CreateAsync(new CreateAccountInput("SBI OD", FinancialAccountKind.Bank, null, 0m, D) { OverdraftLimit = 1000m }, f.UserId);
+        var purchase = await Buy(f, f.InrSupplier, 100, 50m);
+        await f.Purchases.AddPaymentAsync(purchase.Id, new AddPurchasePaymentInput(1000m, PaymentMethod.BankTransfer, purchase.OriginalDueAmount, bank.Id), f.UserId);
+
+        var sale = await PaidSale(f, 1, bank.Id);
+
+        Assert.Equal(-1000m + sale.GrandTotal, await Balance(f, bank.Id));
+    }
+
+    [Fact]
+    public async Task Payment_WithoutAnAccount_IsNotChecked()
+    {
+        var f = await SeedAsync();
+        var purchase = await Buy(f, f.InrSupplier, 100, 50m, paid: 5000m);
+        Assert.Equal(5000m, purchase.PaidAmount);
+    }
+
+    [Fact]
+    public async Task SaleRefund_MoreThanTheTillHolds_IsRefused()
+    {
+        var f = await SeedAsync();
+        var till = await Till(f, "Counter 1", 50m);
+        await Buy(f, f.InrSupplier, 100, 50m);
+        var sale = await PaidSale(f, 10, null);
+        await ReturnSale(f, sale, 2);
+        var refundable = (await f.Db.SalesInvoices.AsNoTracking().SingleAsync(i => i.Id == sale.Id)).RefundableAmount;
+        Assert.True(refundable > 50m);
+
+        await Refused(f, () => f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(refundable, PaymentMethod.Cash, refundable, till.Id), f.UserId), "AccountId");
+        await f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(50m, PaymentMethod.Cash, refundable, till.Id), f.UserId);
+
+        Assert.Equal(0m, await Balance(f, till.Id));
+    }
+
+    [Fact]
+    public async Task SaleReturn_WithARefundFromAnEmptyTill_IsRefused_AndTheReturnIsNotSaved()
+    {
+        var f = await SeedAsync();
+        var till = await Till(f, "Counter 1", 0m);
+        await Buy(f, f.InrSupplier, 100, 50m);
+        var sale = await PaidSale(f, 10, null);
+
+        var ex = await Refused(f, () => ReturnSale(f, sale, 2, new RefundDetails(100m, PaymentMethod.Cash, till.Id)));
+
+        Assert.Equal("AccountId", ex.Field);
+        Assert.Equal(0, await Count<SalesReturn>(f));
+    }
+
+    [Fact]
+    public async Task SalePaymentReversal_AfterTheCashWasSpent_IsRefused()
+    {
+        var f = await SeedAsync();
+        var till = await Till(f, "Counter 1", 0m);
+        await Buy(f, f.InrSupplier, 100, 50m);
+        var sale = await PaidSale(f, 10, till.Id);
+        var purchase = await Buy(f, f.InrSupplier, 30, 50m);
+        await f.Purchases.AddPaymentAsync(purchase.Id, new AddPurchasePaymentInput(sale.GrandTotal - 1m, PaymentMethod.Cash, purchase.OriginalDueAmount, till.Id), f.UserId);
+
+        var payment = sale.Payments.Single();
+        await Refused(f, () => f.Sales.ReversePaymentAsync(sale.Id, payment.Id, new ReversePaymentInput("wrong customer"), f.UserId), "PaymentId");
+
+        Assert.Equal(1m, await Balance(f, till.Id));
+    }
+
+    [Fact]
+    public async Task Expense_FromAnAccountWithoutEnoughMoney_IsRefused()
+    {
+        var f = await SeedAsync();
+        var till = await Till(f, "Counter 1", 300m);
+        var category = new ExpenseCategory { Id = Guid.NewGuid(), Name = "Tea" };
+        f.Db.ExpenseCategories.Add(category);
+        await f.Db.SaveChangesAsync();
+        var expenses = new ExpenseService(f.Db, new ExchangeRateService(f.Db));
+
+        await Refused(f, () => expenses.CreateAsync(new CreateExpenseInput(category.Id, D, f.Inr.Id, 300.01m, PaymentMethod.Cash, null, null, till.Id), f.UserId), "AccountId");
+        await expenses.CreateAsync(new CreateExpenseInput(category.Id, D, f.Inr.Id, 300m, PaymentMethod.Cash, null, null, till.Id), f.UserId);
+
+        Assert.Equal(0m, await Balance(f, till.Id));
     }
 }

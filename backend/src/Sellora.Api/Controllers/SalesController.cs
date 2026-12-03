@@ -18,7 +18,7 @@ namespace Sellora.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/sales")]
-public class SalesController(SelloraDbContext db, ISalesService salesService, IEffectivePermissionService effectivePermissions, ITaxResolver? taxResolver = null) : ControllerBase
+public partial class SalesController(SelloraDbContext db, ISalesService salesService, IEffectivePermissionService effectivePermissions, ITaxResolver? taxResolver = null, IUpiPaymentService? upiPayments = null) : ControllerBase
 {
     private readonly ITaxResolver resolver = taxResolver ?? new TaxResolver(db);
 
@@ -314,7 +314,7 @@ public class SalesController(SelloraDbContext db, ISalesService salesService, IE
             request.CustomerId!.Value, request.InvoiceDate, request.PaymentMethod, request.PaidAmount,
             request.Lines.Select(l => new SaleLineInput(l.ProductId!.Value, l.ProductUnitId!.Value, l.Qty, l.UnitPrice, l.Discount, l.OverridePrice)).ToList(),
             request.AccountId, key, await HasPermissionAsync("Sales.PriceOverride", ct), request.StockLocationId,
-            request.BillDiscountPercent, request.BillDiscountAmount, request.BillCharges, request.ExpectedGrandTotal);
+            request.BillDiscountPercent, request.BillDiscountAmount, request.BillCharges, request.ExpectedGrandTotal, request.Utr);
 
         try
         {
@@ -350,7 +350,7 @@ public class SalesController(SelloraDbContext db, ISalesService salesService, IE
         {
             var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")!);
             var invoice = await salesService.AddPaymentAsync(
-                id, new AddSalePaymentInput(request.Amount, request.PaymentMethod, request.ExpectedDue, request.AccountId), userId, ct);
+                id, new AddSalePaymentInput(request.Amount, request.PaymentMethod, request.ExpectedDue, request.AccountId, request.Utr), userId, ct);
             if (invoice is null) return NotFound();
 
             return await Get(id, ct);
@@ -375,7 +375,7 @@ public class SalesController(SelloraDbContext db, ISalesService salesService, IE
         try
         {
             var invoice = await salesService.AddRefundAsync(
-                id, new AddSaleRefundInput(request.Amount, request.PaymentMethod, request.ExpectedRefundable, request.AccountId, request.Reason, request.SalesReturnId),
+                id, new AddSaleRefundInput(request.Amount, request.PaymentMethod, request.ExpectedRefundable, request.AccountId, request.Reason, request.SalesReturnId, request.Reference),
                 CurrentUserId(), ct);
             if (invoice is null) return NotFound();
 
@@ -496,5 +496,5 @@ public class SalesController(SelloraDbContext db, ISalesService salesService, IE
     internal static SalesPaymentDto ToPaymentDto(SalesPayment pay, HashSet<Guid> reversed) => new(
         pay.Id, pay.Kind, pay.PaymentDate, pay.Amount, pay.PaymentMethod,
         $"{pay.CreatedByUser.FirstName} {pay.CreatedByUser.LastName}", pay.CreatedAt,
-        reversed.Contains(pay.Id), pay.Reason, pay.SalesReturn?.ReturnNo);
+        reversed.Contains(pay.Id), pay.Reason, pay.SalesReturn?.ReturnNo, pay.Reference, pay.Provider, pay.UpiVpa, pay.UpiPayeeName);
 }

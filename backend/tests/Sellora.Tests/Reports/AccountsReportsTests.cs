@@ -69,9 +69,9 @@ public class AccountsReportsTests
         f.Purchases.CreatePurchaseAsync(new CreatePurchaseInput(s.Id, date, null, null, method, paid,
             [new PurchaseLineInput(f.Product.Id, f.Kg.Id, qty, rate, 0, 0)], account), f.UserId);
 
-    private static Task<SalesInvoice> Sell(Fixture f, Customer c, DateOnly date, decimal qty, decimal price, decimal paid = 0m, Guid? account = null, PaymentMethod method = PaymentMethod.Cash) =>
+    private static Task<SalesInvoice> Sell(Fixture f, Customer c, DateOnly date, decimal qty, decimal price, decimal paid = 0m, Guid? account = null, PaymentMethod method = PaymentMethod.Cash, string? utr = null) =>
         f.Sales.CreateSaleAsync(new CreateSaleInput(c.Id, date, method, paid,
-            [new SaleLineInput(f.Product.Id, f.Kg.Id, qty, price, 0)], account), f.UserId);
+            [new SaleLineInput(f.Product.Id, f.Kg.Id, qty, price, 0)], account, Utr: utr), f.UserId);
 
     private static Task<Expense> Spend(Fixture f, ExpenseCategory cat, DateOnly date, decimal amount, Guid? account = null, PaymentMethod method = PaymentMethod.Cash, Currency? currency = null) =>
         f.Expenses.CreateAsync(new CreateExpenseInput(cat.Id, date, (currency ?? f.Inr).Id, amount, method, null, null, account), f.UserId);
@@ -112,7 +112,7 @@ public class AccountsReportsTests
     public async Task PurchasePayments_Filters_ByMethodKindSupplierDateAndSearch()
     {
         var f = await SeedAsync();
-        var bank = await Account(f, "SBI", FinancialAccountKind.Bank, 0m, D1);
+        var bank = await Account(f, "SBI", FinancialAccountKind.Bank, 5000m, D1);
         var a = await Buy(f, f.InrSupplier, D1, 100, 50m, paid: 1000m, account: bank.Id);
         await Buy(f, f.UsdSupplier, D2, 10, 100m, paid: 500m, method: PaymentMethod.BankTransfer);
         await f.Purchases.AddPaymentAsync(a.Id, new AddPurchasePaymentInput(200m, PaymentMethod.Upi, 4000m), f.UserId);
@@ -131,7 +131,8 @@ public class AccountsReportsTests
         var f = await SeedAsync();
         await Buy(f, f.InrSupplier, D1, 100, 50m);
         var sale = await Sell(f, f.Customer, D2, 10, 100m, paid: 600m);
-        await f.Sales.AddPaymentAsync(sale.Id, new AddSalePaymentInput(400m, PaymentMethod.Upi, 400m), f.UserId);
+        var upiBank = await Account(f, "UPI Bank", FinancialAccountKind.Bank, 0m, D1);
+        await f.Sales.AddPaymentAsync(sale.Id, new AddSalePaymentInput(400m, PaymentMethod.Upi, 400m, upiBank.Id, "111111111111"), f.UserId);
         await f.Sales.CreateReturnAsync(new CreateSaleReturnInput(sale.Id, D2, "damaged", [new SaleReturnLineInput(sale.Lines.Single().Id, null, 3)], new RefundDetails(300m, PaymentMethod.Cash)), f.UserId);
         var wrong = await Sell(f, f.Regular, D3, 1, 100m, paid: 50m);
         await f.Sales.ReversePaymentAsync(wrong.Id, (await f.Db.SalesPayments.FirstAsync(p => p.SalesInvoiceId == wrong.Id)).Id, new ReversePaymentInput(null), f.UserId);
@@ -279,7 +280,7 @@ public class AccountsReportsTests
         var bank = await Account(f, "SBI", FinancialAccountKind.Bank, 50000m, D1);
         await Buy(f, f.InrSupplier, D1, 200, 50m, paid: 4000m, account: bank.Id);                               // out 4,000
         var sale = await Sell(f, f.Customer, D2, 10, 100m, paid: 1000m, account: cash.Id);                      // in 1,000
-        await f.Sales.CreateSaleAsync(new CreateSaleInput(f.Regular.Id, D2, PaymentMethod.Upi, 200m, [new SaleLineInput(f.Product.Id, f.Kg.Id, 5, 100, 0)], bank.Id), f.UserId); // in 200
+        await f.Sales.CreateSaleAsync(new CreateSaleInput(f.Regular.Id, D2, PaymentMethod.Upi, 200m, [new SaleLineInput(f.Product.Id, f.Kg.Id, 5, 100, 0)], bank.Id, Utr: "111111111111"), f.UserId); // in 200
         await Spend(f, f.Rent, D2, 1500m, account: cash.Id);                                                    // out 1,500
         await f.Sales.CreateReturnAsync(new CreateSaleReturnInput(sale.Id, D3, null, [new SaleReturnLineInput(sale.Lines.Single().Id, null, 2)], new RefundDetails(200m, PaymentMethod.Cash, cash.Id)), f.UserId); // out 200
         var back = await Buy(f, f.UsdSupplier, D3, 10, 100m, paid: 1000m);                                      // out 83,200
@@ -398,7 +399,7 @@ public class AccountsReportsTests
         var bank = await Account(f, "SBI", FinancialAccountKind.Bank, 5000m, D1);
         await Buy(f, f.InrSupplier, D1, 200, 50m, paid: 2000m, method: PaymentMethod.BankTransfer, account: bank.Id);
         await Sell(f, f.Customer, D2, 10, 100m, paid: 1000m, method: PaymentMethod.Cash, account: cash.Id);
-        await Sell(f, f.Regular, D2, 5, 100m, paid: 500m, method: PaymentMethod.Upi);
+        await Sell(f, f.Regular, D2, 5, 100m, paid: 500m, method: PaymentMethod.Upi, account: bank.Id, utr: "111111111111");
         await Spend(f, f.Rent, D2, 300m, method: PaymentMethod.Cash);
         await f.Accounts.TransferAsync(new TransferInput(bank.Id, cash.Id, 1000m, D3, null), f.UserId);
 

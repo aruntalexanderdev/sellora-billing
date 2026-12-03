@@ -20,6 +20,10 @@ public class IgnoreQueryFiltersBypassTests
         "VehicleTripsController.cs",
         // FI-D58: a send-back joins the outbound and return shipments of two branches; the warehouse / branch location visibility is the scope.
         "SendBacksController.cs",
+        // FI-D59: the payment balance check reads the account a reversal goes back through, which may since be outside the branch filter.
+        "FinancialAccountRules.cs",
+        // UPI QR payments: an attempt's account name is a label only; the account may since be outside the reader's branch scope (the sale itself is read through the branch filter).
+        "SalesController.Upi.cs",
         // Notifications N1: the deep-link check reads the target document of another branch than the working one; access to it is checked explicitly (IBranchContext.CanAccess).
         "NotificationService.cs",
     ];

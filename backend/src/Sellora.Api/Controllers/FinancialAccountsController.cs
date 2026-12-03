@@ -20,9 +20,24 @@ public class FinancialAccountsController(SelloraDbContext db, IFinancialAccountS
     /// choosing where money went is part of paying or receiving, not of viewing balances.</summary>
     [HttpGet("options")]
     [Authorize]
-    public async Task<ActionResult<IReadOnlyList<AccountOptionDto>>> Options(CancellationToken ct) =>
-        Ok(await db.FinancialAccounts.Where(a => a.IsActive).OrderBy(a => a.Kind).ThenBy(a => a.Name)
-            .Select(a => new AccountOptionDto(a.Id, a.Name, a.Kind, a.BranchId)).ToListAsync(ct));
+    // FI-D59: each option also carries the balance and overdraft limit, so the payment screens can warn before the server refuses a
+    // payment the account cannot cover. Both are null unless the caller may view that balance (CashBank.View at the account's branch;
+    // company-level accounts per FI-D12), so picking an account never reveals more than the cash-bank screens would.
+    public async Task<ActionResult<IReadOnlyList<AccountOptionDto>>> Options(CancellationToken ct)
+    {
+        // FI-D59 (FI-D22): company-level accounts are offered only to members covering every branch, who alone may pay through them.
+        var companyLevelUsable = db.BranchContext.AllowedBranchIds is null; // same rule as FinancialAccountRules.CanUseCompanyLevelAccounts
+        var accounts = await db.FinancialAccounts.Where(a => a.IsActive && (a.BranchId != null || companyLevelUsable))
+            .OrderBy(a => a.Kind).ThenBy(a => a.Name).ToListAsync(ct);
+        var permissions = await effectivePermissions.GetCurrentAsync(ct);
+        var sharedVisible = await CanSeeSharedBalancesAsync(ct);
+        bool Visible(FinancialAccount a) => a.BranchId is { } branch ? permissions.HasAtBranch("CashBank.View", branch) : sharedVisible;
+
+        var balances = await BalancesAsync(accounts.Where(Visible).Select(a => a.Id).ToList(), ct);
+        return Ok(accounts.Select(a => Visible(a)
+            ? new AccountOptionDto(a.Id, a.Name, a.Kind, a.BranchId, balances.GetValueOrDefault(a.Id)?.Book ?? 0m, a.Kind == FinancialAccountKind.Cash ? 0m : a.OverdraftLimit, a.UpiVpa != null)
+            : new AccountOptionDto(a.Id, a.Name, a.Kind, a.BranchId, HasUpiVpa: a.UpiVpa != null)).ToList());
+    }
 
     [HttpGet]
     [Authorize(Policy = "CashBank.View")]
@@ -69,7 +84,7 @@ public class FinancialAccountsController(SelloraDbContext db, IFinancialAccountS
         {
             var account = await accountService.CreateAsync(
                 new CreateAccountInput(request.Name, request.Kind, request.Reference, request.OpeningBalance,
-                    request.OpeningDate ?? DateOnly.FromDateTime(DateTime.UtcNow)) { BranchId = request.BranchId, OverdraftLimit = request.OverdraftLimit },
+                    request.OpeningDate ?? DateOnly.FromDateTime(DateTime.UtcNow)) { BranchId = request.BranchId, OverdraftLimit = request.OverdraftLimit, UpiVpa = request.UpiVpa, UpiPayeeName = request.UpiPayeeName },
                 CurrentUserId(), ct);
             return await Get(account.Id, ct);
         }
@@ -88,7 +103,7 @@ public class FinancialAccountsController(SelloraDbContext db, IFinancialAccountS
 
         try
         {
-            var account = await accountService.UpdateAsync(id, new UpdateAccountInput(request.Name, request.Reference) { BranchId = request.BranchId, OverdraftLimit = request.OverdraftLimit }, ct);
+            var account = await accountService.UpdateAsync(id, new UpdateAccountInput(request.Name, request.Reference) { BranchId = request.BranchId, OverdraftLimit = request.OverdraftLimit, UpiVpa = request.UpiVpa, UpiPayeeName = request.UpiPayeeName }, ct);
             if (account is null) return NotFound();
             return await Get(id, ct);
         }
@@ -310,7 +325,7 @@ public class FinancialAccountsController(SelloraDbContext db, IFinancialAccountS
 
     private static FinancialAccountDto ToDto(FinancialAccount a, Balance? b, BranchLabels labels, bool sharedBalancesVisible) =>
         a.BranchId is null && !sharedBalancesVisible
-            ? new(a.Id, a.Name, a.Kind, a.Reference, a.IsActive, null, null, 0, a.BranchId, null, null, a.OverdraftLimit)
+            ? new(a.Id, a.Name, a.Kind, a.Reference, a.IsActive, null, null, 0, a.BranchId, null, null, a.OverdraftLimit, a.UpiVpa, a.UpiPayeeName)
             : new(a.Id, a.Name, a.Kind, a.Reference, a.IsActive, b?.Book ?? 0m, b?.Reconciled ?? 0m, b?.Unreconciled ?? 0,
-                a.BranchId, labels.Code(a.BranchId), labels.Name(a.BranchId), a.OverdraftLimit);
+                a.BranchId, labels.Code(a.BranchId), labels.Name(a.BranchId), a.OverdraftLimit, a.UpiVpa, a.UpiPayeeName);
 }

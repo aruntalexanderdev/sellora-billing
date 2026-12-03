@@ -55,6 +55,7 @@ INSERT INTO dev_reset_tables (name) VALUES
     ('PurchaseOrders'), ('PurchaseOrderLines'), ('PurchaseReturns'), ('PurchaseReturnLines'), ('PurchasePayments'),
     -- sales & billing
     ('SalesInvoices'), ('SalesInvoiceLines'), ('SalesInvoiceLineBatchConsumptions'), ('SalesReturns'), ('SalesReturnLines'), ('SalesPayments'),
+    ('UpiPaymentAttempts'), ('PaymentReferenceClaims'),
     -- accounts & bank
     ('FinancialTransactions'), ('Expenses'),
     -- request replay cache (its stored responses point at removed documents)

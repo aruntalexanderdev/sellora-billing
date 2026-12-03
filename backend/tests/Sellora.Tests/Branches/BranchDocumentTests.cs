@@ -197,10 +197,11 @@ public class BranchDocumentTests
 
     // ---- account branch rule -------------------------------------------------------------------------------------------
 
+    // Funded, so the payments these tests make pass the balance check (FI-D59) and reach the rule under test.
     private static async Task<FinancialAccount> AccountAsync(BranchWorld w, string name, Guid? branch)
     {
         await using var db = w.Db();
-        return await new FinancialAccountService(db).CreateAsync(new CreateAccountInput(name, FinancialAccountKind.Cash, null, 0m, BranchWorld.Day) { BranchId = branch }, w.UserId);
+        return await new FinancialAccountService(db).CreateAsync(new CreateAccountInput(name, FinancialAccountKind.Cash, null, 1000m, BranchWorld.Day) { BranchId = branch }, w.UserId);
     }
 
     [Fact]
@@ -227,6 +228,34 @@ public class BranchDocumentTests
         await using var db = w.Db();
 
         Assert.Equal("AccountId", await FieldAsync(() => ListPricedSales.For(db).AddPaymentAsync(sale.Id, new AddSalePaymentInput(5m, PaymentMethod.Cash, sale.GrandTotal, blrTill.Id), w.UserId)));
+    }
+
+    [Fact]
+    public async Task BranchLimitedMember_MayPayThroughTheirBranchAccount_ButNotACompanyLevelOne()
+    {
+        // FI-D59 applies FI-D22 to payments: shared (company-level) accounts are for members covering every branch only.
+        var w = await BranchWorld.CreateAsync();
+        var blrTill = await AccountAsync(w, "BLR till", w.Blr);
+        var shared = await AccountAsync(w, "Head office", null);
+        var sale = await w.SaleAsync(w.Blr);
+        await using var db = w.Db(w.Blr, new HashSet<Guid> { w.Blr });
+        var sales = ListPricedSales.For(db);
+
+        Assert.Equal("AccountId", await FieldAsync(() => sales.AddPaymentAsync(sale.Id, new AddSalePaymentInput(5m, PaymentMethod.Cash, sale.GrandTotal, shared.Id), w.UserId)));
+        db.ChangeTracker.Clear();
+        Assert.NotNull(await sales.AddPaymentAsync(sale.Id, new AddSalePaymentInput(5m, PaymentMethod.Cash, sale.GrandTotal, blrTill.Id), w.UserId));
+    }
+
+    [Fact]
+    public async Task CompanyLevelExpense_MayNotUseTheAccountOfABranchTheMemberCannotAccess()
+    {
+        var w = await BranchWorld.CreateAsync();
+        var blrTill = await AccountAsync(w, "BLR till", w.Blr);
+        await using var db = w.Db(w.Main, new HashSet<Guid> { w.Main });
+        var service = new ExpenseService(db, new ExchangeRateService(db));
+
+        Assert.Equal("AccountId", await FieldAsync(() => service.CreateAsync(
+            new CreateExpenseInput(w.CategoryId, BranchWorld.Day, w.CurrencyId, 10m, PaymentMethod.Cash, null, null, blrTill.Id), w.UserId)));
     }
 
     [Fact]

@@ -27,17 +27,20 @@ public class FinancialAccountService(SelloraDbContext db) : IFinancialAccountSer
         }
         EnsureNotFuture(input.OpeningDate, "OpeningDate");
         var overdraft = ValidOverdraft(input.OverdraftLimit, input.Kind);
+        var (upiVpa, upiPayeeName) = await ValidUpiAsync(input.Kind, input.UpiVpa, input.UpiPayeeName, null, ct);
 
         var branch = input.BranchId is { } branchId
             ? await BranchRules.EnsureCanUseAsync(db, branchId, requireActive: true, "BranchId", ct)
             : null;
 
         var (baseCurrencyId, basePrecision) = await BaseCurrencyAsync(ct);
-        var opening = Math.Round(input.OpeningBalance, basePrecision, MidpointRounding.AwayFromZero);
+        PaymentReferences.EnsureAmountDecimals(input.OpeningBalance, "OpeningBalance", basePrecision);
+        var opening = input.OpeningBalance;
 
         var account = new FinancialAccount
         {
             Id = Guid.NewGuid(), Name = name, Kind = input.Kind, Reference = Clean(input.Reference), BranchId = branch?.Id, OverdraftLimit = overdraft, CreatedByUserId = userId,
+            UpiVpa = upiVpa, UpiPayeeName = upiPayeeName,
         };
         db.FinancialAccounts.Add(account);
 
@@ -46,7 +49,7 @@ public class FinancialAccountService(SelloraDbContext db) : IFinancialAccountSer
             db.FinancialTransactions.Add(Manual(FinancialTransactionType.OpeningBalance, MoneyDirection.In, account.Id, opening, input.OpeningDate, baseCurrencyId, "Opening balance", userId));
         }
 
-        await db.SaveChangesAsync(ct);
+        await SaveAsync(ct);
         return account;
     }
 
@@ -90,9 +93,12 @@ public class FinancialAccountService(SelloraDbContext db) : IFinancialAccountSer
             account.OverdraftLimit = newLimit;
         }
 
+        // UPI QR payments: PUT replaces the VPA and payee name (null for both clears them). Existing payments and attempts keep their snapshot.
+        (account.UpiVpa, account.UpiPayeeName) = await ValidUpiAsync(account.Kind, input.UpiVpa, input.UpiPayeeName, accountId, ct);
+
         account.Name = name;
         account.Reference = Clean(input.Reference);
-        await db.SaveChangesAsync(ct);
+        await SaveAsync(ct);
         if (tx is not null) await tx.CommitAsync(ct);
         return account;
     }
@@ -125,7 +131,8 @@ public class FinancialAccountService(SelloraDbContext db) : IFinancialAccountSer
         if (!to.IsActive) throw new DomainValidationException("ToAccountId", $"{to.Name} is inactive.");
 
         var (baseCurrencyId, basePrecision) = await BaseCurrencyAsync(ct);
-        var amount = Math.Round(input.Amount, basePrecision, MidpointRounding.AwayFromZero);
+        PaymentReferences.EnsureAmountDecimals(input.Amount, "Amount", basePrecision);
+        var amount = input.Amount;
         if (amount <= 0)
         {
             throw new DomainValidationException("Amount", "Amount must be greater than zero.");
@@ -196,7 +203,8 @@ public class FinancialAccountService(SelloraDbContext db) : IFinancialAccountSer
         EnsureUsableAsSource(account, "accountId");
 
         var (baseCurrencyId, basePrecision) = await BaseCurrencyAsync(ct);
-        var amount = Math.Round(input.Amount, basePrecision, MidpointRounding.AwayFromZero);
+        PaymentReferences.EnsureAmountDecimals(input.Amount, "amount", basePrecision);
+        var amount = input.Amount;
         if (amount <= 0) throw new DomainValidationException("amount", "Amount must be greater than zero.");
         EnsureNotFuture(input.FundingDate, "fundingDate");
 
@@ -385,10 +393,7 @@ public class FinancialAccountService(SelloraDbContext db) : IFinancialAccountSer
         return (settings.BaseCurrencyId, settings.BaseCurrencyDecimalPrecision);
     }
 
-    // Balances are derived from the ledger, never stored: active money in less money out, in the base currency.
-    private async Task<decimal> BalanceAsync(Guid accountId, CancellationToken ct) =>
-        await db.FinancialTransactions.Where(t => t.AccountId == accountId && t.Status == FinancialTransactionStatus.Active)
-            .SumAsync(t => (decimal?)(t.Direction == MoneyDirection.In ? t.BaseAmount : -t.BaseAmount), ct) ?? 0m;
+    private Task<decimal> BalanceAsync(Guid accountId, CancellationToken ct) => FinancialAccountRules.BalanceAsync(db, accountId, ct);
 
     private static decimal ValidOverdraft(decimal limit, FinancialAccountKind kind)
     {
@@ -402,16 +407,9 @@ public class FinancialAccountService(SelloraDbContext db) : IFinancialAccountSer
     }
 
     // FI-D20: an account may not go below -OverdraftLimit through a transfer or reversal (cash: below zero).
-    private static void EnsureWithinOverdraft(FinancialAccount account, decimal balance, decimal debit, string field)
-    {
-        var limit = account.Kind == FinancialAccountKind.Cash ? 0m : account.OverdraftLimit;
-        if (balance - debit < -limit)
-        {
-            throw new DomainValidationException(field, limit == 0m
-                ? $"This would take {account.Name} below zero (balance {StockQuantity.Format(balance)})."
-                : $"This would take {account.Name} below its overdraft limit of {StockQuantity.Format(limit)} (balance {StockQuantity.Format(balance)}).");
-        }
-    }
+    // Transfers and reversals need CashBank permissions, so the message keeps naming the balance as it always has.
+    private static void EnsureWithinOverdraft(FinancialAccount account, decimal balance, decimal debit, string field) =>
+        FinancialAccountRules.EnsureWithinOverdraft(account, balance, debit, field, showBalance: true);
 
     // FI-D22: money may only be taken from / put into the active branch's accounts, or company-level accounts by a member covering every branch.
     // The destination of a transfer is not subject to this. A context with no active branch (tests, seeder) falls back to the access scope alone.
@@ -445,6 +443,47 @@ public class FinancialAccountService(SelloraDbContext db) : IFinancialAccountSer
         CurrencyId = baseCurrencyId, Amount = amount, ExchangeRateToBase = 1m, BaseAmount = amount,
         PaymentMethod = PaymentMethod.Cash, Notes = notes, CreatedByUserId = userId,
     };
+
+    // The unique index (CompanyId, UpiVpa) is the backstop of the duplicate check in ValidUpiAsync.
+    private async Task SaveAsync(CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_FinancialAccounts_CompanyId_UpiVpa" })
+        {
+            throw new DomainValidationException("UpiVpa", "Another account already uses this UPI VPA.");
+        }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex VpaPattern = new(@"^[a-z0-9.\-_]{2,256}@[a-z][a-z0-9]{1,63}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>UPI-D2, D17: both a VPA and a payee name, or neither; Bank accounts only; VPA trimmed + lowercased, valid and unique in the company.</summary>
+    private async Task<(string? Vpa, string? PayeeName)> ValidUpiAsync(FinancialAccountKind kind, string? vpaInput, string? payeeInput, Guid? accountId, CancellationToken ct)
+    {
+        var vpa = Clean(vpaInput)?.ToLowerInvariant();
+        var payee = Clean(payeeInput);
+        if (vpa is null && payee is null) return (null, null);
+
+        if (kind != FinancialAccountKind.Bank)
+        {
+            throw new DomainValidationException("UpiVpa", "Only a bank account can have a UPI VPA.");
+        }
+        if (vpa is null) throw new DomainValidationException("UpiVpa", "Enter the UPI VPA, or clear the payee name.");
+        if (payee is null) throw new DomainValidationException("UpiPayeeName", "Enter the payee name shown in the UPI app, or clear the VPA.");
+        if (payee.Length > 100) throw new DomainValidationException("UpiPayeeName", "The payee name must be at most 100 characters.");
+        if (vpa.Length > 255 || !VpaPattern.IsMatch(vpa))
+        {
+            throw new DomainValidationException("UpiVpa", "Enter a valid UPI VPA such as name@bank (letters, digits, dot, hyphen or underscore before the @).");
+        }
+        // Documented "Branch"-filter bypass (D7): the VPA unique index is company-wide, so accounts of other branches must count.
+        if (await db.FinancialAccounts.IgnoreQueryFilters([BranchQueryFilter.Name]).AnyAsync(a => a.Id != accountId && a.UpiVpa == vpa, ct))
+        {
+            throw new DomainValidationException("UpiVpa", "Another account already uses this UPI VPA.");
+        }
+        return (vpa, payee);
+    }
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

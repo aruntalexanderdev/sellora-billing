@@ -16,6 +16,10 @@ public sealed record CreateAccountInput(
 
     /// <summary>How far below zero a bank account may go (FI-D20); must be 0 for cash.</summary>
     public decimal OverdraftLimit { get; init; }
+
+    /// <summary>UPI VPA and payee name (Bank accounts only; both or neither, UPI-D2).</summary>
+    public string? UpiVpa { get; init; }
+    public string? UpiPayeeName { get; init; }
 }
 
 public sealed record UpdateAccountInput(string Name, string? Reference)
@@ -25,6 +29,10 @@ public sealed record UpdateAccountInput(string Name, string? Reference)
 
     /// <summary>Optional branch tag; null = company-level (PUT replaces the tag).</summary>
     public Guid? BranchId { get; init; }
+
+    /// <summary>UPI VPA and payee name (PUT replaces them; null for both clears them).</summary>
+    public string? UpiVpa { get; init; }
+    public string? UpiPayeeName { get; init; }
 }
 
 public sealed record TransferInput(

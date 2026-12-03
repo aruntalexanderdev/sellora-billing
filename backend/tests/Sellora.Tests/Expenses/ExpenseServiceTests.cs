@@ -56,13 +56,25 @@ public class ExpenseServiceTests
     }
 
     [Fact]
+    public async Task CreateAsync_AmountBeyondCurrencyPrecision_IsRejectedNotRounded()
+    {
+        var f = await SeedAsync();
+
+        // UPI-D19: an entered amount is never silently rounded.
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => f.Service.CreateAsync(Input(f, f.Usd, 100.005m), f.UserId));
+
+        Assert.Equal("Amount", ex.Field);
+        Assert.Equal(0, await f.Db.Expenses.CountAsync());
+    }
+
+    [Fact]
     public async Task CreateAsync_ForeignCurrency_SnapshotsRateAndConvertsToBase()
     {
         var f = await SeedAsync();
 
-        var expense = await f.Service.CreateAsync(Input(f, f.Usd, 100.005m), f.UserId);
+        var expense = await f.Service.CreateAsync(Input(f, f.Usd, 100.01m), f.UserId);
 
-        Assert.Equal(100.01m, expense.Amount); // rounded to USD precision
+        Assert.Equal(100.01m, expense.Amount);
         Assert.Equal(83.20m, expense.ExchangeRateToBase);
         Assert.Equal(8320.83m, expense.BaseAmount); // 100.01 x 83.20 = 8320.832
 

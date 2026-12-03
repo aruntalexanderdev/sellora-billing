@@ -11,7 +11,9 @@ public record FinancialAccountDto(
     decimal? Balance, decimal? ReconciledBalance, int UnreconciledCount,
     Guid? BranchId, string? BranchCode, string? BranchName,
     // Phase 07 (FI-D20): how far below zero the account may go through transfers and reversals; 0 for cash.
-    decimal OverdraftLimit = 0m
+    decimal OverdraftLimit = 0m,
+    // UPI QR payments: the VPA and payee name of a Bank account (null when not set up).
+    string? UpiVpa = null, string? UpiPayeeName = null
 );
 
 public record FinancialAccountListDto(
@@ -21,7 +23,9 @@ public record FinancialAccountListDto(
 
 /// <summary>What a payment form needs to offer an account: no balances.</summary>
 /// <param name="BranchId">Null = company-level account (usable for any branch); otherwise only for documents of that branch.</param>
-public record AccountOptionDto(Guid Id, string Name, FinancialAccountKind Kind, Guid? BranchId = null);
+/// <summary>Balance and OverdraftLimit are null when the caller may not view this account's balance (FI-D59, FI-D12).</summary>
+public record AccountOptionDto(Guid Id, string Name, FinancialAccountKind Kind, Guid? BranchId = null, decimal? Balance = null, decimal? OverdraftLimit = null,
+    bool HasUpiVpa = false);
 
 public record CreateFinancialAccountRequest(
     [Required, MaxLength(60)] string Name,
@@ -30,14 +34,20 @@ public record CreateFinancialAccountRequest(
     [Range(0, 999999999999)] decimal OpeningBalance,
     DateOnly? OpeningDate,
     Guid? BranchId = null,
-    [Range(0, 999999999999)] decimal OverdraftLimit = 0m
+    [Range(0, 999999999999)] decimal OverdraftLimit = 0m,
+    // UPI QR payments: both or neither, Bank accounts only (the service validates; field errors UpiVpa / UpiPayeeName).
+    string? UpiVpa = null,
+    string? UpiPayeeName = null
 );
 
 public record UpdateFinancialAccountRequest(
     [Required, MaxLength(60)] string Name,
     [MaxLength(60)] string? Reference,
     Guid? BranchId = null,
-    [Range(0, 999999999999)] decimal? OverdraftLimit = null
+    [Range(0, 999999999999)] decimal? OverdraftLimit = null,
+    // PUT replaces them: null for both clears the VPA.
+    string? UpiVpa = null,
+    string? UpiPayeeName = null
 );
 
 public record TransferRequest(

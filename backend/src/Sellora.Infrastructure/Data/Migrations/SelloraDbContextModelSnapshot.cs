@@ -1630,6 +1630,14 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
 
+                    b.Property<string>("UpiPayeeName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("UpiVpa")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedByUserId");
@@ -1639,9 +1647,15 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.HasIndex(new[] { "CompanyId", "Name" }, "IX_FinancialAccounts_CompanyId_Name")
                         .IsUnique();
 
+                    b.HasIndex(new[] { "CompanyId", "UpiVpa" }, "IX_FinancialAccounts_CompanyId_UpiVpa")
+                        .IsUnique()
+                        .HasFilter("\"UpiVpa\" IS NOT NULL");
+
                     b.ToTable("FinancialAccounts", t =>
                         {
                             t.HasCheckConstraint("CK_FinancialAccounts_Overdraft", "\"OverdraftLimit\" >= 0 AND (\"Kind\" <> 'Cash' OR \"OverdraftLimit\" = 0)");
+
+                            t.HasCheckConstraint("CK_FinancialAccounts_Upi", "(\"UpiVpa\" IS NULL) = (\"UpiPayeeName\" IS NULL) AND (\"UpiVpa\" IS NULL OR \"Kind\" = 'Bank')");
                         });
                 });
 
@@ -2142,6 +2156,54 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.HasKey("CompanyId", "UserId");
 
                     b.ToTable("NotificationReadStates");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PaymentReferenceClaim", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTimeOffset?>("ReleasedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReleasedBySalesPaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SalesPaymentId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReleasedBySalesPaymentId");
+
+                    b.HasIndex("SalesPaymentId")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "CompanyId", "PaymentMethod", "Reference" }, "IX_PaymentReferenceClaims_Active")
+                        .IsUnique()
+                        .HasFilter("\"ReleasedAt\" IS NULL");
+
+                    b.ToTable("PaymentReferenceClaims", t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentReferenceClaims_Released", "(\"ReleasedAt\" IS NULL) = (\"ReleasedBySalesPaymentId\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Sellora.Domain.Entities.Permission", b =>
@@ -3894,9 +3956,17 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<string>("Provider")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<string>("Reason")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
 
                     b.Property<Guid?>("ReversesPaymentId")
                         .HasColumnType("uuid");
@@ -3907,9 +3977,19 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<Guid?>("SalesReturnId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("UpiPayeeName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("UpiVpa")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("Reference");
 
                     b.HasIndex("ReversesPaymentId")
                         .IsUnique();
@@ -3923,6 +4003,10 @@ namespace Sellora.Infrastructure.Data.Migrations
                             t.HasCheckConstraint("CK_SalesPayments_Amount_Positive", "\"Amount\" > 0");
 
                             t.HasCheckConstraint("CK_SalesPayments_ReversalLink", "(\"Kind\" = 'Reversal') = (\"ReversesPaymentId\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_SalesPayments_UpiSnapshot", "(\"UpiVpa\" IS NULL) = (\"UpiPayeeName\" IS NULL) AND (\"UpiVpa\" IS NULL OR \"PaymentMethod\" = 'Upi')");
+
+                            t.HasCheckConstraint("CK_SalesPayments_UpiUtr", "\"PaymentMethod\" <> 'Upi' OR \"Kind\" <> 'Payment' OR \"Reference\" IS NULL OR \"Reference\" ~ '^[0-9]{12}$'");
                         });
                 });
 
@@ -5780,6 +5864,97 @@ namespace Sellora.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.UpiPaymentAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ClosedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ConfirmedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ConfirmedSalesPaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PayeeName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("PayeeVpa")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("SalesInvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClosedByUserId");
+
+                    b.HasIndex("ConfirmedByUserId");
+
+                    b.HasIndex("ConfirmedSalesPaymentId")
+                        .IsUnique();
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex(new[] { "CompanyId", "AccountId" }, "IX_UpiPaymentAttempts_CompanyId_AccountId");
+
+                    b.HasIndex(new[] { "CompanyId", "SalesInvoiceId", "CreatedAt" }, "IX_UpiPaymentAttempts_CompanyId_SalesInvoiceId_CreatedAt");
+
+                    b.HasIndex(new[] { "SalesInvoiceId" }, "IX_UpiPaymentAttempts_SalesInvoiceId_Pending")
+                        .IsUnique()
+                        .HasFilter("\"Status\" = 'Pending'");
+
+                    b.ToTable("UpiPaymentAttempts", t =>
+                        {
+                            t.HasCheckConstraint("CK_UpiPaymentAttempts_Amount_Positive", "\"Amount\" > 0");
+
+                            t.HasCheckConstraint("CK_UpiPaymentAttempts_Closed", "(\"Status\" IN ('Cancelled', 'Expired')) = (\"ClosedAt\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_UpiPaymentAttempts_Confirmed", "(\"Status\" = 'Confirmed') = (\"ConfirmedSalesPaymentId\" IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -7048,6 +7223,26 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.HasOne("Sellora.Domain.Entities.Company", null)
                         .WithMany()
                         .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PaymentReferenceClaim", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.SalesPayment", null)
+                        .WithMany()
+                        .HasForeignKey("ReleasedBySalesPaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sellora.Domain.Entities.SalesPayment", null)
+                        .WithMany()
+                        .HasForeignKey("SalesPaymentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -8729,6 +8924,52 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Navigation("TaxComponent");
 
                     b.Navigation("TaxProfileVersion");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.UpiPaymentAttempt", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ClosedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ConfirmedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sellora.Domain.Entities.SalesPayment", null)
+                        .WithMany()
+                        .HasForeignKey("ConfirmedSalesPaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.FinancialAccount", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "AccountId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_UpiPaymentAttempts_FinancialAccounts_CompanyId_AccountId");
+
+                    b.HasOne("Sellora.Domain.Entities.SalesInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "SalesInvoiceId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_UpiPaymentAttempts_SalesInvoices_CompanyId_SalesInvoiceId");
                 });
 
             modelBuilder.Entity("Sellora.Domain.Entities.User", b =>

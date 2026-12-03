@@ -15,6 +15,9 @@ export interface FinancialAccount {
   unreconciledCount: number;
   /** How far below zero the account may go (bank only; 0 for cash). */
   overdraftLimit: number;
+  /** UPI QR payments: VPA and payee name of a Bank account; null when not set up. */
+  upiVpa?: string | null;
+  upiPayeeName?: string | null;
 }
 
 export interface FinancialAccountList {
@@ -33,6 +36,12 @@ export interface AccountOption {
   kind: AccountKind;
   /** Null = company-level account (any branch); otherwise only documents of that branch. */
   branchId?: string | null;
+  /** Book balance in the base currency; null when the caller may not view it (FI-D59, FI-D12). */
+  balance?: number | null;
+  /** How far below zero the account may go (0 for cash); null with the balance. */
+  overdraftLimit?: number | null;
+  /** True when the account holds a UPI VPA, so it can show a QR. */
+  hasUpiVpa?: boolean;
 }
 
 export interface CreateAccountRequest {
@@ -43,12 +52,18 @@ export interface CreateAccountRequest {
   openingDate?: string | null;
   /** Bank only; cash is always 0. */
   overdraftLimit: number;
+  /** Bank only; both or neither. */
+  upiVpa?: string | null;
+  upiPayeeName?: string | null;
 }
 
 export interface UpdateAccountRequest {
   name: string;
   reference?: string | null;
   overdraftLimit: number;
+  /** PUT replaces them: null for both clears the VPA. */
+  upiVpa?: string | null;
+  upiPayeeName?: string | null;
 }
 
 export interface TransferRequest {

@@ -185,7 +185,7 @@ public class RestrictedUserApiTests(PostgresFixture postgres)
         var adminTransactions = await JsonAsync(await w.SendAsync(HttpMethod.Get, "/api/v1/financial-transactions?pageSize=100", branch: y)); // FI-D11: admin reads at Y
 
         Assert.Contains(shared, accounts); Assert.DoesNotContain(tagY, accounts);
-        Assert.Contains(shared, options); Assert.DoesNotContain(tagY, options);
+        Assert.DoesNotContain(shared, options); Assert.DoesNotContain(tagY, options); // FI-D59: a member limited to x cannot pay through the shared account
         Assert.Equal(HttpStatusCode.NotFound, (await user.Client.GetAsync($"/api/v1/financial-accounts/{tagY}")).StatusCode);
         Assert.Contains((Guid?)shared, accountIds);
         Assert.DoesNotContain((Guid?)tagY, accountIds);

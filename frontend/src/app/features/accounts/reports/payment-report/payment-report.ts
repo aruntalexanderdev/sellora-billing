@@ -43,6 +43,7 @@ export class PaymentReport implements OnInit {
     { label: this.purchase ? 'Purchase' : 'Sale', align: 'left' },
     { label: 'Method', align: 'left' },
     { label: 'Account', align: 'left' },
+    ...(this.purchase ? [] : [{ label: 'Reference / UTR', align: 'left' } as DataTableColumn]),
     { label: 'Amount', align: 'right' },
     { label: this.purchase ? 'Purchase status' : 'Sale status', align: 'left' },
   ]);
@@ -70,6 +71,7 @@ export class PaymentReport implements OnInit {
           { kind: 'link', text: r.documentNo, onClick: () => this.router.navigate([this.purchase ? '/purchases' : '/sales', r.documentId]) },
           { kind: 'text', text: r.paymentMethod, color: 'var(--color-text-muted)' },
           { kind: 'text', text: r.accountName ?? 'Not tracked', color: 'var(--color-text-muted)' },
+          ...(this.purchase ? [] : [{ kind: 'text', text: r.reference ?? '', color: 'var(--color-text-muted)' } as const]),
           {
             kind: 'text',
             text: `${sign}${money(r.baseAmount)}`,

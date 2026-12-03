@@ -28,6 +28,8 @@ export interface PaymentReportRow {
   documentPaymentStatus: PaymentStatus;
   accountName: string | null;
   reason: string | null;
+  /** Sales payments only: the UTR of a UPI payment or a refund's reference (null on older rows). */
+  reference?: string | null;
 }
 
 export interface PaymentReport {

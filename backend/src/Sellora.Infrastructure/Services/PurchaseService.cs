@@ -141,6 +141,8 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         if (errors.Count > 0) throw new DomainValidationException(errors);
 
         // ---- 2. the calculator, in the document currency (BR22): its precision is the supplier currency's
+        // UPI-D19: a payment amount is never silently rounded (to the purchase currency's decimals; 2 for rupees).
+        PaymentReferences.EnsureAmountDecimals(input.PaidAmount, "PaidAmount", transactionCurrency.DecimalPrecision);
         var calc = Calculate(input, place, rates, prepared, transactionCurrency.DecimalPrecision);
 
         // ---- 3. convert each part and each row to base and build the lines
@@ -191,6 +193,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         await NotifyPurchaseAsync(NotificationTypes.PurchaseCreated, purchase, ["Purchase.View"],
             new { purchaseNo = purchase.PurchaseNo, supplierName = supplier.Name, currencyCode = transactionCurrency.Code, grandTotal = purchase.OriginalGrandTotal, paidAmount = purchase.OriginalPaidAmount, lineCount = purchase.Lines.Count }, false, ct);
         Idempotency.Record(db, createdByUserId, Idempotency.Purchase, input.IdempotencyKey, purchase.Id);
+        await FinancialAccountRules.EnsurePendingDebitsWithinLimitsAsync(db, "AccountId", ct);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
 
@@ -244,6 +247,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
             throw new DomainValidationException("Amount", "This purchase is already fully paid.");
         }
 
+        PaymentReferences.EnsureAmountDecimals(input.Amount, "Amount", precision);
         var amount = InPurchaseCurrency(input.Amount);
         if (amount <= 0)
         {
@@ -264,6 +268,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         await NotifyPurchaseAsync(purchase.PaymentStatus == PaymentStatus.Paid ? NotificationTypes.PurchasePaymentPaid : NotificationTypes.PurchasePaymentPartial,
             purchase, ["Purchase.View", "Purchase.Pay"], PaymentInfo(purchase, currency.Code, amount), false, ct);
 
+        await FinancialAccountRules.EnsurePendingDebitsWithinLimitsAsync(db, "AccountId", ct);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
 
@@ -400,6 +405,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
     private static void ValidateRefund(PurchaseOrder purchase, Currency currency, decimal amount, decimal? expectedRefundable)
     {
         var precision = currency.DecimalPrecision;
+        PaymentReferences.EnsureAmountDecimals(amount, "Amount", precision);
         var refundable = Math.Round(purchase.OriginalRefundableAmount, precision, MidpointRounding.AwayFromZero);
         var rounded = Math.Round(amount, precision, MidpointRounding.AwayFromZero);
         if (refundable <= 0)

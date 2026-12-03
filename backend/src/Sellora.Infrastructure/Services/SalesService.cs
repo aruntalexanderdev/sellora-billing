@@ -43,7 +43,18 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         }
 
         var branch = await BranchRules.ResolveWorkingBranchAsync(db, ct);
-        await FinancialAccountRules.EnsureUsableAsync(db, input.PaidAmount > 0 ? input.AccountId : null, branch.Id, ct);
+        PaymentReferences.EnsureAmountDecimals(input.PaidAmount, "PaidAmount");
+        // UPI-D14: a UPI payment needs a Bank-kind account and a valid, unused UTR (the claim is taken below, under the advisory lock).
+        string? utr = null;
+        if (input.PaymentMethod == PaymentMethod.Upi && input.PaidAmount > 0)
+        {
+            await FinancialAccountRules.LoadUpiAccountAsync(db, input.AccountId, branch.Id, requireVpa: false, ct);
+            utr = PaymentReferences.NormalizeUtr(input.Utr);
+        }
+        else
+        {
+            await FinancialAccountRules.EnsureUsableAsync(db, input.PaidAmount > 0 ? input.AccountId : null, branch.Id, ct);
+        }
 
         // TP-4 (BR19a): a whole-bill discount needs Sales.BillDiscount at the working branch. The controller answers 403 first; this is the same check for
         // every other caller. Without a permission service it fails closed, like the other permission checks of this service.
@@ -179,16 +190,22 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         invoice.PartyTaxStatus = PartyTaxStatus.Unspecified;
         invoice.Warnings = warnings;
 
-        // Cash tendered above the total is change handed back, not money received against the invoice.
+        // Cash tendered above the total is change handed back, not money received against the invoice. UPI has no change (UPI QR payments).
+        if (input.PaymentMethod == PaymentMethod.Upi && input.PaidAmount > invoice.GrandTotal)
+        {
+            throw new DomainValidationException("PaidAmount", "A UPI payment cannot be more than the invoice total.");
+        }
         var received = Math.Min(input.PaidAmount, invoice.GrandTotal);
         if (received > 0)
         {
-            await RecordPaymentAsync(invoice, received, input.PaymentMethod, input.InvoiceDate, createdByUserId, input.AccountId, ct);
+            var payment = await RecordPaymentAsync(invoice, received, input.PaymentMethod, input.InvoiceDate, createdByUserId, input.AccountId,
+                utr is null ? null : new PaymentExtras(utr, PaymentProvider.Manual), ct);
+            if (utr is not null) await PaymentReferences.ClaimAsync(db, payment, PaymentMethod.Upi, utr, ct);
         }
 
         db.SalesInvoices.Add(invoice);
         Idempotency.Record(db, createdByUserId, Idempotency.Sale, input.IdempotencyKey, invoice.Id);
-        await db.SaveChangesAsync(ct);
+        await PaymentReferences.SaveAsync(db, ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
 
         return invoice;
@@ -214,7 +231,17 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         }
 
         BranchRules.EnsureCanAccessDocument(db, invoice.BranchId);
-        await FinancialAccountRules.EnsureUsableAsync(db, input.AccountId, invoice.BranchId, ct);
+        // UPI-D14: a UPI payment needs a Bank-kind account and a valid, unused UTR (claimed below under the advisory lock).
+        string? utr = null;
+        if (input.PaymentMethod == PaymentMethod.Upi)
+        {
+            await FinancialAccountRules.LoadUpiAccountAsync(db, input.AccountId, invoice.BranchId, requireVpa: false, ct);
+            utr = PaymentReferences.NormalizeUtr(input.Utr);
+        }
+        else
+        {
+            await FinancialAccountRules.EnsureUsableAsync(db, input.AccountId, invoice.BranchId, ct);
+        }
 
         var due = invoice.DueAmount;
         if (due <= 0)
@@ -225,6 +252,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         {
             throw new DomainValidationException("Amount", "Payment amount must be greater than zero.");
         }
+        PaymentReferences.EnsureAmountDecimals(input.Amount, "Amount");
         if (input.ExpectedDue != due)
         {
             throw new DomainValidationException("ExpectedDue", $"The amount due has changed to {due:F2}. Reload the invoice and try again.");
@@ -234,9 +262,11 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
             throw new DomainValidationException("Amount", $"Payment cannot exceed the outstanding due of {due:F2}.");
         }
 
-        await RecordPaymentAsync(invoice, input.Amount, input.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow), receivedByUserId, input.AccountId, ct);
+        var payment = await RecordPaymentAsync(invoice, input.Amount, input.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow), receivedByUserId, input.AccountId,
+            utr is null ? null : new PaymentExtras(utr, PaymentProvider.Manual), ct);
+        if (utr is not null) await PaymentReferences.ClaimAsync(db, payment, PaymentMethod.Upi, utr, ct);
 
-        await db.SaveChangesAsync(ct);
+        await PaymentReferences.SaveAsync(db, ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return invoice;
     }
@@ -247,49 +277,17 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
     private async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> BeginAsync(CancellationToken ct) =>
         db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
 
-    private async Task<SalesInvoice?> LockInvoiceAsync(Guid salesInvoiceId, CancellationToken ct) =>
-        db.Database.IsRelational()
-            ? await db.SalesInvoices
-                .FromSqlInterpolated($"SELECT * FROM \"SalesInvoices\" WHERE \"CompanyId\" = {db.CompanyContext.RequireCompanyId()} AND \"Id\" = {salesInvoiceId} FOR UPDATE")
-                .SingleOrDefaultAsync(ct)
-            : await db.SalesInvoices.SingleOrDefaultAsync(i => i.Id == salesInvoiceId, ct);
+    private Task<SalesInvoice?> LockInvoiceAsync(Guid salesInvoiceId, CancellationToken ct) =>
+        SalesPaymentLedger.LockInvoiceAsync(db, salesInvoiceId, ct);
 
-    // The one place money is recorded against an invoice: appends a ledger row and moves the invoice's running paid
-    // total (up for a payment, down for a refund or reversal); an existing entry is never touched. Every entry
-    // writes its own financial transaction.
-    private async Task<SalesPayment> RecordEntryAsync(
+    // The one place money is recorded against an invoice (shared with the UPI attempt service): see SalesPaymentLedger.
+    private Task<SalesPayment> RecordEntryAsync(
         SalesInvoice invoice, PaymentEntryKind kind, decimal amount, PaymentMethod method, DateOnly date, Guid userId,
-        Guid? accountId, string? reason, Guid? reversesPaymentId, Guid? salesReturnId, CancellationToken ct)
-    {
-        invoice.PaidAmount += kind == PaymentEntryKind.Payment ? amount : -amount;
-        if (kind == PaymentEntryKind.Payment) invoice.PaymentMethod = method;
+        Guid? accountId, string? reason, Guid? reversesPaymentId, Guid? salesReturnId, PaymentExtras? extras, CancellationToken ct) =>
+        SalesPaymentLedger.RecordEntryAsync(db, invoice, kind, amount, method, date, userId, accountId, reason, reversesPaymentId, salesReturnId, extras, ct);
 
-        var payment = new SalesPayment
-        {
-            Id = Guid.NewGuid(),
-            SalesInvoiceId = invoice.Id,
-            Kind = kind,
-            ReversesPaymentId = reversesPaymentId,
-            SalesReturnId = salesReturnId,
-            Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
-            PaymentDate = date,
-            Amount = amount,
-            ExchangeRateToBase = 1m,
-            BaseAmount = amount,
-            PaymentMethod = method,
-            CreatedByUserId = userId,
-        };
-        invoice.Payments.Add(payment);
-        db.SalesPayments.Add(payment);
-
-        // Sales are billed in the base currency, so the money moved is in the base currency too.
-        var baseCurrencyId = (await db.GetCurrentCompanySettingsAsync(ct)).BaseCurrencyId;
-        db.FinancialTransactions.Add(FinancialTransaction.ForSalesPayment(payment, baseCurrencyId, accountId));
-        return payment;
-    }
-
-    private Task RecordPaymentAsync(SalesInvoice invoice, decimal amount, PaymentMethod method, DateOnly paymentDate, Guid userId, Guid? accountId, CancellationToken ct) =>
-        RecordEntryAsync(invoice, PaymentEntryKind.Payment, amount, method, paymentDate, userId, accountId, null, null, null, ct);
+    private Task<SalesPayment> RecordPaymentAsync(SalesInvoice invoice, decimal amount, PaymentMethod method, DateOnly paymentDate, Guid userId, Guid? accountId, PaymentExtras? extras, CancellationToken ct) =>
+        RecordEntryAsync(invoice, PaymentEntryKind.Payment, amount, method, paymentDate, userId, accountId, null, null, null, extras, ct);
 
     public async Task<SalesInvoice?> AddRefundAsync(Guid salesInvoiceId, AddSaleRefundInput input, Guid userId, CancellationToken ct = default)
     {
@@ -298,17 +296,19 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         if (invoice is null) return null;
 
         BranchRules.EnsureCanAccessDocument(db, invoice.BranchId);
-        await FinancialAccountRules.EnsureUsableAsync(db, input.AccountId, invoice.BranchId, ct);
+        await FinancialAccountRules.EnsureRefundAccountAsync(db, input.PaymentMethod, input.AccountId, invoice.BranchId, ct);
         if (input.SalesReturnId is { } returnId
             && !await db.SalesReturns.AnyAsync(r => r.Id == returnId && r.SalesInvoiceId == invoice.Id, ct))
         {
             throw new DomainValidationException("SalesReturnId", "Select a return that belongs to this sale.");
         }
 
+        var reference = PaymentReferences.NormalizeRefundReference(input.Reference);
         ValidateRefund(invoice, input.Amount, input.ExpectedRefundable);
         await RecordEntryAsync(invoice, PaymentEntryKind.Refund, input.Amount, input.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow),
-            userId, input.AccountId, input.Reason, null, input.SalesReturnId, ct);
+            userId, input.AccountId, input.Reason, null, input.SalesReturnId, reference is null ? null : new PaymentExtras(reference), ct);
 
+        await FinancialAccountRules.EnsurePendingDebitsWithinLimitsAsync(db, "AccountId", ct);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return invoice;
@@ -316,6 +316,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
 
     private static void ValidateRefund(SalesInvoice invoice, decimal amount, decimal? expectedRefundable)
     {
+        PaymentReferences.EnsureAmountDecimals(amount, "Amount");
         var refundable = invoice.RefundableAmount;
         if (refundable <= 0)
         {
@@ -359,9 +360,12 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
 
         // The reversal goes back through the same account the payment came in through.
         var accountId = await db.FinancialTransactions.Where(t => t.SalesPaymentId == payment.Id).Select(t => t.AccountId).SingleOrDefaultAsync(ct);
-        await RecordEntryAsync(invoice, PaymentEntryKind.Reversal, payment.Amount, payment.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow),
-            userId, accountId, input.Reason, payment.Id, null, ct);
+        var reversal = await RecordEntryAsync(invoice, PaymentEntryKind.Reversal, payment.Amount, payment.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow),
+            userId, accountId, input.Reason, payment.Id, null, null, ct);
+        // The reversal frees the payment's UTR (UPI-D3).
+        await PaymentReferences.ReleaseAsync(db, payment, reversal, ct);
 
+        await FinancialAccountRules.EnsurePendingDebitsWithinLimitsAsync(db, "PaymentId", ct);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return invoice;
@@ -580,12 +584,14 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
 
         if (input.Refund is { } refund)
         {
-            await FinancialAccountRules.EnsureUsableAsync(db, refund.AccountId, invoice.BranchId, ct);
+            await FinancialAccountRules.EnsureRefundAccountAsync(db, refund.PaymentMethod, refund.AccountId, invoice.BranchId, ct);
+            var refundReference = PaymentReferences.NormalizeRefundReference(refund.Reference);
             ValidateRefund(invoice, refund.Amount, null);
             await RecordEntryAsync(invoice, PaymentEntryKind.Refund, refund.Amount, refund.PaymentMethod, input.ReturnDate,
-                userId, refund.AccountId, refund.Reason, null, salesReturn.Id, ct);
+                userId, refund.AccountId, refund.Reason, null, salesReturn.Id, refundReference is null ? null : new PaymentExtras(refundReference), ct);
         }
 
+        await FinancialAccountRules.EnsurePendingDebitsWithinLimitsAsync(db, "AccountId", ct);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return salesReturn;

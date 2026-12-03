@@ -31,6 +31,12 @@ public class FinancialAccount : ICompanyOwned
     /// <summary>How far below zero a bank account may go through transfers and reversals. Always 0 for cash.</summary>
     public decimal OverdraftLimit { get; set; }
 
+    /// <summary>UPI virtual payment address (stored trimmed, lowercased). Bank accounts only; set together with <see cref="UpiPayeeName"/> (DB CHECK). Unique per company.</summary>
+    public string? UpiVpa { get; set; }
+
+    /// <summary>Payee name shown in the UPI app for <see cref="UpiVpa"/>.</summary>
+    public string? UpiPayeeName { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     public Guid CreatedByUserId { get; set; }

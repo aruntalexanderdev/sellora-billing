@@ -28,7 +28,7 @@ import type { PaymentMethod, PurchaseProduct, PurchaseProductUnit, PurchaseWarni
 import { defaultPurchaseUnit, purchaseBaseDecimalsError, purchaseUnitOptions } from './purchase-units';
 import { convert, formatQuantity } from '../../../shared/units/unit-conversion';
 import { quantityStep, quantityValidators } from '../../../shared/forms/quantity-input';
-import { CashBankService, defaultAccountId } from '../../accounts/cash-bank/cash-bank.service';
+import { accountOptionLabel, CashBankService, defaultAccountId, shortfallMessage } from '../../accounts/cash-bank/cash-bank.service';
 import type { AccountOption } from '../../accounts/cash-bank/cash-bank.models';
 
 import type { HasUnsavedChanges } from '../../../core/unsaved-changes.guard';
@@ -108,6 +108,8 @@ export class PurchaseForm implements OnInit, HasUnsavedChanges {
     const branchId = this.context.workingBranch()?.id ?? null;
     return this.allAccountOptions().filter((a) => !a.branchId || a.branchId === branchId);
   });
+  /** Account picker label with the balance where the caller may see it (FI-D59). */
+  readonly accountLabel = accountOptionLabel;
   /** Receiving location (null = server default). The picker shows only for StockLocations.View holders with > 1 eligible location. */
   readonly locationId = signal<string | null>(null);
   readonly locationError = signal<string | null>(null);
@@ -317,6 +319,16 @@ export class PurchaseForm implements OnInit, HasUnsavedChanges {
     const paid = this.paidAmountValue() ?? 0;
     return this.isForeign() ? roundTo(paid, this.selectedSupplier()?.currencyDecimalPrecision ?? 2) : paid;
   });
+
+  /** FI-D59: early warning when the paying account cannot cover the paid amount (converted to base at the resolved rate; approximate
+   *  for foreign payments, the server rounds and is authoritative). */
+  paidShortfall(): string | null {
+    const paid = this.paidInPaymentCurrency();
+    const rate = this.resolvedRate()?.rateToBase;
+    if (this.isForeign() && !rate) return null; // no rate yet: nothing sensible to compare (the server still checks)
+    const base = this.isForeign() ? paid * rate! : paid;
+    return shortfallMessage(this.accountOptions(), this.form.controls.accountId.value, base);
+  }
 
   readonly dueInPaymentCurrency = computed(() => Math.max(0, this.totals().grandTotal - this.paidInPaymentCurrency()));
 

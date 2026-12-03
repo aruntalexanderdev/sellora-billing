@@ -73,13 +73,14 @@
         <div class="lines-table-wrap">
           <table class="lines-table">
             <thead>
-              <tr><th>Date</th><th>Method</th><th class="num">Amount</th><th>By</th></tr>
+              <tr><th>Date</th><th>Method</th><th>Reference</th><th class="num">Amount</th><th>By</th></tr>
             </thead>
             <tbody>
               @for (p of r.refunds; track p.id) {
                 <tr>
                   <td>{{ p.paymentDate }}</td>
                   <td>{{ p.paymentMethod }}</td>
+                  <td>{{ p.reference || '' }}</td>
                   <td class="num">{{ INR(p.amount) }}</td>
                   <td>{{ p.createdByName }}</td>
                 </tr>
