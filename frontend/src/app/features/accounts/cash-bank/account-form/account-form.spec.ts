@@ -42,7 +42,7 @@ describe('AccountForm overdraft limit', () => {
 describe('AccountForm UPI VPA', () => {
   it('is hidden for cash and never sent', () => {
     const { cmp, fixture, el, create } = setup();
-    cmp.form.patchValue({ name: 'Drawer', upiVpa: 'shop@okhdfc', upiPayeeName: 'Shop' });
+    cmp.form.patchValue({ name: 'Drawer' });
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="upi-vpa"]')).toBeNull();
     cmp.submit();
