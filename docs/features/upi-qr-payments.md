@@ -89,10 +89,53 @@ Reports: payment lists and receipts show UTR; the sales payment list is searchab
 None open. All nine were answered by the owner on 2026-12-03, see UPI-D7…D15.
 
 ## Database design
+One additive migration `AddUpiQrPayments` (after `20261202095606_AddPushSubscriptions`); no backfill, no existing row changes. `SalesPayments` has no `CompanyId` and is append-only (the account lives on its `FinancialTransaction`), so UTR uniqueness uses a small claim table instead of an index on `SalesPayments`.
+
+**1. `FinancialAccounts`** (+2 nullable): `UpiVpa varchar(255)` (stored trimmed, lowercased), `UpiPayeeName varchar(100)`. `CK_FinancialAccounts_Upi`: both set or both null, and only on `Kind = 'Bank'`. Filtered unique index `(CompanyId, UpiVpa) WHERE UpiVpa IS NOT NULL` (pending DQ2).
+
+**2. `UpiPaymentAttempts`** (new, `ICompanyOwned`): `Id`, `CompanyId`, `SalesInvoiceId` (composite FK to `SalesInvoices(CompanyId, Id)`, Restrict), `AccountId` (composite FK to `FinancialAccounts(CompanyId, Id)`, Restrict), `Provider varchar(20)` (`PaymentProvider { Manual }`), `Status varchar(20)` (`Pending, Confirmed, Expired, Cancelled`), `Amount numeric(18,2) > 0`, `PayeeVpa`/`PayeeName` snapshot, `ExpiresAt` (created + 15 min), `ConfirmedSalesPaymentId` (unique FK, Restrict), `ConfirmedAt/ByUserId`, `ClosedAt/ByUserId`, `CreatedAt/ByUserId`.
+- `CK_UpiPaymentAttempts_Confirmed`: Confirmed ⇔ `ConfirmedSalesPaymentId` set. `CK_UpiPaymentAttempts_Closed`: Cancelled/Expired ⇔ `ClosedAt` set.
+- `IX_UpiPaymentAttempts_SalesInvoiceId_Pending` UNIQUE `(SalesInvoiceId) WHERE Status = 'Pending'` (UPI-D8).
+- A new QR, under the invoice lock, first marks the previous Pending attempt Expired (past `ExpiresAt`) or Cancelled and saves, then inserts the new one, in one transaction.
+
+**3. `SalesPayments`** (+4 nullable; old rows stay NULL, AC20): `Reference varchar(50)` (UTR, or refund reference UPI-D10), `Provider varchar(20)` (Manual on every new UPI payment), `UpiVpa`/`UpiPayeeName` snapshot (QR payments only). `CK_SalesPayments_UpiUtr`: a UPI payment's reference is 12 digits. `CK_SalesPayments_UpiSnapshot`: snapshot both/neither, UPI only. Index on `Reference` (UPI-D11). The attempt points to the payment, not the reverse (no FK cycle).
+
+**4. `PaymentReferenceClaims`** (new, `ICompanyOwned`): `CompanyId`, `PaymentMethod`, `Reference`, `SalesPaymentId` (unique FK), `ReleasedAt`, `ReleasedBySalesPaymentId`, `CreatedAt`. UNIQUE `(CompanyId, PaymentMethod, Reference) WHERE ReleasedAt IS NULL`. Every new UPI payment inserts a claim; reversing the payment stamps `ReleasedAt` (AC9). Two invoices racing on one UTR: an advisory lock on (company, UTR) before the check, with the unique index as backstop (unique violation → 400 `Utr`). Generic over payment method, so bank-transfer UTR can reuse it (UPI-D13).
+
+**5. `FinancialTransactions`**: no schema change; the UTR is copied into the existing `SourceReference` for UPI entries, so cash/bank statements and reconciliation can find it.
+
+**Validation SQL** (0 rows expected): VPA on a non-Bank account; duplicate active claims; an active claim on a reversed payment or a claim/payment reference mismatch; UPI payments created after deploy without UTR, claim or Bank account; confirmed attempts whose payment differs in amount/account/VPA. Plus row counts of `SalesPayments`, `FinancialAccounts`, `FinancialTransactions` unchanged by the migration.
+
+**Rollback**: `Down()` drops the two tables and six columns; after go-live UTRs/VPAs captured would be lost, so roll back by restoring the pre-deploy snapshot plus previous build (D10).
 
 ## API contract
 | Method | Route | Permission | Request | Response | Errors |
 |---|---|---|---|---|---|
+| POST, PUT | /api/v1/financial-accounts[/{id}] | CashBank.Manage | existing + `upiVpa?`, `upiPayeeName?` (null clears both) | account DTO + `upiVpa`, `upiPayeeName` | 400 `UpiVpa` (not Bank, bad format, duplicate), 400 `UpiPayeeName` |
+| GET | /api/v1/financial-accounts[/{id}] | CashBank.View | — | + `upiVpa`, `upiPayeeName` | — |
+| GET | /api/v1/financial-accounts/options | authenticated | — | + `hasUpiVpa` | — |
+| POST | /api/v1/sales/{id}/upi-attempts | Sales.Receive | `{ accountId, amount, expectedDue? }` + Idempotency-Key | 201 `UpiPaymentAttemptDto` | 400 `AccountId` (scope, inactive, not Bank, no VPA), `Amount` (≤0, >due, >2 dp), `ExpectedDue`, `Status` (cancelled, paid, base currency not INR); 404 |
+| GET | /api/v1/sales/{id}/upi-attempts[?status=Pending], /{attemptId} | Sales.Receive | — | attempt(s); past expiry shown as Expired (computed, not written) | 404 |
+| POST | /api/v1/sales/{id}/upi-attempts/{attemptId}/confirm | Sales.Receive | `{ utr }` + Idempotency-Key | 200 sale detail (payments with UTR) | 400 `Utr` (format, duplicate), `Amount` (> current due), `AccountId`, `Status`; 409 not Pending; 404 |
+| POST | /api/v1/sales/{id}/upi-attempts/{attemptId}/cancel | Sales.Receive | — | 200 attempt | 409 not Pending; 404 |
+| POST | /api/v1/sales | Sales.Create | existing + `utr?` | unchanged | method Upi with paid > 0: 400 `AccountId` (missing/not Bank), `Utr` (missing/format/duplicate) |
+| POST | /api/v1/sales/{id}/payments | Sales.Receive | existing + `utr?` | unchanged | same UPI rules; 400 `Amount` > 2 dp |
+| POST | sale refunds, return refunds | existing | existing + `reference?` (≤50, not unique) | unchanged | — |
+| GET | /api/v1/reports/accounts/sales-payments | Reports.Accounts | `search` also matches the UTR | rows + `reference` | — |
+
+`UpiPaymentAttemptDto`: Id, SalesInvoiceId, InvoiceNo, Status, Provider, Amount, AccountId, AccountName, PayeeVpa, PayeeName, ExpiresAt, CreatedAt, ServerNow (client countdown), IntentUri (`upi://pay?...`, built by the server so web and future mobile render the same QR; image drawn client-side, UPI-D5), ConfirmedSalesPaymentId. `SalesPaymentDto` gains optional Reference, Provider, UpiVpa, UpiPayeeName.
+
+**Confirm sequence (AC19):** transaction + idempotency → invoice lock → branch access → attempt row lock, status and lazy expiry → invoice status and amount ≤ due → account scope re-check (VPA need not still exist) → UTR advisory lock → record payment with reference/provider/snapshot → claim → attempt Confirmed → save, commit. No balance check (money in).
+
+**POS (UPI-D4):** create the sale with method Upi and paid 0, then create and confirm the attempt. The UTR on create-sale is only for the static-QR case (UPI-D14).
+
+**Design notes / risks**
+- Breaking for current clients: UPI create-sale/add-payment without UTR or Bank account now gets 400 (UPI-D14); backend and frontend ship together.
+- UPI rejects `paidAmount > grandTotal` (no change to hand back for UPI).
+- Cancelling a sale doesn't reverse its payments, so the UTR stays claimed until the payment is reversed; a refund does not free a UTR (the money did arrive).
+- GET never writes; expiry is persisted only by confirm, cancel or a new QR.
+- Attempts have no BranchId; access goes through the branch-filtered invoice.
+- AC8, AC9, AC19 need Postgres integration tests (InMemory can't show the advisory lock or unique index).
 
 ## Decisions
 - UPI-D1 (owner, 2026-12-03): Level 1 now is a self-generated UPI intent QR (`upi://pay?pa=<VPA>&pn=<payee>&am=<amount>&cu=INR&tr=<invoiceNo>&tn=<invoiceNo>`) confirmed manually by the cashier. Level 2 (gateway dynamic QR + webhook auto-confirmation) is out of scope, but each UPI payment attempt has a status (Pending -> Confirmed / Expired / Cancelled) and a provider (Manual now) so it can plug in later.
