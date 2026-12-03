@@ -189,7 +189,7 @@ namespace Sellora.Infrastructure.Data.Migrations
                 sql: "(\"UpiVpa\" IS NULL) = (\"UpiPayeeName\" IS NULL) AND (\"UpiVpa\" IS NULL OR \"Kind\" = 'Bank')");
 
             migrationBuilder.CreateIndex(
-                name: "IX_PaymentReferenceClaims_CompanyId_PaymentMethod_Reference_Active",
+                name: "IX_PaymentReferenceClaims_Active",
                 table: "PaymentReferenceClaims",
                 columns: new[] { "CompanyId", "PaymentMethod", "Reference" },
                 unique: true,

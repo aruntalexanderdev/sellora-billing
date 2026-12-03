@@ -15,7 +15,7 @@ namespace Sellora.Infrastructure.Services;
 internal static partial class PaymentReferences
 {
     public const string UtrField = "Utr";
-    public const string ClaimUniqueIndex = "IX_PaymentReferenceClaims_CompanyId_PaymentMethod_Reference_Active";
+    public const string ClaimUniqueIndex = "IX_PaymentReferenceClaims_Active";
     public const int RefundReferenceMaxLength = 50;
 
     [GeneratedRegex("^[0-9]{12}$")]

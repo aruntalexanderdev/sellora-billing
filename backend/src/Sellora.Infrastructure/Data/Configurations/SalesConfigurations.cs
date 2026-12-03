@@ -324,7 +324,7 @@ public class PaymentReferenceClaimConfiguration : IEntityTypeConfiguration<Payme
         builder.Property(c => c.Reference).HasMaxLength(50).IsRequired();
 
         // UPI-D3/D13: one active claim per (company, method, reference); a released claim frees the reference.
-        builder.HasIndex(c => new { c.CompanyId, c.PaymentMethod, c.Reference }, "IX_PaymentReferenceClaims_CompanyId_PaymentMethod_Reference_Active")
+        builder.HasIndex(c => new { c.CompanyId, c.PaymentMethod, c.Reference }, "IX_PaymentReferenceClaims_Active")
             .IsUnique().HasFilter("\"ReleasedAt\" IS NULL");
         builder.HasIndex(c => c.SalesPaymentId).IsUnique();
         builder.HasIndex(c => c.ReleasedBySalesPaymentId);

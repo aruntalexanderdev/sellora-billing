@@ -159,5 +159,9 @@ One additive migration `AddUpiQrPayments` (after `20261202095606_AddPushSubscrip
 - UPI-D18 (owner, 2026-12-03): creating a QR is refused (400 Status) when the base currency is not INR.
 - UPI-D19 (owner, 2026-12-03): payment amounts with more than 2 decimal places are rejected for every payment method (fixes silent rounding by numeric(18,2)).
 - UPI-D20 (lead, db step): `PaymentReferenceClaims` gets a Guid `Id` key (convention). `CK_SalesPayments_UpiUtr` applies to `Kind = 'Payment'` rows with a reference; a UPI payment with `Provider` set but no UTR/claim is caught by validation U4, and the service layer enforces UTR presence. The service sets `ReleasedAt` and `ReleasedBySalesPaymentId` together. Extra: `CK_UpiPaymentAttempts_Amount_Positive`, index (CompanyId, SalesInvoiceId, CreatedAt) on attempts.
+- UPI-D21 (owner, 2026-12-03): the 2-dp rule (UPI-D19) also covers expenses (at the currency's precision), opening balances, cash/bank fundings and transfers; entered amounts are rejected, never rounded. Derived base amounts (amount x rate) still round.
+- UPI-D22 (owner, 2026-12-03): a `utr` sent with a non-UPI method is ignored for now; card and bank-transfer references are defined with that work (reusing `PaymentReferenceClaims`).
+- UPI-D23 (owner, 2026-12-03): sales payments stay at 2 dp (`numeric(18,2)`), INR focus; 3-dp base currencies are not supported for sales payments.
+- UPI-D24 (lead): the active-claim index is named `IX_PaymentReferenceClaims_Active` (the generated 66-char name exceeded PostgreSQL's 63-byte limit, so the duplicate-UTR backstop could not map the violation). Changed in place: the migration was never deployed.
 
 ## Deployment notes

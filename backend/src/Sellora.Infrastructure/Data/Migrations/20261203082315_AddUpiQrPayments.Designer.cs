@@ -2199,7 +2199,7 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.HasIndex("SalesPaymentId")
                         .IsUnique();
 
-                    b.HasIndex(new[] { "CompanyId", "PaymentMethod", "Reference" }, "IX_PaymentReferenceClaims_CompanyId_PaymentMethod_Reference_Active")
+                    b.HasIndex(new[] { "CompanyId", "PaymentMethod", "Reference" }, "IX_PaymentReferenceClaims_Active")
                         .IsUnique()
                         .HasFilter("\"ReleasedAt\" IS NULL");
 

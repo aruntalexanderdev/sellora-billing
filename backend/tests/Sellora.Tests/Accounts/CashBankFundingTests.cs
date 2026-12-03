@@ -66,7 +66,7 @@ public class CashBankFundingTests
     {
         var f = await SeedAsync();
         var till = await Account(f, "Till");
-        var id = await f.Accounts.FundAsync(Fund(till.Id, source, 250.456m, reference: "REF-1", counterparty: "HDFC", reason: "approved by owner",
+        var id = await f.Accounts.FundAsync(Fund(till.Id, source, 250.46m, reference: "REF-1", counterparty: "HDFC", reason: "approved by owner",
             customer: source == FundingSource.CustomerReceipt ? f.Customer.Id : null), f.UserId, "corr-1");
 
         var row = await f.Db.FinancialTransactions.AsNoTracking().SingleAsync(t => t.Id == id);
@@ -92,7 +92,8 @@ public class CashBankFundingTests
 
         Task Run(FundingInput input) => f.Accounts.FundAsync(input, f.UserId);
         Assert.Equal("amount", await FieldOf(() => Run(Fund(till.Id, amount: 0m))));
-        Assert.Equal("amount", await FieldOf(() => Run(Fund(till.Id, amount: 0.004m)))); // rounds to zero at 2 dp
+        Assert.Equal("amount", await FieldOf(() => Run(Fund(till.Id, amount: 0.004m)))); // UPI-D19: more than 2 dp
+        Assert.Equal("amount", await FieldOf(() => Run(Fund(till.Id, amount: 250.456m)))); // rejected, never rounded
         Assert.Equal("fundingDate", await FieldOf(() => Run(Fund(till.Id, date: Today.AddDays(30)))));
         Assert.Equal("accountId", await FieldOf(() => Run(Fund(closed.Id))));
         Assert.Equal("accountId", await FieldOf(() => Run(Fund(Guid.NewGuid()))));

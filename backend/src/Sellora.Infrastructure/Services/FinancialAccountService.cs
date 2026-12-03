@@ -34,7 +34,8 @@ public class FinancialAccountService(SelloraDbContext db) : IFinancialAccountSer
             : null;
 
         var (baseCurrencyId, basePrecision) = await BaseCurrencyAsync(ct);
-        var opening = Math.Round(input.OpeningBalance, basePrecision, MidpointRounding.AwayFromZero);
+        PaymentReferences.EnsureAmountDecimals(input.OpeningBalance, "OpeningBalance", basePrecision);
+        var opening = input.OpeningBalance;
 
         var account = new FinancialAccount
         {
@@ -130,7 +131,8 @@ public class FinancialAccountService(SelloraDbContext db) : IFinancialAccountSer
         if (!to.IsActive) throw new DomainValidationException("ToAccountId", $"{to.Name} is inactive.");
 
         var (baseCurrencyId, basePrecision) = await BaseCurrencyAsync(ct);
-        var amount = Math.Round(input.Amount, basePrecision, MidpointRounding.AwayFromZero);
+        PaymentReferences.EnsureAmountDecimals(input.Amount, "Amount", basePrecision);
+        var amount = input.Amount;
         if (amount <= 0)
         {
             throw new DomainValidationException("Amount", "Amount must be greater than zero.");
@@ -201,7 +203,8 @@ public class FinancialAccountService(SelloraDbContext db) : IFinancialAccountSer
         EnsureUsableAsSource(account, "accountId");
 
         var (baseCurrencyId, basePrecision) = await BaseCurrencyAsync(ct);
-        var amount = Math.Round(input.Amount, basePrecision, MidpointRounding.AwayFromZero);
+        PaymentReferences.EnsureAmountDecimals(input.Amount, "amount", basePrecision);
+        var amount = input.Amount;
         if (amount <= 0) throw new DomainValidationException("amount", "Amount must be greater than zero.");
         EnsureNotFuture(input.FundingDate, "fundingDate");
 

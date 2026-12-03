@@ -24,7 +24,8 @@ public class ExpenseService(SelloraDbContext db, IExchangeRateService exchangeRa
             throw new DomainValidationException("CurrencyId", $"{currency.Code} is inactive.");
         }
 
-        var amount = Math.Round(input.Amount, currency.DecimalPrecision, MidpointRounding.AwayFromZero);
+        PaymentReferences.EnsureAmountDecimals(input.Amount, "Amount", currency.DecimalPrecision);
+        var amount = input.Amount;
         if (amount <= 0)
         {
             throw new DomainValidationException("Amount", "Amount must be greater than zero.");
