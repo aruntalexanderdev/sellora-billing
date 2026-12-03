@@ -1,6 +1,6 @@
 # UPI QR payments (Level 1: self-generated UPI intent QR)
 
-status: requirements-approved
+status: design-approved
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -154,5 +154,9 @@ One additive migration `AddUpiQrPayments` (after `20261202095606_AddPushSubscrip
 - UPI-D13 (owner, 2026-12-03): UTR uniqueness applies to UPI payments only for now; revisit when bank-transfer UTR reuses the model.
 - UPI-D14 (owner, 2026-12-03, amends the draft recommendation): every new UPI payment requires a Bank-kind account and a UTR; a VPA on that account is required only to show the QR. Shops using a printed static QR, or not yet set up with a VPA, can still record UPI payments with UTR. Existing UPI payments are untouched.
 - UPI-D15 (owner, 2026-12-03): the POS prints the bill after confirmation, with the UTR.
+- UPI-D16 (owner, 2026-12-03): the UPI attempt endpoints need Sales.Receive only; the POS hides the QR option without it.
+- UPI-D17 (owner, 2026-12-03): a UPI VPA is unique per company among accounts (filtered unique index on (CompanyId, UpiVpa)).
+- UPI-D18 (owner, 2026-12-03): creating a QR is refused (400 Status) when the base currency is not INR.
+- UPI-D19 (owner, 2026-12-03): payment amounts with more than 2 decimal places are rejected for every payment method (fixes silent rounding by numeric(18,2)).
 
 ## Deployment notes
