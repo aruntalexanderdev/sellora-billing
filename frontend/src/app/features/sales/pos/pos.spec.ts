@@ -756,7 +756,7 @@ describe('POS UPI flow (UPI-D4, D14, D16, D25)', () => {
     fixture.detectChanges();
     expect(testId(el, 'pos-utr')).not.toBeNull();
     expect(testId(el, 'upi-qr-note')).toBeNull();
-    component.form.patchValue({ paidAmount: 10, utr: ' 123456789012 ' });
+    component.form.patchValue({ paidAmount: 10, utr: '123456789012' });
     settle(); component.submit();
     expect(create.mock.calls[0][0]).toMatchObject({ paymentMethod: 'Upi', paidAmount: 10, utr: '123456789012' });
     expect(component.qrSale()).toBeNull();

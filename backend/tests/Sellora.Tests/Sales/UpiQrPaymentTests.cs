@@ -547,11 +547,20 @@ public class UpiQrPaymentTests
         await FailsAsync(() => Return(till.Id), "AccountId");
         Assert.Empty(await f.Db.SalesReturns.ToListAsync());
 
-        await Return(f.Bank.Id);
+        var funded = await f.Accounts.CreateAsync(new CreateAccountInput("Funded bank", FinancialAccountKind.Bank, null, 5000m, Day), f.UserId);
+        await Return(funded.Id);
         Assert.Single(await f.Db.SalesPayments.Where(p => p.Kind == PaymentEntryKind.Refund).ToListAsync());
     }
 
     // ---------------------------------------------------------------- replay after losing branch access
+
+    /// <summary>A second context over the same in-memory store whose branch scope sees no branch (the caller lost access since the first call).</summary>
+    private static SelloraDbContext OutsideBranches(Fixture f)
+    {
+        var store = Microsoft.EntityFrameworkCore.Infrastructure.AccessorExtensions.GetService<Microsoft.EntityFrameworkCore.Infrastructure.IDbContextOptions>(f.Db)
+            .FindExtension<Microsoft.EntityFrameworkCore.InMemory.Infrastructure.Internal.InMemoryOptionsExtension>()!.StoreName;
+        return new SelloraDbContext(new DbContextOptionsBuilder<SelloraDbContext>().UseInMemoryDatabase(store).Options, TestCompany.Context, BranchContext.None);
+    }
 
     [Fact]
     public async Task CreateAttempt_ReplayAfterLosingBranchAccess_IsNotFound()
@@ -560,8 +569,7 @@ public class UpiQrPaymentTests
         var sale = await SaleAsync(f);
         var first = await NewQrAsync(f, sale, 100m, key: "qr-1");
         Assert.NotNull(first);
-        var options = Microsoft.EntityFrameworkCore.Infrastructure.AccessorExtensions.GetService<DbContextOptions<SelloraDbContext>>(f.Db);
-        await using var outsider = new SelloraDbContext(options, TestCompany.Context, BranchContext.None);
+        await using var outsider = OutsideBranches(f);
 
         var replay = await new UpiPaymentService(outsider, f.Clock).CreateAttemptAsync(sale.Id, new CreateUpiAttemptInput(f.Bank.Id, 100m, null, "qr-1"), f.UserId);
 
@@ -575,8 +583,7 @@ public class UpiQrPaymentTests
         var sale = await SaleAsync(f);
         var attempt = (await NewQrAsync(f, sale, 100m))!;
         await f.Upi.ConfirmAttemptAsync(sale.Id, attempt.Id, new ConfirmUpiAttemptInput(Utr, "confirm-1"), f.UserId);
-        var options = Microsoft.EntityFrameworkCore.Infrastructure.AccessorExtensions.GetService<DbContextOptions<SelloraDbContext>>(f.Db);
-        await using var outsider = new SelloraDbContext(options, TestCompany.Context, BranchContext.None);
+        await using var outsider = OutsideBranches(f);
 
         var replay = await new UpiPaymentService(outsider, f.Clock).ConfirmAttemptAsync(sale.Id, attempt.Id, new ConfirmUpiAttemptInput(Utr, "confirm-1"), f.UserId);
 
