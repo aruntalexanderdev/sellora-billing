@@ -1,0 +1,107 @@
+# UPI QR payments (Level 1: self-generated UPI intent QR)
+
+status: draft
+<!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
+size: L
+
+## Problem
+`PaymentMethod.Upi` is only a label. There is no VPA configuration, no QR for the customer to scan, no confirmation step and no place to store the bank reference (UTR). `SalesPayment` has no reference field, so a cashier cannot prove which bank credit settled which invoice, duplicate or wrong UTRs go unnoticed, and receipts cannot show the UTR. Payments also carry only an optional `AccountId`, so UPI money is not tied to the bank account that actually received it.
+
+## Scope
+**In:**
+- UPI VPA and payee name on Bank-kind financial accounts (`UpiVpa`, `UpiPayeeName`).
+- UPI payment attempt with `Status` (Pending, Confirmed, Expired, Cancelled) and `Provider` (Manual only now).
+- Self-generated UPI intent QR: `upi://pay?pa=<VPA>&pn=<payee>&am=<amount>&cu=INR&tr=<invoiceNo>&tn=<invoiceNo>`, rendered client-side with the `qrcode` npm package.
+- Manual confirmation by the cashier with a mandatory 12-digit UTR; per-company uniqueness among active UPI payments.
+- QR flow on POS (bill first, then QR) and on sale detail "Add payment" (credit customers paying later).
+- VPA snapshot, UTR and provider stored on the resulting payment; UTR shown on receipt/print and sale detail.
+
+**Out:**
+- Level 2: gateway dynamic QR and webhook auto-confirmation (Razorpay, PhonePe, Paytm, Cashfree, Pine Labs). Only the status + provider model must allow it later.
+- Card approval code / last 4 and bank-transfer UTR with pending-until-reconciled: future, will reuse the same reference + status model; not built here.
+- Purchase-side UPI payments (paying suppliers), bank statement reconciliation, GST/e-invoice changes.
+- UPI refunds through the QR (see open question on recording a UTR on refund).
+- New packages other than `qrcode` (FI-D10 still applies).
+
+## Business rules
+1. Only accounts of kind Bank may hold a `UpiVpa`/`UpiPayeeName`; Cash accounts reject them (400). A VPA is optional on a bank account; an account without a VPA cannot be used for the QR flow.
+2. UPI QR money goes into the bank account holding the VPA. Account scope follows FI-D59/FI-D22: a branch account only for that branch's documents by a member who may access the branch; a company-level account only by a member covering every branch (else 400 `AccountId`). Company-level balance visibility stays per FI-D12.
+3. The QR is generated only for the sale's real invoice number (UPI-D4): the sale exists first, unpaid/due.
+4. QR amount must be > 0 and <= the sale's current due amount, in INR with two decimals.
+5. The QR shows the amount, the invoice number and the payee name (`UpiPayeeName`) to the customer.
+6. A UPI payment attempt starts Pending. Pending -> Confirmed (cashier enters UTR), Pending -> Cancelled (cashier), Pending -> Expired (time-out). Confirmed, Expired and Cancelled are terminal.
+7. Confirming requires a UTR of exactly 12 digits. The UTR is unique per company among active UPI payments; a duplicate is refused with 400 (`Utr`). A reversed/cancelled payment frees its UTR ("active" = not reversed).
+8. Confirming creates the sale payment (method Upi, the account holding the VPA) and stores on it: UTR, provider (Manual), and a snapshot of the VPA and payee name used. Money coming in is never refused for balance (FI-D59).
+9. Changing a VPA later never alters existing payments or attempts; history keeps the VPA snapshot.
+10. An abandoned QR (Pending, expired or cancelled) creates no payment and leaves the invoice due and visible.
+11. A confirmed payment follows the existing payment-reversal rules; reversing it frees the UTR.
+12. Partial UPI payments are allowed within rule 4; several attempts per sale may exist over time, only one Pending at a time per sale (see open questions).
+
+## Edge cases
+- Customer pays but cashier closes the dialog: invoice stays due; cashier reopens "Add payment" and confirms with the UTR from the bank app/SMS.
+- Same UTR entered for two invoices: second refused (400).
+- UTR with letters, spaces or fewer/more than 12 digits: refused (400).
+- Sale paid by another method (or partially) while a QR is Pending: confirm re-checks amount <= current due; otherwise refused (400) and the attempt stays Pending/can be cancelled.
+- Sale cancelled or fully paid while an attempt is Pending: attempt can no longer be confirmed.
+- VPA edited or removed after a QR was shown: Pending attempts keep their snapshot; confirmation still posts to the snapshot account. A VPA removed from the account blocks new QRs only.
+- Account deactivated or no longer in the user's scope between QR and confirm: confirm refused (400 `AccountId`).
+- Two cashiers confirm the same attempt: one wins; second gets a clear conflict error (no double payment).
+- Offline browser: QR still renders (client-side); confirmation needs the API.
+- Amount with more than 2 decimals: refused, never rounded silently.
+- Branch account of branch A used for a sale of branch B: refused (FI-D59).
+
+## Acceptance criteria
+- AC1: Given a Bank account When an authorised user sets `UpiVpa` and `UpiPayeeName` Then they are saved and returned with the account.
+- AC2: Given a Cash account When a VPA is set Then the request is refused (400) and nothing is saved.
+- AC3: Given a branch bank account with its own VPA and a company-level one with another When QRs are generated for each branch's sales Then each QR uses the VPA of the account allowed for that sale's branch.
+- AC4: Given an unpaid sale with due 500.00 When the cashier chooses UPI QR for 500.00 Then a Pending attempt (provider Manual) is created and a QR with `pa`, `pn`, `am=500.00`, `cu=INR`, `tr` and `tn` = invoice number is shown with amount, invoice number and payee name.
+- AC5: Given the same sale When the QR amount is 0, negative or above the due amount Then the request is refused (400) and no attempt is created.
+- AC6: Given a Pending attempt When the cashier enters a valid 12-digit UTR and confirms Then the attempt becomes Confirmed, a sale payment (Upi, the VPA's account) is created with UTR, provider and VPA snapshot, and the sale's due is reduced.
+- AC7: Given a Pending attempt When the UTR is not exactly 12 digits Then confirmation is refused (400 `Utr`) and the attempt stays Pending.
+- AC8: Given a UTR already used by an active UPI payment in the company When it is entered for another attempt Then confirmation is refused (400) with no payment created.
+- AC9: Given a confirmed UPI payment is reversed When the same UTR is entered again Then it is accepted.
+- AC10: Given the POS When the cashier completes an order for UPI Then the sale is first saved as due with its real invoice number, then the QR is shown, and on confirm the payment is added.
+- AC11: Given the POS QR is closed without confirming When the cashier views the sale Then the invoice exists with its full due amount and no payment.
+- AC12: Given sale detail of a credit sale with due > 0 When "Add payment" is used with method UPI Then the same QR + UTR confirmation flow is offered.
+- AC13: Given a Pending attempt past its expiry When the cashier tries to confirm Then it is Expired and confirmation is refused; a new QR can be generated.
+- AC14: Given a Pending attempt When the cashier cancels it Then it is Cancelled, no payment exists and the due is unchanged.
+- AC15: Given the account VPA is changed after a payment was confirmed When the payment, receipt or sale detail is viewed Then the originally used VPA and payee name are shown, not the new ones.
+- AC16: Given a confirmed UPI payment When the receipt or print is produced Then the UTR is printed.
+- AC17: Given a user outside the account's scope (FI-D59/FI-D22) When they request a QR or confirm for that account Then the request is refused (400 `AccountId`).
+- AC18: Given an account without a VPA When UPI QR is chosen Then the UI explains no VPA is configured and the API refuses (400).
+- AC19: Given two confirmations of one attempt at the same time When both run Then exactly one payment is created.
+- AC20: Given existing Upi payments created before this feature When they are listed Then they still display (no UTR, no snapshot) and nothing is changed.
+
+## Impact
+DB: new nullable `UpiVpa`, `UpiPayeeName` on `FinancialAccounts`; new UPI attempt table (status, provider, amount, VPA snapshot, expiry, sale, account); new nullable reference (UTR), provider and VPA snapshot on `SalesPayments`; unique index per company on active UTRs; additive only, no backfill of old payments.
+API: financial-account create/update/read gain VPA fields; new endpoints to create, confirm and cancel a UPI attempt; payment DTOs expose UTR/provider/VPA snapshot; `/financial-accounts/options` indicates VPA presence.
+UI: bank account form (VPA fields); POS (bill first, then QR dialog); sale detail "Add payment" with QR dialog + UTR input; receipt/print and sale detail show UTR; `qrcode` npm dependency (MIT, approved UPI-D5).
+Permissions: reuse existing sales-payment and cash/bank permissions; setting a VPA needs the existing account-edit permission. Whether a new permission is needed is for the architect to confirm.
+Reports: payment lists and receipts show UTR; UTR filtering is an open question.
+
+## Open questions
+1. QR expiry: default 15 minutes, configurable? Recommend a fixed 15 minutes now, company setting later.
+2. Only one Pending attempt per sale at a time? Recommend yes; a new QR cancels the previous Pending one.
+3. Is Pending attempt expiry evaluated lazily on read/confirm (no background job)? Recommend lazy.
+4. Should UPI refunds record an optional UTR/reference (refund payment out)? Recommend optional free-text reference on refund, no uniqueness; QR itself not used for refunds.
+5. Are reports/payment lists filterable by UTR in this feature? Recommend yes for the sales payment list and a search box; no new report.
+6. Which permission may confirm a payment, and may a cashier without account-edit rights see the VPA? Recommend cashier with sale-payment permission can confirm; VPA visible only as payee name/QR, not as an editable field.
+7. Is the UTR uniqueness scope "per company" across all payment sources only UPI today? Recommend UPI only now; revisit when bank-transfer UTR reuses the model.
+8. Must a UPI payment require a VPA-holding account, or may Upi payments without a QR still be recorded with no account (FI-D59 Q4 "revisit with UPI")? Recommend Upi method always requires a Bank account with a VPA and UTR; legacy no-QR path stays for existing data only.
+9. Should POS auto-print the bill before the QR, or only after confirmation? Recommend print after confirmation, with UTR.
+
+## Database design
+
+## API contract
+| Method | Route | Permission | Request | Response | Errors |
+|---|---|---|---|---|---|
+
+## Decisions
+- UPI-D1 (owner, 2026-12-03): Level 1 now is a self-generated UPI intent QR (`upi://pay?pa=<VPA>&pn=<payee>&am=<amount>&cu=INR&tr=<invoiceNo>&tn=<invoiceNo>`) confirmed manually by the cashier. Level 2 (gateway dynamic QR + webhook auto-confirmation) is out of scope, but each UPI payment attempt has a status (Pending -> Confirmed / Expired / Cancelled) and a provider (Manual now) so it can plug in later.
+- UPI-D2 (owner, 2026-12-03): the VPA lives per bank financial account (`UpiVpa`, `UpiPayeeName`); branch accounts may have their own VPA; only Bank-kind accounts may hold a VPA.
+- UPI-D3 (owner, 2026-12-03): the UTR (12 digits) is mandatory to confirm a UPI payment and must be unique per company among active UPI payments; a duplicate is refused (400).
+- UPI-D4 (owner, 2026-12-03): POS order = bill first (sale created unpaid/due), then the QR with the real invoice number; on confirm the payment is added; an abandoned QR leaves a visible due invoice.
+- UPI-D5 (owner, 2026-12-03): adding the `qrcode` npm package (MIT) for client-side QR rendering (works offline) is approved (FI-D10 exception for this package only).
+- UPI-D6 (owner, 2026-12-03): the QR flow is also offered on sale detail "Add payment" (credit customers paying later).
+
+## Deployment notes
