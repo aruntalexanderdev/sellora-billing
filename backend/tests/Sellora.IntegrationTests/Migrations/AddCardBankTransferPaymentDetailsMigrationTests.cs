@@ -136,6 +136,7 @@ public class AddCardBankTransferPaymentDetailsMigrationTests(PostgresFixture pos
         await using var reference = await AtAsync(Previous);
         var expected = await SchemaSignatureAsync(reference);
         await using var database = await CreateWithLegacyPaymentsAtPreviousAsync();
+        var legacyCounts = await RowCountsAsync(database, "SalesPayments", "PurchasePayments");
         await MigrateToAsync(database, This);
         Assert.Contains(This, await AppliedAsync(database));
 
@@ -146,6 +147,6 @@ public class AddCardBankTransferPaymentDetailsMigrationTests(PostgresFixture pos
         Assert.Equal(0L, await ScalarAsync<long>(database, """SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'SalesPayments' AND column_name IN ('CardLast4', 'CardNetwork', 'ReceivedOn')"""));
         Assert.Equal(0L, await ScalarAsync<long>(database, """SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'PurchasePayments' AND column_name = 'Reference'"""));
         Assert.Equal(expected, await SchemaSignatureAsync(database));
-        Assert.Equal(5L, await ScalarAsync<long>(database, """SELECT COUNT(*) FROM "SalesPayments" WHERE "Id"::text LIKE '00000000-0000-0000-0000-0000000091%'"""));
+        Assert.Equal(legacyCounts, await RowCountsAsync(database, "SalesPayments", "PurchasePayments"));
     }
 }

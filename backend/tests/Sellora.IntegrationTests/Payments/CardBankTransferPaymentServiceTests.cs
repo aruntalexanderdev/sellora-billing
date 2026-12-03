@@ -128,7 +128,7 @@ public class CardBankTransferPaymentServiceTests(PostgresFixture postgres)
 
         await using var check = database.CreateDbContext();
         var claims = await check.PaymentReferenceClaims.Where(c => c.Reference == digits && c.ReleasedAt == null).ToListAsync();
-        Assert.Equal([PaymentMethod.BankTransfer, PaymentMethod.Upi], claims.Select(c => c.PaymentMethod).Order());
+        Assert.Equal(["BankTransfer", "Upi"], claims.Select(c => c.PaymentMethod.ToString()).Order());
         // Each method still refuses its own duplicate.
         var upiAgain = await Assert.ThrowsAsync<DomainValidationException>(() => PayAsync(database, world, invoice1, PaymentMethod.Upi, 100m, utr: digits));
         Assert.Contains("UPI", upiAgain.Message);

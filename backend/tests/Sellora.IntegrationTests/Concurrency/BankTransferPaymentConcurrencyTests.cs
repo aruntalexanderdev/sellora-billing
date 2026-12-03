@@ -78,12 +78,14 @@ public class BankTransferPaymentConcurrencyTests(PostgresFixture postgres)
         await using var database = await postgres.CreateDatabaseAsync();
         StockScenario scenario;
         Guid bankId, invoiceId;
+        decimal due;
         await using (var db = database.CreateDbContext())
         {
             scenario = await StockScenario.SeedAsync(db);
             await scenario.PurchaseBagsAsync(db, 10m); // 100 kg
             bankId = (await new FinancialAccountService(db).CreateAsync(new CreateAccountInput("HDFC Current", FinancialAccountKind.Bank, null, 0m, new DateOnly(2026, 1, 1)), scenario.UserId)).Id;
-            invoiceId = (await scenario.SellLooseKgAsync(db, 10m)).Id; // unpaid, owes 682.50
+            var unpaid = await scenario.SellLooseKgAsync(db, 10m); // unpaid
+            (invoiceId, due) = (unpaid.Id, unpaid.DueAmount);
         }
 
         await using var race = await LockRace.BeginAsync(database, HoldUtrLock(PaymentMethod.BankTransfer, Utr));
@@ -92,7 +94,7 @@ public class BankTransferPaymentConcurrencyTests(PostgresFixture postgres)
                 [new SaleLineInput(scenario.ProductId, scenario.LooseKgModeId, 5m, StockScenario.LooseKgPrice, 0)], bankId, Utr: Utr), scenario.UserId));
         await race.WaitBlockedAsync(create, AdvisoryLock);
         var add = await race.StartAsync("add-payment", db => new SalesService(db).AddPaymentAsync(invoiceId,
-            new AddSalePaymentInput(100m, PaymentMethod.BankTransfer, 682.5m, bankId, Utr), scenario.UserId));
+            new AddSalePaymentInput(100m, PaymentMethod.BankTransfer, due, bankId, Utr), scenario.UserId));
         await race.WaitBlockedAsync(add, AdvisoryLock);
 
         var outcomes = await race.ReleaseAsync();
