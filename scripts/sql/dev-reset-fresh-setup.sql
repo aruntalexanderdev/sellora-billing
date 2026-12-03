@@ -15,7 +15,8 @@
 --                             StockReservations, StockTransfers (+ lines, batches, receipts), Shipments (+ vehicles),
 --                             Consignments (+ lines, receipts, dispositions)
 --                  Purchases  PurchaseOrders (+ lines), PurchaseReturns (+ lines), PurchasePayments
---                  Sales      SalesInvoices (+ lines, batch consumptions), SalesReturns (+ lines), SalesPayments
+--                  Sales      SalesInvoices (+ lines, batch consumptions), SalesReturns (+ lines), SalesPayments,
+--                             UpiPaymentAttempts, PaymentReferenceClaims
 --                  Accounts   FinancialTransactions, Expenses, ExpenseCategories, FinancialAccounts
 --                  System     IdempotencyKeys (request replay cache; its stored responses point at removed documents)
 --                             Notifications (+ audiences, reads, read states; they point at removed documents) and Announcements (+ targets)
@@ -167,6 +168,8 @@ BEGIN
             ('4 Sales',     'SalesReturnLineTaxes',              NULL,                 'truncate', 'remove all'),
             ('4 Sales',     'SalesInvoiceLineTaxes',             NULL,                 'truncate', 'remove all'),
             ('4 Sales',     'SalesPayments',                     NULL,                 'truncate', 'remove all'),
+            ('4 Sales',     'UpiPaymentAttempts',                NULL,                 'truncate', 'remove all'),
+            ('4 Sales',     'PaymentReferenceClaims',            NULL,                 'truncate', 'remove all'),
             ('4 Sales',     'Customers',                         'customers',          'delete',   'remove all except the walk-in customer'),
             ('5 Accounts',  'FinancialTransactions',             NULL,                 'truncate', 'remove all'),
             ('5 Accounts',  'Expenses',                          NULL,                 'truncate', 'remove all'),

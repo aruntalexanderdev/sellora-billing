@@ -81,10 +81,18 @@ public class SalesPaymentConfiguration : IEntityTypeConfiguration<SalesPayment>
 
         builder.Property(p => p.Kind).HasConversion<string>().HasMaxLength(10).HasDefaultValue(PaymentEntryKind.Payment);
         builder.Property(p => p.Reason).HasMaxLength(200);
+        builder.Property(p => p.Reference).HasMaxLength(50);
+        builder.Property(p => p.Provider).HasConversion<string>().HasMaxLength(20);
+        builder.Property(p => p.UpiVpa).HasMaxLength(255);
+        builder.Property(p => p.UpiPayeeName).HasMaxLength(100);
 
         builder.ToTable(t =>
         {
             t.HasCheckConstraint("CK_SalesPayments_Amount_Positive", "\"Amount\" > 0");
+            // UPI payments (not refunds/reversals, UPI-D10) carry a 12-digit UTR. Rows that predate the feature keep a NULL reference (AC20); the validation script checks new ones.
+            t.HasCheckConstraint("CK_SalesPayments_UpiUtr", "\"PaymentMethod\" <> 'Upi' OR \"Kind\" <> 'Payment' OR \"Reference\" IS NULL OR \"Reference\" ~ '^[0-9]{12}$'");
+            // QR snapshot: VPA and payee together, UPI only.
+            t.HasCheckConstraint("CK_SalesPayments_UpiSnapshot", "(\"UpiVpa\" IS NULL) = (\"UpiPayeeName\" IS NULL) AND (\"UpiVpa\" IS NULL OR \"PaymentMethod\" = 'Upi')");
             // Only a reversal names the payment it undoes.
             t.HasCheckConstraint("CK_SalesPayments_ReversalLink", "(\"Kind\" = 'Reversal') = (\"ReversesPaymentId\" IS NOT NULL)");
         });
@@ -92,6 +100,8 @@ public class SalesPaymentConfiguration : IEntityTypeConfiguration<SalesPayment>
         builder.HasIndex(p => p.ReversesPaymentId).IsUnique();
         builder.HasIndex(p => p.SalesReturnId);
         builder.HasIndex(p => new { p.SalesInvoiceId, p.CreatedAt });
+        // UPI-D11: UTR search on the sales payment list.
+        builder.HasIndex(p => p.Reference);
 
         builder.HasOne(p => p.SalesInvoice).WithMany(i => i.Payments).HasForeignKey(p => p.SalesInvoiceId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(p => p.ReversesPayment).WithMany().HasForeignKey(p => p.ReversesPaymentId).OnDelete(DeleteBehavior.Restrict);
@@ -264,5 +274,62 @@ public class SalesReturnLineTaxConfiguration : IEntityTypeConfiguration<SalesRet
         LineTaxMapping.Apply(builder, "SalesReturnLineTaxes", "SalesReturnLineId");
         builder.HasOne(r => r.Line).WithMany(l => l.Taxes).HasForeignKey(r => r.SalesReturnLineId).OnDelete(DeleteBehavior.Cascade)
             .HasConstraintName("FK_SalesReturnLineTaxes_SalesReturnLines");
+    }
+}
+
+public class UpiPaymentAttemptConfiguration : IEntityTypeConfiguration<UpiPaymentAttempt>
+{
+    public void Configure(EntityTypeBuilder<UpiPaymentAttempt> builder)
+    {
+        builder.HasKey(a => a.Id);
+        builder.Property(a => a.Provider).HasConversion<string>().HasMaxLength(20);
+        builder.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(a => a.Amount).HasColumnType("numeric(18,2)");
+        builder.Property(a => a.PayeeVpa).HasMaxLength(255).IsRequired();
+        builder.Property(a => a.PayeeName).HasMaxLength(100).IsRequired();
+
+        builder.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_UpiPaymentAttempts_Amount_Positive", "\"Amount\" > 0");
+            t.HasCheckConstraint("CK_UpiPaymentAttempts_Confirmed", "(\"Status\" = 'Confirmed') = (\"ConfirmedSalesPaymentId\" IS NOT NULL)");
+            t.HasCheckConstraint("CK_UpiPaymentAttempts_Closed", "(\"Status\" IN ('Cancelled', 'Expired')) = (\"ClosedAt\" IS NOT NULL)");
+        });
+
+        // UPI-D8: at most one Pending attempt per sale.
+        builder.HasIndex(a => a.SalesInvoiceId, "IX_UpiPaymentAttempts_SalesInvoiceId_Pending").IsUnique().HasFilter("\"Status\" = 'Pending'");
+        builder.HasIndex(a => a.ConfirmedSalesPaymentId).IsUnique();
+        builder.HasIndex(a => new { a.CompanyId, a.SalesInvoiceId, a.CreatedAt }, "IX_UpiPaymentAttempts_CompanyId_SalesInvoiceId_CreatedAt");
+        builder.HasIndex(a => new { a.CompanyId, a.AccountId }, "IX_UpiPaymentAttempts_CompanyId_AccountId");
+
+        // Same-company composite FKs, navigation-less (the invoice is branch-filtered; attempts carry no BranchId).
+        builder.HasOne<SalesInvoice>().WithMany().HasForeignKey(a => new { a.CompanyId, a.SalesInvoiceId })
+            .HasPrincipalKey(i => new { i.CompanyId, i.Id }).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("FK_UpiPaymentAttempts_SalesInvoices_CompanyId_SalesInvoiceId");
+        builder.HasOne<FinancialAccount>().WithMany().HasForeignKey(a => new { a.CompanyId, a.AccountId })
+            .HasPrincipalKey(f => new { f.CompanyId, f.Id }).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("FK_UpiPaymentAttempts_FinancialAccounts_CompanyId_AccountId");
+        builder.HasOne<SalesPayment>().WithMany().HasForeignKey(a => a.ConfirmedSalesPaymentId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<User>().WithMany().HasForeignKey(a => a.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<User>().WithMany().HasForeignKey(a => a.ConfirmedByUserId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<User>().WithMany().HasForeignKey(a => a.ClosedByUserId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class PaymentReferenceClaimConfiguration : IEntityTypeConfiguration<PaymentReferenceClaim>
+{
+    public void Configure(EntityTypeBuilder<PaymentReferenceClaim> builder)
+    {
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.PaymentMethod).HasConversion<string>().HasMaxLength(20);
+        builder.Property(c => c.Reference).HasMaxLength(50).IsRequired();
+
+        // UPI-D3/D13: one active claim per (company, method, reference); a released claim frees the reference.
+        builder.HasIndex(c => new { c.CompanyId, c.PaymentMethod, c.Reference }, "IX_PaymentReferenceClaims_CompanyId_PaymentMethod_Reference_Active")
+            .IsUnique().HasFilter("\"ReleasedAt\" IS NULL");
+        builder.HasIndex(c => c.SalesPaymentId).IsUnique();
+        builder.HasIndex(c => c.ReleasedBySalesPaymentId);
+
+        builder.HasOne<SalesPayment>().WithMany().HasForeignKey(c => c.SalesPaymentId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<SalesPayment>().WithMany().HasForeignKey(c => c.ReleasedBySalesPaymentId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
     }
 }

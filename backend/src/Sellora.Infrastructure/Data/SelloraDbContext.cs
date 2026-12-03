@@ -76,6 +76,8 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
     public DbSet<PurchaseOrderLine> PurchaseOrderLines => Set<PurchaseOrderLine>();
     public DbSet<PurchasePayment> PurchasePayments => Set<PurchasePayment>();
     public DbSet<SalesPayment> SalesPayments => Set<SalesPayment>();
+    public DbSet<UpiPaymentAttempt> UpiPaymentAttempts => Set<UpiPaymentAttempt>();
+    public DbSet<PaymentReferenceClaim> PaymentReferenceClaims => Set<PaymentReferenceClaim>();
     public DbSet<SalesReturn> SalesReturns => Set<SalesReturn>();
     public DbSet<SalesReturnLine> SalesReturnLines => Set<SalesReturnLine>();
     public DbSet<PurchaseReturn> PurchaseReturns => Set<PurchaseReturn>();

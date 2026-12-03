@@ -158,5 +158,6 @@ One additive migration `AddUpiQrPayments` (after `20261202095606_AddPushSubscrip
 - UPI-D17 (owner, 2026-12-03): a UPI VPA is unique per company among accounts (filtered unique index on (CompanyId, UpiVpa)).
 - UPI-D18 (owner, 2026-12-03): creating a QR is refused (400 Status) when the base currency is not INR.
 - UPI-D19 (owner, 2026-12-03): payment amounts with more than 2 decimal places are rejected for every payment method (fixes silent rounding by numeric(18,2)).
+- UPI-D20 (lead, db step): `PaymentReferenceClaims` gets a Guid `Id` key (convention). `CK_SalesPayments_UpiUtr` applies to `Kind = 'Payment'` rows with a reference; a UPI payment with `Provider` set but no UTR/claim is caught by validation U4, and the service layer enforces UTR presence. The service sets `ReleasedAt` and `ReleasedBySalesPaymentId` together. Extra: `CK_UpiPaymentAttempts_Amount_Positive`, index (CompanyId, SalesInvoiceId, CreatedAt) on attempts.
 
 ## Deployment notes
