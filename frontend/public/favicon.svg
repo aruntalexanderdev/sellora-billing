@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Sellora</title>
+  <defs>
+    <linearGradient id="sellora-tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#16a2ae"/>
+      <stop offset=".55" stop-color="#0d7f8c"/>
+      <stop offset="1" stop-color="#0a5f6a"/>
+    </linearGradient>
+    <linearGradient id="sellora-mint" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c4f3f7"/>
+      <stop offset="1" stop-color="#7fd9e3"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#sellora-tile)"/>
+  <rect x=".5" y=".5" width="63" height="63" rx="14.5" fill="none" stroke="#fff" stroke-opacity=".12"/>
+  <path d="M43 18H27a6.5 6.5 0 0 0 0 13h5" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 31h5a6.5 6.5 0 0 1 0 13H21" fill="none" stroke="url(#sellora-mint)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
