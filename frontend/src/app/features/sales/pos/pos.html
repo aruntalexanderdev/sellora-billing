@@ -230,7 +230,7 @@
           <select formControlName="accountId" class="field-input">
             <option value="">Not tracked</option>
             @for (a of accountOptions(); track a.id) {
-              <option [value]="a.id">{{ a.name }}</option>
+              <option [value]="a.id">{{ accountLabel(a) }}</option>
             }
           </select>
           <div class="field-hint">Where the money was received.</div>

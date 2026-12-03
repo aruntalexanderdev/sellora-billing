@@ -215,8 +215,12 @@ public class ActiveBranchScopeApiTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Forbidden, (await w.SendAsync(HttpMethod.Get, "/api/v1/financial-accounts", branch: x, client: branchOnly.Client)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await w.SendAsync(HttpMethod.Get, $"/api/v1/financial-accounts/{shared}", branch: x, client: branchOnly.Client)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await w.SendAsync(HttpMethod.Get, "/api/v1/reports/accounts/cash-bank", branch: x, client: branchOnly.Client)).StatusCode);
-        var options = await ReadAsync(w, branchOnly.Client, "/api/v1/financial-accounts/options", x); // payment pickers: no balances at all
-        Assert.All(options.EnumerateArray(), o => Assert.False(o.TryGetProperty("balance", out _)));
+        var options = await ReadAsync(w, branchOnly.Client, "/api/v1/financial-accounts/options", x); // payment pickers: no balances without CashBank.View
+        Assert.All(options.EnumerateArray(), o => Assert.Equal(JsonValueKind.Null, o.GetProperty("balance").ValueKind));
+        // FI-D59: the pickers carry the balance only where the cash-bank screens would show it (FI-D12 for the shared account).
+        // FI-D59 (FI-D22): a branch-limited member is not offered the shared account at all, even with a company role.
+        Assert.DoesNotContain((await ReadAsync(w, companyReader.Client, "/api/v1/financial-accounts/options", x)).EnumerateArray(), o => IdOf(o) == shared);
+        Assert.Equal(100m, (await ReadAsync(w, w.Admin, "/api/v1/financial-accounts/options", null)).EnumerateArray().Single(o => IdOf(o) == shared).GetProperty("balance").GetDecimal());
     }
 
     // ---- other branches' vehicles / locations / batches / foreign filters --------------------------------------------------------

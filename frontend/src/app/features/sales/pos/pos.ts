@@ -32,7 +32,7 @@ import type { TaxPreviewLine, TaxRowView } from '../../../shared/tax/tax-preview
 import { applySaleProblem, buildSalePreview, problemField, totalChangedMessage } from './pos-tax';
 import type { ApiProblem } from '../../../core/auth/auth.models';
 import type { PaymentMethod } from '../sales.models';
-import { CashBankService, defaultAccountId } from '../../accounts/cash-bank/cash-bank.service';
+import { accountOptionLabel, CashBankService, defaultAccountId } from '../../accounts/cash-bank/cash-bank.service';
 import type { AccountOption } from '../../accounts/cash-bank/cash-bank.models';
 
 import type { HasUnsavedChanges } from '../../../core/unsaved-changes.guard';
@@ -109,6 +109,8 @@ export class Pos implements OnInit, HasUnsavedChanges {
     const branchId = this.context.workingBranch()?.id ?? null;
     return this.allAccountOptions().filter((a) => !a.branchId || a.branchId === branchId);
   });
+  /** Account picker label with the balance where the caller may see it (FI-D59). */
+  readonly accountLabel = accountOptionLabel;
   /** Selling location (null = server default: the working branch's store). Bound to the picker, which is hidden unless O5 holds. */
   readonly locationId = signal<string | null>(null);
   readonly locationError = signal<string | null>(null);

@@ -385,10 +385,7 @@ public class FinancialAccountService(SelloraDbContext db) : IFinancialAccountSer
         return (settings.BaseCurrencyId, settings.BaseCurrencyDecimalPrecision);
     }
 
-    // Balances are derived from the ledger, never stored: active money in less money out, in the base currency.
-    private async Task<decimal> BalanceAsync(Guid accountId, CancellationToken ct) =>
-        await db.FinancialTransactions.Where(t => t.AccountId == accountId && t.Status == FinancialTransactionStatus.Active)
-            .SumAsync(t => (decimal?)(t.Direction == MoneyDirection.In ? t.BaseAmount : -t.BaseAmount), ct) ?? 0m;
+    private Task<decimal> BalanceAsync(Guid accountId, CancellationToken ct) => FinancialAccountRules.BalanceAsync(db, accountId, ct);
 
     private static decimal ValidOverdraft(decimal limit, FinancialAccountKind kind)
     {
@@ -402,16 +399,9 @@ public class FinancialAccountService(SelloraDbContext db) : IFinancialAccountSer
     }
 
     // FI-D20: an account may not go below -OverdraftLimit through a transfer or reversal (cash: below zero).
-    private static void EnsureWithinOverdraft(FinancialAccount account, decimal balance, decimal debit, string field)
-    {
-        var limit = account.Kind == FinancialAccountKind.Cash ? 0m : account.OverdraftLimit;
-        if (balance - debit < -limit)
-        {
-            throw new DomainValidationException(field, limit == 0m
-                ? $"This would take {account.Name} below zero (balance {StockQuantity.Format(balance)})."
-                : $"This would take {account.Name} below its overdraft limit of {StockQuantity.Format(limit)} (balance {StockQuantity.Format(balance)}).");
-        }
-    }
+    // Transfers and reversals need CashBank permissions, so the message keeps naming the balance as it always has.
+    private static void EnsureWithinOverdraft(FinancialAccount account, decimal balance, decimal debit, string field) =>
+        FinancialAccountRules.EnsureWithinOverdraft(account, balance, debit, field, showBalance: true);
 
     // FI-D22: money may only be taken from / put into the active branch's accounts, or company-level accounts by a member covering every branch.
     // The destination of a transfer is not subject to this. A context with no active branch (tests, seeder) falls back to the access scope alone.

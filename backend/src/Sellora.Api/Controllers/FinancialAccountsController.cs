@@ -20,9 +20,24 @@ public class FinancialAccountsController(SelloraDbContext db, IFinancialAccountS
     /// choosing where money went is part of paying or receiving, not of viewing balances.</summary>
     [HttpGet("options")]
     [Authorize]
-    public async Task<ActionResult<IReadOnlyList<AccountOptionDto>>> Options(CancellationToken ct) =>
-        Ok(await db.FinancialAccounts.Where(a => a.IsActive).OrderBy(a => a.Kind).ThenBy(a => a.Name)
-            .Select(a => new AccountOptionDto(a.Id, a.Name, a.Kind, a.BranchId)).ToListAsync(ct));
+    // FI-D59: each option also carries the balance and overdraft limit, so the payment screens can warn before the server refuses a
+    // payment the account cannot cover. Both are null unless the caller may view that balance (CashBank.View at the account's branch;
+    // company-level accounts per FI-D12), so picking an account never reveals more than the cash-bank screens would.
+    public async Task<ActionResult<IReadOnlyList<AccountOptionDto>>> Options(CancellationToken ct)
+    {
+        // FI-D59 (FI-D22): company-level accounts are offered only to members covering every branch, who alone may pay through them.
+        var companyLevelUsable = db.BranchContext.AllowedBranchIds is null; // same rule as FinancialAccountRules.CanUseCompanyLevelAccounts
+        var accounts = await db.FinancialAccounts.Where(a => a.IsActive && (a.BranchId != null || companyLevelUsable))
+            .OrderBy(a => a.Kind).ThenBy(a => a.Name).ToListAsync(ct);
+        var permissions = await effectivePermissions.GetCurrentAsync(ct);
+        var sharedVisible = await CanSeeSharedBalancesAsync(ct);
+        bool Visible(FinancialAccount a) => a.BranchId is { } branch ? permissions.HasAtBranch("CashBank.View", branch) : sharedVisible;
+
+        var balances = await BalancesAsync(accounts.Where(Visible).Select(a => a.Id).ToList(), ct);
+        return Ok(accounts.Select(a => Visible(a)
+            ? new AccountOptionDto(a.Id, a.Name, a.Kind, a.BranchId, balances.GetValueOrDefault(a.Id)?.Book ?? 0m, a.Kind == FinancialAccountKind.Cash ? 0m : a.OverdraftLimit)
+            : new AccountOptionDto(a.Id, a.Name, a.Kind, a.BranchId)).ToList());
+    }
 
     [HttpGet]
     [Authorize(Policy = "CashBank.View")]

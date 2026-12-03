@@ -33,6 +33,10 @@ export interface AccountOption {
   kind: AccountKind;
   /** Null = company-level account (any branch); otherwise only documents of that branch. */
   branchId?: string | null;
+  /** Book balance in the base currency; null when the caller may not view it (FI-D59, FI-D12). */
+  balance?: number | null;
+  /** How far below zero the account may go (0 for cash); null with the balance. */
+  overdraftLimit?: number | null;
 }
 
 export interface CreateAccountRequest {

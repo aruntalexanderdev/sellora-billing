@@ -27,6 +27,29 @@ export function defaultAccountId(options: AccountOption[], method: PaymentMethod
   return (options.find((o) => o.kind === wanted) ?? options[0])?.id ?? '';
 }
 
+const amountFormat = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Picker label: the account name, plus its balance when the caller may see it (FI-D59). */
+export function accountOptionLabel(option: AccountOption): string {
+  return option.balance == null ? option.name : `${option.name} (balance ${amountFormat.format(option.balance)})`;
+}
+
+/** How much paying `baseAmount` out of the chosen account would exceed what it can cover (balance + overdraft limit).
+ *  Null when it fits, no account is chosen, or the balance is hidden. The server is authoritative (FI-D59); this only warns early. */
+export function accountShortfall(options: AccountOption[], accountId: string | null | undefined, baseAmount: number | null | undefined): number | null {
+  const option = accountId ? options.find((o) => o.id === accountId) : undefined;
+  if (!option || option.balance == null || !baseAmount || baseAmount <= 0) return null;
+  const available = option.balance + (option.overdraftLimit ?? 0);
+  const shortfall = Math.round((baseAmount - available) * 100) / 100;
+  return shortfall > 0 ? shortfall : null;
+}
+
+/** The warning text for {@link accountShortfall}. */
+export function shortfallMessage(options: AccountOption[], accountId: string | null | undefined, baseAmount: number | null | undefined): string | null {
+  const shortfall = accountShortfall(options, accountId, baseAmount);
+  return shortfall == null ? null : `Insufficient balance: this account is short by ${amountFormat.format(shortfall)}. The payment will be refused.`;
+}
+
 @Injectable({ providedIn: 'root' })
 export class CashBankService {
   private readonly http = inject(HttpClient);

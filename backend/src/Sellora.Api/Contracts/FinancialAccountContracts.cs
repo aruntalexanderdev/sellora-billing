@@ -21,7 +21,8 @@ public record FinancialAccountListDto(
 
 /// <summary>What a payment form needs to offer an account: no balances.</summary>
 /// <param name="BranchId">Null = company-level account (usable for any branch); otherwise only for documents of that branch.</param>
-public record AccountOptionDto(Guid Id, string Name, FinancialAccountKind Kind, Guid? BranchId = null);
+/// <summary>Balance and OverdraftLimit are null when the caller may not view this account's balance (FI-D59, FI-D12).</summary>
+public record AccountOptionDto(Guid Id, string Name, FinancialAccountKind Kind, Guid? BranchId = null, decimal? Balance = null, decimal? OverdraftLimit = null);
 
 public record CreateFinancialAccountRequest(
     [Required, MaxLength(60)] string Name,
