@@ -163,5 +163,9 @@ One additive migration `AddUpiQrPayments` (after `20261202095606_AddPushSubscrip
 - UPI-D22 (owner, 2026-12-03): a `utr` sent with a non-UPI method is ignored for now; card and bank-transfer references are defined with that work (reusing `PaymentReferenceClaims`).
 - UPI-D23 (owner, 2026-12-03): sales payments stay at 2 dp (`numeric(18,2)`), INR focus; 3-dp base currencies are not supported for sales payments.
 - UPI-D24 (lead): the active-claim index is named `IX_PaymentReferenceClaims_Active` (the generated 66-char name exceeded PostgreSQL's 63-byte limit, so the duplicate-UTR backstop could not map the violation). Changed in place: the migration was never deployed.
+- UPI-D25 (owner, 2026-12-03): after a POS QR confirmation the app opens the sale detail and prints automatically (bill shows the UTR).
+- UPI-D26 (owner, 2026-12-03): the POS QR is always for the full due; partial UPI payments are made from sale detail.
+- UPI-D27 (owner, 2026-12-03): a UPI refund (sale refund, return refund, payment reversal paid as UPI) must go through a Bank account, like UPI payments (UPI-D14).
+- UPI-D28 (lead, review): `CK_PaymentReferenceClaims_Released` ties `ReleasedAt` to `ReleasedBySalesPaymentId`; changed in place in the unreleased migration. Account PUT replaces `upiVpa`/`upiPayeeName` (omitted = cleared): release note, and frontend/backend ship together.
 
 ## Deployment notes
