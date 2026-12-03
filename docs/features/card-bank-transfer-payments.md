@@ -1,6 +1,6 @@
 # Card and bank transfer payments
 
-status: design-approved
+status: reviewed
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: M (builds on UPI QR: `SalesPayments.Reference/Provider`, `PaymentReferenceClaims`, Bank-account rules)
 
@@ -126,6 +126,8 @@ One additive migration `AddCardBankTransferPaymentDetails` (after `2026120310260
 - CB-D10 (owner, 2026-12-03): `ReceivedOn` is information only; payment and ledger dates are unchanged.
 - CB-D11 (owner, 2026-12-03): references with spaces, hyphens or other separators are rejected, never stripped.
 - CB-D12 (lead): an invalid `cardNetwork` fails JSON binding (`$.cardNetwork`), as other enums.
+- CB-D13 (lead, review, owner away): UPI also shows the "no bank account" explanation (payment and refund) instead of an empty picker, with a UPI-specific message; consistent with CB/UPI Bank-only rules. Easy to revert (frontend only).
+- CB-D14 (lead): the purchase `reference` stays free text up to 50 characters (rule 11 / CB-D9), no format rule.
 
 ## Deployment notes
 - Breaking for other clients: card and bank transfer payments without a Bank account and reference get 400. API and frontend ship together.
