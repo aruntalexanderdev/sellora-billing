@@ -100,6 +100,9 @@
             @if (refundForm.controls.amount.errors?.['positive']) {
               <div class="field-error">Refund must be greater than zero.</div>
             }
+            @if (refundForm.controls.amount.errors?.['maxDecimals']) {
+              <div class="field-error">{{ maxDecimalsMessage }}</div>
+            }
             @if (refundForm.controls.amount.errors?.['exceedsRefundable']) {
               <div class="field-error">Refund can't exceed {{ INR(i.refundableAmount) }}.</div>
             }
@@ -139,6 +142,9 @@
         </div>
         <label class="field-label" style="margin-top: 10px">Reason</label>
         <input type="text" formControlName="reason" class="field-input" maxlength="200" />
+        <label class="field-label" style="margin-top: 10px">Reference (optional)</label>
+        <input type="text" formControlName="reference" class="field-input" maxlength="50" data-testid="refund-reference" />
+        <div class="field-hint">For example the UTR of a UPI refund. It is only a note: it does not have to be unique.</div>
         @if (refundError()) {
           <div class="field-error">{{ refundError() }}</div>
         }
@@ -186,6 +192,9 @@
             @if (payForm.controls.amount.errors?.['positive']) {
               <div class="field-error">Payment must be greater than zero.</div>
             }
+            @if (payForm.controls.amount.errors?.['maxDecimals']) {
+              <div class="field-error" data-testid="pay-decimals-error">{{ maxDecimalsMessage }}</div>
+            }
             @if (payForm.controls.amount.errors?.['exceedsDue']) {
               <div class="field-error">Payment can't exceed the outstanding {{ INR(i.dueAmount) }}.</div>
             }
@@ -200,14 +209,32 @@
           </div>
           <div>
             <label class="field-label">Account</label>
-            <select formControlName="accountId" class="field-input">
-              <option value="">Not tracked</option>
-              @for (a of accountOptions(); track a.id) {
-                <option [value]="a.id">{{ accountLabel(a) }}</option>
+            <select formControlName="accountId" class="field-input" data-testid="pay-account">
+              @if (!isUpiPayment()) {
+                <option value="">Not tracked</option>
+              }
+              @for (a of payAccountOptions(); track a.id) {
+                <option [value]="a.id">{{ accountLabel(a) }}{{ a.hasUpiVpa ? ' · UPI QR' : '' }}</option>
               }
             </select>
-            <div class="field-hint">Where the money was received.</div>
+            <div class="field-hint">{{ isUpiPayment() ? 'The bank account that receives the UPI money.' : 'Where the money was received.' }}</div>
+            @if (noVpaHint()) {
+              <div class="field-hint" data-testid="no-vpa-hint">No UPI VPA is set up for this account, so no QR can be shown. Record the payment with the UTR below.</div>
+            }
           </div>
+          @if (isUpiPayment()) {
+            <div>
+              <label class="field-label" for="pay-utr">UTR (12 digits)</label>
+              <input id="pay-utr" type="text" inputmode="numeric" maxlength="12" autocomplete="off" formControlName="utr" class="field-input" data-testid="pay-utr" />
+              @if (payForm.controls.utr.touched && payForm.controls.utr.errors?.['required']) {
+                <div class="field-error" data-testid="pay-utr-error">Enter the UTR of the UPI payment.</div>
+              } @else if (payForm.controls.utr.touched && payForm.controls.utr.errors?.['utr']) {
+                <div class="field-error" data-testid="pay-utr-error">{{ utrMessage }}</div>
+              } @else if (payForm.controls.utr.errors?.['server']) {
+                <div class="field-error" data-testid="pay-utr-error">{{ payForm.controls.utr.errors?.['server'] }}</div>
+              }
+            </div>
+          }
         </div>
 
         <div class="pay-preview">After this payment — Due: {{ INR(dueAfter()) }}</div>
@@ -215,12 +242,31 @@
           <div class="field-error">{{ payError() }}</div>
         }
 
+        @if (qrError()) {
+          <div class="field-error">{{ qrError() }}</div>
+        }
+
         <div class="edit-actions">
+          @if (canShowQr()) {
+            <ui-button variant="secondary" data-testid="show-qr" [disabled]="paySaving()" (onClick)="showQr()">Show QR</ui-button>
+          }
           <ui-button type="submit" variant="primary" [disabled]="paySaving()">{{ paySaving() ? 'Recording…' : 'Record payment' }}</ui-button>
           <ui-button variant="secondary" (onClick)="closePay()">Cancel</ui-button>
         </div>
       </form>
     </div>
+  }
+
+  @if (qr(); as q) {
+    <app-upi-qr-dialog
+      class="no-print"
+      [invoiceId]="i.id"
+      [accountId]="q.accountId"
+      [amount]="q.amount"
+      [expectedDue]="i.dueAmount"
+      (confirmed)="onQrConfirmed($event)"
+      (closed)="onQrClosed($event)"
+    />
   }
 
   <div class="detail-card">
@@ -346,6 +392,7 @@
                 <th>Date</th>
                 <th>Entry</th>
                 <th>Method</th>
+                <th>Reference / UTR</th>
                 <th class="num">Amount</th>
                 <th>By</th>
                 <th>Note</th>
@@ -360,6 +407,12 @@
                     <ui-badge [text]="pay.isReversed ? 'Reversed' : pay.kind" [tone]="pay.isReversed ? 'mute' : pay.kind === 'Payment' ? 'good' : 'warn'" />
                   </td>
                   <td>{{ pay.paymentMethod }}</td>
+                  <td data-testid="pay-reference">
+                    {{ pay.reference || '' }}
+                    @if (pay.upiVpa) {
+                      <div class="muted">{{ pay.upiPayeeName ? pay.upiPayeeName + ' · ' : '' }}{{ pay.upiVpa }}</div>
+                    }
+                  </td>
                   <td class="num">{{ pay.kind === 'Payment' ? '' : '−' }}{{ INR(pay.amount) }}</td>
                   <td>{{ pay.createdByName }}</td>
                   <td class="muted">{{ pay.reason || '' }}{{ pay.returnNo ? (pay.reason ? ' · ' : '') + pay.returnNo : '' }}</td>

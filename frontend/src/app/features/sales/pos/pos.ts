@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { IdempotentSubmission } from '../../../core/idempotency';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { FormArray, FormBuilder, FormGroup, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, FormArray, FormBuilder, FormGroup, FormControl, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LocationSelect } from '../../../shared/locations/location-select';
 import { isEligibleLocation } from '../../../shared/locations/locations.models';
@@ -18,7 +18,9 @@ import { ToastService } from '../../../shared/ui/toast/toast.service';
 import { SalesService } from '../sales.service';
 import { CustomersService } from '../customers/customers.service';
 import type { CustomerItem } from '../customers/customers.models';
-import type { SaleCatalogProduct, SaleCatalogUnit } from '../sales.models';
+import type { SaleCatalogProduct, SaleCatalogUnit, SalesInvoiceDetail } from '../sales.models';
+import { UpiQrDialog } from '../upi-qr-dialog/upi-qr-dialog';
+import { MAX_DECIMALS_MESSAGE, UTR_MESSAGE, defaultUpiAccountId, maxTwoDecimalsValidator, normalizeUtr, utrValidator, upiAccounts } from '../../../shared/upi/upi-rules';
 import { defaultSaleUnit, isPriced, needsPriceOverride } from './pos-units';
 import { convert, formatQuantity } from '../../../shared/units/unit-conversion';
 import { quantityStep, quantityValidators } from '../../../shared/forms/quantity-input';
@@ -78,7 +80,7 @@ interface LineView {
 @Component({
   selector: 'app-pos',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton, UiBadge, LocationSelect, LineTaxBreakdown],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, UiBadge, LocationSelect, LineTaxBreakdown, UpiQrDialog],
   templateUrl: './pos.html',
   styleUrl: './pos.scss',
 })
@@ -111,12 +113,23 @@ export class Pos implements OnInit, HasUnsavedChanges {
   });
   /** Account picker label with the balance where the caller may see it (FI-D59). */
   readonly accountLabel = accountOptionLabel;
+  /** UPI-D16: the QR needs Sales.Receive; without it the QR choice is hidden and UPI is recorded with its UTR. */
+  readonly canReceive = computed(() => this.auth.hasPermission('Sales.Receive'));
   /** Selling location (null = server default: the working branch's store). Bound to the picker, which is hidden unless O5 holds. */
   readonly locationId = signal<string | null>(null);
   readonly locationError = signal<string | null>(null);
   private committedLocation: string | null = null;
   private catalogSeq = 0;
   readonly paymentMethods: PaymentMethod[] = ['Cash', 'Upi', 'Card', 'Credit', 'BankTransfer'];
+  readonly utrMessage = UTR_MESSAGE;
+  readonly maxDecimalsMessage = MAX_DECIMALS_MESSAGE;
+
+  private utrRule(control: AbstractControl): ValidationErrors | null {
+    const group = control.parent;
+    const takingUpiNow = group?.get('paymentMethod')?.value === 'Upi' && Number(group?.get('paidAmount')?.value ?? 0) > 0 && this.upiMode() === 'manual';
+    if (takingUpiNow && normalizeUtr(control.value as string) === '') return { required: true };
+    return utrValidator(control);
+  }
   readonly customers = signal<CustomerItem[]>([]);
   readonly catalog = signal<SaleCatalogProduct[]>([]);
   readonly productQuery = signal('');
@@ -134,7 +147,9 @@ export class Pos implements OnInit, HasUnsavedChanges {
     invoiceDate: [today()],
     paymentMethod: ['Cash' as PaymentMethod, Validators.required],
     accountId: [''],
-    paidAmount: [0, [Validators.required, Validators.min(0)]],
+    paidAmount: [0, [Validators.required, Validators.min(0), maxTwoDecimalsValidator]],
+    // UPI-D14: the UTR of a UPI payment recorded with the sale (the static-QR path); mandatory when UPI money is taken now.
+    utr: ['', (c: AbstractControl) => this.utrRule(c)],
     // ---- TP-4: whole-bill discount (percent or amount; needs Sales.BillDiscount) and charges
     billDiscountPercent: [null as number | null, [Validators.min(0), Validators.max(100)]],
     billDiscountAmount: [null as number | null, [Validators.min(0)]],
@@ -393,6 +408,47 @@ export class Pos implements OnInit, HasUnsavedChanges {
   readonly serverError = signal<string | null>(null);
   private saved = false;
 
+  // ---- UPI (UPI-D4, D14, D15) ----
+  private readonly method = toSignal(this.form.controls.paymentMethod.valueChanges, { initialValue: this.form.controls.paymentMethod.value });
+  private readonly accountIdValue = toSignal(this.form.controls.accountId.valueChanges, { initialValue: this.form.controls.accountId.value });
+  readonly isUpi = computed(() => this.method() === 'Upi');
+  /** 'qr': bill first, then the QR; 'manual': UPI money recorded now with its UTR (static printed QR / no VPA). */
+  readonly upiMode = signal<'qr' | 'manual'>('qr');
+  /** UPI money lands in a Bank account, so UPI hides cash accounts (and "Not tracked"). */
+  readonly payAccountOptions = computed(() => (this.isUpi() ? upiAccounts(this.accountOptions()) : this.accountOptions()));
+  readonly selectedAccount = computed(() => this.accountOptions().find((a) => a.id === this.accountIdValue()) ?? null);
+  /** The QR can be offered: UPI, the right permission and a chosen bank account with a VPA (AC18). */
+  readonly canUseQr = computed(() => this.isUpi() && this.canReceive() && this.selectedAccount()?.hasUpiVpa === true);
+  /** This sale will be saved as due and followed by the QR dialog. */
+  readonly isUpiQr = computed(() => this.canUseQr() && this.upiMode() === 'qr');
+  readonly noVpaHint = computed(() => this.isUpi() && !!this.selectedAccount() && !this.selectedAccount()!.hasUpiVpa);
+  readonly upiManual = computed(() => this.isUpi() && !this.isUpiQr());
+  /** The saved sale whose QR is on screen (the bill exists first, UPI-D4). */
+  readonly qrSale = signal<{ invoice: SalesInvoiceDetail; warnings: string[]; accountId: string | null } | null>(null);
+
+  setUpiMode(mode: 'qr' | 'manual'): void {
+    this.upiMode.set(mode);
+    if (mode === 'qr') this.form.patchValue({ paidAmount: 0, utr: '' });
+    this.form.controls.utr.updateValueAndValidity();
+  }
+
+  /** The QR was confirmed: the payment is on the sale, so print the bill with its UTR (UPI-D15). */
+  onQrConfirmed(updated: SalesInvoiceDetail): void {
+    const sale = this.qrSale();
+    this.qrSale.set(null);
+    this.toast.show(updated.dueAmount > 0 ? `UPI payment confirmed · ${updated.invoiceNo} has ${updated.dueAmount} still due.` : `${updated.invoiceNo} paid by UPI · stock updated.`);
+    this.router.navigate(['/sales', updated.id], { state: { print: true, ...(sale && sale.warnings.length > 0 ? { warnings: sale.warnings } : {}) } });
+  }
+
+  /** The QR was closed without a payment: the invoice stays due and visible (AC11). */
+  onQrClosed(): void {
+    const sale = this.qrSale();
+    this.qrSale.set(null);
+    if (!sale) return;
+    this.toast.show(`${sale.invoice.invoiceNo} saved as due. Receive the UPI payment from the sale when the customer pays.`);
+    this.router.navigate(['/sales', sale.invoice.id], sale.warnings.length > 0 ? { state: { warnings: sale.warnings } } : undefined);
+  }
+
   hasUnsavedChanges(): boolean {
     return !this.saved && this.lines.length > 0;
   }
@@ -401,13 +457,15 @@ export class Pos implements OnInit, HasUnsavedChanges {
     this.cashBank.options().subscribe({
       next: (o) => {
         this.allAccountOptions.set(o);
-        this.form.patchValue({ accountId: defaultAccountId(this.accountOptions(), this.form.controls.paymentMethod.value) });
+        this.form.patchValue({ accountId: this.defaultAccount(this.accountOptions(), this.form.controls.paymentMethod.value) });
         this.form.controls.accountId.markAsPristine();
       },
     });
-    this.form.controls.paymentMethod.valueChanges.subscribe((m) =>
-      this.form.patchValue({ accountId: defaultAccountId(this.accountOptions(), m) }),
-    );
+    this.form.controls.paymentMethod.valueChanges.subscribe((m) => {
+      this.form.patchValue({ accountId: this.defaultAccount(this.accountOptions(), m), utr: '' });
+      this.form.controls.utr.updateValueAndValidity();
+    });
+    this.form.controls.paidAmount.valueChanges.subscribe(() => this.form.controls.utr.updateValueAndValidity({ emitEvent: false }));
     this.customersService.list().subscribe({
       next: (res) => {
         const active = res.items.filter((c) => c.isActive);
@@ -627,6 +685,10 @@ export class Pos implements OnInit, HasUnsavedChanges {
     }
   }
 
+  private defaultAccount(options: AccountOption[], method: PaymentMethod): string {
+    return method === 'Upi' ? defaultUpiAccountId(options) : defaultAccountId(options, method);
+  }
+
   removeLine(index: number): void {
     this.lines.removeAt(index);
   }
@@ -660,12 +722,15 @@ export class Pos implements OnInit, HasUnsavedChanges {
 
     this.saving.set(true);
     const v = this.form.getRawValue();
+    const upiQr = this.isUpiQr();
     const body = {
         customerId: v.customerId,
         invoiceDate: v.invoiceDate,
         paymentMethod: v.paymentMethod,
-        paidAmount: v.paidAmount,
+        // UPI QR: the bill is saved as due first (UPI-D4); the payment is added when the cashier confirms the UTR.
+        paidAmount: upiQr ? 0 : v.paidAmount,
         accountId: v.accountId || null,
+        utr: this.upiManual() && v.paidAmount > 0 ? normalizeUtr(v.utr) : null,
         stockLocationId: this.committedLocation,
         ...(this.canBillDiscount()
           ? billDiscountFields(this.billDiscountMode(), v.billDiscountPercent, v.billDiscountAmount)
@@ -687,8 +752,13 @@ export class Pos implements OnInit, HasUnsavedChanges {
         next: (invoice) => {
           this.saving.set(false);
           this.saved = true;
-          this.toast.show(`${invoice.invoiceNo} completed · stock updated.`);
           const warnings = (invoice.warnings ?? []).map((w) => saleWarningLabel(w.field, w.message));
+          if (upiQr) {
+            this.toast.show(`${invoice.invoiceNo} saved · waiting for the UPI payment.`);
+            this.qrSale.set({ invoice, warnings, accountId: body.accountId });
+            return;
+          }
+          this.toast.show(`${invoice.invoiceNo} completed · stock updated.`);
           // The detail screen shows the warnings once (GET returns none).
           this.router.navigate(['/sales', invoice.id], warnings.length > 0 ? { state: { warnings } } : undefined);
         },

@@ -38,3 +38,59 @@ describe('AccountForm overdraft limit', () => {
     expect((create.mock.calls[0] as unknown[])[0]).toMatchObject({ kind: 'Bank', overdraftLimit: 500 });
   });
 });
+
+describe('AccountForm UPI VPA', () => {
+  it('is hidden for cash and never sent', () => {
+    const { cmp, fixture, el, create } = setup();
+    cmp.form.patchValue({ name: 'Drawer', upiVpa: 'shop@okhdfc', upiPayeeName: 'Shop' });
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="upi-vpa"]')).toBeNull();
+    cmp.submit();
+    expect((create.mock.calls[0] as unknown[])[0]).toMatchObject({ kind: 'Cash', upiVpa: null, upiPayeeName: null });
+  });
+
+  it('is sent with the payee name for a bank account', () => {
+    const { cmp, fixture, el, create } = setup();
+    cmp.form.patchValue({ name: 'HDFC', kind: 'Bank', upiVpa: ' Shop@OkHDFC ', upiPayeeName: ' Shop ' });
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="upi-vpa"]')).not.toBeNull();
+    cmp.submit();
+    expect((create.mock.calls[0] as unknown[])[0]).toMatchObject({ kind: 'Bank', upiVpa: 'Shop@OkHDFC', upiPayeeName: 'Shop' });
+  });
+
+  it('allows a bank account without any VPA', () => {
+    const { cmp, create } = setup();
+    cmp.form.patchValue({ name: 'HDFC', kind: 'Bank' });
+    cmp.submit();
+    expect((create.mock.calls[0] as unknown[])[0]).toMatchObject({ upiVpa: null, upiPayeeName: null });
+  });
+
+  it('needs both fields or neither, and blocks the save', () => {
+    const { cmp, fixture, el, create } = setup();
+    cmp.form.patchValue({ name: 'HDFC', kind: 'Bank', upiVpa: 'shop@okhdfc' });
+    fixture.detectChanges();
+    expect(cmp.form.controls.upiPayeeName.errors?.['upi']).toBeTruthy();
+    cmp.submit();
+    fixture.detectChanges();
+    expect(create).not.toHaveBeenCalled();
+    expect(el.querySelector('[data-testid="upi-payee-error"]')).not.toBeNull();
+
+    cmp.form.patchValue({ upiPayeeName: 'Shop' });
+    expect(cmp.form.controls.upiVpa.errors).toBeNull();
+    expect(cmp.form.controls.upiPayeeName.errors).toBeNull();
+  });
+
+  it('rejects a malformed VPA', () => {
+    const { cmp } = setup();
+    cmp.form.patchValue({ name: 'HDFC', kind: 'Bank', upiVpa: 'not a vpa', upiPayeeName: 'Shop' });
+    expect(cmp.form.controls.upiVpa.errors?.['upi']).toMatch(/valid UPI VPA/);
+  });
+
+  it('drops the fields when the type is switched back to cash', () => {
+    const { cmp } = setup();
+    cmp.form.patchValue({ kind: 'Bank', upiVpa: 'shop@okhdfc', upiPayeeName: 'Shop' });
+    cmp.form.patchValue({ kind: 'Cash' });
+    expect(cmp.form.controls.upiVpa.value).toBe('');
+    expect(cmp.form.controls.upiPayeeName.value).toBe('');
+  });
+});

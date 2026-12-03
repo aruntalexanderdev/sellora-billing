@@ -49,6 +49,32 @@
       }
     }
 
+    @if (kind() === 'Bank') {
+      <div class="grid-2" style="margin-top: 16px">
+        <div>
+          <label class="field-label">UPI VPA</label>
+          <input type="text" formControlName="upiVpa" class="field-input" [attr.maxlength]="upiVpaMax" placeholder="shop@okhdfcbank" autocomplete="off" data-testid="upi-vpa" />
+          @if (form.controls.upiVpa.errors?.['upi']) {
+            <div class="field-error" data-testid="upi-vpa-error">{{ form.controls.upiVpa.errors?.['upi'] }}</div>
+          }
+          @if (form.controls.upiVpa.errors?.['server']) {
+            <div class="field-error" data-testid="upi-vpa-error">{{ form.controls.upiVpa.errors?.['server'] }}</div>
+          }
+        </div>
+        <div>
+          <label class="field-label">UPI payee name</label>
+          <input type="text" formControlName="upiPayeeName" class="field-input" [attr.maxlength]="upiPayeeMax" placeholder="Name shown to the customer" data-testid="upi-payee" />
+          @if (form.controls.upiPayeeName.errors?.['upi']) {
+            <div class="field-error" data-testid="upi-payee-error">{{ form.controls.upiPayeeName.errors?.['upi'] }}</div>
+          }
+          @if (form.controls.upiPayeeName.errors?.['server']) {
+            <div class="field-error" data-testid="upi-payee-error">{{ form.controls.upiPayeeName.errors?.['server'] }}</div>
+          }
+        </div>
+      </div>
+      <div class="field-hint">Optional. With a VPA, cashiers can show a UPI QR for this account at billing. Both fields go together; clear both to remove it.</div>
+    }
+
     @if (!isEdit()) {
       <div class="grid-2">
         <div>

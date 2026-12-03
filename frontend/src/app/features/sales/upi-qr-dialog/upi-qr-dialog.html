@@ -1,0 +1,96 @@
+<div class="backdrop" data-testid="upi-qr-dialog">
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="upi-qr-title">
+    <div class="title" id="upi-qr-title">UPI payment{{ attempt() ? ' for ' + attempt()!.invoiceNo : '' }}</div>
+
+    @switch (phase()) {
+      @case ('creating') {
+        <p class="muted" data-testid="upi-creating">Creating the QR…</p>
+      }
+      @case ('failed') {
+        <div class="field-error" data-testid="upi-error">{{ error() }}</div>
+        <div class="actions">
+          <ui-button variant="secondary" (onClick)="close()">Close</ui-button>
+          <ui-button variant="primary" data-testid="upi-regenerate" (onClick)="generate()">Try again</ui-button>
+        </div>
+      }
+      @default {
+        @if (attempt(); as a) {
+          <div class="amount" data-testid="upi-amount">{{ INR(a.amount) }}</div>
+          <div class="payee">
+            <div><span class="label">Pay to</span> <strong data-testid="upi-payee">{{ a.payeeName }}</strong></div>
+            <div><span class="label">VPA</span> <span data-testid="upi-vpa">{{ a.payeeVpa }}</span></div>
+            <div><span class="label">Account</span> {{ a.accountName }}</div>
+          </div>
+
+          @if (phase() === 'pending') {
+            <div class="qr-box" data-testid="upi-qr">
+              @if (qr(); as q) {
+                <svg [attr.viewBox]="'0 0 ' + q.size + ' ' + q.size" shape-rendering="crispEdges" role="img" [attr.aria-label]="'UPI QR for ' + a.invoiceNo">
+                  <rect [attr.width]="q.size" [attr.height]="q.size" fill="#fff" />
+                  <path [attr.d]="q.path" fill="#000" />
+                </svg>
+              }
+            </div>
+            <div class="countdown" [class.urgent]="urgent()" data-testid="upi-countdown">Valid for {{ countdown() }}</div>
+          } @else {
+            <div class="qr-box ended" data-testid="upi-ended">
+              @switch (phase()) {
+                @case ('expired') { <span>QR expired</span> }
+                @case ('cancelled') { <span>QR cancelled</span> }
+                @default { <span>Payment confirmed</span> }
+              }
+            </div>
+          }
+
+          @if (phase() === 'pending') {
+            <label class="field-label" for="upi-utr">UTR (12 digits)</label>
+            <input
+              id="upi-utr"
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
+              [attr.maxlength]="utrLength"
+              [formControl]="utr"
+              class="field-input"
+              data-testid="upi-utr"
+              placeholder="From the customer's bank app or your SMS"
+              (keydown.enter)="confirm(); $event.preventDefault()"
+            />
+            <div class="field-hint">After the customer pays, enter the UTR of the bank credit and confirm.</div>
+            @if (utr.touched && utr.errors?.['required']) {
+              <div class="field-error" data-testid="upi-utr-error">Enter the UTR.</div>
+            } @else if (utr.touched && utr.errors?.['utr']) {
+              <div class="field-error" data-testid="upi-utr-error">{{ utrMessage }}</div>
+            } @else if (utr.errors?.['server']) {
+              <div class="field-error" data-testid="upi-utr-error">{{ utr.errors?.['server'] }}</div>
+            }
+          } @else if (phase() === 'expired') {
+            <p class="muted">The customer can no longer pay with this QR. Nothing was paid; the invoice is still due.</p>
+          }
+
+          @if (error()) {
+            <div class="field-error" data-testid="upi-error">{{ error() }}</div>
+          }
+
+          <div class="actions">
+            @if (phase() === 'pending') {
+              <ui-button variant="secondary" data-testid="upi-cancel" [disabled]="cancelling() || confirming()" (onClick)="cancel()">
+                {{ cancelling() ? 'Cancelling…' : 'Cancel QR' }}
+              </ui-button>
+              <ui-button variant="primary" data-testid="upi-confirm" [disabled]="confirming() || cancelling()" (onClick)="confirm()">
+                {{ confirming() ? 'Confirming…' : 'Confirm payment' }}
+              </ui-button>
+            } @else {
+              <ui-button variant="secondary" data-testid="upi-close" (onClick)="close()">Close</ui-button>
+              @if (phase() !== 'confirmed') {
+                <ui-button variant="primary" data-testid="upi-regenerate" [disabled]="creating()" (onClick)="generate()">
+                  {{ creating() ? 'Creating…' : 'Generate new QR' }}
+                </ui-button>
+              }
+            }
+          </div>
+        }
+      }
+    }
+  </div>
+</div>

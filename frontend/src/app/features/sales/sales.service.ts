@@ -9,6 +9,8 @@ import type {
   AddSalePaymentRequest,
   AddSaleRefundRequest,
   CreateSaleReturnRequest,
+  CreateUpiAttemptRequest,
+  UpiPaymentAttempt,
   SalesReturnDetail,
   SalesReturnListItem,
   CreateSaleRequest,
@@ -69,6 +71,25 @@ export class SalesService {
 
   addPayment(id: string, request: AddSalePaymentRequest): Observable<SalesInvoiceDetail> {
     return this.http.post<SalesInvoiceDetail>(`${BASE_URL}/${id}/payments`, request);
+  }
+
+  // ---- UPI QR payments (Sales.Receive) ----
+
+  createUpiAttempt(id: string, request: CreateUpiAttemptRequest, idempotencyKey: string): Observable<UpiPaymentAttempt> {
+    return this.http.post<UpiPaymentAttempt>(`${BASE_URL}/${id}/upi-attempts`, request, { headers: idempotencyHeaders(idempotencyKey) });
+  }
+
+  getUpiAttempt(id: string, attemptId: string): Observable<UpiPaymentAttempt> {
+    return this.http.get<UpiPaymentAttempt>(`${BASE_URL}/${id}/upi-attempts/${attemptId}`);
+  }
+
+  /** Confirms with the 12-digit UTR; returns the sale detail with the new payment. */
+  confirmUpiAttempt(id: string, attemptId: string, utr: string, idempotencyKey: string): Observable<SalesInvoiceDetail> {
+    return this.http.post<SalesInvoiceDetail>(`${BASE_URL}/${id}/upi-attempts/${attemptId}/confirm`, { utr }, { headers: idempotencyHeaders(idempotencyKey) });
+  }
+
+  cancelUpiAttempt(id: string, attemptId: string): Observable<UpiPaymentAttempt> {
+    return this.http.post<UpiPaymentAttempt>(`${BASE_URL}/${id}/upi-attempts/${attemptId}/cancel`, {});
   }
 
   addRefund(id: string, request: AddSaleRefundRequest): Observable<SalesInvoiceDetail> {

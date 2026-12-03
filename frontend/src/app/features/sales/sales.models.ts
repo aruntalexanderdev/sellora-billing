@@ -144,6 +144,43 @@ export interface SalesPayment {
   isReversed: boolean;
   reason: string | null;
   returnNo: string | null;
+  /** UPI QR payments (absent / null on older rows): the UTR of a UPI payment, or a refund's free-text reference. */
+  reference?: string | null;
+  provider?: PaymentProvider | null;
+  /** Payee VPA / name shown on the QR, as snapshotted when the payment was confirmed. */
+  upiVpa?: string | null;
+  upiPayeeName?: string | null;
+}
+
+export type PaymentProvider = 'Manual';
+export type UpiAttemptStatus = 'Pending' | 'Confirmed' | 'Expired' | 'Cancelled';
+
+/** Mirrors `UpiPaymentAttemptDto`. `status` is computed by the server on read (Pending past `expiresAt` = Expired). */
+export interface UpiPaymentAttempt {
+  id: string;
+  salesInvoiceId: string;
+  invoiceNo: string;
+  status: UpiAttemptStatus;
+  provider: PaymentProvider;
+  amount: number;
+  accountId: string;
+  accountName: string;
+  payeeVpa: string;
+  payeeName: string;
+  expiresAt: string;
+  createdAt: string;
+  /** Server clock at read time: the countdown runs on it, not on the browser's clock. */
+  serverNow: string;
+  /** What the QR encodes (`upi://pay?...`), built by the server. */
+  intentUri: string;
+  confirmedSalesPaymentId: string | null;
+}
+
+/** Mirrors `CreateUpiAttemptRequest`. */
+export interface CreateUpiAttemptRequest {
+  accountId: string;
+  amount: number;
+  expectedDue?: number | null;
 }
 
 export interface SalesReturnSummary {
@@ -227,6 +264,8 @@ export interface CreateSaleRequest {
   billCharges?: number;
   /** The total the cashier saw; a different saved total is a 400 on `expectedGrandTotal`. */
   expectedGrandTotal?: number | null;
+  /** 12-digit UTR of a UPI payment recorded with the sale (static-QR path, UPI-D14); required for Upi with paidAmount > 0. */
+  utr?: string | null;
 }
 
 export interface AddSalePaymentRequest {
@@ -234,6 +273,8 @@ export interface AddSalePaymentRequest {
   paymentMethod: PaymentMethod;
   expectedDue: number;
   accountId?: string | null;
+  /** Required for method Upi (12 digits). */
+  utr?: string | null;
 }
 
 export interface RefundDetails {
@@ -241,6 +282,8 @@ export interface RefundDetails {
   paymentMethod: PaymentMethod;
   accountId?: string | null;
   reason?: string | null;
+  /** UPI-D10: optional free-text reference (at most 50 characters, not unique). */
+  reference?: string | null;
 }
 
 export interface AddSaleRefundRequest extends RefundDetails {

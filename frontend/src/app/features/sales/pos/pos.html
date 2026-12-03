@@ -227,16 +227,47 @@
           </select>
 
 <label class="field-label" style="margin-top: 12px">Account</label>
-          <select formControlName="accountId" class="field-input">
-            <option value="">Not tracked</option>
-            @for (a of accountOptions(); track a.id) {
-              <option [value]="a.id">{{ accountLabel(a) }}</option>
+          <select formControlName="accountId" class="field-input" data-testid="pos-account">
+            @if (!isUpi()) {
+              <option value="">Not tracked</option>
+            }
+            @for (a of payAccountOptions(); track a.id) {
+              <option [value]="a.id">{{ accountLabel(a) }}{{ a.hasUpiVpa ? ' · UPI QR' : '' }}</option>
             }
           </select>
-          <div class="field-hint">Where the money was received.</div>
+          <div class="field-hint">{{ isUpi() ? 'The bank account that receives the UPI money.' : 'Where the money was received.' }}</div>
 
-          <label class="field-label" style="margin-top: 12px">Paid amount</label>
-          <input type="number" step="0.01" formControlName="paidAmount" class="field-input" />
+          @if (isUpi()) {
+            @if (canUseQr()) {
+              <div class="upi-mode" role="radiogroup" aria-label="How the customer pays by UPI">
+                <label><input type="radio" name="upiMode" [checked]="upiMode() === 'qr'" (change)="setUpiMode('qr')" data-testid="upi-mode-qr" /> Show QR after saving the bill</label>
+                <label><input type="radio" name="upiMode" [checked]="upiMode() === 'manual'" (change)="setUpiMode('manual')" data-testid="upi-mode-manual" /> Already paid / printed QR (enter UTR)</label>
+              </div>
+            } @else if (noVpaHint()) {
+              <div class="field-hint" data-testid="no-vpa-hint">No UPI VPA is set up for this account, so no QR can be shown. Enter the UTR of the payment instead.</div>
+            }
+          }
+
+          @if (isUpiQr()) {
+            <div class="field-hint" data-testid="upi-qr-note">The bill is saved as due first; the customer then scans the QR for {{ money(totals().grandTotal) }} and you confirm with the UTR.</div>
+          } @else {
+            <label class="field-label" style="margin-top: 12px">Paid amount</label>
+            <input type="number" step="0.01" formControlName="paidAmount" class="field-input" />
+            @if (form.controls.paidAmount.errors?.['maxDecimals']) {
+              <div class="field-error" data-testid="paid-decimals-error">{{ maxDecimalsMessage }}</div>
+            }
+            @if (isUpi()) {
+              <label class="field-label" style="margin-top: 12px" for="pos-utr">UTR (12 digits)</label>
+              <input id="pos-utr" type="text" inputmode="numeric" maxlength="12" autocomplete="off" formControlName="utr" class="field-input" data-testid="pos-utr" />
+              @if (form.controls.utr.touched && form.controls.utr.errors?.['required']) {
+                <div class="field-error" data-testid="pos-utr-error">Enter the UTR of the UPI payment.</div>
+              } @else if (form.controls.utr.touched && form.controls.utr.errors?.['utr']) {
+                <div class="field-error" data-testid="pos-utr-error">{{ utrMessage }}</div>
+              } @else if (form.controls.utr.errors?.['server']) {
+                <div class="field-error" data-testid="pos-utr-error">{{ form.controls.utr.errors?.['server'] }}</div>
+              }
+            }
+          }
 
           @if (dueAmount() > 0) {
             <div class="due-line" data-testid="due">Due: {{ money(dueAmount()) }}</div>
@@ -255,10 +286,21 @@
           [disabled]="saving() || !!completeSaleDisabledReason()"
           [disabledReason]="completeSaleDisabledReason()"
         >
-          {{ saving() ? 'Completing…' : 'Complete sale' }}
+          {{ saving() ? (isUpiQr() ? 'Saving…' : 'Completing…') : (isUpiQr() ? 'Save bill & show QR' : 'Complete sale') }}
         </ui-button>
         <a routerLink="/sales" class="cancel-link">Cancel</a>
       </div>
     </form>
   </div>
 </div>
+
+@if (qrSale(); as s) {
+  <app-upi-qr-dialog
+    [invoiceId]="s.invoice.id"
+    [accountId]="s.accountId ?? ''"
+    [amount]="s.invoice.dueAmount"
+    [expectedDue]="s.invoice.dueAmount"
+    (confirmed)="onQrConfirmed($event)"
+    (closed)="onQrClosed()"
+  />
+}

@@ -1,3 +1,4 @@
+import { MAX_DECIMALS_MESSAGE, maxTwoDecimalsValidator } from '../../../../shared/upi/upi-rules';
 import { IdempotentSubmission } from '../../../../core/idempotency';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
@@ -84,10 +85,13 @@ export class SalesReturnForm implements OnInit, HasUnsavedChanges {
   }
 
   readonly refundForm = this.fb.nonNullable.group({
-    amount: [null as number | null, [Validators.min(0.01)]],
+    amount: [null as number | null, [Validators.min(0.01), maxTwoDecimalsValidator]],
     paymentMethod: ['Cash' as PaymentMethod, Validators.required],
     accountId: [''],
+    // UPI-D10: optional free-text reference of the refund (not unique).
+    reference: ['', Validators.maxLength(50)],
   });
+  readonly maxDecimalsMessage = MAX_DECIMALS_MESSAGE;
 
   readonly lines = computed(() => this.invoice()?.lines.filter((l) => l.returnableBaseQty > 0 && l.returnUnits.length > 0) ?? []);
 
@@ -191,6 +195,12 @@ export class SalesReturnForm implements OnInit, HasUnsavedChanges {
       return;
     }
 
+    if (this.refundNow() && this.refundForm.invalid) {
+      this.refundForm.markAllAsTouched();
+      this.error.set(this.refundForm.controls.amount.errors?.['maxDecimals'] ? MAX_DECIMALS_MESSAGE : 'Check the refund details.');
+      return;
+    }
+
     const v = this.form.getRawValue();
     this.saving.set(true);
     const body = {
@@ -198,7 +208,7 @@ export class SalesReturnForm implements OnInit, HasUnsavedChanges {
         returnDate: v.returnDate,
         reason: v.reason || null,
         lines: this.chosen().map((l) => ({ salesInvoiceLineId: l.id, productUnitId: this.unitFor(l)?.productUnitId ?? null, qty: this.qty()[l.id]! })),
-        refund: this.refundNow() ? { amount: r.amount!, paymentMethod: r.paymentMethod, accountId: r.accountId || null } : null,
+        refund: this.refundNow() ? { amount: r.amount!, paymentMethod: r.paymentMethod, accountId: r.accountId || null, reference: r.reference.trim() || null } : null,
       };
     this.salesService
       .createReturn(body, this.submission.keyFor(body))
