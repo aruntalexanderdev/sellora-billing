@@ -462,6 +462,15 @@ public class SalesServiceTests
                 [new SaleLineInput(f.Product.Id, f.LooseKg.Id, 20, 65, 0)]), f.UserId);
     }
 
+    // UPI-D14: a UPI payment goes into a Bank-kind account and carries a UTR.
+    private static async Task<FinancialAccount> BankAsync(Fixture f)
+    {
+        var bank = new FinancialAccount { Id = Guid.NewGuid(), Name = "SBI Current", Kind = FinancialAccountKind.Bank, CreatedByUserId = f.UserId };
+        f.Db.FinancialAccounts.Add(bank);
+        await f.Db.SaveChangesAsync();
+        return bank;
+    }
+
     [Fact]
     public async Task AddPaymentAsync_PartialPayments_AppendRowsAndTrackDueAndStatus()
     {
@@ -469,7 +478,8 @@ public class SalesServiceTests
         var sale = await SaleAsync(f, 300m);
         Assert.Equal(PaymentStatus.PartiallyPaid, sale.PaymentStatus);
 
-        var second = await f.Service.AddPaymentAsync(sale.Id, new AddSalePaymentInput(200m, PaymentMethod.Upi, 1065m), f.UserId);
+        var bank = await BankAsync(f);
+        var second = await f.Service.AddPaymentAsync(sale.Id, new AddSalePaymentInput(200m, PaymentMethod.Upi, 1065m, bank.Id, "111111111111"), f.UserId);
         Assert.Equal(500m, second!.PaidAmount);
         Assert.Equal(865m, second.DueAmount);
         Assert.Equal(PaymentMethod.Upi, second.PaymentMethod);
@@ -545,7 +555,8 @@ public class SalesServiceTests
     {
         var f = await SeedAsync();
         var sale = await SaleAsync(f, 300m);
-        await f.Service.AddPaymentAsync(sale.Id, new AddSalePaymentInput(200m, PaymentMethod.Upi, 1065m), f.UserId);
+        var bank = await BankAsync(f);
+        await f.Service.AddPaymentAsync(sale.Id, new AddSalePaymentInput(200m, PaymentMethod.Upi, 1065m, bank.Id, "111111111111"), f.UserId);
 
         var payments = await f.Db.SalesPayments.AsNoTracking().OrderBy(p => p.CreatedAt).ToListAsync();
         var txns = await f.Db.FinancialTransactions.AsNoTracking().OrderBy(t => t.CreatedAt).ToListAsync();

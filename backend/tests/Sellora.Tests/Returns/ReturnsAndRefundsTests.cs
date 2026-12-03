@@ -274,7 +274,8 @@ public class ReturnsAndRefundsTests
         var cash = await f.Accounts.CreateAsync(new CreateAccountInput("Main Cash", FinancialAccountKind.Cash, null, 0m, D), f.UserId);
         await Buy(f, f.InrSupplier, 100, 50m);
         var sale = await Sell(f, 10, 100m, paid: 300m, account: cash.Id);
-        await f.Sales.AddPaymentAsync(sale.Id, new AddSalePaymentInput(200m, PaymentMethod.Upi, 750m), f.UserId);
+        var bank = await f.Accounts.CreateAsync(new CreateAccountInput("SBI", FinancialAccountKind.Bank, null, 0m, D), f.UserId);
+        await f.Sales.AddPaymentAsync(sale.Id, new AddSalePaymentInput(200m, PaymentMethod.Upi, 750m, bank.Id, "111111111111"), f.UserId);
         var wrong = await f.Db.SalesPayments.AsNoTracking().SingleAsync(p => p.Amount == 300m);
 
         var after = await f.Sales.ReversePaymentAsync(sale.Id, wrong.Id, new ReversePaymentInput("entered against the wrong sale"), f.UserId);

@@ -66,7 +66,9 @@ public record SalesInvoiceLineDto(
 
 public record SalesPaymentDto(
     Guid Id, PaymentEntryKind Kind, DateOnly PaymentDate, decimal Amount, PaymentMethod PaymentMethod,
-    string CreatedByName, DateTimeOffset CreatedAt, bool IsReversed, string? Reason, string? ReturnNo
+    string CreatedByName, DateTimeOffset CreatedAt, bool IsReversed, string? Reason, string? ReturnNo,
+    // ---- UPI QR payments (null on older rows): the UTR of a UPI payment or a refund's free-text reference, how it was confirmed, and the payee VPA/name shown on the QR.
+    string? Reference = null, PaymentProvider? Provider = null, string? UpiVpa = null, string? UpiPayeeName = null
 );
 
 public record SalesReturnSummaryDto(Guid Id, string ReturnNo, DateOnly ReturnDate, decimal Total, decimal RefundedAmount);
@@ -118,14 +120,18 @@ public record CreateSaleRequest(
     [Range(0, 999999999)] decimal? BillDiscountAmount = null,
     [Range(0, 999999999)] decimal BillCharges = 0m,
     // The total the cashier saw; a different saved total is a 400 on expectedGrandTotal, so cash is never taken on a stale total.
-    [Range(0, 999999999)] decimal? ExpectedGrandTotal = null
+    [Range(0, 999999999)] decimal? ExpectedGrandTotal = null,
+    // UPI QR payments: the 12-digit UTR of a UPI payment recorded with the sale (required for method Upi with PaidAmount > 0; UPI-D14).
+    [MaxLength(50)] string? Utr = null
 );
 
 public record AddSalePaymentRequest(
     [Range(0.000001, 999999999)] decimal Amount,
     PaymentMethod PaymentMethod,
     [Range(0, 999999999)] decimal ExpectedDue,
-    Guid? AccountId = null
+    Guid? AccountId = null,
+    // Required for method Upi (12 digits, unique per company among active UPI payments).
+    [MaxLength(50)] string? Utr = null
 );
 
 public record SaleReturnLineRequest([Required] Guid? SalesInvoiceLineId, Guid? ProductUnitId, [Range(0.001, 999999999)] decimal Qty);
@@ -134,7 +140,9 @@ public record RefundRequest(
     [Range(0.000001, 999999999)] decimal Amount,
     PaymentMethod PaymentMethod,
     Guid? AccountId = null,
-    [MaxLength(200)] string? Reason = null
+    [MaxLength(200)] string? Reason = null,
+    // UPI-D10: optional free-text reference (e.g. a UPI refund UTR); not unique.
+    [MaxLength(50)] string? Reference = null
 );
 
 public record CreateSaleReturnRequest(
@@ -151,7 +159,8 @@ public record AddSaleRefundRequest(
     [Range(0, 999999999)] decimal ExpectedRefundable,
     Guid? AccountId = null,
     [MaxLength(200)] string? Reason = null,
-    Guid? SalesReturnId = null
+    Guid? SalesReturnId = null,
+    [MaxLength(50)] string? Reference = null
 );
 
 public record ReversePaymentRequest([MaxLength(200)] string? Reason = null);
@@ -177,4 +186,23 @@ public record SalesReturnDetailDto(
     IReadOnlyList<SalesReturnLineDto> Lines, IReadOnlyList<SalesPaymentDto> Refunds,
     Guid BranchId, string? BranchCode, string? BranchName,
     Guid? StockLocationId = null, string? StockLocationCode = null, string? StockLocationName = null
+);
+
+// ---- UPI QR payments (docs/features/upi-qr-payments.md, API contract)
+
+public record CreateUpiAttemptRequest(
+    [Required] Guid? AccountId,
+    // At most 2 decimals, > 0 and <= the due: checked by the service (field Amount), so the error names the rule.
+    decimal Amount,
+    [Range(0, 999999999)] decimal? ExpectedDue = null
+);
+
+public record ConfirmUpiAttemptRequest([Required, MaxLength(50)] string? Utr);
+
+/// <summary><see cref="Status"/> is computed on read: a Pending attempt past <see cref="ExpiresAt"/> shows Expired (nothing is written by a GET).
+/// <see cref="ServerNow"/> lets the client run the countdown without trusting its own clock. <see cref="IntentUri"/> is what the QR encodes.</summary>
+public record UpiPaymentAttemptDto(
+    Guid Id, Guid SalesInvoiceId, string InvoiceNo, UpiPaymentAttemptStatus Status, PaymentProvider Provider, decimal Amount,
+    Guid AccountId, string AccountName, string PayeeVpa, string PayeeName, DateTimeOffset ExpiresAt, DateTimeOffset CreatedAt,
+    DateTimeOffset ServerNow, string IntentUri, Guid? ConfirmedSalesPaymentId
 );

@@ -15,7 +15,12 @@ internal static class FinancialAccountRules
     public static async Task EnsureUsableAsync(SelloraDbContext db, Guid? accountId, Guid? branchId, CancellationToken ct)
     {
         if (accountId is null) return;
+        await LoadUsableAsync(db, accountId.Value, branchId, ct);
+    }
 
+    /// <summary>The same checks as <see cref="EnsureUsableAsync"/>, returning the account.</summary>
+    public static async Task<FinancialAccount> LoadUsableAsync(SelloraDbContext db, Guid accountId, Guid? branchId, CancellationToken ct)
+    {
         var account = await db.FinancialAccounts.AsNoTracking().SingleOrDefaultAsync(a => a.Id == accountId, ct)
             ?? throw new DomainValidationException("AccountId", "Select a valid account.");
         if (!account.IsActive)
@@ -28,12 +33,33 @@ internal static class FinancialAccountRules
             {
                 throw new DomainValidationException("AccountId", $"{account.Name} is a company-level account; only members covering every branch can use it.");
             }
-            return;
+            return account;
         }
         if (!db.BranchContext.CanAccess(account.BranchId.Value) || (branchId is { } documentBranch && account.BranchId != documentBranch))
         {
             throw new DomainValidationException("AccountId", $"{account.Name} belongs to another branch.");
         }
+        return account;
+    }
+
+    /// <summary>UPI-D14: a UPI payment goes into a usable account of kind Bank (400 <c>AccountId</c> otherwise; none given is also refused).
+    /// <paramref name="requireVpa"/>: the QR flow also needs a VPA on the account.</summary>
+    public static async Task<FinancialAccount> LoadUpiAccountAsync(SelloraDbContext db, Guid? accountId, Guid? branchId, bool requireVpa, CancellationToken ct)
+    {
+        if (accountId is null)
+        {
+            throw new DomainValidationException("AccountId", "Select the bank account that received the UPI payment.");
+        }
+        var account = await LoadUsableAsync(db, accountId.Value, branchId, ct);
+        if (account.Kind != FinancialAccountKind.Bank)
+        {
+            throw new DomainValidationException("AccountId", $"{account.Name} is not a bank account; UPI payments go into a bank account.");
+        }
+        if (requireVpa && account.UpiVpa is null)
+        {
+            throw new DomainValidationException("AccountId", $"No UPI VPA is set up on {account.Name}.");
+        }
+        return account;
     }
 
     /// <summary>FI-D22/FI-D59: company-level (shared) accounts are paid from or into only by members whose membership covers every branch.</summary>
