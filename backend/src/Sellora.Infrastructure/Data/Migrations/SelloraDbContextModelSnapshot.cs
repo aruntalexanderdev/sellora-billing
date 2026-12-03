@@ -2200,7 +2200,10 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .IsUnique()
                         .HasFilter("\"ReleasedAt\" IS NULL");
 
-                    b.ToTable("PaymentReferenceClaims");
+                    b.ToTable("PaymentReferenceClaims", t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentReferenceClaims_Released", "(\"ReleasedAt\" IS NULL) = (\"ReleasedBySalesPaymentId\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Sellora.Domain.Entities.Permission", b =>

@@ -69,7 +69,6 @@ namespace Sellora.Infrastructure.Data.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_PaymentReferenceClaims", x => x.Id);
-                    table.CheckConstraint("CK_PaymentReferenceClaims_Released", "(\"ReleasedAt\" IS NULL) = (\"ReleasedBySalesPaymentId\" IS NULL)");
                     table.ForeignKey(
                         name: "FK_PaymentReferenceClaims_Companies_CompanyId",
                         column: x => x.CompanyId,
