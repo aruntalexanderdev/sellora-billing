@@ -5,6 +5,7 @@ using Sellora.Domain.Companies;
 using Sellora.Domain.Entities;
 using Sellora.Domain.Payments;
 using Sellora.Domain.Sales;
+using Sellora.Infrastructure.Data;
 using Sellora.Infrastructure.Services;
 using Sellora.IntegrationTests.Infrastructure;
 using Sellora.IntegrationTests.TestData;
