@@ -1,6 +1,6 @@
 # Card and bank transfer payments
 
-status: requirements-approved
+status: design-approved
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: M (builds on UPI QR: `SalesPayments.Reference/Provider`, `PaymentReferenceClaims`, Bank-account rules)
 
@@ -121,6 +121,11 @@ One additive migration `AddCardBankTransferPaymentDetails` (after `2026120310260
 - CB-D5 (owner, 2026-12-03, Q1): one bank transfer UTR goes on one invoice only in v1; allocating one receipt to many invoices is a later feature.
 - CB-D6 (owner, 2026-12-03, Q2): card approval codes / RRNs are not unique.
 - CB-D7 (owner, 2026-12-03, Q3): the printed bill shows the card network, last 4 digits and approval code when entered.
+- CB-D8 (owner, 2026-12-03): the bank transfer UTR travels in `utr` (as UPI); `reference` carries non-unique references (card approval/RRN, refunds, supplier payments).
+- CB-D9 (owner, 2026-12-03): supplier payment references apply to purchase create (initial payment) and add-payment, for Card and BankTransfer; no Bank-account rule on purchases; purchase refunds out of v1.
+- CB-D10 (owner, 2026-12-03): `ReceivedOn` is information only; payment and ledger dates are unchanged.
+- CB-D11 (owner, 2026-12-03): references with spaces, hyphens or other separators are rejected, never stripped.
+- CB-D12 (lead): an invalid `cardNetwork` fails JSON binding (`$.cardNetwork`), as other enums.
 
 ## Deployment notes
 - Breaking for other clients: card and bank transfer payments without a Bank account and reference get 400. API and frontend ship together.
