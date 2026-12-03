@@ -25,16 +25,10 @@
   gap: 11px;
 }
 .brand-logo {
+  display: block;
+  flex-shrink: 0;
   width: 30px;
   height: 30px;
-  border-radius: 8px;
-  background: var(--color-accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 700;
-  font-size: 15px;
-  color: #fff;
 }
 .brand-name {
   font-size: 16.5px;
