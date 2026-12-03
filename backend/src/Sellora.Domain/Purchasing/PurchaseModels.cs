@@ -27,7 +27,9 @@ public sealed record CreatePurchaseInput(
     bool RatesIncludeTax = false,
     decimal? BillDiscountPercent = null,
     decimal? BillDiscountAmount = null,
-    decimal BillCharges = 0m
+    decimal BillCharges = 0m,
+    // ---- Card and bank transfer: an optional reference (up to 50) of the initial payment; kept only for those methods (CB-D9).
+    string? Reference = null
 );
 
 /// <summary>A soft finding of a purchase save (TP-3): a supplier with no state (<c>supplierId</c>) or a GST line without HSN (<c>lines[i].hsnCode</c>).</summary>
@@ -46,7 +48,9 @@ public sealed record AddPurchasePaymentInput(
     decimal Amount,
     PaymentMethod PaymentMethod,
     decimal ExpectedDue,
-    Guid? AccountId = null
+    Guid? AccountId = null,
+    // Optional reference (up to 50); kept only for Card and BankTransfer, ignored otherwise (CB-D9).
+    string? Reference = null
 );
 
 /// <summary><see cref="Qty"/> is in <see cref="ProductUnitId"/>: the line's own unit (even if since deactivated) or any
