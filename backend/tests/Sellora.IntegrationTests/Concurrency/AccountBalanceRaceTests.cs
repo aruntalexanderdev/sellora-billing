@@ -49,7 +49,8 @@ public class AccountBalanceRaceTests(PostgresFixture postgres)
             await LockRace.LockRow("FinancialAccounts", "Id", tillId)(gate);
             gate.FinancialTransactions.Add(new FinancialTransaction
             {
-                Id = Guid.NewGuid(), Type = FinancialTransactionType.ExpensePayment, Direction = MoneyDirection.Out, TransactionDate = new DateOnly(2026, 11, 1),
+                // A manual outflow (one transfer leg): CK_FinancialTransactions_Source forbids a payment-typed row without its document.
+                Id = Guid.NewGuid(), Type = FinancialTransactionType.Transfer, Direction = MoneyDirection.Out, TransactionDate = new DateOnly(2026, 11, 1),
                 AccountId = tillId, CurrencyId = currencyId, Amount = 100m, ExchangeRateToBase = 1m, BaseAmount = 100m, PaymentMethod = PaymentMethod.Cash, CreatedByUserId = userId,
             });
             await gate.SaveChangesAsync();
