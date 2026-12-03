@@ -103,6 +103,9 @@
           <div>
             <label class="field-label">Refund amount</label>
             <input type="number" step="0.01" min="0" [attr.max]="refundableAfter()" formControlName="amount" class="field-input" />
+            @if (refundShortfall(); as warning) {
+              <div class="field-error">{{ warning }}</div>
+            }
           </div>
           <div>
             <label class="field-label">Refund method</label>
@@ -117,7 +120,7 @@
             <select formControlName="accountId" class="field-input">
               <option value="">Not tracked</option>
               @for (a of accountOptions(); track a.id) {
-                <option [value]="a.id">{{ a.name }}</option>
+                <option [value]="a.id">{{ accountLabel(a) }}</option>
               }
             </select>
           </div>

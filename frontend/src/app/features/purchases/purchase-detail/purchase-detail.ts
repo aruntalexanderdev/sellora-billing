@@ -17,7 +17,7 @@ import { formatQuantity } from '../../../shared/units/unit-conversion';
 import { LEGACY_TAX_CODE, placeOfSupplyLabel, taxByComponent, taxColumns, taxInColumn } from '../../../shared/tax/tax-breakdown';
 import { LineTaxBreakdown } from '../../../shared/tax/line-tax-breakdown/line-tax-breakdown';
 import type { TaxRowView } from '../../../shared/tax/tax-preview.models';
-import { CashBankService, defaultAccountId } from '../../accounts/cash-bank/cash-bank.service';
+import { accountOptionLabel, CashBankService, defaultAccountId, shortfallMessage } from '../../accounts/cash-bank/cash-bank.service';
 import type { AccountOption } from '../../accounts/cash-bank/cash-bank.models';
 
 
@@ -46,6 +46,8 @@ export class PurchaseDetail implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly cashBank = inject(CashBankService);
   readonly accountOptions = signal<AccountOption[]>([]);
+  /** Account picker label with the balance where the caller may see it (FI-D59). */
+  readonly accountLabel = accountOptionLabel;
 
   // Every stored amount on a purchase is in the business base currency; only OriginalGrandTotal is in
   // the purchase's own transaction currency.
@@ -125,6 +127,13 @@ export class PurchaseDetail implements OnInit {
     const due = this.purchase()?.originalDueAmount ?? 0;
     return c.value == null || c.value === '' || roundTo(Number(c.value), this.precision()) <= due ? null : { exceedsDue: true };
   };
+
+  /** FI-D59: early warning when the paying account cannot cover the payment (converted to base at the purchase's rate). */
+  payShortfall(): string | null {
+    const p = this.purchase();
+    const v = this.payForm.getRawValue();
+    return p && v.amount ? shortfallMessage(this.accountOptions(), v.accountId, v.amount * p.exchangeRateToBase) : null;
+  }
 
   readonly payForm = this.fb.nonNullable.group({
     amount: [null as number | null, [Validators.required, this.positiveAmount, this.withinDue]],

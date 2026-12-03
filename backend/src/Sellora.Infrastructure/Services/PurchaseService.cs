@@ -191,6 +191,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         await NotifyPurchaseAsync(NotificationTypes.PurchaseCreated, purchase, ["Purchase.View"],
             new { purchaseNo = purchase.PurchaseNo, supplierName = supplier.Name, currencyCode = transactionCurrency.Code, grandTotal = purchase.OriginalGrandTotal, paidAmount = purchase.OriginalPaidAmount, lineCount = purchase.Lines.Count }, false, ct);
         Idempotency.Record(db, createdByUserId, Idempotency.Purchase, input.IdempotencyKey, purchase.Id);
+        await FinancialAccountRules.EnsurePendingDebitsWithinLimitsAsync(db, "AccountId", ct);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
 
@@ -264,6 +265,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         await NotifyPurchaseAsync(purchase.PaymentStatus == PaymentStatus.Paid ? NotificationTypes.PurchasePaymentPaid : NotificationTypes.PurchasePaymentPartial,
             purchase, ["Purchase.View", "Purchase.Pay"], PaymentInfo(purchase, currency.Code, amount), false, ct);
 
+        await FinancialAccountRules.EnsurePendingDebitsWithinLimitsAsync(db, "AccountId", ct);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
 

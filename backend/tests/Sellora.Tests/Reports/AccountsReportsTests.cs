@@ -112,7 +112,7 @@ public class AccountsReportsTests
     public async Task PurchasePayments_Filters_ByMethodKindSupplierDateAndSearch()
     {
         var f = await SeedAsync();
-        var bank = await Account(f, "SBI", FinancialAccountKind.Bank, 0m, D1);
+        var bank = await Account(f, "SBI", FinancialAccountKind.Bank, 5000m, D1);
         var a = await Buy(f, f.InrSupplier, D1, 100, 50m, paid: 1000m, account: bank.Id);
         await Buy(f, f.UsdSupplier, D2, 10, 100m, paid: 500m, method: PaymentMethod.BankTransfer);
         await f.Purchases.AddPaymentAsync(a.Id, new AddPurchasePaymentInput(200m, PaymentMethod.Upi, 4000m), f.UserId);

@@ -89,7 +89,7 @@ public class RestrictedUserReportsApiTests(PostgresFixture postgres)
     {
         var r = await RestrictedUserWorld.GetWorldAsync(postgres); var w = r.World;
         var (x, _) = await w.NewBranchAsync(); var (y, _) = await w.NewBranchAsync();
-        var hiddenAccount = await w.NewAccountAsync("Till Y " + RestrictedUserWorld.NewName(""), y);
+        var hiddenAccount = await w.NewAccountAsync("Till Y " + RestrictedUserWorld.NewName(""), y, opening: 100m); // the expense is paid out of it
         var created = await w.SendAsync(HttpMethod.Post, "/api/v1/expenses",
             new CreateExpenseRequest(w.CategoryId, Today, w.CurrencyId, 10m, PaymentMethod.Cash, null, null, hiddenAccount, null));
         Check(created, "expense from hidden account");

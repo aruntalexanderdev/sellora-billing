@@ -17,7 +17,7 @@ import type { TaxRowView } from '../../../shared/tax/tax-preview.models';
 import { DocumentScope, type DocumentScopeItem } from '../../../shared/scope/document-scope';
 import { placeLabel } from '../../../shared/scope/list-scope';
 import { loadErrorText, problemText } from '../../../shared/scope/problem-text';
-import { CashBankService, defaultAccountId } from '../../accounts/cash-bank/cash-bank.service';
+import { accountOptionLabel, CashBankService, defaultAccountId, shortfallMessage } from '../../accounts/cash-bank/cash-bank.service';
 import type { AccountOption } from '../../accounts/cash-bank/cash-bank.models';
 
 
@@ -42,6 +42,8 @@ export class SalesDetail implements OnInit {
   private readonly cashBank = inject(CashBankService);
   private readonly injector = inject(Injector);
   readonly accountOptions = signal<AccountOption[]>([]);
+  /** Account picker label with the balance where the caller may see it (FI-D59). */
+  readonly accountLabel = accountOptionLabel;
 
   readonly INR = INR;
 
@@ -149,6 +151,12 @@ export class SalesDetail implements OnInit {
     c.value == null || c.value === '' || Math.round(Number(c.value) * 100) <= Math.round((this.invoice()?.refundableAmount ?? 0) * 100)
       ? null
       : { exceedsRefundable: true };
+
+  /** FI-D59: early warning when the refund account cannot cover the refund (sales are in the base currency). */
+  refundShortfall(): string | null {
+    const v = this.refundForm.getRawValue();
+    return shortfallMessage(this.accountOptions(), v.accountId, v.amount);
+  }
 
   readonly refundForm = this.fb.nonNullable.group({
     amount: [null as number | null, [Validators.required, this.positiveAmount, this.withinRefundable]],

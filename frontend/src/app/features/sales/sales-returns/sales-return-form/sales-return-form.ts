@@ -6,7 +6,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { UiButton } from '../../../../shared/ui/button/button';
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import { SalesService } from '../../sales.service';
-import { CashBankService, defaultAccountId } from '../../../accounts/cash-bank/cash-bank.service';
+import { accountOptionLabel, CashBankService, defaultAccountId, shortfallMessage } from '../../../accounts/cash-bank/cash-bank.service';
 import type { AccountOption } from '../../../accounts/cash-bank/cash-bank.models';
 import { formatQuantity } from '../../../../shared/units/unit-conversion';
 import { quantityStep } from '../../../../shared/forms/quantity-input';
@@ -45,6 +45,8 @@ export class SalesReturnForm implements OnInit, HasUnsavedChanges {
 
   readonly invoice = signal<SalesInvoiceDetail | null>(null);
   readonly accountOptions = signal<AccountOption[]>([]);
+  /** Account picker label with the balance where the caller may see it (FI-D59). */
+  readonly accountLabel = accountOptionLabel;
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
@@ -75,6 +77,12 @@ export class SalesReturnForm implements OnInit, HasUnsavedChanges {
   });
 
   readonly refundNow = signal(false);
+  /** FI-D59: early warning when the refund account cannot cover the refund. */
+  refundShortfall(): string | null {
+    const v = this.refundForm.getRawValue();
+    return shortfallMessage(this.accountOptions(), v.accountId, v.amount);
+  }
+
   readonly refundForm = this.fb.nonNullable.group({
     amount: [null as number | null, [Validators.min(0.01)]],
     paymentMethod: ['Cash' as PaymentMethod, Validators.required],

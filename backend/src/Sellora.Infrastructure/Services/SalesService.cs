@@ -309,6 +309,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         await RecordEntryAsync(invoice, PaymentEntryKind.Refund, input.Amount, input.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow),
             userId, input.AccountId, input.Reason, null, input.SalesReturnId, ct);
 
+        await FinancialAccountRules.EnsurePendingDebitsWithinLimitsAsync(db, "AccountId", ct);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return invoice;
@@ -362,6 +363,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         await RecordEntryAsync(invoice, PaymentEntryKind.Reversal, payment.Amount, payment.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow),
             userId, accountId, input.Reason, payment.Id, null, ct);
 
+        await FinancialAccountRules.EnsurePendingDebitsWithinLimitsAsync(db, "PaymentId", ct);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return invoice;
@@ -586,6 +588,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
                 userId, refund.AccountId, refund.Reason, null, salesReturn.Id, ct);
         }
 
+        await FinancialAccountRules.EnsurePendingDebitsWithinLimitsAsync(db, "AccountId", ct);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return salesReturn;
