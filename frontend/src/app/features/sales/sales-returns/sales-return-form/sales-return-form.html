@@ -120,12 +120,22 @@
           </div>
           <div>
             <label class="field-label">Account</label>
-            <select formControlName="accountId" class="field-input">
-              <option value="">Not tracked</option>
-              @for (a of accountOptions(); track a.id) {
+            <select formControlName="accountId" class="field-input" data-testid="return-refund-account">
+              @if (!isUpiRefund()) {
+                <option value="">Not tracked</option>
+              }
+              @for (a of refundAccountOptions(); track a.id) {
                 <option [value]="a.id">{{ accountLabel(a) }}</option>
               }
             </select>
+            @if (isUpiRefund()) {
+              <div class="field-hint">The bank account the UPI refund is paid from.</div>
+            }
+            @if (refundForm.controls.accountId.touched && refundForm.controls.accountId.errors?.['required']) {
+              <div class="field-error" data-testid="return-refund-account-error">{{ upiRefundAccountMessage }}</div>
+            } @else if (refundForm.controls.accountId.errors?.['server']) {
+              <div class="field-error" data-testid="return-refund-account-error">{{ refundForm.controls.accountId.errors?.['server'] }}</div>
+            }
           </div>
           <div>
             <label class="field-label">Reference (optional)</label>

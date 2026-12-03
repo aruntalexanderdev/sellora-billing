@@ -513,4 +513,73 @@ public class UpiQrPaymentTests
         Assert.Equal(["998877665544", "998877665544", null], refunds.Select(r => r.Reference));
         Assert.Empty(await f.Db.PaymentReferenceClaims.ToListAsync()); // refunds never claim
     }
+
+    // ---------------------------------------------------------------- UPI-D27: UPI refunds leave from a Bank account
+
+    [Fact]
+    public async Task SaleRefund_ByUpi_NeedsABankAccount()
+    {
+        var f = await SeedAsync();
+        var sale = await SaleAsync(f, 1365m, PaymentMethod.Cash);
+        await f.Sales.CancelSaleAsync(sale.Id, f.UserId);
+        var till = await f.Accounts.CreateAsync(new CreateAccountInput("Till", FinancialAccountKind.Cash, null, 5000m, Day), f.UserId);
+
+        await FailsAsync(() => f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(100m, PaymentMethod.Upi, 1365m), f.UserId), "AccountId");
+        var message = await FailsAsync(() => f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(100m, PaymentMethod.Upi, 1365m, till.Id), f.UserId), "AccountId");
+        Assert.Contains("not a bank account", message);
+        Assert.Empty(await f.Db.SalesPayments.Where(p => p.Kind == PaymentEntryKind.Refund).ToListAsync());
+
+        var funded = await f.Accounts.CreateAsync(new CreateAccountInput("Funded bank", FinancialAccountKind.Bank, null, 5000m, Day), f.UserId);
+        await f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(100m, PaymentMethod.Upi, 1365m, funded.Id), f.UserId);
+        await f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(100m, PaymentMethod.Cash, 1265m, till.Id), f.UserId); // other methods unchanged
+    }
+
+    [Fact]
+    public async Task SaleReturn_WithAUpiRefund_NeedsABankAccount_AndNothingIsSaved()
+    {
+        var f = await SeedAsync();
+        var sale = await SaleAsync(f, 1365m, PaymentMethod.Cash);
+        var till = await f.Accounts.CreateAsync(new CreateAccountInput("Till", FinancialAccountKind.Cash, null, 5000m, Day), f.UserId);
+        Task<SalesReturn> Return(Guid? account) => f.Sales.CreateReturnAsync(new CreateSaleReturnInput(sale.Id, Day, "damaged",
+            [new SaleReturnLineInput(sale.Lines.Single().Id, null, 2)], new RefundDetails(100m, PaymentMethod.Upi, account)), f.UserId);
+
+        await FailsAsync(() => Return(null), "AccountId");
+        await FailsAsync(() => Return(till.Id), "AccountId");
+        Assert.Empty(await f.Db.SalesReturns.ToListAsync());
+
+        await Return(f.Bank.Id);
+        Assert.Single(await f.Db.SalesPayments.Where(p => p.Kind == PaymentEntryKind.Refund).ToListAsync());
+    }
+
+    // ---------------------------------------------------------------- replay after losing branch access
+
+    [Fact]
+    public async Task CreateAttempt_ReplayAfterLosingBranchAccess_IsNotFound()
+    {
+        var f = await SeedAsync();
+        var sale = await SaleAsync(f);
+        var first = await NewQrAsync(f, sale, 100m, key: "qr-1");
+        Assert.NotNull(first);
+        var options = Microsoft.EntityFrameworkCore.Infrastructure.AccessorExtensions.GetService<DbContextOptions<SelloraDbContext>>(f.Db);
+        await using var outsider = new SelloraDbContext(options, TestCompany.Context, BranchContext.None);
+
+        var replay = await new UpiPaymentService(outsider, f.Clock).CreateAttemptAsync(sale.Id, new CreateUpiAttemptInput(f.Bank.Id, 100m, null, "qr-1"), f.UserId);
+
+        Assert.Null(replay);
+    }
+
+    [Fact]
+    public async Task ConfirmAttempt_ReplayAfterLosingBranchAccess_IsNotFound()
+    {
+        var f = await SeedAsync();
+        var sale = await SaleAsync(f);
+        var attempt = (await NewQrAsync(f, sale, 100m))!;
+        await f.Upi.ConfirmAttemptAsync(sale.Id, attempt.Id, new ConfirmUpiAttemptInput(Utr, "confirm-1"), f.UserId);
+        var options = Microsoft.EntityFrameworkCore.Infrastructure.AccessorExtensions.GetService<DbContextOptions<SelloraDbContext>>(f.Db);
+        await using var outsider = new SelloraDbContext(options, TestCompany.Context, BranchContext.None);
+
+        var replay = await new UpiPaymentService(outsider, f.Clock).ConfirmAttemptAsync(sale.Id, attempt.Id, new ConfirmUpiAttemptInput(Utr, "confirm-1"), f.UserId);
+
+        Assert.Null(replay);
+    }
 }

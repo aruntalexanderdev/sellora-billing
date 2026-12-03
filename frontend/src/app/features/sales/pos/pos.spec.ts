@@ -12,7 +12,9 @@ import { ConfirmDialogService } from '../../../shared/ui/confirm-dialog/confirm-
 import { StockLocationsService } from '../../../shared/locations/stock-locations.service';
 import type { StockLocation } from '../../../shared/locations/locations.models';
 import type { AccountOption } from '../../accounts/cash-bank/cash-bank.models';
-import { signal } from '@angular/core';
+import { Component, input, output, signal } from '@angular/core';
+import { UpiQrDialog } from '../upi-qr-dialog/upi-qr-dialog';
+import type { SalesInvoiceDetail } from '../sales.models';
 import { ToastService } from '../../../shared/ui/toast/toast.service';
 import type { SaleCatalogProduct, SaleCatalogUnit } from '../sales.models';
 import { PREVIEW_DEBOUNCE_MS, TaxPreviewService } from '../../../shared/tax/tax-preview.service';
@@ -68,6 +70,17 @@ export function previewFor(r: TaxDocumentPreviewRequest, opts: { rate?: number; 
   } as unknown as TaxDocumentPreview;
 }
 
+/** Stand-in for the QR dialog (its own spec covers it): same selector, inputs and outputs, so the POS wiring is real. */
+@Component({ selector: 'app-upi-qr-dialog', standalone: true, template: '' })
+class StubQrDialog {
+  readonly invoiceId = input.required<string>();
+  readonly accountId = input.required<string>();
+  readonly amount = input.required<number>();
+  readonly expectedDue = input<number | null>(null);
+  readonly confirmed = output<SalesInvoiceDetail>();
+  readonly closed = output<boolean>();
+}
+
 let settle: () => void = () => undefined;
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -100,7 +113,8 @@ function setup(opts: {
       { provide: TaxPreviewService, useValue: { preview } },
     ],
   });
-  vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+  TestBed.overrideComponent(Pos, { remove: { imports: [UpiQrDialog] }, add: { imports: [StubQrDialog] } });
+  const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   const fixture = TestBed.createComponent(Pos);
   fixture.detectChanges();
   const component = fixture.componentInstance;
@@ -115,7 +129,7 @@ function setup(opts: {
     vi.advanceTimersByTime(PREVIEW_DEBOUNCE_MS);
     fixture.detectChanges();
   };
-  return { fixture, component, el, toast, lookupBarcode, create, scan, catalog, ask, preview, settle };
+  return { fixture, component, el, toast, lookupBarcode, create, scan, catalog, ask, preview, settle, navigate };
 }
 
 const sentLine = (create: { mock: { calls: unknown[][] } }) =>
@@ -697,5 +711,103 @@ describe('POS save errors (TP-4)', () => {
     settle();
     component.submit();
     expect(navigate).toHaveBeenCalledWith(['/sales', 'inv-1'], { state: { warnings: ['Item 1: Add an HSN code.'] } });
+  });
+});
+
+describe('POS UPI flow (UPI-D4, D14, D16, D25)', () => {
+  const BANK_QR: AccountOption = { id: 'bank-qr', name: 'HDFC', kind: 'Bank', branchId: null, hasUpiVpa: true };
+  const BANK_PLAIN: AccountOption = { id: 'bank-plain', name: 'SBI', kind: 'Bank', branchId: null, hasUpiVpa: false };
+  const CASH: AccountOption = { id: 'cash', name: 'Till', kind: 'Cash', branchId: null };
+  const receive = ['Sales.Receive'];
+
+  const startUpi = (opts: Parameters<typeof setup>[0] = {}) => {
+    const t = setup({ accounts: [CASH, BANK_PLAIN, BANK_QR], permissions: receive, ...opts });
+    t.component.addToCart(PEN);
+    t.component.form.controls.paymentMethod.setValue('Upi');
+    t.fixture.detectChanges();
+    return t;
+  };
+  const testId = (el: HTMLElement, id: string) => el.querySelector(`[data-testid="${id}"]`);
+
+  it('defaults to the QR mode with a Bank account that has a VPA and offers Bank accounts only', () => {
+    const { component, el } = startUpi();
+    expect(component.form.controls.accountId.value).toBe('bank-qr');
+    expect(component.payAccountOptions().map((a) => a.id)).toEqual(['bank-plain', 'bank-qr']);
+    expect(component.upiMode()).toBe('qr');
+    expect(component.isUpiQr()).toBe(true);
+    expect(testId(el, 'upi-mode-qr')).not.toBeNull();
+    expect(testId(el, 'upi-qr-note')).not.toBeNull();
+    expect(testId(el, 'pos-utr')).toBeNull();
+  });
+
+  it('saves the bill as due (paidAmount 0, no UTR) and opens the QR dialog in QR mode', () => {
+    const { component, fixture, create, toast } = startUpi();
+    settle(); component.submit();
+    fixture.detectChanges();
+    expect(create.mock.calls[0][0]).toMatchObject({ paymentMethod: 'Upi', accountId: 'bank-qr', paidAmount: 0, utr: null });
+    expect(component.qrSale()?.invoice.invoiceNo).toBe('INV-1');
+    expect(toast.show).toHaveBeenCalledWith('INV-1 saved · waiting for the UPI payment.');
+    expect(fixture.nativeElement.querySelector('app-upi-qr-dialog')).not.toBeNull();
+  });
+
+  it('manual mode shows the UTR field, hides the QR note and sends the UTR with the paid amount', () => {
+    const { component, fixture, el, create } = startUpi();
+    component.setUpiMode('manual');
+    fixture.detectChanges();
+    expect(testId(el, 'pos-utr')).not.toBeNull();
+    expect(testId(el, 'upi-qr-note')).toBeNull();
+    component.form.patchValue({ paidAmount: 10, utr: ' 123456789012 ' });
+    settle(); component.submit();
+    expect(create.mock.calls[0][0]).toMatchObject({ paymentMethod: 'Upi', paidAmount: 10, utr: '123456789012' });
+    expect(component.qrSale()).toBeNull();
+  });
+
+  it('hides the QR choice without Sales.Receive and records the UPI payment with its UTR', () => {
+    const { component, el } = startUpi({ permissions: [] });
+    expect(component.canUseQr()).toBe(false);
+    expect(component.isUpiQr()).toBe(false);
+    expect(testId(el, 'upi-mode-qr')).toBeNull();
+    expect(testId(el, 'pos-utr')).not.toBeNull();
+  });
+
+  it('hides the QR choice when the account has no VPA and shows the hint', () => {
+    const { component, fixture, el } = startUpi({ accounts: [CASH, BANK_PLAIN] });
+    expect(component.form.controls.accountId.value).toBe('bank-plain');
+    expect(component.canUseQr()).toBe(false);
+    expect(testId(el, 'upi-mode-qr')).toBeNull();
+    expect(testId(el, 'no-vpa-hint')).not.toBeNull();
+    expect(testId(el, 'pos-utr')).not.toBeNull();
+  });
+
+  const openQr = () => {
+    const t = startUpi();
+    settle(); t.component.submit();
+    t.fixture.detectChanges();
+    const stub = t.fixture.debugElement.query((d) => d.name === 'app-upi-qr-dialog').componentInstance as StubQrDialog;
+    return { ...t, stub };
+  };
+
+  it('a confirmed payment opens the sale and prints (UPI-D25)', () => {
+    const { component, stub, navigate, toast } = openQr();
+    stub.confirmed.emit({ id: 'inv-1', invoiceNo: 'INV-1', dueAmount: 0 } as SalesInvoiceDetail);
+    expect(component.qrSale()).toBeNull();
+    expect(navigate).toHaveBeenCalledWith(['/sales', 'inv-1'], { state: { print: true } });
+    expect(toast.show).toHaveBeenLastCalledWith('INV-1 paid by UPI · stock updated.');
+  });
+
+  it('closing the dialog without a payment keeps the sale due and does not print', () => {
+    const { component, stub, navigate, toast } = openQr();
+    stub.closed.emit(false);
+    expect(component.qrSale()).toBeNull();
+    expect(toast.show).toHaveBeenLastCalledWith('INV-1 saved as due. Receive the UPI payment from the sale when the customer pays.');
+    expect(navigate).toHaveBeenCalledWith(['/sales', 'inv-1'], undefined);
+  });
+
+  it('a stale close (another cashier confirmed) follows the confirmed path, not the due message', () => {
+    const { stub, navigate, toast } = openQr();
+    stub.closed.emit(true);
+    expect(navigate).toHaveBeenCalledWith(['/sales', 'inv-1'], { state: { print: true } });
+    expect(toast.show).toHaveBeenLastCalledWith('INV-1 was already paid by UPI (confirmed on another device).');
+    expect(toast.show).not.toHaveBeenCalledWith(expect.stringContaining('saved as due'));
   });
 });

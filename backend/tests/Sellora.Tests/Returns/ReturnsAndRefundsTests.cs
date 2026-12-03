@@ -245,13 +245,14 @@ public class ReturnsAndRefundsTests
         await Fails(() => f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(0m, PaymentMethod.Cash, 1050m), f.UserId), "Amount");
         await Fails(() => f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(100m, PaymentMethod.Cash, 999m), f.UserId), "ExpectedRefundable");
 
-        var after = await f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(300m, PaymentMethod.Upi, 1050m), f.UserId);
+        var bank = await f.Accounts.CreateAsync(new CreateAccountInput("SBI", FinancialAccountKind.Bank, null, 5000m, D), f.UserId); // UPI-D27: a UPI refund names a Bank account
+        var after = await f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(300m, PaymentMethod.Upi, 1050m, bank.Id), f.UserId);
         Assert.Equal(750m, after!.PaidAmount);
         Assert.Equal(750m, after.RefundableAmount);
 
-        var last = await f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(750m, PaymentMethod.Upi, 750m), f.UserId);
+        var last = await f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(750m, PaymentMethod.Upi, 750m, bank.Id), f.UserId);
         Assert.Equal(0m, last!.PaidAmount);
-        await Fails(() => f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(1m, PaymentMethod.Upi, 0m), f.UserId), "Amount");
+        await Fails(() => f.Sales.AddRefundAsync(sale.Id, new AddSaleRefundInput(1m, PaymentMethod.Upi, 0m, bank.Id), f.UserId), "Amount");
         Assert.Null(await f.Sales.AddRefundAsync(Guid.NewGuid(), new AddSaleRefundInput(1m, PaymentMethod.Cash, 1m), f.UserId));
     }
 

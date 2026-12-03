@@ -118,3 +118,22 @@ export const upiQrAccounts = <T extends UpiAccountLike>(options: T[]): T[] => op
 export function defaultUpiAccountId(options: UpiAccountLike[]): string {
   return (upiQrAccounts(options)[0] ?? upiAccounts(options)[0])?.id ?? '';
 }
+
+// ---- Refunds (UPI-D27) -------------------------------------------------------------------------------------------
+
+/** Accounts a refund can be paid from: a UPI refund goes through a Bank account only, like a UPI payment (UPI-D14). */
+export const refundAccounts = <T extends UpiAccountLike>(method: string, options: T[]): T[] => (method === 'Upi' ? upiAccounts(options) : options);
+
+/** Preselected refund account: the best Bank account for UPI, otherwise the caller's usual default for the method. */
+export const defaultRefundAccountId = (method: string, options: UpiAccountLike[], fallback: (method: string) => string): string =>
+  method === 'Upi' ? defaultUpiAccountId(options) : fallback(method);
+
+/** First server message for a field (case-insensitive key, also `Refund.AccountId` style), or undefined. */
+export const serverFieldError = (errors: Record<string, string[]> | undefined, field: string): string | undefined =>
+  Object.entries(errors ?? {}).find(([k]) => {
+    const key = k.toLowerCase();
+    const f = field.toLowerCase();
+    return key === f || key.endsWith('.' + f);
+  })?.[1]?.[0];
+
+export const UPI_REFUND_ACCOUNT_MESSAGE = 'Choose the bank account the UPI refund is paid from.';

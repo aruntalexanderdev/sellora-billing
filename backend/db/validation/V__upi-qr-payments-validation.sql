@@ -1,4 +1,4 @@
--- sellora:description UPI QR payments U1-U6 (VPA on Bank only, UTR claims, attempt/payment consistency)
+-- sellora:description UPI QR payments U1-U7 (VPA on Bank only, UTR claims, attempt/payment consistency)
 -- sellora:on-violation warn
 -- Applied by Sellora.DbMigrator on every deploy (docs/features/db-release-automation.md); can still be run by hand with psql.
 -- docs/features/upi-qr-payments.md, "Database design". Read-only; EVERY query must return no rows.
@@ -55,3 +55,8 @@ SELECT 'U6', u."SalesInvoiceId", 1
 FROM "UpiPaymentAttempts" u
 JOIN "SalesPayments" p ON p."Id" = u."ConfirmedSalesPaymentId"
 WHERE p."SalesInvoiceId" <> u."SalesInvoiceId";
+
+-- U7 a claim released without its reversal entry, or the other way round (also enforced by CK_PaymentReferenceClaims_Released).
+SELECT 'U7' AS chk, c."CompanyId", c."Id" AS "ClaimId", c."SalesPaymentId"
+FROM "PaymentReferenceClaims" c
+WHERE (c."ReleasedAt" IS NULL) <> (c."ReleasedBySalesPaymentId" IS NULL);

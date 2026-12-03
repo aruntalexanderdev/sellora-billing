@@ -296,7 +296,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         if (invoice is null) return null;
 
         BranchRules.EnsureCanAccessDocument(db, invoice.BranchId);
-        await FinancialAccountRules.EnsureUsableAsync(db, input.AccountId, invoice.BranchId, ct);
+        await FinancialAccountRules.EnsureRefundAccountAsync(db, input.PaymentMethod, input.AccountId, invoice.BranchId, ct);
         if (input.SalesReturnId is { } returnId
             && !await db.SalesReturns.AnyAsync(r => r.Id == returnId && r.SalesInvoiceId == invoice.Id, ct))
         {
@@ -584,7 +584,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
 
         if (input.Refund is { } refund)
         {
-            await FinancialAccountRules.EnsureUsableAsync(db, refund.AccountId, invoice.BranchId, ct);
+            await FinancialAccountRules.EnsureRefundAccountAsync(db, refund.PaymentMethod, refund.AccountId, invoice.BranchId, ct);
             var refundReference = PaymentReferences.NormalizeRefundReference(refund.Reference);
             ValidateRefund(invoice, refund.Amount, null);
             await RecordEntryAsync(invoice, PaymentEntryKind.Refund, refund.Amount, refund.PaymentMethod, input.ReturnDate,

@@ -62,6 +62,26 @@ internal static class FinancialAccountRules
         return account;
     }
 
+    /// <summary>UPI-D27: a refund paid by UPI leaves from a usable Bank account (400 <c>AccountId</c> when none is named or it is not a Bank);
+    /// other methods keep the plain usable-account check.</summary>
+    public static async Task EnsureRefundAccountAsync(SelloraDbContext db, PaymentMethod method, Guid? accountId, Guid? branchId, CancellationToken ct)
+    {
+        if (method == PaymentMethod.Upi)
+        {
+            if (accountId is null)
+            {
+                throw new DomainValidationException("AccountId", "Select the bank account the UPI refund is paid from.");
+            }
+            var account = await LoadUsableAsync(db, accountId.Value, branchId, ct);
+            if (account.Kind != FinancialAccountKind.Bank)
+            {
+                throw new DomainValidationException("AccountId", $"{account.Name} is not a bank account; UPI refunds are paid from a bank account.");
+            }
+            return;
+        }
+        await EnsureUsableAsync(db, accountId, branchId, ct);
+    }
+
     /// <summary>FI-D22/FI-D59: company-level (shared) accounts are paid from or into only by members whose membership covers every branch.</summary>
     public static bool CanUseCompanyLevelAccounts(SelloraDbContext db) => db.BranchContext.AllowedBranchIds is null;
 

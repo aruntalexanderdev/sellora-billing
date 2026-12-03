@@ -323,6 +323,9 @@ public class PaymentReferenceClaimConfiguration : IEntityTypeConfiguration<Payme
         builder.Property(c => c.PaymentMethod).HasConversion<string>().HasMaxLength(20);
         builder.Property(c => c.Reference).HasMaxLength(50).IsRequired();
 
+        // UPI-D28: a claim is released together with the reversal entry that released it, never half.
+        builder.ToTable(t => t.HasCheckConstraint("CK_PaymentReferenceClaims_Released", "(\"ReleasedAt\" IS NULL) = (\"ReleasedBySalesPaymentId\" IS NULL)"));
+
         // UPI-D3/D13: one active claim per (company, method, reference); a released claim frees the reference.
         builder.HasIndex(c => new { c.CompanyId, c.PaymentMethod, c.Reference }, "IX_PaymentReferenceClaims_Active")
             .IsUnique().HasFilter("\"ReleasedAt\" IS NULL");

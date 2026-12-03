@@ -301,6 +301,6 @@
     [amount]="s.invoice.dueAmount"
     [expectedDue]="s.invoice.dueAmount"
     (confirmed)="onQrConfirmed($event)"
-    (closed)="onQrClosed()"
+    (closed)="onQrClosed($event)"
   />
 }

@@ -20,7 +20,7 @@ import { loadErrorText, problemText } from '../../../shared/scope/problem-text';
 import { toProblem } from '../../../core/http/api-errors';
 import { accountOptionLabel, CashBankService, defaultAccountId, shortfallMessage } from '../../accounts/cash-bank/cash-bank.service';
 import type { AccountOption } from '../../accounts/cash-bank/cash-bank.models';
-import { MAX_DECIMALS_MESSAGE, UTR_MESSAGE, defaultUpiAccountId, maxTwoDecimalsValidator, normalizeUtr, upiAccounts, utrValidator } from '../../../shared/upi/upi-rules';
+import { MAX_DECIMALS_MESSAGE, UTR_MESSAGE, UPI_REFUND_ACCOUNT_MESSAGE, defaultRefundAccountId, defaultUpiAccountId, maxTwoDecimalsValidator, normalizeUtr, refundAccounts, serverFieldError, upiAccounts, utrValidator } from '../../../shared/upi/upi-rules';
 import { UpiQrDialog } from '../upi-qr-dialog/upi-qr-dialog';
 
 
@@ -189,6 +189,23 @@ export class SalesDetail implements OnInit {
     reference: ['', Validators.maxLength(50)],
   });
 
+  private readonly refundMethod = toSignal(this.refundForm.controls.paymentMethod.valueChanges, { initialValue: this.refundForm.controls.paymentMethod.value });
+  readonly isUpiRefund = computed(() => this.refundMethod() === 'Upi');
+  /** UPI-D27: a UPI refund goes through a Bank account (no cash accounts, no "Not tracked"). */
+  readonly refundAccountOptions = computed(() => refundAccounts(this.refundMethod(), this.accountOptions()));
+  readonly upiRefundAccountMessage = UPI_REFUND_ACCOUNT_MESSAGE;
+
+  private defaultRefundAccount(method: PaymentMethod): string {
+    return defaultRefundAccountId(method, this.accountOptions(), (m) => defaultAccountId(this.accountOptions(), m as PaymentMethod));
+  }
+
+  /** The account is mandatory only for a UPI refund. */
+  private syncRefundRules(method: PaymentMethod): void {
+    const account = this.refundForm.controls.accountId;
+    account.setValidators(method === 'Upi' ? [Validators.required] : []);
+    account.updateValueAndValidity({ emitEvent: false });
+  }
+
   readonly reversing = signal<SalesPayment | null>(null);
   readonly reverseSaving = signal(false);
   readonly reverseError = signal<string | null>(null);
@@ -211,8 +228,9 @@ export class SalesDetail implements OnInit {
     // Money goes back the way it came in, so start from the invoice's last payment method.
     this.refundForm.reset({
       amount: this.invoice()!.refundableAmount, paymentMethod: this.invoice()!.paymentMethod,
-      accountId: defaultAccountId(this.accountOptions(), this.invoice()!.paymentMethod), reason: '', salesReturnId: '', reference: '',
+      accountId: this.defaultRefundAccount(this.invoice()!.paymentMethod), reason: '', salesReturnId: '', reference: '',
     });
+    this.syncRefundRules(this.invoice()!.paymentMethod);
     this.refunding.set(true);
   }
 
@@ -220,6 +238,7 @@ export class SalesDetail implements OnInit {
     if (this.refundSaving()) return;
     this.refundError.set(null);
     this.refundForm.controls.amount.updateValueAndValidity();
+    this.refundForm.controls.accountId.updateValueAndValidity();
     if (this.refundForm.invalid) {
       this.refundForm.markAllAsTouched();
       return;
@@ -243,6 +262,12 @@ export class SalesDetail implements OnInit {
         },
         error: (err) => {
           this.refundSaving.set(false);
+          const accountError = serverFieldError(toProblem(err)?.errors, 'accountId');
+          if (accountError) {
+            this.refundForm.controls.accountId.setErrors({ server: accountError });
+            this.refundForm.controls.accountId.markAsTouched();
+            return;
+          }
           this.refundError.set(problemText(err, 'Could not record this refund.'));
         },
       });
@@ -281,9 +306,10 @@ export class SalesDetail implements OnInit {
     if (this.auth.hasPermission('Masters.View')) {
       this.injector.get(SettingsService).get().subscribe({ next: (s) => this.seller.set(s), error: () => undefined });
     }
-    this.refundForm.controls.paymentMethod.valueChanges.subscribe((m) =>
-      this.refundForm.patchValue({ accountId: defaultAccountId(this.accountOptions(), m) }),
-    );
+    this.refundForm.controls.paymentMethod.valueChanges.subscribe((m) => {
+      this.refundForm.patchValue({ accountId: this.defaultRefundAccount(m) });
+      this.syncRefundRules(m);
+    });
     this.payForm.controls.paymentMethod.valueChanges.subscribe((m) => {
       this.payForm.patchValue({ accountId: this.defaultPayAccount(this.accountOptions(), m) });
       this.syncUpiRules(m);

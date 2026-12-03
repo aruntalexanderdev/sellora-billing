@@ -22,6 +22,8 @@ public class UpiPaymentService(SelloraDbContext db, TimeProvider? clock = null) 
         await using var tx = await StockLocks.BeginAsync(db, ct);
         if (await Idempotency.FindAsync(db, userId, Idempotency.UpiAttempt, input.IdempotencyKey, ct) is { } existingId)
         {
+            // A replay is answered only while the sale is still visible to the caller's branches (otherwise 404, like a first call).
+            if (!await db.SalesInvoices.AnyAsync(i => i.Id == salesInvoiceId, ct)) return null;
             return await db.UpiPaymentAttempts.SingleOrDefaultAsync(a => a.Id == existingId && a.SalesInvoiceId == salesInvoiceId, ct)
                 ?? throw new DomainValidationException("IdempotencyKey", "This Idempotency-Key was already used for another sale. Use a new key.");
         }
@@ -104,8 +106,8 @@ public class UpiPaymentService(SelloraDbContext db, TimeProvider? clock = null) 
             {
                 throw new DomainValidationException("IdempotencyKey", "This Idempotency-Key was already used to confirm a different QR. Use a new key.");
             }
-            return await db.SalesInvoices.SingleOrDefaultAsync(i => i.Id == salesInvoiceId, ct)
-                ?? throw new DomainValidationException("IdempotencyKey", "This request was already processed, but its result is no longer visible with your current branch access.");
+            // Not visible any more (branch access lost) -> null -> 404, like a first call.
+            return await db.SalesInvoices.SingleOrDefaultAsync(i => i.Id == salesInvoiceId, ct);
         }
 
         var invoice = await SalesPaymentLedger.LockInvoiceAsync(db, salesInvoiceId, ct);

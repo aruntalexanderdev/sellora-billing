@@ -77,7 +77,7 @@ internal static partial class PaymentReferences
     {
         var claim = await db.PaymentReferenceClaims.SingleOrDefaultAsync(c => c.SalesPaymentId == payment.Id && c.ReleasedAt == null, ct);
         if (claim is null) return;
-        claim.ReleasedAt = DateTimeOffset.UtcNow;
+        claim.ReleasedAt = reversal.CreatedAt; // same instant as the reversal entry (UPI-D28: both set, or neither)
         claim.ReleasedBySalesPaymentId = reversal.Id;
     }
 

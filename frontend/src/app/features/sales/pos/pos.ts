@@ -440,13 +440,19 @@ export class Pos implements OnInit, HasUnsavedChanges {
     this.router.navigate(['/sales', updated.id], { state: { print: true, ...(sale && sale.warnings.length > 0 ? { warnings: sale.warnings } : {}) } });
   }
 
-  /** The QR was closed without a payment: the invoice stays due and visible (AC11). */
-  onQrClosed(): void {
+  /**
+   * The QR dialog closed without confirming here. `stale` means the server state changed behind it, i.e. another
+   * cashier confirmed the attempt: the sale is paid, so follow the confirmed path (UPI-D25). Otherwise the invoice
+   * stays due and visible (AC11).
+   */
+  onQrClosed(stale = false): void {
     const sale = this.qrSale();
     this.qrSale.set(null);
     if (!sale) return;
-    this.toast.show(`${sale.invoice.invoiceNo} saved as due. Receive the UPI payment from the sale when the customer pays.`);
-    this.router.navigate(['/sales', sale.invoice.id], sale.warnings.length > 0 ? { state: { warnings: sale.warnings } } : undefined);
+    const state = { ...(stale ? { print: true } : {}), ...(sale.warnings.length > 0 ? { warnings: sale.warnings } : {}) };
+    if (stale) this.toast.show(`${sale.invoice.invoiceNo} was already paid by UPI (confirmed on another device).`);
+    else this.toast.show(`${sale.invoice.invoiceNo} saved as due. Receive the UPI payment from the sale when the customer pays.`);
+    this.router.navigate(['/sales', sale.invoice.id], Object.keys(state).length > 0 ? { state } : undefined);
   }
 
   hasUnsavedChanges(): boolean {

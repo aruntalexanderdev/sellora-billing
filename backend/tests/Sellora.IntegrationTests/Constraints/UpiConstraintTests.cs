@@ -200,6 +200,48 @@ public class UpiConstraintTests(PostgresFixture postgres)
         await AssertCheckAsync(s.Database, $"""UPDATE "FinancialAccounts" SET "Kind" = 'Cash' WHERE "Id" = '{s.Bank}'""", "CK_FinancialAccounts_Upi");
     }
 
+    // ---- CK_PaymentReferenceClaims_Released (UPI-D28) ------------------------------------------------------------------
+
+    private static string RawClaim(int id, int paymentId, string reference, string? releasedAt, string? releasedBy) => $"""
+        INSERT INTO "PaymentReferenceClaims" ("Id", "CompanyId", "PaymentMethod", "Reference", "SalesPaymentId", "ReleasedAt", "ReleasedBySalesPaymentId", "CreatedAt")
+        VALUES ('{G(id)}', '{DefaultCompany}', 'Upi', '{reference}', '{G(paymentId)}', {releasedAt ?? "NULL"}, {Q(releasedBy)}, now());
+        """;
+
+    [Theory]
+    [InlineData(true, false)]    // released without the reversal entry
+    [InlineData(false, true)]    // a reversal entry without the release time
+    public async Task Insert_ClaimReleasedHalf_RejectedByReleasedCheck(bool withReleasedAt, bool withReleasedBy)
+    {
+        var s = await SeedAsync();
+        await using var _ = s.Database;
+        await ExecuteAsync(s.Database, Payment(s, 1, "Upi", "Payment", "111111111111"));
+        await ExecuteAsync(s.Database, Payment(s, 2, "Upi", "Reversal", "x", reverses: G(1)));
+
+        await AssertCheckAsync(s.Database, RawClaim(50, 1, "111111111111", withReleasedAt ? "now()" : null, withReleasedBy ? G(2) : null), "CK_PaymentReferenceClaims_Released");
+    }
+
+    [Fact]
+    public async Task Insert_ClaimsWithBothOrNeitherReleaseColumn_Accepted()
+    {
+        var s = await SeedAsync();
+        await using var _ = s.Database;
+        await ExecuteAsync(s.Database, Payment(s, 1, "Upi", "Payment", "111111111111"));
+        await ExecuteAsync(s.Database, Payment(s, 2, "Upi", "Reversal", "x", reverses: G(1)));
+        await ExecuteAsync(s.Database, Payment(s, 3, "Upi", "Payment", "222222222222"));
+
+        await ExecuteAsync(s.Database, RawClaim(50, 1, "111111111111", "now()", G(2)));   // released with its reversal
+        await ExecuteAsync(s.Database, RawClaim(51, 3, "222222222222", null, null));     // active
+    }
+
+    [Fact]
+    public async Task Update_ReleasingAClaimHalf_RejectedByReleasedCheck()
+    {
+        var s = await SeedAsync();
+        await using var _ = s.Database;
+
+        await AssertCheckAsync(s.Database, """UPDATE "PaymentReferenceClaims" SET "ReleasedAt" = now()""", "CK_PaymentReferenceClaims_Released");
+    }
+
     // ---- unique indexes ------------------------------------------------------------------------------------------------
 
     /// <summary>The active-claim index name; under PostgreSQL's 63-byte identifier limit, so a violation reports it unchanged.</summary>

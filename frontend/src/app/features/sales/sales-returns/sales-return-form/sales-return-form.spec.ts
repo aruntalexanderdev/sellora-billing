@@ -5,6 +5,9 @@ import { SalesReturnForm } from './sales-return-form';
 import { SalesService } from '../../sales.service';
 import { CashBankService } from '../../../accounts/cash-bank/cash-bank.service';
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
+import type { AccountOption } from '../../../accounts/cash-bank/cash-bank.models';
+import { HttpErrorResponse } from '@angular/common/http';
+import { throwError } from 'rxjs';
 import type { SalesInvoiceDetail, SalesInvoiceLine, SaleReturnUnit } from '../../sales.models';
 
 const ru = (id: string, code: string, factor: number, maxQty: number, isLineUnit = false, decimalPlaces = 0): SaleReturnUnit => ({
@@ -20,10 +23,10 @@ const LINE: SalesInvoiceLine = {
   returnUnits: [ru('pu-pc', 'pc', 1, 26), ru('pu-box', 'box', 10, 2, true)],
 };
 
-function setup(line: SalesInvoiceLine = LINE) {
-  const createReturn = vi.fn(() => of({ id: 'r1', returnNo: 'SR-1' }));
+function setup(line: SalesInvoiceLine = LINE, accounts: AccountOption[] = [], paymentMethod = 'Cash') {
+  const createReturn = vi.fn<(...a: unknown[]) => unknown>(() => of({ id: 'r1', returnNo: 'SR-1' }));
   const invoice = {
-    id: 'inv', invoiceNo: 'INV-1', customerName: 'Walk-in', invoiceDate: '2026-11-01', paymentMethod: 'Cash', paidAmount: 270,
+    id: 'inv', invoiceNo: 'INV-1', customerName: 'Walk-in', invoiceDate: '2026-11-01', paymentMethod, paidAmount: 270,
     netTotal: 270, lines: [line],
   } as unknown as SalesInvoiceDetail;
   TestBed.configureTestingModule({
@@ -32,7 +35,7 @@ function setup(line: SalesInvoiceLine = LINE) {
       provideRouter([]),
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'inv' }) } } },
       { provide: SalesService, useValue: { get: () => of(invoice), createReturn } },
-      { provide: CashBankService, useValue: { options: () => of([]) } },
+      { provide: CashBankService, useValue: { options: () => of(accounts) } },
       { provide: ToastService, useValue: { show: vi.fn() } },
     ],
   });
@@ -125,5 +128,72 @@ describe('SalesReturnForm tax estimate (TP-4)', () => {
     c.setUnit('l1', 'pu-pc');
     c.setQty('l1', '15');
     expect(c.estimateFor(legacy)).toEqual({ taxable: 135, tax: 24.3 });
+  });
+});
+
+describe('SalesReturnForm UPI refund (UPI-D27)', () => {
+  const ACCOUNTS: AccountOption[] = [
+    { id: 'cash', name: 'Till', kind: 'Cash' },
+    { id: 'bank', name: 'SBI', kind: 'Bank', hasUpiVpa: false },
+    { id: 'bank-qr', name: 'HDFC', kind: 'Bank', hasUpiVpa: true },
+  ];
+  const ids = (c: SalesReturnForm) => c.refundAccountOptions().map((a) => a.id);
+  const startRefund = (method: string) => {
+    const t = setup(LINE, ACCOUNTS, method);
+    t.c.setQty('l1', '1');
+    t.c.toggleRefund(true);
+    t.fixture.detectChanges();
+    return t;
+  };
+
+  it('offers Bank accounts only for UPI, no "Not tracked", and preselects the VPA account', () => {
+    const { c, fixture } = startRefund('Upi');
+    expect(c.isUpiRefund()).toBe(true);
+    expect(ids(c)).toEqual(['bank', 'bank-qr']);
+    expect(c.refundForm.controls.accountId.value).toBe('bank-qr');
+    const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('[data-testid="return-refund-account"]')!;
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(['bank', 'bank-qr']);
+  });
+
+  it('offers every account (and "Not tracked") for other methods', () => {
+    const { c, fixture } = startRefund('Cash');
+    expect(ids(c)).toEqual(['cash', 'bank', 'bank-qr']);
+    const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('[data-testid="return-refund-account"]')!;
+    expect(select.options[0].value).toBe('');
+    expect(c.refundForm.controls.accountId.valid).toBe(true);
+  });
+
+  it('requires an account for UPI and does not submit without one', () => {
+    const { c, fixture, createReturn } = startRefund('Upi');
+    c.refundForm.controls.accountId.setValue('');
+    expect(c.refundForm.controls.accountId.errors).toEqual({ required: true });
+    c.submit();
+    fixture.detectChanges();
+    expect(createReturn).not.toHaveBeenCalled();
+    expect(c.error()).toBe(c.upiRefundAccountMessage);
+  });
+
+  it('switching the method between UPI and Cash moves the options and the requirement', () => {
+    const { c } = startRefund('Cash');
+    c.refundForm.controls.paymentMethod.setValue('Upi');
+    expect(ids(c)).toEqual(['bank', 'bank-qr']);
+    expect(c.refundForm.controls.accountId.hasError('required')).toBe(false);
+    expect(c.refundForm.controls.accountId.value).toBe('bank-qr');
+    c.refundForm.controls.accountId.setValue('');
+    expect(c.refundForm.controls.accountId.hasError('required')).toBe(true);
+    c.refundForm.controls.paymentMethod.setValue('Cash');
+    expect(c.refundForm.controls.accountId.hasError('required')).toBe(false);
+  });
+
+  it('sends the chosen Bank account and maps a server AccountId error onto the field', () => {
+    const { c, fixture, createReturn } = startRefund('Upi');
+    c.submit();
+    expect(createReturn.mock.calls[0][0]).toMatchObject({ refund: { paymentMethod: 'Upi', accountId: 'bank-qr' } });
+
+    createReturn.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400, error: { title: 'Validation', errors: { AccountId: ['A UPI refund must use a bank account.'] } } })));
+    c.submit();
+    fixture.detectChanges();
+    expect(c.refundForm.controls.accountId.errors).toEqual({ server: 'A UPI refund must use a bank account.' });
+    expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="return-refund-account-error"]')?.textContent).toContain('A UPI refund must use a bank account.');
   });
 });

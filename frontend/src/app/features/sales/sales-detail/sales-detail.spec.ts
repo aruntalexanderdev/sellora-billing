@@ -5,6 +5,8 @@ import { Observable, of, throwError } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { provideScopeStubs } from '../../../shared/scope/scope-testing';
 import { SalesService } from '../sales.service';
+import { CashBankService } from '../../accounts/cash-bank/cash-bank.service';
+import type { AccountOption } from '../../accounts/cash-bank/cash-bank.models';
 import { SettingsService } from '../../masters/settings/settings.service';
 import type { SalesInvoiceDetail as Detail } from '../sales.models';
 import { SalesDetail } from './sales-detail';
@@ -156,5 +158,69 @@ describe('SalesDetail tax invoice (TP-4)', () => {
   it('notes "incl. tax" on the rate of an inclusive line', () => {
     const { el } = setup(of(taxed({ lines: [tline('a', { priceIncludesTax: true }), tline('b')] })));
     expect(texts(el, '[data-testid="incl-tax"]')).toEqual(['incl. tax']);
+  });
+});
+
+describe('SalesDetail UPI refund (UPI-D27)', () => {
+  const ACCOUNTS: AccountOption[] = [
+    { id: 'cash', name: 'Till', kind: 'Cash' },
+    { id: 'bank', name: 'SBI', kind: 'Bank', hasUpiVpa: false },
+    { id: 'bank-qr', name: 'HDFC', kind: 'Bank', hasUpiVpa: true },
+  ];
+  const sale = invoice({ paymentMethod: 'Upi', refundableAmount: 40, paidAmount: 100 });
+
+  function refundSetup(addRefund: (...a: unknown[]) => unknown = () => of(sale)) {
+    const add = vi.fn(addRefund);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        ...provideScopeStubs(),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 's1' }), queryParamMap: convertToParamMap({}) } } },
+        { provide: SalesService, useValue: { get: () => of(sale), addRefund: add } },
+        { provide: CashBankService, useValue: { options: () => of(ACCOUNTS) } },
+        { provide: AuthService, useValue: { hasPermission: (c: string) => c === 'Sales.Refund' } },
+        { provide: SettingsService, useValue: { get: () => of(undefined) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(SalesDetail);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    c.openRefund();
+    fixture.detectChanges();
+    return { fixture, c, add, el: fixture.nativeElement as HTMLElement };
+  }
+  const optionValues = (el: HTMLElement) => Array.from(el.querySelector<HTMLSelectElement>('[data-testid="refund-account"]')!.options).map((o) => o.value);
+
+  it('shows Bank accounts only (no "Not tracked") when the refund method is UPI and preselects the VPA account', () => {
+    const { c, el } = refundSetup();
+    expect(c.refundForm.controls.paymentMethod.value).toBe('Upi');
+    expect(c.refundForm.controls.accountId.value).toBe('bank-qr');
+    expect(optionValues(el)).toEqual(['bank', 'bank-qr']);
+  });
+
+  it('shows every account for a non-UPI method', () => {
+    const { c, fixture, el } = refundSetup();
+    c.refundForm.controls.paymentMethod.setValue('Cash');
+    fixture.detectChanges();
+    expect(optionValues(el)).toEqual(['', 'cash', 'bank', 'bank-qr']);
+    expect(c.refundForm.controls.accountId.valid).toBe(true);
+  });
+
+  it('requires the account for UPI and blocks the call without one', () => {
+    const { c, fixture, add, el } = refundSetup();
+    c.refundForm.controls.accountId.setValue('');
+    c.submitRefund();
+    fixture.detectChanges();
+    expect(add).not.toHaveBeenCalled();
+    expect(el.querySelector('[data-testid="refund-account-error"]')?.textContent).toContain('Choose the bank account');
+  });
+
+  it('maps a server AccountId error onto the account field', () => {
+    const { c, fixture, el } = refundSetup(() => throwError(() => new HttpErrorResponse({ status: 400, error: { title: 'Validation', errors: { AccountId: ['A UPI refund must use a bank account.'] } } })));
+    c.submitRefund();
+    fixture.detectChanges();
+    expect(c.refundForm.controls.accountId.errors).toEqual({ server: 'A UPI refund must use a bank account.' });
+    expect(el.querySelector('[data-testid="refund-account-error"]')?.textContent).toContain('A UPI refund must use a bank account.');
+    expect(c.refundError()).toBeNull();
   });
 });
