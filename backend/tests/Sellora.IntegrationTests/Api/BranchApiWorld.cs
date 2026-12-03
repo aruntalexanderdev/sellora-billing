@@ -126,9 +126,10 @@ public sealed class BranchApiWorld
     public Task<HttpResponseMessage> ExpenseAsync(Guid? tag = null) =>
         SendAsync(HttpMethod.Post, "/api/v1/expenses", new CreateExpenseRequest(CategoryId, Today, CurrencyId, 10m, PaymentMethod.Cash, null, null, null, tag));
 
-    public async Task<Guid> NewAccountAsync(string name, Guid? branch)
+    /// <summary><paramref name="opening"/>: money already in the account, needed when a test pays out of it (FI-D59 balance check).</summary>
+    public async Task<Guid> NewAccountAsync(string name, Guid? branch, decimal opening = 0m)
     {
-        var response = await SendAsync(HttpMethod.Post, "/api/v1/financial-accounts", new CreateFinancialAccountRequest(name, FinancialAccountKind.Cash, null, 0m, null, branch));
+        var response = await SendAsync(HttpMethod.Post, "/api/v1/financial-accounts", new CreateFinancialAccountRequest(name, FinancialAccountKind.Cash, null, opening, null, branch));
         Check(response, "create account " + name);
         return (await JsonAsync(response)).GetProperty("id").GetGuid();
     }
