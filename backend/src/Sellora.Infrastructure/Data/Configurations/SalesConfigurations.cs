@@ -85,10 +85,20 @@ public class SalesPaymentConfiguration : IEntityTypeConfiguration<SalesPayment>
         builder.Property(p => p.Provider).HasConversion<string>().HasMaxLength(20);
         builder.Property(p => p.UpiVpa).HasMaxLength(255);
         builder.Property(p => p.UpiPayeeName).HasMaxLength(100);
+        builder.Property(p => p.CardLast4).HasMaxLength(4).IsFixedLength();
+        builder.Property(p => p.CardNetwork).HasConversion<string>().HasMaxLength(20);
+        builder.Property(p => p.ReceivedOn).HasColumnType("date");
 
         builder.ToTable(t =>
         {
             t.HasCheckConstraint("CK_SalesPayments_Amount_Positive", "\"Amount\" > 0");
+            // Card and bank transfer payments (CB-D2, CB-D4, CB-D11): reference shape per method; old rows keep NULL.
+            t.HasCheckConstraint("CK_SalesPayments_BankTransferUtr", "\"PaymentMethod\" <> 'BankTransfer' OR \"Kind\" <> 'Payment' OR \"Reference\" IS NULL OR \"Reference\" ~ '^[A-Z0-9]{6,22}$'");
+            t.HasCheckConstraint("CK_SalesPayments_CardReference", "\"PaymentMethod\" <> 'Card' OR \"Kind\" <> 'Payment' OR \"Reference\" IS NULL OR \"Reference\" ~ '^[A-Z0-9]{4,12}$'");
+            t.HasCheckConstraint("CK_SalesPayments_CardDetails", "(\"CardLast4\" IS NULL AND \"CardNetwork\" IS NULL) OR (\"PaymentMethod\" = 'Card' AND \"Kind\" = 'Payment')");
+            t.HasCheckConstraint("CK_SalesPayments_CardLast4", "\"CardLast4\" IS NULL OR \"CardLast4\" ~ '^[0-9]{4}$'");
+            t.HasCheckConstraint("CK_SalesPayments_CardNetwork", "\"CardNetwork\" IS NULL OR \"CardNetwork\" IN ('Visa','Mastercard','RuPay','Amex','Diners','Other')");
+            t.HasCheckConstraint("CK_SalesPayments_ReceivedOn", "\"ReceivedOn\" IS NULL OR (\"PaymentMethod\" = 'BankTransfer' AND \"Kind\" = 'Payment')");
             // UPI payments (not refunds/reversals, UPI-D10) carry a 12-digit UTR. Rows that predate the feature keep a NULL reference (AC20); the validation script checks new ones.
             t.HasCheckConstraint("CK_SalesPayments_UpiUtr", "\"PaymentMethod\" <> 'Upi' OR \"Kind\" <> 'Payment' OR \"Reference\" IS NULL OR \"Reference\" ~ '^[0-9]{12}$'");
             // QR snapshot: VPA and payee together, UPI only.
