@@ -67,10 +67,51 @@ Resolved: Q1 → CB-D5, Q2 → CB-D6, Q3 → CB-D7.
 - Q3: Should the bill print the card details (network, last 4, approval code)? Recommendation: yes, like a card slip summary.
 
 ## Database design
+One additive migration `AddCardBankTransferPaymentDetails` (after `20261203102609_AddPaymentReferenceClaimReleasedCheck`): nullable columns and CHECK constraints only; no backfill (rule 13).
+
+**1. `SalesPayments`** (+3 nullable; `Reference varchar(50)` reused for card approval code/RRN, bank transfer UTR, refund reference): `CardLast4 character(4)`, `CardNetwork varchar(20)` (string enum `CardNetwork { Visa, Mastercard, RuPay, Amex, Diners, Other }`), `ReceivedOn date`. `CK_SalesPayments_UpiUtr` stays; new siblings:
+
+| Name | SQL |
+|---|---|
+| `CK_SalesPayments_BankTransferUtr` | `"PaymentMethod" <> 'BankTransfer' OR "Kind" <> 'Payment' OR "Reference" IS NULL OR "Reference" ~ '^[A-Z0-9]{6,22}$'` |
+| `CK_SalesPayments_CardReference` | `"PaymentMethod" <> 'Card' OR "Kind" <> 'Payment' OR "Reference" IS NULL OR "Reference" ~ '^[A-Z0-9]{4,12}$'` |
+| `CK_SalesPayments_CardDetails` | `("CardLast4" IS NULL AND "CardNetwork" IS NULL) OR ("PaymentMethod" = 'Card' AND "Kind" = 'Payment')` |
+| `CK_SalesPayments_CardLast4` | `"CardLast4" IS NULL OR "CardLast4" ~ '^[0-9]{4}$'` |
+| `CK_SalesPayments_CardNetwork` | `"CardNetwork" IS NULL OR "CardNetwork" IN ('Visa','Mastercard','RuPay','Amex','Diners','Other')` |
+| `CK_SalesPayments_ReceivedOn` | `"ReceivedOn" IS NULL OR ("PaymentMethod" = 'BankTransfer' AND "Kind" = 'Payment')` |
+
+"Received on ≥ invoice date" is checked by the service. No new index (report search is a `LIKE '%…%'`).
+
+**2. `PurchasePayments`** + `Reference varchar(50)` (nullable). `CK_PurchasePayments_Reference`: `"Reference" IS NULL OR ("Kind" = 'Payment' AND "PaymentMethod" IN ('Card','BankTransfer'))`. Not unique.
+
+**3. `PaymentReferenceClaims`**: no change. Bank transfer payments claim with `PaymentMethod = 'BankTransfer'`; `IX_PaymentReferenceClaims_Active` and the method-keyed advisory lock already make UPI and bank transfer UTRs independent (AC7); release on reversal works unchanged (AC6). Card references are never claimed (CB-D6).
+
+**4. `FinancialTransactions`**: no change; sales already copy the reference to `SourceReference`; purchase payments do the same.
+
+**Service notes**: `PaymentExtras` gains card fields and `ReceivedOn`; `Provider = Manual` on every new card/bank transfer payment; `PaymentReferences` gains `NormalizeBankUtr`, `NormalizeCardReference`, `NormalizeCardLast4` (trim + upper-case, reject spaces/hyphens); duplicate message names the method (field stays `Utr`); `LoadUpiAccountAsync` → `LoadBankAccountAsync(method)`; `EnsureRefundAccountAsync` requires a Bank account for Upi, Card and BankTransfer. Money in → no balance check.
+
+**Validation SQL** `backend/db/validation/V__card-bank-transfer-payments-validation.sql` (warn, 0 rows): C1 card/bank transfer payments after deploy without reference or not on a Bank account; C2 bank transfer payment without claim; C3 card details / ReceivedOn on the wrong rows; C4 ReceivedOn before invoice date or after created + 1 day; C5 `SourceReference` ≠ `Reference`; C6 purchase reference on wrong method/kind. Pre-migration: count card/bank transfer rows with a `Reference` not matching the new patterns (expected 0, else the CK fails). Row counts of `SalesPayments`, `PurchasePayments`, `PaymentReferenceClaims`, `FinancialTransactions` unchanged.
+
+**Rollback**: `Down()` drops 7 constraints and 4 columns; after go-live restore the snapshot + previous build (D10). An app-only rollback is safe (old build ignores the new columns; uniqueness pauses).
+
+**Integration tests**: AC12 races (two AddPayments, CreateSale vs AddPayment, index backstop → `Utr`); AC7 cross-method claims; AC6 release and reuse; CK accept/reject matrix and name check; migration Up/Down with existing rows and clean validation.
 
 ## API contract
-| Method | Route | Permission | Request | Response | Errors |
+| Method | Route | Permission | Request (additions) | Response | Errors |
 |---|---|---|---|---|---|
+| POST | /api/v1/sales | Sales.Create | `reference?` (Card), `cardLast4?`, `cardNetwork?`, `receivedOn?`; `utr?` also for BankTransfer | unchanged | paid > 0: 400 `AccountId`, `Reference`, `Utr`, `CardLast4`, `CardNetwork`, `ReceivedOn`, `PaidAmount` (> grand total, > 2 dp) |
+| POST | /api/v1/sales/{id}/payments | Sales.Receive | same | sale detail | same + `Amount`, `ExpectedDue`, `Status` |
+| POST | sale refunds, return refunds | existing | unchanged | unchanged | 400 `AccountId` for Card/BankTransfer without a Bank account |
+| POST | /api/v1/purchases, /purchases/{id}/payments | existing | `reference?` (≤ 50; kept only for Card/BankTransfer) | detail | — |
+| GET | /reports/accounts/sales-payments | Reports.Accounts | search already matches `Reference` | rows + `cardLast4`, `cardNetwork`, `receivedOn` | — |
+| GET | /reports/accounts/purchase-payments | Reports.Accounts | search also matches `Reference` | rows + `reference` | — |
+
+- `utr` = a bank UTR that must be unique (Upi: 12 digits; BankTransfer: 6–22 letters/digits); duplicate error field `Utr`. `reference` = a non-unique reference (card approval/RRN, refund, supplier payment). Fields a method doesn't use are ignored (UPI-D22).
+- `SalesPaymentDto` gains `CardLast4?`, `CardNetwork?`, `ReceivedOn?`; `PurchasePaymentDto` and the payment report row gain what they need.
+- Validation order: (add payment) `Status`, branch → (create) `PaidAmount` dp → `AccountId` → `Reference`/`Utr` → `CardLast4`, `CardNetwork`, `ReceivedOn` (≤ today + 1, ≥ invoice date) → amount checks → claim under advisory lock (`Utr`).
+- Printing (CB-D7): the sale detail's payment table prints `{network} •••• {last4} · Appr {reference}` for card and `UTR {reference}` (+ received on) for bank transfer.
+
+**Risks**: breaking for other clients (card/bank transfer without Bank account and reference → 400; a company with no Bank account can't take card sales — UI explains, release note). Cancelling a sale does not free a bank transfer UTR until its payment is reversed (as UPI).
 
 ## Decisions
 - CB-D1 (owner, 2026-12-03): card payments are captured by hand from the bank's EDC terminal; no terminal integration in v1.
