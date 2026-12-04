@@ -18,8 +18,21 @@ internal static partial class PaymentReferences
     public const string ClaimUniqueIndex = "IX_PaymentReferenceClaims_Active";
     public const int RefundReferenceMaxLength = 50;
 
+    public const string ReferenceField = "Reference";
+    public const string CardLast4Field = "CardLast4";
+    public const string ReceivedOnField = "ReceivedOn";
+
     [GeneratedRegex("^[0-9]{12}$")]
     private static partial Regex UtrPattern();
+
+    [GeneratedRegex("^[A-Z0-9]{6,22}$")]
+    private static partial Regex BankUtrPattern();
+
+    [GeneratedRegex("^[A-Z0-9]{4,12}$")]
+    private static partial Regex CardReferencePattern();
+
+    [GeneratedRegex("^[0-9]{4}$")]
+    private static partial Regex CardLast4Pattern();
 
     /// <summary>Trims and checks a UTR: exactly 12 digits. 400 on <paramref name="field"/> otherwise.</summary>
     public static string NormalizeUtr(string? utr, string field = UtrField)
@@ -34,6 +47,64 @@ internal static partial class PaymentReferences
             throw new DomainValidationException(field, "The UTR must be exactly 12 digits.");
         }
         return value;
+    }
+
+    /// <summary>CB-D4/CB-D11: a bank transfer UTR is 6 to 22 letters or digits, stored upper-case. Trimmed and upper-cased; separators
+    /// (spaces, hyphens) are rejected, never stripped. 400 on <paramref name="field"/> otherwise.</summary>
+    public static string NormalizeBankUtr(string? utr, string field = UtrField)
+    {
+        var value = utr?.Trim().ToUpperInvariant();
+        if (string.IsNullOrEmpty(value))
+        {
+            throw new DomainValidationException(field, "Enter the UTR of the bank transfer.");
+        }
+        if (!BankUtrPattern().IsMatch(value))
+        {
+            throw new DomainValidationException(field, "The UTR must be 6 to 22 letters or digits, without spaces or hyphens.");
+        }
+        return value;
+    }
+
+    /// <summary>CB-D2/CB-D11: a card approval code or RRN is 4 to 12 letters or digits, stored upper-case; separators are rejected.</summary>
+    public static string NormalizeCardReference(string? reference, string field = ReferenceField)
+    {
+        var value = reference?.Trim().ToUpperInvariant();
+        if (string.IsNullOrEmpty(value))
+        {
+            throw new DomainValidationException(field, "Enter the approval code or RRN from the card slip.");
+        }
+        if (!CardReferencePattern().IsMatch(value))
+        {
+            throw new DomainValidationException(field, "The approval code or RRN must be 4 to 12 letters or digits, without spaces or hyphens.");
+        }
+        return value;
+    }
+
+    /// <summary>The optional last 4 digits of a card: exactly 4 digits (never more; the full number is not stored, CB-D2). Null when blank.</summary>
+    public static string? NormalizeCardLast4(string? last4, string field = CardLast4Field)
+    {
+        var value = last4?.Trim();
+        if (string.IsNullOrEmpty(value)) return null;
+        if (!CardLast4Pattern().IsMatch(value))
+        {
+            throw new DomainValidationException(field, "Enter exactly the last 4 digits of the card.");
+        }
+        return value;
+    }
+
+    /// <summary>CB-D10: the optional date a bank transfer reached the account: not after tomorrow (UTC today + 1) and not before the invoice date.</summary>
+    public static DateOnly? NormalizeReceivedOn(DateOnly? receivedOn, DateOnly invoiceDate, string field = ReceivedOnField)
+    {
+        if (receivedOn is null) return null;
+        if (receivedOn.Value > DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1))
+        {
+            throw new DomainValidationException(field, "The received-on date cannot be in the future.");
+        }
+        if (receivedOn.Value < invoiceDate)
+        {
+            throw new DomainValidationException(field, "The received-on date cannot be before the invoice date.");
+        }
+        return receivedOn;
     }
 
     /// <summary>The optional free-text reference of a refund (UPI-D10): trimmed, at most 50 characters, not unique.</summary>
@@ -64,7 +135,7 @@ internal static partial class PaymentReferences
         if (await db.PaymentReferenceClaims.AnyAsync(c => c.PaymentMethod == method && c.Reference == reference && c.ReleasedAt == null, ct)
             || db.PaymentReferenceClaims.Local.Any(c => c.PaymentMethod == method && c.Reference == reference && c.ReleasedAt == null))
         {
-            throw DuplicateUtr();
+            throw DuplicateUtr(method);
         }
         db.PaymentReferenceClaims.Add(new PaymentReferenceClaim
         {
@@ -81,15 +152,18 @@ internal static partial class PaymentReferences
         claim.ReleasedBySalesPaymentId = reversal.Id;
     }
 
-    public static DomainValidationException DuplicateUtr() =>
-        new(UtrField, "This UTR is already used by another UPI payment.");
+    /// <summary>The duplicate message names the method (field stays <c>Utr</c>).</summary>
+    public static DomainValidationException DuplicateUtr(PaymentMethod method = PaymentMethod.Upi) =>
+        new(UtrField, method == PaymentMethod.BankTransfer
+            ? "This UTR is already used by another bank transfer payment."
+            : "This UTR is already used by another UPI payment.");
 
     /// <summary>A unique violation of the active-claim index (a concurrent request won the race the advisory lock should prevent).</summary>
     public static bool IsDuplicateClaim(DbUpdateException ex) =>
         ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: ClaimUniqueIndex };
 
-    /// <summary>SaveChanges that turns a duplicate-UTR unique violation into 400 <c>Utr</c>.</summary>
-    public static async Task SaveAsync(SelloraDbContext db, CancellationToken ct)
+    /// <summary>SaveChanges that turns a duplicate-UTR unique violation into 400 <c>Utr</c> (the message names <paramref name="method"/>).</summary>
+    public static async Task SaveAsync(SelloraDbContext db, CancellationToken ct, PaymentMethod method = PaymentMethod.Upi)
     {
         try
         {
@@ -97,7 +171,7 @@ internal static partial class PaymentReferences
         }
         catch (DbUpdateException ex) when (IsDuplicateClaim(ex))
         {
-            throw DuplicateUtr();
+            throw DuplicateUtr(method);
         }
     }
 

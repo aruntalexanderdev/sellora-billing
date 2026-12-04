@@ -42,18 +42,22 @@ internal static class FinancialAccountRules
         return account;
     }
 
-    /// <summary>UPI-D14: a UPI payment goes into a usable account of kind Bank (400 <c>AccountId</c> otherwise; none given is also refused).
-    /// <paramref name="requireVpa"/>: the QR flow also needs a VPA on the account.</summary>
-    public static async Task<FinancialAccount> LoadUpiAccountAsync(SelloraDbContext db, Guid? accountId, Guid? branchId, bool requireVpa, CancellationToken ct)
+    /// <summary>UPI-D14 / CB-D2 / CB-D4: a UPI, card or bank transfer payment goes into a usable account of kind Bank (400 <c>AccountId</c>
+    /// otherwise; none given is also refused). <paramref name="requireVpa"/>: the UPI QR flow also needs a VPA on the account.</summary>
+    public static async Task<FinancialAccount> LoadBankAccountAsync(
+        SelloraDbContext db, PaymentMethod method, Guid? accountId, Guid? branchId, bool requireVpa, CancellationToken ct)
     {
+        var label = MethodLabel(method);
         if (accountId is null)
         {
-            throw new DomainValidationException("AccountId", "Select the bank account that received the UPI payment.");
+            throw new DomainValidationException("AccountId", method == PaymentMethod.Upi
+                ? "Select the bank account that received the UPI payment."
+                : $"Select the bank account that received the {label} payment.");
         }
         var account = await LoadUsableAsync(db, accountId.Value, branchId, ct);
         if (account.Kind != FinancialAccountKind.Bank)
         {
-            throw new DomainValidationException("AccountId", $"{account.Name} is not a bank account; UPI payments go into a bank account.");
+            throw new DomainValidationException("AccountId", $"{account.Name} is not a bank account; {label} payments go into a bank account.");
         }
         if (requireVpa && account.UpiVpa is null)
         {
@@ -62,20 +66,37 @@ internal static class FinancialAccountRules
         return account;
     }
 
-    /// <summary>UPI-D27: a refund paid by UPI leaves from a usable Bank account (400 <c>AccountId</c> when none is named or it is not a Bank);
-    /// other methods keep the plain usable-account check.</summary>
+    /// <summary>UPI-D14: <see cref="LoadBankAccountAsync"/> for UPI payments.</summary>
+    public static Task<FinancialAccount> LoadUpiAccountAsync(SelloraDbContext db, Guid? accountId, Guid? branchId, bool requireVpa, CancellationToken ct) =>
+        LoadBankAccountAsync(db, PaymentMethod.Upi, accountId, branchId, requireVpa, ct);
+
+    /// <summary>The methods that settle through a bank account and carry proof of payment: UPI, card, bank transfer.</summary>
+    public static bool RequiresBankAccount(PaymentMethod method) =>
+        method is PaymentMethod.Upi or PaymentMethod.Card or PaymentMethod.BankTransfer;
+
+    public static string MethodLabel(PaymentMethod method) => method switch
+    {
+        PaymentMethod.Upi => "UPI",
+        PaymentMethod.Card => "card",
+        PaymentMethod.BankTransfer => "bank transfer",
+        _ => method.ToString(),
+    };
+
+    /// <summary>UPI-D27 / CB: a refund paid by UPI, card or bank transfer leaves from a usable Bank account (400 <c>AccountId</c> when none is
+    /// named or it is not a Bank); other methods keep the plain usable-account check.</summary>
     public static async Task EnsureRefundAccountAsync(SelloraDbContext db, PaymentMethod method, Guid? accountId, Guid? branchId, CancellationToken ct)
     {
-        if (method == PaymentMethod.Upi)
+        if (RequiresBankAccount(method))
         {
+            var label = MethodLabel(method);
             if (accountId is null)
             {
-                throw new DomainValidationException("AccountId", "Select the bank account the UPI refund is paid from.");
+                throw new DomainValidationException("AccountId", $"Select the bank account the {label} refund is paid from.");
             }
             var account = await LoadUsableAsync(db, accountId.Value, branchId, ct);
             if (account.Kind != FinancialAccountKind.Bank)
             {
-                throw new DomainValidationException("AccountId", $"{account.Name} is not a bank account; UPI refunds are paid from a bank account.");
+                throw new DomainValidationException("AccountId", $"{account.Name} is not a bank account; {label} refunds are paid from a bank account.");
             }
             return;
         }

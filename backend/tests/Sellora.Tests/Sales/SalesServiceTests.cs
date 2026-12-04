@@ -484,7 +484,7 @@ public class SalesServiceTests
         Assert.Equal(865m, second.DueAmount);
         Assert.Equal(PaymentMethod.Upi, second.PaymentMethod);
 
-        var last = await f.Service.AddPaymentAsync(sale.Id, new AddSalePaymentInput(865m, PaymentMethod.Card, 865m), f.UserId);
+        var last = await f.Service.AddPaymentAsync(sale.Id, new AddSalePaymentInput(865m, PaymentMethod.Card, 865m, bank.Id, Reference: "A1B2C3"), f.UserId);
         Assert.Equal(PaymentStatus.Paid, last!.PaymentStatus);
         Assert.Equal(0m, last.DueAmount);
 

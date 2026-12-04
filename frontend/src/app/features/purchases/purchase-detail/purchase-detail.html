@@ -218,6 +218,18 @@
             </select>
             <div class="field-hint">Where the money was paid from.</div>
           </div>
+          @if (showPayReference()) {
+            <div>
+              <label class="field-label" for="pay-reference">Reference (optional)</label>
+              <input id="pay-reference" type="text" formControlName="reference" class="field-input" [attr.maxlength]="referenceMax" autocomplete="off" data-testid="pay-reference-input" />
+              <div class="field-hint">For example the card slip number or the UTR of the transfer. Not unique.</div>
+              @if (payForm.controls.reference.errors?.['maxlength']) {
+                <div class="field-error" data-testid="pay-reference-error">The reference must be at most {{ referenceMax }} characters.</div>
+              } @else if (payForm.controls.reference.errors?.['server']) {
+                <div class="field-error" data-testid="pay-reference-error">{{ payForm.controls.reference.errors?.['server'] }}</div>
+              }
+            </div>
+          }
         </div>
 
         @if (afterPayment(); as after) {
@@ -377,6 +389,7 @@
                 <th>Date</th>
                 <th>Entry</th>
                 <th>Method</th>
+                <th>Reference</th>
                 <th class="num">Amount ({{ p.currencyCode }})</th>
                 @if (p.currencyCode !== p.baseCurrencyCode) {
                   <th class="num">Rate</th>
@@ -395,6 +408,7 @@
                     <ui-badge [text]="pay.isReversed ? 'Reversed' : pay.kind" [tone]="pay.isReversed ? 'mute' : pay.kind === 'Payment' ? 'good' : 'warn'" />
                   </td>
                   <td>{{ pay.paymentMethod }}</td>
+                  <td data-testid="pay-reference">{{ pay.reference || '' }}</td>
                   <td class="num">{{ pay.kind === 'Payment' ? '' : '−' }}{{ original(pay.amount) }}</td>
                   @if (p.currencyCode !== p.baseCurrencyCode) {
                     <td class="num">{{ pay.exchangeRateToBase }}</td>

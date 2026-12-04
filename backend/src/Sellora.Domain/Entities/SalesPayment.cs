@@ -47,6 +47,14 @@ public class SalesPayment
     public string? UpiVpa { get; set; }
     public string? UpiPayeeName { get; set; }
 
+    /// <summary>Last 4 digits of the card (card payments only; the full number is never stored, CB-D2).</summary>
+    public string? CardLast4 { get; set; }
+
+    public CardNetwork? CardNetwork { get; set; }
+
+    /// <summary>Date a bank transfer reached the account (bank transfer payments only; information only, CB-D10).</summary>
+    public DateOnly? ReceivedOn { get; set; }
+
     public Guid CreatedByUserId { get; set; }
     public User CreatedByUser { get; set; } = null!;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;

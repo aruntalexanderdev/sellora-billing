@@ -18,7 +18,7 @@ namespace Sellora.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/sales")]
-public partial class SalesController(SelloraDbContext db, ISalesService salesService, IEffectivePermissionService effectivePermissions, ITaxResolver? taxResolver = null, IUpiPaymentService? upiPayments = null) : ControllerBase
+public partial class SalesController(SelloraDbContext db, ISalesService salesService, IEffectivePermissionService effectivePermissions, ITaxResolver? taxResolver = null, IUpiPaymentService? upiPayments = null, TimeProvider? clock = null) : ControllerBase
 {
     private readonly ITaxResolver resolver = taxResolver ?? new TaxResolver(db);
 
@@ -127,7 +127,7 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
         try
         {
             var countryId = await resolver.ResolveDocumentCountryAsync(db.BranchContext.ActiveBranchId, "branchId", ct);
-            return await resolver.ResolveCurrentSalesPercentsAsync(countryId, DateOnly.FromDateTime(DateTime.UtcNow), productIds, ct);
+            return await resolver.ResolveCurrentSalesPercentsAsync(countryId, DateOnly.FromDateTime((clock ?? TimeProvider.System).GetUtcNow().UtcDateTime), productIds, ct);
         }
         catch (DomainValidationException)
         {
@@ -314,7 +314,8 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
             request.CustomerId!.Value, request.InvoiceDate, request.PaymentMethod, request.PaidAmount,
             request.Lines.Select(l => new SaleLineInput(l.ProductId!.Value, l.ProductUnitId!.Value, l.Qty, l.UnitPrice, l.Discount, l.OverridePrice)).ToList(),
             request.AccountId, key, await HasPermissionAsync("Sales.PriceOverride", ct), request.StockLocationId,
-            request.BillDiscountPercent, request.BillDiscountAmount, request.BillCharges, request.ExpectedGrandTotal, request.Utr);
+            request.BillDiscountPercent, request.BillDiscountAmount, request.BillCharges, request.ExpectedGrandTotal, request.Utr,
+            request.Reference, request.CardLast4, request.CardNetwork, request.ReceivedOn);
 
         try
         {
@@ -350,7 +351,8 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
         {
             var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")!);
             var invoice = await salesService.AddPaymentAsync(
-                id, new AddSalePaymentInput(request.Amount, request.PaymentMethod, request.ExpectedDue, request.AccountId, request.Utr), userId, ct);
+                id, new AddSalePaymentInput(request.Amount, request.PaymentMethod, request.ExpectedDue, request.AccountId, request.Utr,
+                    request.Reference, request.CardLast4, request.CardNetwork, request.ReceivedOn), userId, ct);
             if (invoice is null) return NotFound();
 
             return await Get(id, ct);
@@ -496,5 +498,6 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
     internal static SalesPaymentDto ToPaymentDto(SalesPayment pay, HashSet<Guid> reversed) => new(
         pay.Id, pay.Kind, pay.PaymentDate, pay.Amount, pay.PaymentMethod,
         $"{pay.CreatedByUser.FirstName} {pay.CreatedByUser.LastName}", pay.CreatedAt,
-        reversed.Contains(pay.Id), pay.Reason, pay.SalesReturn?.ReturnNo, pay.Reference, pay.Provider, pay.UpiVpa, pay.UpiPayeeName);
+        reversed.Contains(pay.Id), pay.Reason, pay.SalesReturn?.ReturnNo, pay.Reference, pay.Provider, pay.UpiVpa, pay.UpiPayeeName,
+        pay.CardLast4, pay.CardNetwork, pay.ReceivedOn);
 }

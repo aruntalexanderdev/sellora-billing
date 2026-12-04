@@ -19,7 +19,13 @@ import { loadErrorText, problemText } from '../../../shared/scope/problem-text';
 import { toProblem } from '../../../core/http/api-errors';
 import { accountOptionLabel, CashBankService, defaultAccountId, shortfallMessage } from '../../accounts/cash-bank/cash-bank.service';
 import type { AccountOption } from '../../accounts/cash-bank/cash-bank.models';
-import { MAX_DECIMALS_MESSAGE, UTR_MESSAGE, UPI_REFUND_ACCOUNT_MESSAGE, defaultRefundAccountId, defaultUpiAccountId, maxTwoDecimalsValidator, normalizeUtr, refundAccounts, serverFieldError, upiAccounts, utrValidator } from '../../../shared/upi/upi-rules';
+import { MAX_DECIMALS_MESSAGE, UTR_MESSAGE, UPI_REFUND_ACCOUNT_MESSAGE, defaultRefundAccountId, maxTwoDecimalsValidator, normalizeUtr, refundAccounts, serverFieldError, upiAccounts, utrValidator } from '../../../shared/upi/upi-rules';
+import {
+  BANK_REFUND_ACCOUNT_MESSAGE, BANK_UTR_MESSAGE, CARD_LAST4_MESSAGE, CARD_NETWORKS, NO_BANK_ACCOUNT_MESSAGE, UPI_NO_BANK_ACCOUNT_MESSAGE, PAYMENT_REFERENCE_MAX,
+  bankUtrValidator, cardLast4Validator, defaultBankOnlyAccountId, cardReferenceValidator, localToday, isBankOnlyMethod, isCardOrTransfer, normalizeAlnumReference,
+  paymentReferenceText, receivedOnMessage, receivedOnText, receivedOnValidator, referenceErrorMessage, type CardNetwork,
+} from '../../../shared/payments/payment-references';
+import { applyPaymentProblem } from '../../../shared/payments/payment-problem';
 import { UpiQrDialog } from '../upi-qr-dialog/upi-qr-dialog';
 
 
@@ -119,13 +125,32 @@ export class SalesDetail implements OnInit {
     accountId: [''],
     // UPI-D14: every UPI payment needs its 12-digit UTR (required only while the method is Upi, see syncUpiRules).
     utr: ['', utrValidator],
+    // CB-D2 / CB-D8: card approval code / RRN (reference), optional last 4 and network; bank transfer UTR travels in `utr`.
+    reference: ['', cardReferenceValidator],
+    cardLast4: ['', cardLast4Validator],
+    cardNetwork: ['' as CardNetwork | ''],
+    // CB-D10: information only; not in the future, not before the invoice date.
+    receivedOn: ['', receivedOnValidator(() => this.invoice()?.invoiceDate, localToday)],
   });
   private readonly payAmount = toSignal(this.payForm.controls.amount.valueChanges, { initialValue: null as number | null });
   private readonly payMethod = toSignal(this.payForm.controls.paymentMethod.valueChanges, { initialValue: this.payForm.controls.paymentMethod.value });
   private readonly payAccountId = toSignal(this.payForm.controls.accountId.valueChanges, { initialValue: this.payForm.controls.accountId.value });
   readonly isUpiPayment = computed(() => this.payMethod() === 'Upi');
-  /** UPI money lands in a Bank account (UPI-D14), so no cash accounts and no "Not tracked" for UPI. */
-  readonly payAccountOptions = computed(() => (this.isUpiPayment() ? upiAccounts(this.accountOptions()) : this.accountOptions()));
+  readonly isCardPayment = computed(() => this.payMethod() === 'Card');
+  readonly isTransferPayment = computed(() => this.payMethod() === 'BankTransfer');
+  /** UPI, card and bank transfer money lands in a Bank account (UPI-D14, CB-D2, CB-D4): no cash accounts, no "Not tracked". */
+  readonly bankOnlyPayment = computed(() => isBankOnlyMethod(this.payMethod()));
+  readonly payAccountOptions = computed(() => (this.bankOnlyPayment() ? upiAccounts(this.accountOptions()) : this.accountOptions()));
+  /** UPI / card / bank transfer with no Bank account to receive into: explain instead of showing an empty picker. */
+  readonly noBankAccount = computed(() => (this.isUpiPayment() || this.isCardPayment() || this.isTransferPayment()) && this.payAccountOptions().length === 0);
+  readonly payNoBankMessage = computed(() => (this.isUpiPayment() ? UPI_NO_BANK_ACCOUNT_MESSAGE : NO_BANK_ACCOUNT_MESSAGE));
+  readonly cardNetworks = CARD_NETWORKS;
+  readonly cardLast4Message = CARD_LAST4_MESSAGE;
+  readonly bankUtrMessage = BANK_UTR_MESSAGE;
+  readonly referenceMax = PAYMENT_REFERENCE_MAX;
+  readonly referenceError = referenceErrorMessage;
+  readonly receivedOnError = receivedOnMessage;
+  readonly today = localToday();
   /** The QR needs the chosen Bank account to hold a VPA (AC18). */
   readonly selectedPayAccount = computed(() => this.accountOptions().find((a) => a.id === this.payAccountId()) ?? null);
   readonly canShowQr = computed(() => this.isUpiPayment() && this.canReceive() && this.selectedPayAccount()?.hasUpiVpa === true);
@@ -172,18 +197,25 @@ export class SalesDetail implements OnInit {
 
   private readonly refundMethod = toSignal(this.refundForm.controls.paymentMethod.valueChanges, { initialValue: this.refundForm.controls.paymentMethod.value });
   readonly isUpiRefund = computed(() => this.refundMethod() === 'Upi');
-  /** UPI-D27: a UPI refund goes through a Bank account (no cash accounts, no "Not tracked"). */
+  /** UPI-D27 / CB rule 10: a UPI, card or bank transfer refund goes through a Bank account (no cash accounts, no "Not tracked"). */
+  readonly bankOnlyRefund = computed(() => isBankOnlyMethod(this.refundMethod()));
   readonly refundAccountOptions = computed(() => refundAccounts(this.refundMethod(), this.accountOptions()));
   readonly upiRefundAccountMessage = UPI_REFUND_ACCOUNT_MESSAGE;
+  readonly bankRefundAccountMessage = BANK_REFUND_ACCOUNT_MESSAGE;
+  readonly refundAccountMessage = computed(() => (this.isUpiRefund() ? UPI_REFUND_ACCOUNT_MESSAGE : BANK_REFUND_ACCOUNT_MESSAGE));
+  readonly refundHint = computed(() => this.refundMethod() === 'Upi' ? 'The bank account the UPI refund is paid from.' : this.bankOnlyRefund() ? 'The bank account the refund is paid from.' : 'Where the money was paid from.');
+  /** UPI / card / bank transfer refund with no Bank account: explain instead of showing an empty picker. */
+  readonly refundNoBank = computed(() => (this.refundMethod() === 'Upi' || isCardOrTransfer(this.refundMethod())) && this.refundAccountOptions().length === 0);
+  readonly noBankAccountMessage = computed(() => (this.refundMethod() === 'Upi' ? UPI_NO_BANK_ACCOUNT_MESSAGE : NO_BANK_ACCOUNT_MESSAGE));
 
   private defaultRefundAccount(method: PaymentMethod): string {
     return defaultRefundAccountId(method, this.accountOptions(), (m) => defaultAccountId(this.accountOptions(), m as PaymentMethod));
   }
 
-  /** The account is mandatory only for a UPI refund. */
+  /** The account is mandatory for a UPI, card or bank transfer refund. */
   private syncRefundRules(method: PaymentMethod): void {
     const account = this.refundForm.controls.accountId;
-    account.setValidators(method === 'Upi' ? [Validators.required] : []);
+    account.setValidators(isBankOnlyMethod(method) ? [Validators.required] : []);
     account.updateValueAndValidity({ emitEvent: false });
   }
 
@@ -328,7 +360,7 @@ export class SalesDetail implements OnInit {
         this.payForm.patchValue({ accountId: this.defaultPayAccount(o, this.payForm.controls.paymentMethod.value) });
       },
     });
-    this.payForm.reset({ amount: null, paymentMethod: method, accountId: this.defaultPayAccount(this.accountOptions(), method), utr: '' });
+    this.payForm.reset({ amount: null, paymentMethod: method, accountId: this.defaultPayAccount(this.accountOptions(), method), utr: '', reference: '', cardLast4: '', cardNetwork: '', receivedOn: '' });
     this.syncUpiRules(method);
     this.qr.set(null);
     this.qrError.set(null);
@@ -336,16 +368,36 @@ export class SalesDetail implements OnInit {
   }
 
   private defaultPayAccount(options: AccountOption[], method: PaymentMethod): string {
-    return method === 'Upi' ? defaultUpiAccountId(options) : defaultAccountId(options, method);
+    return defaultBankOnlyAccountId(method, options) ?? defaultAccountId(options, method);
   }
 
-  /** UTR is mandatory while the method is UPI, optional (and ignored) otherwise. */
+  /**
+   * Per-method rules: the UTR is mandatory for UPI (12 digits) and bank transfer (6-22 letters/digits); the approval code is
+   * mandatory for card; a Bank account is mandatory for card and bank transfer. Fields a method does not use are cleared.
+   */
   private syncUpiRules(method: PaymentMethod): void {
-    const utr = this.payForm.controls.utr;
-    utr.setValidators(method === 'Upi' ? [Validators.required, utrValidator] : [utrValidator]);
-    if (method !== 'Upi') utr.setValue('');
-    utr.updateValueAndValidity();
+    const f = this.payForm.controls;
+    f.utr.setValidators(method === 'Upi' ? [Validators.required, utrValidator] : method === 'BankTransfer' ? [Validators.required, bankUtrValidator] : [utrValidator]);
+    f.reference.setValidators(method === 'Card' ? [Validators.required, cardReferenceValidator] : [cardReferenceValidator]);
+    f.accountId.setValidators(isCardOrTransfer(method) ? [Validators.required] : []);
+    f.utr.setValue('');
+    if (method !== 'Card') f.reference.setValue('');
+    if (method !== 'Card') f.cardLast4.setValue('');
+    if (method !== 'Card') f.cardNetwork.setValue('');
+    if (method !== 'BankTransfer') f.receivedOn.setValue('');
+    for (const c of Object.values(f)) c.updateValueAndValidity({ emitEvent: false });
   }
+
+  /** Folds an entered reference to upper-case on blur (what the server stores); separators are left for the validator to reject. */
+  upperCase(control: AbstractControl): void {
+    const v = (control.value as string | null) ?? '';
+    const next = v.trim().toUpperCase();
+    if (next !== v) control.setValue(next);
+  }
+
+  /** Payment-history cell text (CB-D7): card details / UTR formatted, other references as they are. */
+  readonly referenceText = paymentReferenceText;
+  readonly receivedText = receivedOnText;
 
   /** Opens the QR for the amount typed (UPI-D6); the cashier then confirms with the UTR inside the dialog. */
   showQr(): void {
@@ -395,8 +447,18 @@ export class SalesDetail implements OnInit {
     const i = this.invoice()!;
     const v = this.payForm.getRawValue();
     this.paySaving.set(true);
-    const utr = v.paymentMethod === 'Upi' ? normalizeUtr(v.utr) : null;
-    this.salesService.addPayment(i.id, { amount: v.amount!, paymentMethod: v.paymentMethod, expectedDue: i.dueAmount, accountId: v.accountId || null, utr }).subscribe({
+    const isCard = v.paymentMethod === 'Card';
+    const isTransfer = v.paymentMethod === 'BankTransfer';
+    // UTRs go in `utr` (CB-D8); the card approval code goes in `reference`. Fields of other methods are not sent.
+    const utr = v.paymentMethod === 'Upi' ? normalizeUtr(v.utr) : isTransfer ? normalizeAlnumReference(v.utr) : null;
+    const body = {
+      amount: v.amount!, paymentMethod: v.paymentMethod, expectedDue: i.dueAmount, accountId: v.accountId || null, utr,
+      ...(isCard
+        ? { reference: normalizeAlnumReference(v.reference), cardLast4: v.cardLast4.trim() || null, cardNetwork: v.cardNetwork || null }
+        : {}),
+      ...(isTransfer ? { receivedOn: v.receivedOn || null } : {}),
+    };
+    this.salesService.addPayment(i.id, body).subscribe({
       next: (updated) => {
         this.paySaving.set(false);
         this.invoice.set(updated);
@@ -405,14 +467,7 @@ export class SalesDetail implements OnInit {
       },
       error: (err) => {
         this.paySaving.set(false);
-        const fieldError = (name: string) => Object.entries(toProblem(err)?.errors ?? {}).find(([k]) => k.toLowerCase() === name)?.[1]?.[0];
-        const utrError = fieldError('utr');
-        if (utrError) {
-          this.payForm.controls.utr.setErrors({ server: utrError });
-          this.payForm.controls.utr.markAsTouched();
-          return;
-        }
-        this.payError.set(problemText(err, 'Could not record this payment.'));
+        this.payError.set(applyPaymentProblem(this.payForm, err, 'Could not record this payment.'));
       },
     });
   }

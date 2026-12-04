@@ -51,7 +51,9 @@ public record PurchaseReturnUnitDto(
 
 public record PurchasePaymentDto(
     Guid Id, PaymentEntryKind Kind, DateOnly PaymentDate, decimal Amount, decimal ExchangeRateToBase, decimal BaseAmount,
-    PaymentMethod PaymentMethod, string CreatedByName, DateTimeOffset CreatedAt, bool IsReversed, string? Reason, string? ReturnNo
+    PaymentMethod PaymentMethod, string CreatedByName, DateTimeOffset CreatedAt, bool IsReversed, string? Reason, string? ReturnNo,
+    // Card / bank transfer supplier payments: the optional reference (null on other methods and older rows).
+    string? Reference = null
 );
 
 public record PurchaseReturnSummaryDto(Guid Id, string ReturnNo, DateOnly ReturnDate, decimal Total, decimal OriginalTotal, decimal RefundedAmount);
@@ -105,7 +107,9 @@ public record CreatePurchaseRequest(
     bool RatesIncludeTax = false,
     [Range(0, 100)] decimal? BillDiscountPercent = null,
     [Range(0, 999999999)] decimal? BillDiscountAmount = null,
-    [Range(0, 999999999)] decimal BillCharges = 0m
+    [Range(0, 999999999)] decimal BillCharges = 0m,
+    // Optional reference of the initial payment (Card / BankTransfer only; ignored otherwise).
+    [MaxLength(50)] string? Reference = null
 );
 
 public record UpdatePurchaseHeaderRequest(
@@ -117,7 +121,9 @@ public record AddPurchasePaymentRequest(
     [Range(0.000001, 999999999)] decimal Amount,
     PaymentMethod PaymentMethod,
     [Range(0, 999999999)] decimal ExpectedDue,
-    Guid? AccountId = null
+    Guid? AccountId = null,
+    // Optional reference (Card / BankTransfer only; ignored otherwise).
+    [MaxLength(50)] string? Reference = null
 );
 
 /// <summary><c>ProductUnitId</c> is the unit <c>Qty</c> is entered in; omitted means the purchase line's own unit.</summary>

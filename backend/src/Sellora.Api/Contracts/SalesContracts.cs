@@ -68,7 +68,9 @@ public record SalesPaymentDto(
     Guid Id, PaymentEntryKind Kind, DateOnly PaymentDate, decimal Amount, PaymentMethod PaymentMethod,
     string CreatedByName, DateTimeOffset CreatedAt, bool IsReversed, string? Reason, string? ReturnNo,
     // ---- UPI QR payments (null on older rows): the UTR of a UPI payment or a refund's free-text reference, how it was confirmed, and the payee VPA/name shown on the QR.
-    string? Reference = null, PaymentProvider? Provider = null, string? UpiVpa = null, string? UpiPayeeName = null
+    string? Reference = null, PaymentProvider? Provider = null, string? UpiVpa = null, string? UpiPayeeName = null,
+    // ---- Card and bank transfer payments (null on other methods and older rows): Reference is then the approval code / RRN or the UTR.
+    string? CardLast4 = null, CardNetwork? CardNetwork = null, DateOnly? ReceivedOn = null
 );
 
 public record SalesReturnSummaryDto(Guid Id, string ReturnNo, DateOnly ReturnDate, decimal Total, decimal RefundedAmount);
@@ -122,7 +124,12 @@ public record CreateSaleRequest(
     // The total the cashier saw; a different saved total is a 400 on expectedGrandTotal, so cash is never taken on a stale total.
     [Range(0, 999999999)] decimal? ExpectedGrandTotal = null,
     // UPI QR payments: the 12-digit UTR of a UPI payment recorded with the sale (required for method Upi with PaidAmount > 0; UPI-D14).
-    [MaxLength(50)] string? Utr = null
+    [MaxLength(50)] string? Utr = null,
+    // Card payments: approval code / RRN (required, 4-12 letters/digits), optional last 4 digits and network. Bank transfer: ReceivedOn (optional); the UTR travels in Utr.
+    [MaxLength(50)] string? Reference = null,
+    [MaxLength(50)] string? CardLast4 = null,
+    CardNetwork? CardNetwork = null,
+    DateOnly? ReceivedOn = null
 );
 
 public record AddSalePaymentRequest(
@@ -130,8 +137,13 @@ public record AddSalePaymentRequest(
     PaymentMethod PaymentMethod,
     [Range(0, 999999999)] decimal ExpectedDue,
     Guid? AccountId = null,
-    // Required for method Upi (12 digits, unique per company among active UPI payments).
-    [MaxLength(50)] string? Utr = null
+    // Required for method Upi (12 digits) and BankTransfer (6-22 letters/digits); unique per company among active payments of the method.
+    [MaxLength(50)] string? Utr = null,
+    // Card approval code / RRN (required for Card), optional last 4 digits and network; ReceivedOn for BankTransfer (optional, information only).
+    [MaxLength(50)] string? Reference = null,
+    [MaxLength(50)] string? CardLast4 = null,
+    CardNetwork? CardNetwork = null,
+    DateOnly? ReceivedOn = null
 );
 
 public record SaleReturnLineRequest([Required] Guid? SalesInvoiceLineId, Guid? ProductUnitId, [Range(0.001, 999999999)] decimal Qty);

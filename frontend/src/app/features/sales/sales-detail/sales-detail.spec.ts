@@ -9,6 +9,7 @@ import { CashBankService } from '../../accounts/cash-bank/cash-bank.service';
 import type { AccountOption } from '../../accounts/cash-bank/cash-bank.models';
 import { PrintLauncher } from '../../print/print-launcher';
 import { PrintService } from '../../print/print.service';
+import { SettingsService } from '../../masters/settings/settings.service';
 import type { SalesInvoiceDetail as Detail } from '../sales.models';
 import { SalesDetail } from './sales-detail';
 
@@ -267,5 +268,323 @@ describe('SalesDetail print dialog (AC20, AC26)', () => {
     (Array.from(el.querySelectorAll('ui-modal ui-button button')) as HTMLButtonElement[]).find((b) => b.textContent?.trim() === 'Print')!.click();
     fixture.detectChanges();
     expect(q(el, '[data-testid="print-error"]').textContent).toContain('blocked');
+  });
+});
+
+describe('SalesDetail card and bank transfer payment panel (CB-D1..D11)', () => {
+  const ACCOUNTS: AccountOption[] = [
+    { id: 'cash', name: 'Till', kind: 'Cash' },
+    { id: 'bank', name: 'SBI', kind: 'Bank', hasUpiVpa: false },
+    { id: 'bank2', name: 'HDFC', kind: 'Bank', hasUpiVpa: true },
+  ];
+  const due = invoice({ paymentMethod: 'Card', dueAmount: 100, paidAmount: 0, paymentStatus: 'Due', grandTotal: 100, invoiceDate: '2026-11-06' });
+
+  function paySetup(opts: { accounts?: AccountOption[]; addPayment?: (...a: unknown[]) => unknown; sale?: Detail } = {}) {
+    const add = vi.fn(opts.addPayment ?? (() => of(due)));
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        ...provideScopeStubs(),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 's1' }), queryParamMap: convertToParamMap({}) } } },
+        { provide: SalesService, useValue: { get: () => of(opts.sale ?? due), addPayment: add } },
+        { provide: CashBankService, useValue: { options: () => of(opts.accounts ?? ACCOUNTS) } },
+        { provide: AuthService, useValue: { hasPermission: (c: string) => c === 'Sales.Receive' } },
+        { provide: SettingsService, useValue: { get: () => of(undefined) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(SalesDetail);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    c.openPay();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const id = (t: string) => el.querySelector<HTMLElement>(`[data-testid="${t}"]`);
+    const text = (t: string) => (id(t)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const type = (t: string, value: string) => {
+      const input = id(t) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const choose = (method: 'Card' | 'BankTransfer' | 'Cash' | 'Upi') => {
+      c.payForm.controls.paymentMethod.setValue(method);
+      fixture.detectChanges();
+    };
+    return { fixture, c, add, el, id, text, type, choose };
+  }
+  const sent = (add: { mock: { calls: unknown[][] } }) => add.mock.calls[0][1] as Record<string, unknown>;
+
+  it('Card: Bank accounts only, preselected, with approval code, last 4 and network fields', () => {
+    const { c, el, id } = paySetup();
+    expect(c.payForm.controls.paymentMethod.value).toBe('Card');
+    expect(c.payForm.controls.accountId.value).toBe('bank');
+    expect(Array.from(el.querySelectorAll<HTMLSelectElement>('[data-testid="pay-account"] option')).map((o) => o.value)).toEqual(['bank', 'bank2']);
+    expect(id('pay-card-reference')).not.toBeNull();
+    expect(id('pay-card-last4')).not.toBeNull();
+    expect(Array.from(el.querySelectorAll('[data-testid="pay-card-network"] option')).map((o) => o.textContent?.trim()))
+      .toEqual(['Not recorded', 'Visa', 'Mastercard', 'RuPay', 'Amex', 'Diners', 'Other']);
+    expect(id('pay-bank-utr')).toBeNull();
+    expect(id('pay-utr')).toBeNull();
+    expect(id('pay-received-on')).toBeNull();
+  });
+
+  it('Card: the approval code is required, 4-12 letters/digits, and separators are rejected (not stripped)', () => {
+    const { c, add, text, type, id, fixture } = paySetup();
+    c.payForm.patchValue({ amount: 50 });
+    c.submitPay();
+    fixture.detectChanges();
+    expect(add).not.toHaveBeenCalled();
+    expect(text('pay-card-reference-error')).toContain('approval code');
+
+    type('pay-card-reference', 'A1-B2C3');
+    expect(text('pay-card-reference-error')).toContain('no spaces, hyphens');
+    expect((id('pay-card-reference') as HTMLInputElement).value).toBe('A1-B2C3');
+    type('pay-card-reference', 'A1B');
+    expect(text('pay-card-reference-error')).toContain('4 to 12');
+    c.submitPay();
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it('Card: last 4 must be exactly 4 digits', () => {
+    const { c, add, text, type } = paySetup();
+    c.payForm.patchValue({ amount: 50, reference: 'A1B2C3' });
+    type('pay-card-last4', '12345');
+    expect(text('pay-card-last4-error')).toContain('last 4 digits');
+    c.submitPay();
+    expect(add).not.toHaveBeenCalled();
+    type('pay-card-last4', '1234');
+    expect(c.payForm.controls.cardLast4.valid).toBe(true);
+  });
+
+  it('Card: sends the upper-cased reference, last 4, network and Bank account', () => {
+    const { c, add } = paySetup();
+    c.payForm.patchValue({ amount: 50, reference: 'a1b2c3', cardLast4: '4242', cardNetwork: 'Mastercard' });
+    c.submitPay();
+    expect(add).toHaveBeenCalledWith('s1', expect.objectContaining({ amount: 50, paymentMethod: 'Card', accountId: 'bank', utr: null, reference: 'A1B2C3', cardLast4: '4242', cardNetwork: 'Mastercard' }));
+    expect(sent(add)['receivedOn']).toBeUndefined();
+  });
+
+  it('BankTransfer: Bank accounts only, UTR and received-on shown, UTR required and 6-22 letters/digits', () => {
+    const { c, add, el, id, text, type, choose, fixture } = paySetup();
+    choose('BankTransfer');
+    expect(Array.from(el.querySelectorAll<HTMLSelectElement>('[data-testid="pay-account"] option')).map((o) => o.value)).toEqual(['bank', 'bank2']);
+    expect(id('pay-bank-utr')).not.toBeNull();
+    expect(id('pay-received-on')).not.toBeNull();
+    expect(id('pay-card-reference')).toBeNull();
+    expect(id('pay-utr')).toBeNull();
+
+    c.payForm.patchValue({ amount: 50 });
+    c.submitPay();
+    fixture.detectChanges();
+    expect(add).not.toHaveBeenCalled();
+    expect(text('pay-bank-utr-error')).toContain('Enter the UTR');
+    type('pay-bank-utr', 'NEFT 778899');
+    expect(text('pay-bank-utr-error')).toContain('no spaces, hyphens');
+    type('pay-bank-utr', 'NEFT7');
+    expect(text('pay-bank-utr-error')).toContain('6 to 22');
+  });
+
+  it('BankTransfer: received-on cannot be in the future or before the invoice date', () => {
+    const { c, add, text, type, choose } = paySetup();
+    choose('BankTransfer');
+    c.payForm.patchValue({ amount: 50, utr: 'SBIN123456' });
+    type('pay-received-on', '2999-01-01');
+    expect(text('pay-received-on-error')).toContain('future');
+    type('pay-received-on', '2026-11-05');
+    expect(text('pay-received-on-error')).toContain('before the invoice date');
+    c.submitPay();
+    expect(add).not.toHaveBeenCalled();
+    type('pay-received-on', '2026-11-06');
+    expect(c.payForm.controls.receivedOn.valid).toBe(true);
+  });
+
+  it('BankTransfer: sends the upper-cased UTR in `utr` with the received-on date and no card fields', () => {
+    const { c, add, choose } = paySetup();
+    choose('BankTransfer');
+    c.payForm.patchValue({ amount: 50, utr: 'sbin123456789012', receivedOn: '2026-11-07' });
+    c.submitPay();
+    expect(sent(add)).toMatchObject({ paymentMethod: 'BankTransfer', accountId: 'bank', utr: 'SBIN123456789012', receivedOn: '2026-11-07' });
+    expect(sent(add)['reference']).toBeUndefined();
+    expect(sent(add)['cardLast4']).toBeUndefined();
+  });
+
+  it.each(['Card', 'BankTransfer'] as const)('%s with no Bank account: explains instead of an empty picker and blocks the payment', (method) => {
+    const { c, add, id, choose } = paySetup({ accounts: [ACCOUNTS[0]] });
+    choose(method);
+    expect(id('pay-no-bank')?.textContent).toContain('bank account');
+    expect(id('pay-account')).toBeNull();
+    c.payForm.patchValue({ amount: 50, reference: 'A1B2C3', utr: 'SBIN123456' });
+    c.submitPay();
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it('Cash keeps every account, shows no card / transfer fields and sends none', () => {
+    const { c, add, el, id, choose } = paySetup();
+    choose('Cash');
+    expect(Array.from(el.querySelectorAll<HTMLSelectElement>('[data-testid="pay-account"] option')).map((o) => o.value)).toEqual(['', 'cash', 'bank', 'bank2']);
+    expect(id('pay-card-reference')).toBeNull();
+    expect(id('pay-bank-utr')).toBeNull();
+    c.payForm.patchValue({ amount: 50 });
+    c.submitPay();
+    expect(sent(add)).toMatchObject({ paymentMethod: 'Cash', utr: null });
+    expect(sent(add)['reference']).toBeUndefined();
+  });
+
+  it('switching the method clears the fields of the previous one', () => {
+    const { c, choose } = paySetup();
+    c.payForm.patchValue({ reference: 'A1B2C3', cardLast4: '4242', cardNetwork: 'Visa' });
+    choose('BankTransfer');
+    expect(c.payForm.getRawValue()).toMatchObject({ reference: '', cardLast4: '', cardNetwork: '', utr: '', receivedOn: '' });
+  });
+
+  it('maps Reference, Utr, CardLast4, CardNetwork, ReceivedOn and AccountId 400 errors onto their controls', () => {
+    const { c, fixture, id } = paySetup({
+      addPayment: () => throwError(() => new HttpErrorResponse({ status: 400, error: { status: 400, title: 'Validation', errors: {
+        Reference: ['Bad code.'], Utr: ['This UTR is already used.'], CardLast4: ['Bad last 4.'], '$.cardNetwork': ['Unknown network.'], ReceivedOn: ['Bad date.'], AccountId: ['Use a bank account.'],
+      } } })),
+    });
+    c.payForm.patchValue({ amount: 50, reference: 'A1B2C3' });
+    c.submitPay();
+    fixture.detectChanges();
+    const f = c.payForm.controls;
+    expect(f.reference.errors?.['server']).toBe('Bad code.');
+    expect(f.utr.errors?.['server']).toBe('This UTR is already used.');
+    expect(f.cardLast4.errors?.['server']).toBe('Bad last 4.');
+    expect(f.cardNetwork.errors?.['server']).toBe('Unknown network.');
+    expect(f.receivedOn.errors?.['server']).toBe('Bad date.');
+    expect(f.accountId.errors?.['server']).toBe('Use a bank account.');
+    expect(c.payError()).toBeNull();
+    expect(id('pay-card-reference-error')?.textContent).toContain('Bad code.');
+  });
+
+  it('shows a duplicate bank transfer UTR on the UTR field', () => {
+    const { c, fixture, choose, text } = paySetup({
+      addPayment: () => throwError(() => new HttpErrorResponse({ status: 400, error: { status: 400, title: 'Validation', errors: { Utr: ['This bank transfer UTR is already used by another payment.'] } } })),
+    });
+    choose('BankTransfer');
+    c.payForm.patchValue({ amount: 50, utr: 'SBIN123456' });
+    c.submitPay();
+    fixture.detectChanges();
+    expect(text('pay-bank-utr-error')).toContain('already used');
+  });
+
+  it('shows ExpectedDue / Status errors, which have no control, in the banner', () => {
+    const { c } = paySetup({
+      addPayment: () => throwError(() => new HttpErrorResponse({ status: 400, error: { status: 400, title: 'Validation', errors: { ExpectedDue: ['The amount due changed.'] } } })),
+    });
+    c.payForm.patchValue({ amount: 50, reference: 'A1B2C3' });
+    c.submitPay();
+    expect(c.payError()).toContain('The amount due changed.');
+  });
+});
+
+describe('SalesDetail payment history cells (CB-D7)', () => {
+  const pay = (over: Record<string, unknown>) => ({
+    id: 'p' + Math.random(), kind: 'Payment', paymentDate: '2026-11-06', amount: 50, paymentMethod: 'Cash', createdByName: 'admin', createdAt: '2026-11-06T10:00:00Z',
+    isReversed: false, reason: null, returnNo: null, ...over,
+  }) as Detail['payments'][number];
+  const cells = (payments: Detail['payments']) => {
+    const { el } = setup(of(invoice({ payments })));
+    return Array.from(el.querySelectorAll('[data-testid="pay-reference"]')).map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
+  };
+
+  it('prints card details as "{network} •••• {last4} · Appr {reference}", omitting missing parts', () => {
+    expect(cells([
+      pay({ paymentMethod: 'Card', reference: 'A1B2C3', cardLast4: '4242', cardNetwork: 'Visa' }),
+      pay({ paymentMethod: 'Card', reference: 'ZX99' }),
+      pay({ paymentMethod: 'Card', reference: 'ZX99', cardNetwork: 'RuPay' }),
+      pay({ paymentMethod: 'Card', cardLast4: '1111' }),
+    ])).toEqual(['Visa •••• 4242 · Appr A1B2C3', 'Appr ZX99', 'RuPay · Appr ZX99', '•••• 1111']);
+  });
+
+  it('prints "UTR {reference}" and the received-on date for a bank transfer', () => {
+    expect(cells([
+      pay({ paymentMethod: 'BankTransfer', reference: 'SBIN123456789012', receivedOn: '2026-11-05' }),
+      pay({ paymentMethod: 'BankTransfer', reference: 'NEFT778899' }),
+    ])).toEqual(['UTR SBIN123456789012 Received 2026-11-05', 'UTR NEFT778899']);
+  });
+
+  it('leaves old card / bank transfer rows without a reference empty, and keeps UPI and refund references as they are', () => {
+    expect(cells([
+      pay({ paymentMethod: 'Card' }),
+      pay({ paymentMethod: 'BankTransfer' }),
+      pay({ paymentMethod: 'Upi', reference: '123456789012', upiVpa: 'shop@hdfc', upiPayeeName: 'Shop' }),
+      pay({ kind: 'Refund', paymentMethod: 'Card', reference: 'refund slip 7' }),
+    ])).toEqual(['', '', '123456789012 Shop · shop@hdfc', 'refund slip 7']);
+  });
+});
+
+describe('SalesDetail card and bank transfer refund (CB rule 10)', () => {
+  const ACCOUNTS: AccountOption[] = [
+    { id: 'cash', name: 'Till', kind: 'Cash' },
+    { id: 'bank', name: 'SBI', kind: 'Bank', hasUpiVpa: false },
+    { id: 'bank2', name: 'HDFC', kind: 'Bank', hasUpiVpa: true },
+  ];
+  function refundSetup(method: 'Card' | 'BankTransfer', accounts = ACCOUNTS, addRefund: (...a: unknown[]) => unknown = () => of(invoice())) {
+    const sale = invoice({ paymentMethod: method, refundableAmount: 40, paidAmount: 100 });
+    const add = vi.fn(addRefund);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        ...provideScopeStubs(),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 's1' }), queryParamMap: convertToParamMap({}) } } },
+        { provide: SalesService, useValue: { get: () => of(sale), addRefund: add } },
+        { provide: CashBankService, useValue: { options: () => of(accounts) } },
+        { provide: AuthService, useValue: { hasPermission: (c: string) => c === 'Sales.Refund' } },
+        { provide: SettingsService, useValue: { get: () => of(undefined) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(SalesDetail);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    c.openRefund();
+    fixture.detectChanges();
+    return { fixture, c, add, el: fixture.nativeElement as HTMLElement };
+  }
+  const options = (el: HTMLElement) => Array.from(el.querySelector<HTMLSelectElement>('[data-testid="refund-account"]')!.options).map((o) => o.value);
+
+  it.each(['Card', 'BankTransfer'] as const)('a %s refund offers Bank accounts only (no "Not tracked") and preselects one', (method) => {
+    const { c, el } = refundSetup(method);
+    expect(options(el)).toEqual(['bank', 'bank2']);
+    expect(c.refundForm.controls.accountId.value).toBe('bank');
+  });
+
+  it.each(['Card', 'BankTransfer'] as const)('a %s refund requires the Bank account and blocks the call without one', (method) => {
+    const { c, fixture, add, el } = refundSetup(method);
+    c.refundForm.controls.accountId.setValue('');
+    c.submitRefund();
+    fixture.detectChanges();
+    expect(add).not.toHaveBeenCalled();
+    expect(el.querySelector('[data-testid="refund-account-error"]')?.textContent).toContain('Choose the bank account');
+  });
+
+  it('with no Bank account it explains instead of an empty picker', () => {
+    const { el, c, add } = refundSetup('Card', [ACCOUNTS[0]]);
+    expect(el.querySelector('[data-testid="refund-no-bank"]')?.textContent).toContain('bank account');
+    c.submitRefund();
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it('sends the optional reference with the Bank account', () => {
+    const { c, add } = refundSetup('BankTransfer');
+    c.refundForm.patchValue({ reference: ' NEFT778 ' });
+    c.submitRefund();
+    expect(add).toHaveBeenCalledWith('s1', expect.objectContaining({ paymentMethod: 'BankTransfer', accountId: 'bank', reference: 'NEFT778' }));
+  });
+
+  it('Cash still shows every account and does not require one', () => {
+    const { c, fixture, el } = refundSetup('Card');
+    c.refundForm.controls.paymentMethod.setValue('Cash');
+    fixture.detectChanges();
+    expect(options(el)).toEqual(['', 'cash', 'bank', 'bank2']);
+    expect(c.refundForm.controls.accountId.valid).toBe(true);
+  });
+
+  it('maps a server AccountId error onto the account field', () => {
+    const { c, fixture, el } = refundSetup('Card', ACCOUNTS, () => throwError(() => new HttpErrorResponse({ status: 400, error: { title: 'Validation', errors: { AccountId: ['A card refund must use a bank account.'] } } })));
+    c.submitRefund();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="refund-account-error"]')?.textContent).toContain('A card refund must use a bank account.');
+    expect(c.refundError()).toBeNull();
   });
 });

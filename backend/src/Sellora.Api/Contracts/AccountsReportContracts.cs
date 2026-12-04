@@ -13,8 +13,10 @@ public record PaymentReportRowDto(
     Guid Id, DateOnly PaymentDate, PaymentEntryKind Kind, string Party, Guid DocumentId, string DocumentNo,
     PaymentMethod PaymentMethod, decimal Amount, string CurrencyCode, decimal ExchangeRateToBase, decimal BaseAmount,
     PaymentStatus DocumentPaymentStatus, string? AccountName, string? Reason,
-    // UPI QR payments: the UTR of a UPI payment or a refund's reference (sales payments only; null on older rows).
-    string? Reference = null
+    // The UTR of a UPI / bank transfer payment, a card approval code, or a refund / supplier-payment reference (null on older rows).
+    string? Reference = null,
+    // Card payments: last 4 digits and network; bank transfers: received-on date (sales payments only; null otherwise).
+    string? CardLast4 = null, CardNetwork? CardNetwork = null, DateOnly? ReceivedOn = null
 );
 
 /// <param name="Payments">Money paid or received.</param>

@@ -226,16 +226,25 @@
             }
           </select>
 
-<label class="field-label" style="margin-top: 12px">Account</label>
-          <select formControlName="accountId" class="field-input" data-testid="pos-account">
-            @if (!isUpi()) {
-              <option value="">Not tracked</option>
+          <label class="field-label" style="margin-top: 12px">Account</label>
+          @if (noBankAccount()) {
+            <div class="field-error" data-testid="pos-no-bank">{{ noBankAccountMessage() }}</div>
+          } @else {
+            <select formControlName="accountId" class="field-input" data-testid="pos-account">
+              @if (!bankOnly()) {
+                <option value="">Not tracked</option>
+              }
+              @for (a of payAccountOptions(); track a.id) {
+                <option [value]="a.id">{{ accountLabel(a) }}{{ a.hasUpiVpa ? ' · UPI QR' : '' }}</option>
+              }
+            </select>
+            <div class="field-hint">{{ isUpi() ? 'The bank account that receives the UPI money.' : bankOnly() ? 'The bank account that receives the money.' : 'Where the money was received.' }}</div>
+            @if (form.controls.accountId.touched && form.controls.accountId.errors?.['required']) {
+              <div class="field-error" data-testid="pos-account-error">Choose the bank account that receives the payment.</div>
+            } @else if (form.controls.accountId.errors?.['server']) {
+              <div class="field-error" data-testid="pos-account-error">{{ form.controls.accountId.errors?.['server'] }}</div>
             }
-            @for (a of payAccountOptions(); track a.id) {
-              <option [value]="a.id">{{ accountLabel(a) }}{{ a.hasUpiVpa ? ' · UPI QR' : '' }}</option>
-            }
-          </select>
-          <div class="field-hint">{{ isUpi() ? 'The bank account that receives the UPI money.' : 'Where the money was received.' }}</div>
+          }
 
           @if (isUpi()) {
             @if (canUseQr()) {
@@ -255,6 +264,8 @@
             <input type="number" step="0.01" formControlName="paidAmount" class="field-input" />
             @if (form.controls.paidAmount.errors?.['maxDecimals']) {
               <div class="field-error" data-testid="paid-decimals-error">{{ maxDecimalsMessage }}</div>
+            } @else if (form.controls.paidAmount.errors?.['server']) {
+              <div class="field-error" data-testid="paid-amount-error">{{ form.controls.paidAmount.errors?.['server'] }}</div>
             }
             @if (isUpi()) {
               <label class="field-label" style="margin-top: 12px" for="pos-utr">UTR (12 digits)</label>
@@ -265,6 +276,43 @@
                 <div class="field-error" data-testid="pos-utr-error">{{ utrMessage }}</div>
               } @else if (form.controls.utr.errors?.['server']) {
                 <div class="field-error" data-testid="pos-utr-error">{{ form.controls.utr.errors?.['server'] }}</div>
+              }
+            }
+            @if (isTransfer()) {
+              <label class="field-label" style="margin-top: 12px" for="pos-bank-utr">UTR (6 to 22 letters or digits)</label>
+              <input id="pos-bank-utr" type="text" maxlength="50" autocomplete="off" formControlName="utr" class="field-input" data-testid="pos-bank-utr" (blur)="upperCase(form.controls.utr)" />
+              @if (form.controls.utr.touched && referenceError(form.controls.utr.errors, 'bank')) {
+                <div class="field-error" data-testid="pos-bank-utr-error">{{ referenceError(form.controls.utr.errors, 'bank') }}</div>
+              }
+              <label class="field-label" style="margin-top: 12px" for="pos-received-on">Received on (optional)</label>
+              <input id="pos-received-on" type="date" formControlName="receivedOn" class="field-input" [max]="today" [min]="form.controls.invoiceDate.value" data-testid="pos-received-on" />
+              <div class="field-hint">For your records only; the payment is dated on the invoice.</div>
+              @if (receivedOnError(form.controls.receivedOn.errors)) {
+                <div class="field-error" data-testid="pos-received-on-error">{{ receivedOnError(form.controls.receivedOn.errors) }}</div>
+              }
+            }
+            @if (isCard()) {
+              <label class="field-label" style="margin-top: 12px" for="pos-card-ref">Approval code / RRN</label>
+              <input id="pos-card-ref" type="text" maxlength="50" autocomplete="off" formControlName="reference" class="field-input" data-testid="pos-card-reference" (blur)="upperCase(form.controls.reference)" />
+              @if (form.controls.reference.touched && referenceError(form.controls.reference.errors, 'card')) {
+                <div class="field-error" data-testid="pos-card-reference-error">{{ referenceError(form.controls.reference.errors, 'card') }}</div>
+              }
+              <label class="field-label" style="margin-top: 12px" for="pos-card-last4">Card last 4 digits (optional)</label>
+              <input id="pos-card-last4" type="text" inputmode="numeric" maxlength="8" autocomplete="off" formControlName="cardLast4" class="field-input" data-testid="pos-card-last4" />
+              @if (form.controls.cardLast4.errors?.['last4']) {
+                <div class="field-error" data-testid="pos-card-last4-error">{{ cardLast4Message }}</div>
+              } @else if (form.controls.cardLast4.errors?.['server']) {
+                <div class="field-error" data-testid="pos-card-last4-error">{{ form.controls.cardLast4.errors?.['server'] }}</div>
+              }
+              <label class="field-label" style="margin-top: 12px" for="pos-card-network">Card network (optional)</label>
+              <select id="pos-card-network" formControlName="cardNetwork" class="field-input" data-testid="pos-card-network">
+                <option value="">Not recorded</option>
+                @for (n of cardNetworks; track n) {
+                  <option [value]="n">{{ n }}</option>
+                }
+              </select>
+              @if (form.controls.cardNetwork.errors?.['server']) {
+                <div class="field-error">{{ form.controls.cardNetwork.errors?.['server'] }}</div>
               }
             }
           }
