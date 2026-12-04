@@ -5,7 +5,7 @@
       <p>{{ i.customerName }} · {{ i.invoiceDate }}</p>
     </div>
     <div class="header-actions">
-      <ui-button variant="secondary" (onClick)="print()">Print</ui-button>
+      <ui-button variant="secondary" (onClick)="openPrint()" data-testid="print-btn">Print</ui-button>
       @if (canReceive() && !paying()) {
         <ui-button variant="primary" (onClick)="openPay()">Receive payment</ui-button>
       }
@@ -38,43 +38,14 @@
     </div>
   }
 
-  <div class="no-print"><app-document-scope [items]="scopeItems()" /></div>
+  @if (printBlocked()) {
+    <div class="tax-warning no-print" data-testid="print-blocked">
+      The bill was not printed automatically (the browser blocked the print window).
+      <a class="link" (click)="openPrint()">Print bill</a>
+    </div>
+  }
 
-  <!-- Printed tax invoice header (A4); on screen the page header and scope strip above carry the same facts. -->
-  <div class="invoice-head print-only" data-testid="invoice-head">
-    <div class="invoice-title">
-      <h2 data-testid="invoice-title">Tax Invoice</h2>
-      <div><span class="muted">Invoice no.</span> <strong>{{ i.invoiceNo }}</strong></div>
-      <div><span class="muted">Date</span> {{ i.invoiceDate }}</div>
-      @if (i.status === 'Cancelled') {
-        <div class="cancelled-note">CANCELLED</div>
-      }
-    </div>
-    <div class="invoice-parties">
-      <div data-testid="seller">
-        <div class="party-label">Seller</div>
-        <strong data-testid="seller-name">{{ sellerName() }}</strong>
-        @if (sellerAddress()) {
-          <div data-testid="seller-address">{{ sellerAddress() }}</div>
-        }
-        @if (sellerContact()) {
-          <div>{{ sellerContact() }}</div>
-        }
-        @if (i.sellerGstin) {
-          <div data-testid="seller-tax-id">{{ taxIdLabel() }}: {{ i.sellerGstin }}</div>
-        }
-      </div>
-      <div data-testid="buyer">
-        <div class="party-label">Bill to</div>
-        <strong>{{ i.customerName }}</strong>
-        @if (placeState() || placeLabel()) {
-          <div data-testid="place-of-supply">
-            Place of supply: {{ placeState() ?? '—' }}@if (placeLabel()) { <span class="muted"> ({{ placeLabel() }})</span> }
-          </div>
-        }
-      </div>
-    </div>
-  </div>
+  <div class="no-print"><app-document-scope [items]="scopeItems()" /></div>
 
   @if (i.refundableAmount > 0) {
     <div class="fx-card no-print">
@@ -466,4 +437,8 @@
   </div>
 } @else if (!loading()) {
   <div class="not-found" [attr.role]="loadError() ? 'alert' : null">{{ loadError() ?? 'Sale not found.' }}</div>
+}
+
+@if (printOpen() && invoice(); as inv) {
+  <app-print-dialog docType="sales-invoice" [documentId]="inv.id" (closed)="printOpen.set(false)" />
 }

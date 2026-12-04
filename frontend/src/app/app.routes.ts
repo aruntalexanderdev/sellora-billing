@@ -15,6 +15,8 @@ export const routes: Routes = [
   },
   // D7: the platform console has its own layout/session and sits outside the company shell.
   { path: 'platform', loadChildren: () => import('./features/platform/platform.routes').then((m) => m.PLATFORM_ROUTES) },
+  // Shell-less print route (PD-D6): no nav/sidebar.
+  { path: 'print/:docType/:id', canActivate: [authGuard], loadComponent: () => import('./features/print/print-page').then((m) => m.PrintPage) },
   {
     path: '',
     component: Shell,

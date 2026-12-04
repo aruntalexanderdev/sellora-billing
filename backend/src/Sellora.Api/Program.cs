@@ -146,6 +146,8 @@ builder.Services.AddScoped<IWarehouseService, WarehouseService>();
 builder.Services.AddScoped<IVehicleService, VehicleService>();
 
 var app = builder.Build();
+if (!Sellora.Infrastructure.Services.Printing.Pdf.PdfFonts.FontsRegistered)
+    app.Logger.LogWarning("PDF fonts (Noto Sans / Noto Sans Malayalam) are not all embedded; PDFs fall back to the default font and Malayalam text will not render.");
 
 if (corsOrigins.Length == 0)
 {

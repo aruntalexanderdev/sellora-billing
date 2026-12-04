@@ -39,6 +39,8 @@
   <ItemGroup>
     <!-- PD-D18: PDF fonts (SIL OFL). Logical name = file name, read by PdfFonts. -->
     <EmbeddedResource Include="Services/Printing/Pdf/Fonts/*.ttf" LogicalName="Fonts.%(Filename)%(Extension)" />
+    <!-- OFL 1.1: the licence text ships with the fonts in every build output. -->
+    <None Include="Services/Printing/Pdf/Fonts/FONTS-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="licenses/FONTS-LICENSE.txt" />
   </ItemGroup>
 
   <PropertyGroup>

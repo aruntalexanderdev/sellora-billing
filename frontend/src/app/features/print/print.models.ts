@@ -16,6 +16,24 @@ export interface PrintOptions {
 export interface PrintRequest {
   format: PrintFormat;
   copies?: number;
+  /** PD-D31: true builds the model without writing a log row (the PDF endpoint ignores it). */
+  preview?: boolean;
+}
+
+export type PrintOutput = 'Browser' | 'Pdf' | string;
+
+export interface PrintLogDto {
+  id: string;
+  documentType: string;
+  documentId: string;
+  documentNumber: string;
+  format: PrintFormat;
+  output: PrintOutput;
+  copyNo: number;
+  copies: number;
+  printedAt: string;
+  printedByUserId: string;
+  printedByName?: string | null;
 }
 
 export interface PrintSeller {
@@ -116,7 +134,6 @@ export interface PrintDocumentDto {
   currency: PrintCurrency;
   amountInWords: string;
   upi?: PrintUpi | null;
-  // Shape not fixed by the spec (`bank?`): assumed to be a list of display lines (see report).
   bank?: PrintBank | null;
   footer?: string | null;
   terms?: string | null;
@@ -124,7 +141,7 @@ export interface PrintDocumentDto {
   columns: PrintColumns;
 }
 
-/** ASSUMPTION: contract only says `bank?`; fields below are the usual bank-detail set, all optional. */
+/** Mirrors PrintBankDto. */
 export interface PrintBank {
   bankName?: string | null;
   accountName?: string | null;

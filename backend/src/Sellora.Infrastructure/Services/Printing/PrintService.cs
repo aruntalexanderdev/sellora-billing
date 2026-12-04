@@ -55,8 +55,22 @@ public sealed class PrintService(
         byte[]? logo = run.Document.Seller.LogoId is { } logoId
             ? await db.PrintLogos.AsNoTracking().Where(l => l.Id == logoId).Select(l => l.Content).FirstOrDefaultAsync(ct)
             : null;
-        return new PrintPdfResult(pdf.Render(run.Document, logo), SafeFileName(run.Document.Meta.Number) + ".pdf");
+        // The log row is already committed: it records the request (PD-D13), so a render failure still leaves it. Rendering is CPU-bound,
+        // so it runs off the request thread and at most one render per core runs at a time.
+        await PdfRenderGate.WaitAsync(ct);
+        try
+        {
+            var document = run.Document;
+            var bytes = await Task.Run(() => pdf.Render(document, logo), ct);
+            return new PrintPdfResult(bytes, SafeFileName(document.Meta.Number) + ".pdf");
+        }
+        finally
+        {
+            PdfRenderGate.Release();
+        }
     }
+
+    private static readonly SemaphoreSlim PdfRenderGate = new(Math.Max(1, Environment.ProcessorCount), Math.Max(1, Environment.ProcessorCount));
 
     public async Task<IReadOnlyList<PrintLogDto>?> GetLogsAsync(PrintDocumentType type, Guid documentId, CancellationToken ct = default)
     {

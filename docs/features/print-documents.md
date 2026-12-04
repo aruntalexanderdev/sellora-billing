@@ -1,6 +1,6 @@
 # Print documents (thermal, A4/A5, PDF, reports)
 
-status: backend-done
+status: reviewed
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -194,7 +194,13 @@ One additive migration `AddPrintDocuments` in P1; P2–P4 need no schema. No cha
 - PD-D29 (owner 2026-12-04): P1 snapshots — `SalesInvoice`: CustomerName, CustomerPhone, CustomerAddress, CustomerStateName, CustomerGstin; `SalesInvoiceLine`: ProductName. HSN, unit code, rates are already snapshotted. Seller header is not snapshotted (reads branch/company at print time). Existing rows backfilled from current masters.
 - PD-D30: Proxy outcomes applied pending owner review: `ShowMrp` dropped (OP-005), vouchers deferred out of P3 (OP-002), GST registration company-level (OP-003), `PrintSettings.Manage` company-only (OP-004), UPI QR = due amount (OP-007), send-back no. `<ConsignmentNo>-SB<Sequence>` (OP-008).
 - PD-D31 (lead, contract refinement): `POST /api/print/{docType}/{id}` takes `{format, copies?, preview?}`. `preview: true` builds the DTO without writing a log row (copyNo/isReprint shown as the *next* print would be), so switching format on the print page is not a reprint. The page logs (preview=false) only when the user clicks Print or autoprint runs; PDF always logs.
+- PD-D32 (owner 2026-12-04, review Major 1): The migration only adds columns. Snapshot backfill for existing invoices runs as a separate idempotent, batched post-deploy script (short transactions, ~5,000 rows per batch), followed by VACUUM ANALYZE. Until filled, old invoices print from current masters (legacy fallback in the builder).
 
 ## Deployment notes
-- QuestPDF Community licence is free under US$1M annual gross revenue; record as a compliance note for the deployment owner, not a blocker.
-- Unicode font files (Noto Sans, Noto Sans Malayalam; OFL) must be bundled with the API deployment (PD-D18).
+- **Migration:** `20261204030606_AddPrintDocuments` — additive only (4 print tables, `BusinessSettings.GstRegistrationType` default Regular, `Customer.Gstin`, sales snapshot columns). No backfill inside the migration (PD-D32).
+- **Post-deploy (migrator runs them in name order after migrations):** `backend/db/scripts/2026.12.04.001__print-documents-snapshot-backfill.sql` (batched, 5,000 rows/commit, re-runnable), then `2026.12.04.002__print-documents-snapshot-vacuum.sql` (`VACUUM (ANALYZE)`). Validation: `backend/db/validation/V__print-documents-snapshot.sql` (warn) + `Data/Migrations/Sql/20261204030606_AddPrintDocuments.validation.sql`. Compare `SalesInvoices` / `SalesInvoiceLines` counts before and after.
+- **Permission:** `PrintSettings.Manage` (company-only) is granted automatically to existing `Masters.Edit` holders by `DbSeeder`.
+- **PDF:** QuestPDF Community licence (free under US$1M annual gross revenue — compliance owner to confirm). Noto Sans + Noto Sans Malayalam embedded; full OFL text ships as `licenses/FONTS-LICENSE.txt`; startup logs a warning if fonts are missing. PDF render capped at one per CPU core.
+- **API:** `Content-Disposition` exposed via CORS for PDF filenames.
+- **Not yet executed:** Postgres integration tests (`PrintDocumentsApiTests`: migration validation, concurrent copy numbering, settings authz) — no Docker in the dev session; CI must run them.
+- **Known behaviour:** a PDF request logs before rendering (PD-D13), so a render failure leaves a log row. POS auto-print reserves the tab on the Save click; if the browser still blocks it the cashier gets a "Print bill" link.

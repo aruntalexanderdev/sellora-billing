@@ -38,6 +38,16 @@
           <label class="field-label">GSTIN</label>
           <input type="text" formControlName="gstin" class="field-input" />
         </div>
+        <div>
+          <label class="field-label" for="gstRegistrationType">GST registration type</label>
+          <select id="gstRegistrationType" formControlName="gstRegistrationType" class="field-input" data-testid="gst-registration-type">
+            @for (t of registrationTypes; track t.value) { <option [value]="t.value">{{ t.label }}</option> }
+          </select>
+          <div class="field-hint">A composition dealer prints Bills of Supply instead of Tax Invoices.</div>
+          @if (form.controls.gstRegistrationType.errors?.['server']) {
+            <div class="field-error">{{ form.controls.gstRegistrationType.errors?.['server'] }}</div>
+          }
+        </div>
       </div>
 
       <div class="grid-2">

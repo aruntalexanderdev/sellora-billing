@@ -68,8 +68,7 @@ namespace Sellora.Infrastructure.Data.Migrations
                 nullable: false,
                 defaultValue: "Regular");
 
-            // PD-D27/PD-D29: backfill the snapshot columns of existing sales rows from the current masters (frozen SQL, idempotent).
-            migrationBuilder.Sql(MigrationSql.Read("20261204030606_AddPrintDocuments.backfill.sql"));
+            // PD-D32: columns only. Existing invoices are filled by the post-deploy script backend/db/scripts/2026.12.04.001__print-documents-snapshot-backfill.sql.
 
             migrationBuilder.CreateTable(
                 name: "PrintLogos",

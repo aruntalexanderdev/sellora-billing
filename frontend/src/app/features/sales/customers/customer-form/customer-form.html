@@ -32,6 +32,20 @@
     </div>
 
     <div class="grid-2">
+      <div>
+        <label class="field-label" for="cus-gstin">GSTIN (optional)</label>
+        <input id="cus-gstin" type="text" formControlName="gstin" class="field-input" [maxLength]="gstinLength" style="text-transform: uppercase" placeholder="27ABCDE1234F1Z5" data-testid="customer-gstin" (blur)="form.controls.gstin.setValue(form.controls.gstin.value.trim().toUpperCase())" />
+        <div class="field-hint">15 characters; printed on B2B tax invoices.</div>
+        @if (form.controls.gstin.errors?.['gstin']) {
+          <div class="field-error" data-testid="customer-gstin-error">{{ gstinMessage }}</div>
+        }
+        @if (form.controls.gstin.errors?.['server']) {
+          <div class="field-error" data-testid="customer-gstin-error">{{ form.controls.gstin.errors?.['server'] }}</div>
+        }
+      </div>
+    </div>
+
+    <div class="grid-2">
       <app-geo-select [countryControl]="form.controls.countryId" [stateControl]="form.controls.stateId" [storedCountry]="storedCountry()" [storedState]="storedState()" idPrefix="cus" />
     </div>
 

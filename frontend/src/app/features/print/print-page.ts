@@ -2,14 +2,16 @@ import { ChangeDetectionStrategy, Component, DestroyRef, Injector, ViewEncapsula
 import { ActivatedRoute, Router } from '@angular/router';
 import { A4Invoice } from './a4-invoice';
 import { PRINT_FORMATS, type PrintDocumentDto, type PrintFormat, type PrintOptions } from './print.models';
-import { PrintService } from './print.service';
+import { PrintService, pdfErrorText, saveBlob } from './print.service';
+import { problemText } from '../../shared/scope/problem-text';
 import { ThermalReceipt } from './thermal-receipt';
 
 const isFormat = (v: string | null): v is PrintFormat => !!v && (PRINT_FORMATS as readonly string[]).includes(v);
 
 /**
- * Shell-less print page (`/print/:docType/:id?format=&copies=&autoprint=1`). One print request on load (one log row,
- * PD-D22); switching format requests a new print. Options are fetched once to limit the format switch.
+ * Shell-less print page (`/print/:docType/:id?format=&copies=&autoprint=1`). PD-D31: load = options() then a PREVIEW
+ * (no log row); a format switch is another preview. Only the Print button (and autoprint) writes a log row
+ * (preview=false) and then opens the OS print dialog; Download PDF always logs.
  */
 @Component({
   selector: 'app-print-page',
@@ -24,9 +26,10 @@ const isFormat = (v: string | null): v is PrintFormat => !!v && (PRINT_FORMATS a
           @for (f of formats(); track f) { <option [value]="f" [selected]="f === format()">{{ f }}</option> }
         </select>
       </label>
-      <button type="button" (click)="print()" [disabled]="!doc()">Print</button>
+      <button type="button" (click)="print()" [disabled]="!doc() || loading() || printing()">Print</button>
       <button type="button" (click)="download()" [disabled]="!doc() || loading()">Download PDF</button>
       <button type="button" (click)="close()">Close</button>
+      @if (doc()?.isReprint) { <span class="print-note" data-testid="reprint-note">Reprint - copy no. {{ doc()!.copyNo }}</span> }
       @if (error()) { <span class="print-error" role="alert">{{ error() }}</span> }
     </div>
     @if (loading()) { <div class="print-state">Preparing document...</div> }
@@ -43,7 +46,8 @@ const isFormat = (v: string | null): v is PrintFormat => !!v && (PRINT_FORMATS a
     .print-toolbar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: #f3f4f6; border-bottom: 1px solid #d1d5db; position: sticky; top: 0; z-index: 10; }
     .print-state, .print-error { padding: 12px; }
     .print-error { color: #b91c1c; }
-    @media print { .print-toolbar, .print-state { display: none !important; } }
+    .print-note { color: #92400e; font-weight: 600; }
+    @media print { .print-toolbar, .print-note, .print-state { display: none !important; } }
   `],
 })
 export class PrintPage {
@@ -56,50 +60,63 @@ export class PrintPage {
   private readonly id = this.route.snapshot.paramMap.get('id') ?? '';
   private readonly query = this.route.snapshot.queryParamMap;
   private readonly autoprint = this.query.get('autoprint') === '1';
-  private autoprinted = false;
   private objectUrl: string | null = null;
+  private readonly copies: number | undefined = Number(this.query.get('copies')) > 0 ? Number(this.query.get('copies')) : undefined;
 
   protected readonly doc = signal<PrintDocumentDto | null>(null);
   protected readonly options = signal<PrintOptions | null>(null);
   protected readonly format = signal<PrintFormat>(isFormat(this.query.get('format')) ? (this.query.get('format') as PrintFormat) : 'A4');
   protected readonly logoUrl = signal<string | null>(null);
   protected readonly loading = signal(true);
+  protected readonly printing = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly formats = computed(() => this.options()?.allowedFormats ?? [this.format()]);
-  private copies: number | undefined = Number(this.query.get('copies')) > 0 ? Number(this.query.get('copies')) : undefined;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.revokeLogo());
-    const wanted = isFormat(this.query.get('format'));
     this.service.options(this.docType, this.id).subscribe({
       next: (o) => {
         this.options.set(o);
-        if (!wanted) { this.format.set(o.defaultFormat); this.copies ??= o.copies; this.load(); }
+        const wanted = this.query.get('format');
+        this.format.set(isFormat(wanted) && o.allowedFormats.includes(wanted) ? wanted : o.defaultFormat);
+        if (this.autoprint) {
+          // Review Major 2: drop autoprint from the URL so reloading the tab does not log another copy.
+          void this.router.navigate([], { relativeTo: this.route, queryParams: { autoprint: null }, queryParamsHandling: 'merge', replaceUrl: true });
+          this.logAndPrint();
+        }
+        else this.load(true);
       },
-      error: () => { if (!wanted) this.fail('Could not load print options.'); },
+      error: (err) => this.fail(problemText(err, 'Could not load print options.')),
     });
-    if (wanted) this.load();
   }
 
   protected switchFormat(value: string): void {
     if (!isFormat(value) || value === this.format()) return;
     this.format.set(value);
-    this.load();
+    this.load(true);
   }
 
-  protected print(): void { window.print(); }
+  /** Logs this print (copy no., reprint) and re-renders with the returned model, then opens the OS print dialog. */
+  protected print(): void {
+    if (this.printing()) return;
+    this.logAndPrint();
+  }
+
+  private logAndPrint(): void {
+    this.printing.set(true);
+    this.load(false, () => {
+      this.printing.set(false);
+      afterNextRender(() => window.print(), { injector: this.injector });
+    }, () => this.printing.set(false));
+  }
 
   protected download(): void {
+    this.error.set(null);
     this.service.pdf(this.docType, this.id, { format: this.format(), copies: this.copies }).subscribe({
-      next: (blob) => {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${this.doc()?.meta.number ?? this.docType}.pdf`;
-        a.click();
-        URL.revokeObjectURL(url);
+      next: ({ blob, fileName }) => {
+        saveBlob(blob, fileName ?? `${this.doc()?.meta.number ?? this.docType}.pdf`);
       },
-      error: () => this.error.set('Could not download the PDF.'),
+      error: (err) => pdfErrorText(err, 'Could not download the PDF.').then((m) => this.error.set(m)),
     });
   }
 
@@ -108,18 +125,18 @@ export class PrintPage {
     if (!window.closed) void this.router.navigateByUrl('/');
   }
 
-  private load(): void {
+  private load(preview: boolean, done?: () => void, failed?: () => void): void {
     this.loading.set(true);
     this.error.set(null);
-    this.service.print(this.docType, this.id, { format: this.format(), copies: this.copies }).subscribe({
+    this.service.print(this.docType, this.id, { format: this.format(), copies: this.copies, preview }).subscribe({
       next: (d) => {
         this.doc.set(d);
         this.loadLogo(d.seller.logoId ?? null, () => {
           this.loading.set(false);
-          this.maybeAutoprint();
+          done?.();
         });
       },
-      error: () => this.fail('Could not load this document.'),
+      error: (err) => { failed?.(); this.fail(problemText(err, 'Could not load this document.')); },
     });
   }
 
@@ -137,12 +154,6 @@ export class PrintPage {
     if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
     this.objectUrl = null;
     this.logoUrl.set(null);
-  }
-
-  private maybeAutoprint(): void {
-    if (!this.autoprint || this.autoprinted) return;
-    this.autoprinted = true;
-    afterNextRender(() => window.print(), { injector: this.injector });
   }
 
   private fail(message: string): void {

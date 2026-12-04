@@ -489,6 +489,248 @@ public class PrintDocumentTests
         Assert.True(await service.DeleteBranchAsync(branchId));
     }
 
+    [Fact]
+    public async Task CopyLabels_ThreeCopiesWithLabelsOn_AreOrdered_AndOffMeansNone()
+    {
+        // AC7: the label list is the first N of Original / Duplicate / Triplicate, N = copies.
+        var f = await SeedAsync();
+        var sale = await SellAsync(f);
+        var service = NewService(f.Db, "Sales.View");
+
+        Assert.Equal(["Original for Recipient"], (await service.PrintAsync(PrintDocumentType.SalesInvoice, sale.Id, Browser(copies: 1, preview: true), f.UserId))!.CopyLabels);
+        Assert.Equal(["Original for Recipient", "Duplicate for Transporter"], (await service.PrintAsync(PrintDocumentType.SalesInvoice, sale.Id, Browser(copies: 2, preview: true), f.UserId))!.CopyLabels);
+        Assert.Equal(["Original for Recipient", "Duplicate for Transporter", "Triplicate for Supplier"],
+            (await service.PrintAsync(PrintDocumentType.SalesInvoice, sale.Id, Browser(copies: 3, preview: true), f.UserId))!.CopyLabels);
+
+        f.Db.PrintSettings.Add(new PrintSettings
+        {
+            Id = Guid.NewGuid(), CompanyId = f.Settings.CompanyId,
+            DocumentTypes = { new PrintDocumentTypeSettings { Id = Guid.NewGuid(), CompanyId = f.Settings.CompanyId, DocumentType = PrintDocumentType.SalesInvoice, CopyLabelsEnabled = false, Copies = 3 } },
+        });
+        await f.Db.SaveChangesAsync();
+        // labels off: none, whether copies come from the setting (3) or the request
+        Assert.Empty((await service.PrintAsync(PrintDocumentType.SalesInvoice, sale.Id, Browser(preview: true), f.UserId))!.CopyLabels);
+        Assert.Empty((await service.PrintAsync(PrintDocumentType.SalesInvoice, sale.Id, Browser(copies: 3, preview: true), f.UserId))!.CopyLabels);
+    }
+
+    [Fact]
+    public async Task Print_NotCancelledInvoice_IsNotFlaggedCancelled()
+    {
+        // AC11 (negative side)
+        var f = await SeedAsync();
+        var sale = await SellAsync(f);
+        Assert.False((await NewService(f.Db, "Sales.View").PrintAsync(PrintDocumentType.SalesInvoice, sale.Id, Browser(preview: true), f.UserId))!.IsCancelled);
+    }
+
+    [Theory]
+    [InlineData(PrintFormat.T80)]
+    [InlineData(PrintFormat.A4)]
+    public async Task Print_NoLogoAndNoGstinAnywhere_PrintsWithoutError_AndOmitsThoseFields(PrintFormat format)
+    {
+        // AC15
+        var f = await SeedAsync();
+        var customer = await f.Db.Customers.SingleAsync(c => c.Id == f.Customer.Id);
+        customer.Gstin = null;
+        (await f.Db.BusinessSettings.SingleAsync()).Gstin = null;
+        (await f.Db.Branches.SingleAsync()).Gstin = null;
+        await f.Db.SaveChangesAsync();
+        var sale = await SellAsync(f); // snapshots the (now empty) customer GSTIN
+        var service = NewService(f.Db, "Sales.View");
+
+        var doc = (await service.PrintAsync(PrintDocumentType.SalesInvoice, sale.Id, Browser(format, preview: true), f.UserId))!;
+        Assert.Null(doc.Seller.Gstin);
+        Assert.Null(doc.Seller.LogoId);
+        Assert.Null(doc.Party!.Gstin);
+        Assert.Null(doc.Party.PlaceOfSupply);
+        Assert.Equal("Tax Invoice", doc.Title); // BR13: the title follows the seller registration, not the missing GSTIN
+
+        var pdf = await service.PrintPdfAsync(PrintDocumentType.SalesInvoice, sale.Id, Browser(format), f.UserId);
+        Assert.Equal("%PDF", Encoding.ASCII.GetString(pdf!.Content, 0, 4));
+    }
+
+    [Fact]
+    public async Task Print_ShowLogoWithAnUndecodableLogo_StillRendersThePdf()
+    {
+        // AC15: a logo row whose bytes are not an image must not fail the document.
+        var f = await SeedAsync();
+        var sale = await SellAsync(f);
+        var logoId = Guid.NewGuid();
+        f.Db.PrintLogos.Add(new PrintLogo { Id = logoId, CompanyId = f.Settings.CompanyId, ContentType = "image/png", Content = [1, 2, 3, 4, 5, 6, 7, 8], SizeBytes = 8, Sha256 = "x" });
+        f.Db.PrintSettings.Add(new PrintSettings { Id = Guid.NewGuid(), CompanyId = f.Settings.CompanyId, LogoId = logoId, ShowLogo = true });
+        await f.Db.SaveChangesAsync();
+
+        var pdf = await NewService(f.Db, "Sales.View").PrintPdfAsync(PrintDocumentType.SalesInvoice, sale.Id, Browser(PrintFormat.A4), f.UserId);
+
+        Assert.Equal("%PDF", Encoding.ASCII.GetString(pdf!.Content, 0, 4));
+    }
+
+    [Fact]
+    public async Task Pdf_A4With150Lines_SpansSeveralPages_AndRendersUnderThreeSeconds()
+    {
+        // AC13
+        var f = await SeedAsync();
+        var sale = await SellAsync(f);
+        var service = NewService(f.Db, "Sales.View");
+        var single = (await service.PrintAsync(PrintDocumentType.SalesInvoice, sale.Id, Browser(PrintFormat.A4, preview: true), f.UserId))!;
+        var template = single.Lines.Single();
+        var big = single with { Lines = Enumerable.Range(1, 150).Select(i => template with { Sn = i, Name = $"Product number {i} with a reasonably long descriptive name" }).ToList() };
+        var renderer = new PrintPdfRenderer();
+        renderer.Render(single, null); // warm-up: font registration and QuestPDF initialisation are not part of the budget
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var bigPdf = renderer.Render(big, null);
+        watch.Stop();
+        var onePage = renderer.Render(single, null);
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), $"150-line A4 PDF took {watch.Elapsed.TotalSeconds:F2}s");
+        Assert.Equal(1, PageCount(onePage));
+        Assert.True(PageCount(bigPdf) > 1, $"expected more than one page, found {PageCount(bigPdf)}");
+    }
+
+    private static int PageCount(byte[] pdf) =>
+        System.Text.RegularExpressions.Regex.Matches(Encoding.Latin1.GetString(pdf), @"/Type\s*/Page(?![a-zA-Z])").Count;
+
+    private sealed class ThrowingRenderer : IPrintPdfRenderer
+    {
+        public byte[] Render(PrintDocumentDto document, byte[]? logo) => throw new InvalidOperationException("renderer failed");
+    }
+
+    [Fact]
+    public async Task PdfRenderFailure_LeavesTheSaleUntouched_AndOnlyThePrintLogChanges()
+    {
+        // AC19-adjacent: printing never writes to the sale; a failing render surfaces the error and the document is unchanged.
+        var f = await SeedAsync();
+        var sale = await SellAsync(f);
+        var before = await f.Db.SalesInvoices.AsNoTracking().SingleAsync();
+        var stockBefore = await f.Db.StockItems.AsNoTracking().Select(s => s.QuantityOnHand).SingleAsync();
+        var movements = await f.Db.StockMovements.CountAsync();
+        var service = new PrintService(f.Db, new FakeEffectivePermissions("Sales.View"), new PrintSettingsResolver(f.Db), [new SalesInvoicePrintBuilder(f.Db)], new ThrowingRenderer());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.PrintPdfAsync(PrintDocumentType.SalesInvoice, sale.Id, Browser(PrintFormat.A4), f.UserId));
+
+        var after = await f.Db.SalesInvoices.AsNoTracking().SingleAsync();
+        Assert.Equal((before.GrandTotal, before.PaidAmount, before.Status, before.InvoiceNo, before.CustomerName), (after.GrandTotal, after.PaidAmount, after.Status, after.InvoiceNo, after.CustomerName));
+        Assert.Equal(stockBefore, await f.Db.StockItems.AsNoTracking().Select(s => s.QuantityOnHand).SingleAsync());
+        Assert.Equal(movements, await f.Db.StockMovements.CountAsync());
+    }
+
+    [Fact]
+    public async Task CreateSale_SnapshotsPartyAndProductNames_IncludingTheCustomerState()
+    {
+        // PD-D27/PD-D29: every sale is created by SalesService.CreateSaleAsync (POS, van and API all call it), so the snapshot is written for each.
+        var f = await SeedAsync();
+        var country = new Country { Id = Guid.NewGuid(), Code = "IN", Name = "India" };
+        var state = new State { Id = Guid.NewGuid(), Name = "Kerala", Code = "KL", CountryId = country.Id };
+        var customer = await f.Db.Customers.SingleAsync(c => c.Id == f.Customer.Id);
+        f.Db.AddRange(country, state);
+        customer.CountryId = country.Id;
+        customer.StateId = state.Id;
+        await f.Db.SaveChangesAsync();
+
+        var sale = await SellAsync(f);
+        var walkIn = await SellAsync(f, f.Walkin);
+
+        Assert.Equal(("Kerala Stores", "9447000000", "12 MG Road", "Kerala", "32ABCDE1234F1Z5"), (sale.CustomerName, sale.CustomerPhone, sale.CustomerAddress, sale.CustomerStateName, sale.CustomerGstin));
+        Assert.Null(walkIn.CustomerStateName);
+        Assert.All(new[] { sale, walkIn }, s => Assert.All(s.Lines, l => Assert.Equal("Ponni Rice", l.ProductName)));
+    }
+
+    private static PrintSettingsController SettingsController(Fixture f) =>
+        new(f.Db, new PrintSettingsService(f.Db), new PrintSettingsResolver(f.Db)) { ControllerContext = Context(f.UserId) };
+
+    private static PrintSettingsRequest Request(string? footer = null, params PrintDocumentTypeSettingDto[] types) =>
+        new(HeaderLines: null, FooterText: footer, TermsText: null, SignatureLabel: null, BankAccountName: null, BankName: null, BankAccountNumber: null, BankIfsc: null, BankBranchName: null,
+            UpiFinancialAccountId: null, ShowLogo: null, ShowBankDetails: null, ShowUpiQr: null, ShowHsn: null, ShowDiscount: null, ShowYouSaved: null, ShowSignature: null, ShowTerms: null, ChallanShowValue: null, DocumentTypes: types);
+
+    [Fact]
+    public void PrintSettingsEndpoints_RequireThePrintSettingsManagePolicy_OnEveryAction()
+    {
+        // AC17: a caller without PrintSettings.Manage is refused (403) by the policy; no action opts out.
+        var type = typeof(PrintSettingsController);
+        var policies = type.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true).Cast<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>().Select(a => a.Policy).ToList();
+        Assert.Contains("PrintSettings.Manage", policies);
+        Assert.Empty(type.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute), true));
+        foreach (var m in type.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly))
+        {
+            Assert.Empty(m.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute), true));
+        }
+        Assert.Contains(Sellora.Domain.Permissions.PermissionCatalog.All, p => p.Code == "PrintSettings.Manage");
+    }
+
+    [Fact]
+    public async Task SettingsEndpoints_CompanyPutThenEffectiveGet_ReflectsIt_AndBranchDeleteInheritsAgain()
+    {
+        // AC17, AC4
+        var f = await SeedAsync();
+        var controller = SettingsController(f);
+        var branchId = TestCompany.MainBranchId;
+
+        Assert.IsType<OkObjectResult>((await controller.PutCompany(Request("Company footer", new PrintDocumentTypeSettingDto(PrintDocumentType.SalesInvoice, PrintFormat.A5, 2, true)), default)).Result);
+        var effective = Assert.IsType<EffectivePrintSettings>(Assert.IsType<OkObjectResult>((await controller.Effective(branchId, default)).Result).Value);
+        Assert.Equal("Company footer", effective.FooterText);
+        Assert.Equal((PrintFormat.A5, (short)2), (effective.For(PrintDocumentType.SalesInvoice).DefaultFormat, effective.For(PrintDocumentType.SalesInvoice).Copies));
+
+        Assert.IsType<OkObjectResult>((await controller.PutBranch(branchId, Request("Branch footer"), default)).Result);
+        Assert.Equal("Branch footer", Assert.IsType<EffectivePrintSettings>(Assert.IsType<OkObjectResult>((await controller.Effective(branchId, default)).Result).Value).FooterText);
+
+        Assert.IsType<NoContentResult>(await controller.DeleteBranch(branchId, default));
+        Assert.Equal("Company footer", Assert.IsType<EffectivePrintSettings>(Assert.IsType<OkObjectResult>((await controller.Effective(branchId, default)).Result).Value).FooterText);
+        Assert.IsType<NotFoundResult>(await controller.DeleteBranch(branchId, default)); // nothing left to remove
+    }
+
+    [Fact]
+    public async Task SettingsEndpoints_UnknownBranch_IsNotFound_OnPutDeleteAndEffective()
+    {
+        // AC17: a branch outside the caller's company (invisible through the company filter) behaves as unknown.
+        var f = await SeedAsync();
+        var controller = SettingsController(f);
+        var other = Guid.NewGuid();
+
+        Assert.IsType<NotFoundResult>((await controller.PutBranch(other, Request("x"), default)).Result);
+        Assert.IsType<NotFoundResult>(await controller.DeleteBranch(other, default));
+        Assert.IsType<NotFoundResult>((await controller.Effective(other, default)).Result);
+        Assert.Empty(f.Db.PrintSettings);
+    }
+
+    [Fact]
+    public async Task SettingsEndpoints_FormatNotAllowedOrCopiesAboveThree_AreFieldErrors()
+    {
+        // AC17: surfaces as 400 ValidationProblemDetails keyed DefaultFormat / Copies through the global exception handler.
+        var f = await SeedAsync();
+        var controller = SettingsController(f);
+
+        var format = await Assert.ThrowsAsync<DomainValidationException>(() => controller.PutCompany(Request(null, new PrintDocumentTypeSettingDto(PrintDocumentType.Purchase, PrintFormat.T112, null, null)), default));
+        Assert.Equal("DefaultFormat", format.Field);
+        var copies = await Assert.ThrowsAsync<DomainValidationException>(() => controller.PutCompany(Request(null, new PrintDocumentTypeSettingDto(PrintDocumentType.SalesInvoice, null, 4, null)), default));
+        Assert.Equal("Copies", copies.Field);
+        Assert.Empty(f.Db.PrintSettings);
+    }
+
+    [Fact]
+    public async Task UploadLogo_NonImageBytesLabelledPng_IsALogoFieldError_AndOverLimitIsRefused_AndReplaceDeletesTheOldRow()
+    {
+        var f = await SeedAsync();
+        var controller = SettingsController(f);
+
+        var fake = await Assert.ThrowsAsync<DomainValidationException>(() => controller.UploadLogo(FormFileOf(Encoding.ASCII.GetBytes("this is not an image at all"), "image/png"), null, default));
+        Assert.Equal("Logo", fake.Field);
+
+        var big = Assert.IsAssignableFrom<ObjectResult>((await controller.UploadLogo(FormFileOf(Png(PrintSettingsService.MaxLogoBytes + 1), "image/png"), null, default)).Result);
+        Assert.Contains("Logo", Assert.IsType<ValidationProblemDetails>(big.Value).Errors.Keys);
+        Assert.Empty(f.Db.PrintLogos);
+
+        var atLimit = Assert.IsType<OkObjectResult>((await controller.UploadLogo(FormFileOf(Png(PrintSettingsService.MaxLogoBytes), "image/png"), null, default)).Result);
+        var firstId = Assert.IsType<PrintLogoDto>(atLimit.Value).LogoId;
+        var replaced = Assert.IsType<OkObjectResult>((await controller.UploadLogo(FormFileOf(Png(300), "image/png"), null, default)).Result);
+
+        var only = await f.Db.PrintLogos.SingleAsync();
+        Assert.Equal(Assert.IsType<PrintLogoDto>(replaced.Value).LogoId, only.Id);
+        Assert.NotEqual(firstId, only.Id);
+    }
+
+    private static Microsoft.AspNetCore.Http.IFormFile FormFileOf(byte[] bytes, string contentType) =>
+        new FormFile(new MemoryStream(bytes), 0, bytes.Length, "file", "logo.png") { Headers = new HeaderDictionary(), ContentType = contentType };
+
     private static byte[] Png(int length)
     {
         var bytes = new byte[length];

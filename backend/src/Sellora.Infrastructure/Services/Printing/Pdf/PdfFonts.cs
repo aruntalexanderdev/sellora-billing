@@ -36,7 +36,7 @@ public static class PdfFonts
             foreach (var file in Files)
             {
                 using var stream = assembly.GetManifestResourceStream("Fonts." + file);
-                if (stream is null) continue; // TODO: font file not bundled; the PDF uses QuestPDF's default font (no Malayalam). See Printing/Pdf/Fonts/FONTS-LICENSE.txt for the source.
+                if (stream is null) continue; // not bundled: QuestPDF's default font is used (no Malayalam); Program.cs logs a warning via FontsRegistered.
                 FontManager.RegisterFontFromStream(stream);
                 registered++;
             }
