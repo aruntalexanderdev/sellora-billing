@@ -359,6 +359,114 @@ internal static class TaxReportQueries
     private static TaxReportAmountsDto Subtract(TaxReportAmountsDto a, TaxReportAmountsDto b) => new(
         a.TaxableValue - b.TaxableValue, a.Cgst - b.Cgst, a.SgstUtgst - b.SgstUtgst, a.Igst - b.Igst, a.Cess - b.Cess, a.LegacyTax - b.LegacyTax, a.TotalTax - b.TotalTax);
 
+    // ------------------------------------------------------------------ HSN summary and VAT summary (moved from TaxReportsController, PD-D49)
+
+    public static readonly TaxReportLimitationDto NoPartyTaxRegistration = new("NoPartyTaxRegistration",
+        "Customers and suppliers carry no tax registration number yet, so supplies cannot be split into B2B and B2C.");
+    private static readonly TaxReportLimitationDto HsnNotRecorded = new("HsnNotRecorded",
+        "Some lines predate HSN snapshots (or the product had none) and are listed under \"HSN not recorded\".");
+
+    /// <summary>The HSN summary (GSTR-1 table 12): net of returns, merged per HSN x base unit x rate. The period must already be validated.</summary>
+    public static async Task<HsnSummaryDto> HsnSummaryAsync(SelloraDbContext db, DateOnly from, DateOnly to, HsnDirection direction, Guid? branchId, CancellationToken ct)
+    {
+        var context = await LoadContextAsync(db, wantGst: true, branchId, ct);
+        var ids = context.BranchIds;
+        var sales = direction == HsnDirection.Sales;
+        var lines = ids.Count == 0 ? [] : await GroupForHsn(sales ? SalesLines(db, from, to, ids) : PurchaseLines(db, from, to, ids), ct);
+        var returns = ids.Count == 0 ? [] : await GroupForHsn(sales ? SalesReturnLines(db, from, to, ids) : PurchaseReturnLines(db, from, to, ids), ct);
+
+        // Net of returns, merged per HSN x base unit x rate. Quantities add up only inside one such group: the same HSN and the same base unit (F5).
+        var net = new Dictionary<(string? Hsn, Guid Unit, decimal Rate), TaxHsnGroup>();
+        void Add(TaxHsnGroup g, int sign)
+        {
+            var key = (g.Hsn, g.BaseUnitId, g.Rate);
+            if (!net.TryGetValue(key, out var n)) net[key] = n = new TaxHsnGroup { Hsn = g.Hsn, BaseUnitId = g.BaseUnitId, Rate = g.Rate };
+            n.BaseQty += sign * g.BaseQty;
+            n.Taxable += sign * g.Taxable;
+            n.Cgst += sign * g.Cgst;
+            n.Sgst += sign * (g.Sgst + g.Utgst);
+            n.Igst += sign * g.Igst;
+            n.Cess += sign * g.Cess;
+            n.Tax += sign * g.Tax;
+            n.LegacyTax += sign * g.LegacyTax;
+        }
+        foreach (var g in lines) Add(g, 1);
+        foreach (var g in returns) Add(g, -1);
+
+        var unitIds = net.Keys.Select(k => k.Unit).Distinct().ToList();
+        var units = await db.Units.AsNoTracking().Where(u => unitIds.Contains(u.Id)).Select(u => new { u.Id, u.ShortCode, u.Uqc, u.DecimalPlaces }).ToDictionaryAsync(u => u.Id, ct);
+
+        var rows = net.Values
+            .Select(n =>
+            {
+                var unit = units[n.BaseUnitId];
+                return new HsnSummaryRowDto(
+                    n.Hsn, n.BaseUnitId, unit.ShortCode, string.IsNullOrEmpty(unit.Uqc) ? unit.ShortCode : unit.Uqc, unit.DecimalPlaces, n.Rate, n.BaseQty,
+                    n.Taxable, n.Cgst, n.Sgst, n.Igst, n.Cess, n.LegacyTax, n.Taxable + n.Tax);
+            })
+            .OrderBy(r => r.HsnCode is null).ThenBy(r => r.HsnCode, StringComparer.Ordinal).ThenBy(r => r.UnitCode, StringComparer.Ordinal).ThenBy(r => r.RatePercent)
+            .ToList();
+
+        var limitations = rows.Any(r => r.HsnCode is null) ? new List<TaxReportLimitationDto> { HsnNotRecorded } : [];
+        var totals = new HsnTotalsDto(rows.Sum(r => r.TaxableValue), rows.Sum(r => r.TotalValue - r.TaxableValue), rows.Sum(r => r.TotalValue));
+        return new HsnSummaryDto(from, to, branchId, direction, context.CurrencyCode, rows, totals, limitations);
+    }
+
+    /// <summary>The VAT summary. The period must already be validated.</summary>
+    public static async Task<VatSummaryDto> VatSummaryAsync(SelloraDbContext db, DateOnly from, DateOnly to, Guid? branchId, CancellationToken ct)
+    {
+        var context = await LoadContextAsync(db, wantGst: false, branchId, ct);
+        var ids = context.BranchIds;
+        var sections = new (VatReportSection Section, TaxDocumentKind Kind, IQueryable<TaxLineFact> Facts)[]
+        {
+            (VatReportSection.Output, TaxDocumentKind.Sale, SalesLines(db, from, to, ids)),
+            (VatReportSection.OutputReturn, TaxDocumentKind.SaleReturn, SalesReturnLines(db, from, to, ids)),
+            (VatReportSection.Input, TaxDocumentKind.Purchase, PurchaseLines(db, from, to, ids)),
+            (VatReportSection.InputReturn, TaxDocumentKind.PurchaseReturn, PurchaseReturnLines(db, from, to, ids)),
+        };
+
+        var groups = new Dictionary<VatReportSection, List<TaxDocumentGroup>>();
+        var documents = new Dictionary<VatReportSection, int>();
+        foreach (var (section, kind, facts) in sections)
+        {
+            groups[section] = ids.Count == 0 ? [] : await GroupForDocuments(facts, ct);
+            documents[section] = ids.Count == 0 ? 0 : (await DocumentCountsAsync(db, kind, from, to, ids, ct)).Values.Sum();
+        }
+
+        var regionIds = ids.Select(context.RegionOf).Where(r => r != null).Select(r => r!.Value).Distinct().ToList();
+        var states = await LoadStatesAsync(db, regionIds, ct);
+
+        var rows = new List<VatSummaryRowDto>();
+        foreach (var (section, list) in groups)
+        {
+            rows.AddRange(list
+                .GroupBy(g => (Category: VatCategoryOf(g.Treatment), Region: context.RegionOf(g.BranchId), g.Rate))
+                .Select(m => new VatSummaryRowDto(
+                    section, m.Key.Category, m.Key.Region, m.Key.Region is { } r && states.TryGetValue(r, out var s) ? s.Name : null, m.Key.Rate,
+                    m.Sum(g => g.Taxable), m.Sum(g => g.Tax), m.Sum(g => g.Documents))));
+        }
+        rows = rows.OrderBy(r => r.Section).ThenBy(r => r.Category).ThenBy(r => r.RegionName, StringComparer.Ordinal).ThenBy(r => r.RatePercent).ToList();
+
+        VatSectionTotalDto Total(VatReportSection s) => new(s, rows.Where(r => r.Section == s).Sum(r => r.TaxableValue), rows.Where(r => r.Section == s).Sum(r => r.VatAmount), documents[s]);
+        var totals = Enum.GetValues<VatReportSection>().Select(Total).ToList();
+        VatNetDto Net(VatReportSection plus, VatReportSection minus) => new(
+            totals.Single(t => t.Section == plus).TaxableValue - totals.Single(t => t.Section == minus).TaxableValue,
+            totals.Single(t => t.Section == plus).VatAmount - totals.Single(t => t.Section == minus).VatAmount);
+
+        return new VatSummaryDto(from, to, branchId, context.CurrencyCode, rows, totals,
+            Net(VatReportSection.Output, VatReportSection.OutputReturn), Net(VatReportSection.Input, VatReportSection.InputReturn), [NoPartyTaxRegistration]);
+    }
+
+    /// <summary>VAT bucket of a treatment: nil-rated counts as exempt, non-taxable as out of scope, history (no treatment) as legacy.</summary>
+    private static VatCategory VatCategoryOf(TaxTreatment? treatment) => treatment switch
+    {
+        null => VatCategory.Legacy,
+        TaxTreatment.Taxable => VatCategory.StandardRated,
+        TaxTreatment.ZeroRated => VatCategory.ZeroRated,
+        TaxTreatment.Exempt or TaxTreatment.NilRated => VatCategory.Exempt,
+        _ => VatCategory.OutOfScope,
+    };
+
     public static async Task<Dictionary<Guid, (string? Name, string? Code)>> LoadStatesAsync(SelloraDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct)
     {
         if (ids.Count == 0) return [];

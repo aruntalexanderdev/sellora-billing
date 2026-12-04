@@ -1,0 +1,32 @@
+{
+  "items": [
+    {
+      "id": "000000a0-0000-4000-8000-000000000003",
+      "purchaseNo": "PUR-0003",
+      "purchaseDate": "2026-09-05",
+      "supplierName": "Annapoorna Traders",
+      "subtotal": 500,
+      "taxTotal": 25,
+      "otherChargesTotal": 25,
+      "grandTotal": 550,
+      "paidAmount": 200,
+      "dueAmount": 300,
+      "status": "Completed",
+      "currencyCode": "INR",
+      "originalGrandTotal": 550,
+      "branchId": "000000b0-0000-4000-8000-000000000001",
+      "branchCode": "BLR",
+      "branchName": "Bengaluru",
+      "taxableTotal": 525,
+      "taxByKind": [
+        {
+          "kind": "Other",
+          "taxAmount": 25
+        }
+      ]
+    }
+  ],
+  "total": 1,
+  "page": 1,
+  "pageSize": 20
+}

@@ -107,11 +107,6 @@ export class OutstandingReport implements OnInit {
     this.load();
   }
 
-  /** Supplier side only until P4b (supplier-outstanding print); the customer side uses the report print actions. */
-  print(): void {
-    window.print();
-  }
-
   private resetAndLoad(): void {
     this.page.set(1);
     this.load();

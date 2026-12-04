@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ReportPrintActions } from '../../../print/report-print-actions';
 import { AccountsReportsService } from '../accounts-reports.service';
 import { ReportDateFilter } from '../report-date-filter/report-date-filter';
 import type { PaymentMethodSummary } from '../accounts-reports.models';
@@ -10,7 +11,7 @@ const LABEL: Record<string, string> = { Cash: 'Cash', Upi: 'UPI', Card: 'Card', 
 @Component({
   selector: 'app-payment-method-report',
   standalone: true,
-  imports: [UiCompanyViewToggle, ReportDateFilter],
+  imports: [ReportPrintActions, UiCompanyViewToggle, ReportDateFilter],
   templateUrl: './payment-method-report.html',
   styleUrl: '../accounts-report.scss',
 })
@@ -19,6 +20,10 @@ export class PaymentMethodReport implements OnInit {
 
   readonly dateFrom = signal('');
   readonly dateTo = signal('');
+  readonly printQuery = computed<Record<string, string | null | undefined>>(() => ({
+    dateFrom: this.dateFrom(),
+    dateTo: this.dateTo(),
+  }));
   readonly loading = signal(true);
   readonly failed = signal(false);
   readonly report = signal<PaymentMethodSummary | null>(null);
@@ -36,10 +41,6 @@ export class PaymentMethodReport implements OnInit {
     if (from !== null) this.dateFrom.set(from);
     if (to !== null) this.dateTo.set(to);
     this.load();
-  }
-
-  print(): void {
-    window.print();
   }
 
   onCompanyViewChange(): void {

@@ -1,0 +1,61 @@
+{
+  "items": [
+    {
+      "id": "000000a0-0000-4000-8000-000000000002",
+      "purchaseNo": "PUR-0002",
+      "purchaseDate": "2026-09-05",
+      "supplierName": "Global Ingredients",
+      "subtotal": 8000,
+      "taxTotal": 320,
+      "otherChargesTotal": 0,
+      "grandTotal": 8320,
+      "paidAmount": 0,
+      "dueAmount": 8320,
+      "status": "Completed",
+      "currencyCode": "USD",
+      "originalGrandTotal": 100,
+      "branchId": "0c0a1f00-0000-4000-8000-000000000002",
+      "branchCode": "MAIN",
+      "branchName": "Main",
+      "taxableTotal": 8000,
+      "taxByKind": [
+        {
+          "kind": "Igst",
+          "taxAmount": 320
+        }
+      ]
+    },
+    {
+      "id": "000000a0-0000-4000-8000-000000000001",
+      "purchaseNo": "PUR-0001",
+      "purchaseDate": "2026-09-01",
+      "supplierName": "Annapoorna Traders",
+      "subtotal": 1000,
+      "taxTotal": 50,
+      "otherChargesTotal": 0,
+      "grandTotal": 1050,
+      "paidAmount": 1050,
+      "dueAmount": 0,
+      "status": "Completed",
+      "currencyCode": "INR",
+      "originalGrandTotal": 1050,
+      "branchId": "0c0a1f00-0000-4000-8000-000000000002",
+      "branchCode": "MAIN",
+      "branchName": "Main",
+      "taxableTotal": 1000,
+      "taxByKind": [
+        {
+          "kind": "Cgst",
+          "taxAmount": 25
+        },
+        {
+          "kind": "Sgst",
+          "taxAmount": 25
+        }
+      ]
+    }
+  ],
+  "total": 4,
+  "page": 2,
+  "pageSize": 2
+}

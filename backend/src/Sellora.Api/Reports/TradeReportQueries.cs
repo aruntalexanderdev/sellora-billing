@@ -8,8 +8,9 @@ namespace Sellora.Api.Reports;
 
 internal sealed record SalesReportFilter(string? Search, PaymentMethod? PaymentMethod, DateOnly? DateFrom, DateOnly? DateTo, Guid? BranchId);
 internal sealed record ProfitReportFilter(DateOnly? DateFrom, DateOnly? DateTo, Guid? BranchId);
+internal sealed record PurchaseReportFilter(string? Search, Guid? SupplierId, DateOnly? DateFrom, DateOnly? DateTo, Guid? BranchId);
 
-/// <summary>Sales and profit report queries (PD-D49), shared by the screen endpoints and the report print endpoints. Branch authorisation is the caller's job.</summary>
+/// <summary>Sales, purchases and profit report queries (PD-D49), shared by the screen endpoints and the report print endpoints. Branch authorisation is the caller's job.</summary>
 internal sealed class TradeReportQueries(SelloraDbContext db)
 {
     private IQueryable<SalesInvoice> SalesQuery(SalesReportFilter f)
@@ -71,19 +72,75 @@ internal sealed class TradeReportQueries(SelloraDbContext db)
         if (f.DateTo is not null) query = query.Where(i => i.InvoiceDate <= f.DateTo);
 
         var invoiceCount = await query.CountAsync(ct);
-        var lineTotals = await query.SelectMany(i => i.Lines)
-            .Select(l => new { l.TaxableValue, l.CostOfGoodsSold })
-            .ToListAsync(ct);
+        // Summed in SQL (no line is loaded into memory), so the report costs the same for 5 and 500,000 invoices.
+        var lines = query.SelectMany(i => i.Lines);
+        var lineRevenue = await lines.SumAsync(l => l.TaxableValue, ct);
+        var lineCogs = await lines.SumAsync(l => l.CostOfGoodsSold, ct);
 
         // Returned goods come off both sides: their pre-tax value leaves revenue and their cost leaves COGS.
-        var returned = await db.SalesReturnLines.Where(l => query.Any(i => i.Id == l.SalesReturn.SalesInvoiceId))
-            .Select(l => new { l.TaxableValue, l.CostRestored }).ToListAsync(ct);
+        var returnedLines = db.SalesReturnLines.Where(l => query.Any(i => i.Id == l.SalesReturn.SalesInvoiceId));
+        var returnedRevenue = await returnedLines.SumAsync(l => l.TaxableValue, ct);
+        var returnedCost = await returnedLines.SumAsync(l => l.CostRestored, ct);
 
-        var salesRevenue = lineTotals.Sum(l => l.TaxableValue) - returned.Sum(l => l.TaxableValue);
-        var cogs = lineTotals.Sum(l => l.CostOfGoodsSold) - returned.Sum(l => l.CostRestored);
+        var salesRevenue = lineRevenue - returnedRevenue;
+        var cogs = lineCogs - returnedCost;
         var grossProfit = salesRevenue - cogs;
         var grossMarginPercent = salesRevenue > 0 ? Math.Round(grossProfit / salesRevenue * 100, 2) : (decimal?)null;
 
         return new ProfitSummaryDto(f.DateFrom, f.DateTo, invoiceCount, salesRevenue, cogs, grossProfit, grossMarginPercent, f.BranchId);
+    }
+
+    // ------------------------------------------------------------------ purchases
+
+    private IQueryable<PurchaseOrder> PurchasesQuery(PurchaseReportFilter f)
+    {
+        var query = db.PurchaseOrders.Include(p => p.Supplier).AsQueryable();
+        if (f.BranchId is not null) query = query.Where(p => p.BranchId == f.BranchId);
+
+        if (!string.IsNullOrWhiteSpace(f.Search))
+        {
+            var s = f.Search.Trim().ToLower();
+            query = query.Where(p => p.PurchaseNo.ToLower().Contains(s) || p.Supplier.Name.ToLower().Contains(s)
+                || p.Lines.Any(l => l.Product.Name.ToLower().Contains(s) || l.Product.Sku.ToLower().Contains(s)));
+        }
+        if (f.SupplierId is not null) query = query.Where(p => p.SupplierId == f.SupplierId);
+        if (f.DateFrom is not null) query = query.Where(p => p.PurchaseDate >= f.DateFrom);
+        if (f.DateTo is not null) query = query.Where(p => p.PurchaseDate <= f.DateTo);
+        return query;
+    }
+
+    public Task<int> CountPurchasesAsync(PurchaseReportFilter f, CancellationToken ct) => PurchasesQuery(f).CountAsync(ct);
+
+    public async Task<PagedResult<PurchaseReportRowDto>> PurchasesAsync(PurchaseReportFilter f, ReportPaging paging, CancellationToken ct)
+    {
+        var query = PurchasesQuery(f);
+        var total = await query.CountAsync(ct);
+        IQueryable<PurchaseOrder> ordered = query.OrderByDescending(p => p.PurchaseDate).ThenByDescending(p => p.PurchaseNo);
+        if (!paging.All) ordered = ordered.Skip((paging.Page - 1) * paging.PageSize).Take(paging.PageSize);
+        var items = await ordered
+            .Select(p => new PurchaseReportRowDto(
+                p.Id, p.PurchaseNo, p.PurchaseDate, p.Supplier.Name,
+                p.Subtotal, p.TaxTotal, p.OtherChargesTotal, p.GrandTotal, p.PaidAmount, p.DueAmount, p.Status,
+                p.Currency.Code, p.OriginalGrandTotal, p.BranchId, null, null,
+                p.TaxableTotal ?? p.Subtotal + p.OtherChargesTotal - p.DiscountTotal)) // NULL on history (TP3-Q1)
+            .ToListAsync(ct);
+
+        // Tax by component kind: one grouped query for the rows. A row with no component (legacy) counts as Other; zero rows (non-taxable) add nothing.
+        var pageIds = items.Select(i => i.Id).ToList();
+        var byKind = (await db.PurchaseOrderLineTaxes.Where(t => pageIds.Contains(t.Line.PurchaseOrderId) && t.TaxAmount != 0m)
+                .GroupBy(t => new { t.Line.PurchaseOrderId, Kind = t.TaxComponentId == null ? TaxComponentKind.Other : t.Kind })
+                .Select(g => new { g.Key.PurchaseOrderId, g.Key.Kind, Amount = g.Sum(t => t.TaxAmount) })
+                .ToListAsync(ct))
+            .GroupBy(x => x.PurchaseOrderId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<PurchaseReportTaxDto>)g.OrderBy(x => x.Kind).Select(x => new PurchaseReportTaxDto(x.Kind, x.Amount)).ToList());
+
+        var labels = await BranchLabels.LoadAsync(db, ct);
+        items = items.Select(i => i with
+        {
+            BranchCode = labels.Code(i.BranchId), BranchName = labels.Name(i.BranchId),
+            TaxByKind = byKind.GetValueOrDefault(i.Id) ?? [],
+        }).ToList();
+
+        return paging.All ? new PagedResult<PurchaseReportRowDto>(items, total, 1, total) : new PagedResult<PurchaseReportRowDto>(items, total, paging.Page, paging.PageSize);
     }
 }

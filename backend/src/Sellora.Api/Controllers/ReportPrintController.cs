@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Sellora.Api.Authorization;
+using Sellora.Api.Contracts;
 using Sellora.Api.Reports;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
@@ -133,10 +134,214 @@ public class ReportPrintController(
         return OutputAsync("customer-outstanding", orientation, pdf, ct, (o, userId) => Runner.CustomerOutstandingAsync(filter, o, userId, ct));
     }
 
+    // ------------------------------------------------------------------ purchases (screen: ReportsController.Purchases)
+
+    [HttpGet("purchases")]
+    [Authorize(Policy = "Reports.Purchase")]
+    public Task<IActionResult> Purchases([FromQuery] string? search, [FromQuery] Guid? supplierId, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] Guid? branchId, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        PurchasesCore(search, supplierId, dateFrom, dateTo, branchId, orientation, pdf: false, ct);
+
+    [HttpGet("purchases/pdf")]
+    [Authorize(Policy = "Reports.Purchase")]
+    public Task<IActionResult> PurchasesPdf([FromQuery] string? search, [FromQuery] Guid? supplierId, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] Guid? branchId, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        PurchasesCore(search, supplierId, dateFrom, dateTo, branchId, orientation, pdf: true, ct);
+
+    private async Task<IActionResult> PurchasesCore(string? search, Guid? supplierId, DateOnly? dateFrom, DateOnly? dateTo, Guid? branchId, string? orientation, bool pdf, CancellationToken ct)
+    {
+        if (await this.DenyUnlessAllowedAsync(db, branchId, ct) is { } denied) return denied;
+        var filter = new PurchaseReportFilter(search, supplierId, dateFrom, dateTo, branchId);
+        return await OutputAsync("purchases", orientation, pdf, ct, (o, userId) => Runner.PurchasesAsync(filter, o, userId, ct));
+    }
+
+    // ------------------------------------------------------------------ stock-movement (screen: ReportsController.StockMovement)
+
+    [HttpGet("stock-movement")]
+    [Authorize(Policy = "Reports.Movement")]
+    public Task<IActionResult> StockMovement([FromQuery] string? search, [FromQuery] StockMovementType? type, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] Guid? stockLocationId, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        StockMovementCore(search, type, dateFrom, dateTo, stockLocationId, orientation, pdf: false, ct);
+
+    [HttpGet("stock-movement/pdf")]
+    [Authorize(Policy = "Reports.Movement")]
+    public Task<IActionResult> StockMovementPdf([FromQuery] string? search, [FromQuery] StockMovementType? type, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] Guid? stockLocationId, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        StockMovementCore(search, type, dateFrom, dateTo, stockLocationId, orientation, pdf: true, ct);
+
+    private async Task<IActionResult> StockMovementCore(string? search, StockMovementType? type, DateOnly? dateFrom, DateOnly? dateTo, Guid? stockLocationId, string? orientation, bool pdf, CancellationToken ct)
+    {
+        var visibility = await StockVisibility.LoadAsync(db, effectivePermissions, "Reports.Movement", ct);
+        if (visibility.DenyUnlessVisible(this, stockLocationId) is { } denied) return denied;
+        var filter = new StockMovementReportFilter(search, type, dateFrom, dateTo, stockLocationId);
+        return await OutputAsync("stock-movement", orientation, pdf, ct, (o, userId) => Runner.StockMovementAsync(visibility, filter, o, userId, ct));
+    }
+
+    // ------------------------------------------------------------------ hsn-summary (screen: TaxReportsController.HsnSummary)
+
+    [HttpGet("hsn-summary")]
+    [Authorize(Policy = "Reports.Tax")]
+    public Task<IActionResult> HsnSummary([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] HsnDirection direction, [FromQuery] Guid? branchId, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        HsnSummaryCore(dateFrom, dateTo, direction, branchId, orientation, pdf: false, ct);
+
+    [HttpGet("hsn-summary/pdf")]
+    [Authorize(Policy = "Reports.Tax")]
+    public Task<IActionResult> HsnSummaryPdf([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] HsnDirection direction, [FromQuery] Guid? branchId, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        HsnSummaryCore(dateFrom, dateTo, direction, branchId, orientation, pdf: true, ct);
+
+    private async Task<IActionResult> HsnSummaryCore(DateOnly? dateFrom, DateOnly? dateTo, HsnDirection direction, Guid? branchId, string? orientation, bool pdf, CancellationToken ct)
+    {
+        foreach (var (field, message) in TaxReportQueries.PeriodErrors(dateFrom, dateTo)) ModelState.AddModelError(field, message);
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+        if (await this.DenyUnlessAllowedAsync(db, branchId, ct) is { } denied) return denied;
+        return await OutputAsync("hsn-summary", orientation, pdf, ct, (o, userId) => Runner.HsnSummaryAsync(dateFrom!.Value, dateTo!.Value, direction, branchId, o, userId, ct));
+    }
+
+    // ------------------------------------------------------------------ vat-summary (screen: TaxReportsController.VatSummary)
+
+    [HttpGet("vat-summary")]
+    [Authorize(Policy = "Reports.Tax")]
+    public Task<IActionResult> VatSummary([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] Guid? branchId, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        VatSummaryCore(dateFrom, dateTo, branchId, orientation, pdf: false, ct);
+
+    [HttpGet("vat-summary/pdf")]
+    [Authorize(Policy = "Reports.Tax")]
+    public Task<IActionResult> VatSummaryPdf([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] Guid? branchId, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        VatSummaryCore(dateFrom, dateTo, branchId, orientation, pdf: true, ct);
+
+    private async Task<IActionResult> VatSummaryCore(DateOnly? dateFrom, DateOnly? dateTo, Guid? branchId, string? orientation, bool pdf, CancellationToken ct)
+    {
+        foreach (var (field, message) in TaxReportQueries.PeriodErrors(dateFrom, dateTo)) ModelState.AddModelError(field, message);
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+        if (await this.DenyUnlessAllowedAsync(db, branchId, ct) is { } denied) return denied;
+        return await OutputAsync("vat-summary", orientation, pdf, ct, (o, userId) => Runner.VatSummaryAsync(dateFrom!.Value, dateTo!.Value, branchId, o, userId, ct));
+    }
+
+    // ------------------------------------------------------------------ purchase-payments (screen: AccountsReportsController.PurchasePayments)
+
+    [HttpGet("purchase-payments")]
+    [Authorize(Policy = "Reports.Accounts")]
+    public Task<IActionResult> PurchasePayments([FromQuery] string? search, [FromQuery] PaymentMethod? paymentMethod, [FromQuery] PaymentEntryKind? kind, [FromQuery] Guid? supplierId, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        PurchasePaymentsCore(search, paymentMethod, kind, supplierId, dateFrom, dateTo, orientation, pdf: false, ct);
+
+    [HttpGet("purchase-payments/pdf")]
+    [Authorize(Policy = "Reports.Accounts")]
+    public Task<IActionResult> PurchasePaymentsPdf([FromQuery] string? search, [FromQuery] PaymentMethod? paymentMethod, [FromQuery] PaymentEntryKind? kind, [FromQuery] Guid? supplierId, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        PurchasePaymentsCore(search, paymentMethod, kind, supplierId, dateFrom, dateTo, orientation, pdf: true, ct);
+
+    private async Task<IActionResult> PurchasePaymentsCore(string? search, PaymentMethod? paymentMethod, PaymentEntryKind? kind, Guid? supplierId, DateOnly? dateFrom, DateOnly? dateTo, string? orientation, bool pdf, CancellationToken ct)
+    {
+        var filter = new PaymentReportFilter(search, paymentMethod, kind, supplierId, dateFrom, dateTo);
+        return await OutputAsync("purchase-payments", orientation, pdf, ct, (o, userId) => Runner.PurchasePaymentsAsync(filter, o, userId, ct));
+    }
+
+    // ------------------------------------------------------------------ sales-payments (screen: AccountsReportsController.SalesPayments)
+
+    [HttpGet("sales-payments")]
+    [Authorize(Policy = "Reports.Accounts")]
+    public Task<IActionResult> SalesPayments([FromQuery] string? search, [FromQuery] PaymentMethod? paymentMethod, [FromQuery] PaymentEntryKind? kind, [FromQuery] Guid? customerId, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        SalesPaymentsCore(search, paymentMethod, kind, customerId, dateFrom, dateTo, orientation, pdf: false, ct);
+
+    [HttpGet("sales-payments/pdf")]
+    [Authorize(Policy = "Reports.Accounts")]
+    public Task<IActionResult> SalesPaymentsPdf([FromQuery] string? search, [FromQuery] PaymentMethod? paymentMethod, [FromQuery] PaymentEntryKind? kind, [FromQuery] Guid? customerId, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        SalesPaymentsCore(search, paymentMethod, kind, customerId, dateFrom, dateTo, orientation, pdf: true, ct);
+
+    private async Task<IActionResult> SalesPaymentsCore(string? search, PaymentMethod? paymentMethod, PaymentEntryKind? kind, Guid? customerId, DateOnly? dateFrom, DateOnly? dateTo, string? orientation, bool pdf, CancellationToken ct)
+    {
+        var filter = new PaymentReportFilter(search, paymentMethod, kind, customerId, dateFrom, dateTo);
+        return await OutputAsync("sales-payments", orientation, pdf, ct, (o, userId) => Runner.SalesPaymentsAsync(filter, o, userId, ct));
+    }
+
+    // ------------------------------------------------------------------ supplier-outstanding (screen: AccountsReportsController.SupplierOutstanding)
+
+    [HttpGet("supplier-outstanding")]
+    [Authorize(Policy = "Reports.Accounts")]
+    public Task<IActionResult> SupplierOutstanding([FromQuery] string? search, [FromQuery] bool onlyOutstanding, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        SupplierOutstandingCore(search, onlyOutstanding, dateFrom, dateTo, orientation, pdf: false, ct);
+
+    [HttpGet("supplier-outstanding/pdf")]
+    [Authorize(Policy = "Reports.Accounts")]
+    public Task<IActionResult> SupplierOutstandingPdf([FromQuery] string? search, [FromQuery] bool onlyOutstanding, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        SupplierOutstandingCore(search, onlyOutstanding, dateFrom, dateTo, orientation, pdf: true, ct);
+
+    private async Task<IActionResult> SupplierOutstandingCore(string? search, bool onlyOutstanding, DateOnly? dateFrom, DateOnly? dateTo, string? orientation, bool pdf, CancellationToken ct)
+    {
+        var filter = new OutstandingReportFilter(search, onlyOutstanding, dateFrom, dateTo);
+        return await OutputAsync("supplier-outstanding", orientation, pdf, ct, (o, userId) => Runner.SupplierOutstandingAsync(filter, o, userId, ct));
+    }
+
+    // ------------------------------------------------------------------ expenses (screen: AccountsReportsController.Expenses)
+
+    [HttpGet("expenses")]
+    [Authorize(Policy = "Reports.Accounts")]
+    public Task<IActionResult> Expenses([FromQuery] string? search, [FromQuery] Guid? categoryId, [FromQuery] PaymentMethod? paymentMethod, [FromQuery] bool includeCancelled, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        ExpensesCore(search, categoryId, paymentMethod, includeCancelled, dateFrom, dateTo, orientation, pdf: false, ct);
+
+    [HttpGet("expenses/pdf")]
+    [Authorize(Policy = "Reports.Accounts")]
+    public Task<IActionResult> ExpensesPdf([FromQuery] string? search, [FromQuery] Guid? categoryId, [FromQuery] PaymentMethod? paymentMethod, [FromQuery] bool includeCancelled, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        ExpensesCore(search, categoryId, paymentMethod, includeCancelled, dateFrom, dateTo, orientation, pdf: true, ct);
+
+    private async Task<IActionResult> ExpensesCore(string? search, Guid? categoryId, PaymentMethod? paymentMethod, bool includeCancelled, DateOnly? dateFrom, DateOnly? dateTo, string? orientation, bool pdf, CancellationToken ct)
+    {
+        var filter = new ExpenseReportFilter(search, categoryId, paymentMethod, includeCancelled, dateFrom, dateTo);
+        return await OutputAsync("expenses", orientation, pdf, ct, (o, userId) => Runner.ExpensesAsync(filter, o, userId, ct));
+    }
+
+    // ------------------------------------------------------------------ cash-flow (screen: AccountsReportsController.CashFlow)
+
+    [HttpGet("cash-flow")]
+    [Authorize(Policy = "Reports.Accounts")]
+    public Task<IActionResult> CashFlow([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        CashFlowCore(dateFrom, dateTo, orientation, pdf: false, ct);
+
+    [HttpGet("cash-flow/pdf")]
+    [Authorize(Policy = "Reports.Accounts")]
+    public Task<IActionResult> CashFlowPdf([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        CashFlowCore(dateFrom, dateTo, orientation, pdf: true, ct);
+
+    private async Task<IActionResult> CashFlowCore(DateOnly? dateFrom, DateOnly? dateTo, string? orientation, bool pdf, CancellationToken ct)
+    {
+        return await OutputAsync("cash-flow", orientation, pdf, ct, (o, userId) => Runner.CashFlowAsync(dateFrom, dateTo, o, userId, ct));
+    }
+
+    // ------------------------------------------------------------------ cash-bank (screen: AccountsReportsController.CashBank)
+
+    [HttpGet("cash-bank")]
+    [Authorize(Policy = "Reports.Accounts")]
+    public Task<IActionResult> CashBank([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        CashBankCore(dateFrom, dateTo, orientation, pdf: false, ct);
+
+    [HttpGet("cash-bank/pdf")]
+    [Authorize(Policy = "Reports.Accounts")]
+    public Task<IActionResult> CashBankPdf([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        CashBankCore(dateFrom, dateTo, orientation, pdf: true, ct);
+
+    private async Task<IActionResult> CashBankCore(DateOnly? dateFrom, DateOnly? dateTo, string? orientation, bool pdf, CancellationToken ct)
+    {
+        // FI-D12: the same visibility decision as the screen; hidden figures print as an em dash.
+        var sharedVisible = await AccountsReportQueries.SharedAccountsVisibleAsync(db, effectivePermissions, ct);
+        return await OutputAsync("cash-bank", orientation, pdf, ct, (o, userId) => Runner.CashBankAsync(dateFrom, dateTo, sharedVisible, o, userId, ct));
+    }
+
+    // ------------------------------------------------------------------ payment-methods (screen: AccountsReportsController.PaymentMethods)
+
+    [HttpGet("payment-methods")]
+    [Authorize(Policy = "Reports.Accounts")]
+    public Task<IActionResult> PaymentMethods([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        PaymentMethodsCore(dateFrom, dateTo, orientation, pdf: false, ct);
+
+    [HttpGet("payment-methods/pdf")]
+    [Authorize(Policy = "Reports.Accounts")]
+    public Task<IActionResult> PaymentMethodsPdf([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] string? orientation, CancellationToken ct = default) =>
+        PaymentMethodsCore(dateFrom, dateTo, orientation, pdf: true, ct);
+
+    private async Task<IActionResult> PaymentMethodsCore(DateOnly? dateFrom, DateOnly? dateTo, string? orientation, bool pdf, CancellationToken ct)
+    {
+        return await OutputAsync("payment-methods", orientation, pdf, ct, (o, userId) => Runner.PaymentMethodsAsync(dateFrom, dateTo, o, userId, ct));
+    }
+
     // ------------------------------------------------------------------ shared
 
     /// <summary>Default orientation per report (design table): landscape unless listed.</summary>
-    private static PrintFormat DefaultOrientation(string key) => key == "profit" ? PrintFormat.A4Portrait : PrintFormat.A4Landscape;
+    private static PrintFormat DefaultOrientation(string key) => key is "profit" or "expenses" or "payment-methods" ? PrintFormat.A4Portrait : PrintFormat.A4Landscape;
 
     /// <summary>Free-text filter values (search) reach the audit log: strip control characters (no forged log lines) and cap the length.</summary>
     private static string LogSafe(string value)

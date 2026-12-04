@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { ReportPrintActions } from '../../../print/report-print-actions';
 import { AccountsReportsService } from '../accounts-reports.service';
 import { ReportDateFilter } from '../report-date-filter/report-date-filter';
 import type { CashBankReport as CashBankReportModel } from '../accounts-reports.models';
@@ -11,7 +12,7 @@ const money = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 
 @Component({
   selector: 'app-cash-bank-report',
   standalone: true,
-  imports: [UiCompanyViewToggle, RouterLink, ReportDateFilter],
+  imports: [ReportPrintActions, UiCompanyViewToggle, RouterLink, ReportDateFilter],
   templateUrl: './cash-bank-report.html',
   styleUrl: '../accounts-report.scss',
 })
@@ -20,6 +21,10 @@ export class CashBankReport implements OnInit {
 
   readonly dateFrom = signal('');
   readonly dateTo = signal('');
+  readonly printQuery = computed<Record<string, string | null | undefined>>(() => ({
+    dateFrom: this.dateFrom(),
+    dateTo: this.dateTo(),
+  }));
   readonly loading = signal(true);
   readonly failed = signal(false);
   readonly report = signal<CashBankReportModel | null>(null);
@@ -36,10 +41,6 @@ export class CashBankReport implements OnInit {
     if (from !== null) this.dateFrom.set(from);
     if (to !== null) this.dateTo.set(to);
     this.load();
-  }
-
-  print(): void {
-    window.print();
   }
 
   onCompanyViewChange(): void {

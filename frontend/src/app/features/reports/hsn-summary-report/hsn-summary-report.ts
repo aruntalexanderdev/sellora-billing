@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ReportPrintActions } from '../../print/report-print-actions';
 import { downloadCsv, type CsvCell } from '../../../shared/export/csv';
 import { injectBranchColumnVisible } from '../../../shared/scope/list-scope';
 import { formatQuantity } from '../../../shared/units/unit-conversion';
@@ -12,7 +13,7 @@ import {
 @Component({
   selector: 'app-hsn-summary-report',
   standalone: true,
-  imports: [TaxReportFilters, TaxReportLimitations],
+  imports: [ReportPrintActions, TaxReportFilters, TaxReportLimitations],
   styleUrl: '../tax-report-common/tax-report.scss',
   template: `
     <div class="page-head no-print">
@@ -22,7 +23,7 @@ import {
       </div>
       <div class="tr-actions">
         <button type="button" class="report-print-btn" data-testid="export-csv" [disabled]="!report()" (click)="exportCsv()">Export CSV</button>
-        <button type="button" class="report-print-btn" (click)="print()">Print</button>
+        <app-report-print-actions reportKey="hsn-summary" permission="Reports.Tax" [query]="printQuery()" />
       </div>
     </div>
 
@@ -94,6 +95,7 @@ export class HsnSummaryReport implements OnInit {
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
 
+  readonly printQuery = computed<Record<string, string | null | undefined>>(() => ({ dateFrom: this.dateFrom(), dateTo: this.dateTo(), branchId: this.branchId(), direction: this.direction() }));
   readonly money = money;
   readonly missingLabel = HSN_NOT_RECORDED_LABEL;
   readonly hint = 'These lines predate HSN snapshots, or the product had no HSN code when they were recorded. ' + LEGACY_HINT.split('.')[0] + '.';
@@ -152,9 +154,5 @@ export class HsnSummaryReport implements OnInit {
       ['HSN/SAC', 'UQC', 'Quantity', 'Rate %', 'Taxable value', 'CGST', 'SGST/UTGST', 'IGST', 'Cess', 'Legacy tax', 'Total value'],
       this.csvRows(),
     );
-  }
-
-  print(): void {
-    window.print();
   }
 }

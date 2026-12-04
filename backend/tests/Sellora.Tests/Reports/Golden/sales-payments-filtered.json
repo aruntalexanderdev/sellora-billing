@@ -1,0 +1,56 @@
+{
+  "items": [
+    {
+      "id": "000000e8-0000-4000-8000-000000000003",
+      "paymentDate": "2026-09-10",
+      "kind": "Payment",
+      "party": "Kavitha Stores",
+      "documentId": "00000020-0000-4000-8000-000000000003",
+      "documentNo": "INV-0003",
+      "paymentMethod": "Card",
+      "amount": 300,
+      "currencyCode": "INR",
+      "exchangeRateToBase": 1,
+      "baseAmount": 300,
+      "documentPaymentStatus": "Paid",
+      "accountName": null,
+      "reason": null,
+      "reference": "AUTH9",
+      "cardLast4": "4242",
+      "cardNetwork": "Visa",
+      "receivedOn": null
+    },
+    {
+      "id": "000000e8-0000-4000-8000-000000000001",
+      "paymentDate": "2026-09-01",
+      "kind": "Payment",
+      "party": "Kavitha Stores",
+      "documentId": "00000020-0000-4000-8000-000000000001",
+      "documentNo": "INV-0001",
+      "paymentMethod": "Cash",
+      "amount": 1050,
+      "currencyCode": "INR",
+      "exchangeRateToBase": 1,
+      "baseAmount": 1050,
+      "documentPaymentStatus": "Paid",
+      "accountName": "Main Cash",
+      "reason": null,
+      "reference": null,
+      "cardLast4": null,
+      "cardNetwork": null,
+      "receivedOn": null
+    }
+  ],
+  "total": 2,
+  "page": 1,
+  "pageSize": 20,
+  "payments": 1350,
+  "refunds": 0,
+  "reversals": 0,
+  "net": 1350,
+  "baseCurrency": {
+    "code": "INR",
+    "symbol": "\u20B9",
+    "decimalPrecision": 2
+  }
+}

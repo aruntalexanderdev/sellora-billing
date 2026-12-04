@@ -11,6 +11,7 @@ import { ReportsService } from '../reports.service';
 import type { StockMovementReportRow, StockMovementType } from '../reports.models';
 import { STOCK_MOVEMENT_TYPES, enteredLabel, movementTone, movementTypeLabel } from '../../../shared/units/stock-movement';
 import { formatQuantity } from '../../../shared/units/unit-conversion';
+import { ReportPrintActions } from '../../print/report-print-actions';
 import { UiCompanyViewToggle } from '../../../shared/ui/company-view-toggle/company-view-toggle';
 
 const BASE_COLS: DataTableColumn[] = [
@@ -31,7 +32,7 @@ const PAGE_SIZE = 20;
 @Component({
   selector: 'app-stock-movement-report',
   standalone: true,
-  imports: [UiCompanyViewToggle, UiDataTable, ScopeFilters, LoadError],
+  imports: [ReportPrintActions, UiCompanyViewToggle, UiDataTable, ScopeFilters, LoadError],
   templateUrl: './stock-movement-report.html',
   styleUrl: '../report-list.scss',
 })
@@ -57,6 +58,13 @@ export class StockMovementReport implements OnInit {
   readonly items = signal<StockMovementReportRow[]>([]);
   readonly total = signal(0);
 
+  readonly printQuery = computed<Record<string, string | null | undefined>>(() => ({
+    search: this.search(),
+    type: this.type() === ALL ? undefined : this.type(),
+    dateFrom: this.dateFrom(),
+    dateTo: this.dateTo(),
+    stockLocationId: this.stockLocationId(),
+  }));
   readonly hasDateFilter = computed(() => !!this.dateFrom() || !!this.dateTo());
   readonly hasMore = computed(() => this.page() * PAGE_SIZE < this.total());
 

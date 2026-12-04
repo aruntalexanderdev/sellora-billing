@@ -1,0 +1,47 @@
+{
+  "dateFrom": "2026-09-01",
+  "dateTo": "2026-09-30",
+  "branchId": null,
+  "direction": "Purchases",
+  "currencyCode": "INR",
+  "rows": [
+    {
+      "hsnCode": "1006",
+      "unitId": "00000060-0000-4000-8000-000000000001",
+      "unitCode": "kg",
+      "uqc": "KGS",
+      "decimalPlaces": 3,
+      "ratePercent": 5.0,
+      "baseQty": 100,
+      "taxableValue": 3000,
+      "cgst": 75,
+      "sgstUtgst": 75,
+      "igst": 0,
+      "cess": 0,
+      "legacyTax": 0,
+      "totalValue": 3150
+    },
+    {
+      "hsnCode": "9608",
+      "unitId": "00000060-0000-4000-8000-000000000003",
+      "unitCode": "pc",
+      "uqc": "pc",
+      "decimalPlaces": 0,
+      "ratePercent": 18,
+      "baseQty": 60,
+      "taxableValue": 600,
+      "cgst": 54,
+      "sgstUtgst": 54,
+      "igst": 0,
+      "cess": 0,
+      "legacyTax": 0,
+      "totalValue": 708
+    }
+  ],
+  "totals": {
+    "taxableValue": 3600,
+    "totalTax": 258,
+    "totalValue": 3858
+  },
+  "limitations": []
+}

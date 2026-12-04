@@ -48,46 +48,10 @@ public class ReportsController(SelloraDbContext db, IEffectivePermissionService 
         [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] Guid? stockLocationId = null, CancellationToken ct = default)
     {
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize, 1, 100);
-
         var visibility = await StockVisibility.LoadAsync(db, effectivePermissions, "Reports.Movement", ct);
         if (visibility.DenyUnlessVisible(this, stockLocationId) is { } denied) return denied;
-        var scope = visibility.Scope(stockLocationId);
-
-        var query = db.StockMovements.Include(m => m.Product).ThenInclude(p => p.BaseUnit).Include(m => m.User)
-            .Where(m => scope.Contains(m.StockLocationId));
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var s = search.Trim().ToLower();
-            query = query.Where(m => m.Product.Name.ToLower().Contains(s) || m.Product.Sku.ToLower().Contains(s) || m.ReferenceNo.ToLower().Contains(s));
-        }
-        if (type is not null) query = query.Where(m => m.Type == type);
-        if (dateFrom is not null)
-        {
-            var from = new DateTimeOffset(dateFrom.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-            query = query.Where(m => m.OccurredAt >= from);
-        }
-        if (dateTo is not null)
-        {
-            var to = new DateTimeOffset(dateTo.Value.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-            query = query.Where(m => m.OccurredAt < to);
-        }
-
-        var total = await query.CountAsync(ct);
-        var items = await query.OrderByDescending(m => m.OccurredAt).Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(m => new StockMovementReportRowDto(
-                m.Id, m.OccurredAt, m.Product.Name, m.Product.Sku, m.Product.BaseUnit.ShortCode,
-                m.Type, m.QuantityBaseUnits, m.ReferenceType, m.ReferenceNo, $"{m.User.FirstName} {m.User.LastName}",
-                m.ReasonCode, m.EnteredQuantity, m.EnteredProductUnitId, m.EnteredUnitCode, m.ConversionFactorSnapshot,
-                m.EnteredProductUnit != null ? m.EnteredProductUnit.Unit.DecimalPlaces : (int?)null,
-                m.Product.BaseUnit.DecimalPlaces,
-                m.StockLocationId, null, null, m.ReferenceId))
-            .ToListAsync(ct);
-        items = items.Select(r => r with { StockLocationCode = visibility.Code(r.StockLocationId!.Value), StockLocationName = visibility.Name(r.StockLocationId!.Value) }).ToList();
-
-        return Ok(new PagedResult<StockMovementReportRowDto>(items, total, page, pageSize));
+        var filter = new StockMovementReportFilter(search, type, dateFrom, dateTo, stockLocationId);
+        return Ok(await new StockReportQueries(db).StockMovementAsync(visibility, filter, ReportPaging.Screen(page, pageSize), ct));
     }
 
     [HttpGet("purchases")]
@@ -97,51 +61,8 @@ public class ReportsController(SelloraDbContext db, IEffectivePermissionService 
         [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] Guid? branchId = null, CancellationToken ct = default)
     {
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize, 1, 100);
-
         if (await this.DenyUnlessAllowedAsync(db, branchId, ct) is { } denied) return denied;
-
-        var query = db.PurchaseOrders.Include(p => p.Supplier).AsQueryable();
-        if (branchId is not null) query = query.Where(p => p.BranchId == branchId);
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var s = search.Trim().ToLower();
-            query = query.Where(p => p.PurchaseNo.ToLower().Contains(s) || p.Supplier.Name.ToLower().Contains(s)
-                || p.Lines.Any(l => l.Product.Name.ToLower().Contains(s) || l.Product.Sku.ToLower().Contains(s)));
-        }
-        if (supplierId is not null) query = query.Where(p => p.SupplierId == supplierId);
-        if (dateFrom is not null) query = query.Where(p => p.PurchaseDate >= dateFrom);
-        if (dateTo is not null) query = query.Where(p => p.PurchaseDate <= dateTo);
-
-        var total = await query.CountAsync(ct);
-        var items = await query.OrderByDescending(p => p.PurchaseDate).ThenByDescending(p => p.PurchaseNo)
-            .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(p => new PurchaseReportRowDto(
-                p.Id, p.PurchaseNo, p.PurchaseDate, p.Supplier.Name,
-                p.Subtotal, p.TaxTotal, p.OtherChargesTotal, p.GrandTotal, p.PaidAmount, p.DueAmount, p.Status,
-                p.Currency.Code, p.OriginalGrandTotal, p.BranchId, null, null,
-                p.TaxableTotal ?? p.Subtotal + p.OtherChargesTotal - p.DiscountTotal)) // NULL on history (TP3-Q1)
-            .ToListAsync(ct);
-
-        // Tax by component kind: one grouped query for the page. A row with no component (legacy) counts as Other; zero rows (non-taxable) add nothing.
-        var pageIds = items.Select(i => i.Id).ToList();
-        var byKind = (await db.PurchaseOrderLineTaxes.Where(t => pageIds.Contains(t.Line.PurchaseOrderId) && t.TaxAmount != 0m)
-                .GroupBy(t => new { t.Line.PurchaseOrderId, Kind = t.TaxComponentId == null ? TaxComponentKind.Other : t.Kind })
-                .Select(g => new { g.Key.PurchaseOrderId, g.Key.Kind, Amount = g.Sum(t => t.TaxAmount) })
-                .ToListAsync(ct))
-            .GroupBy(x => x.PurchaseOrderId)
-            .ToDictionary(g => g.Key, g => (IReadOnlyList<PurchaseReportTaxDto>)g.OrderBy(x => x.Kind).Select(x => new PurchaseReportTaxDto(x.Kind, x.Amount)).ToList());
-
-        var labels = await BranchLabels.LoadAsync(db, ct);
-        items = items.Select(i => i with
-        {
-            BranchCode = labels.Code(i.BranchId), BranchName = labels.Name(i.BranchId),
-            TaxByKind = byKind.GetValueOrDefault(i.Id) ?? [],
-        }).ToList();
-
-        return Ok(new PagedResult<PurchaseReportRowDto>(items, total, page, pageSize));
+        return Ok(await new TradeReportQueries(db).PurchasesAsync(new PurchaseReportFilter(search, supplierId, dateFrom, dateTo, branchId), ReportPaging.Screen(page, pageSize), ct));
     }
 
     [HttpGet("sales")]

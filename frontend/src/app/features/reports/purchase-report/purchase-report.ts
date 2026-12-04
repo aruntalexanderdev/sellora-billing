@@ -8,6 +8,7 @@ import { injectBranchColumnVisible, placeLabel } from '../../../shared/scope/lis
 import { ReportsService } from '../reports.service';
 import type { PurchaseReportRow } from '../reports.models';
 import type { TaxComponentKind } from '../../inventory/tax-setup/tax-setup.models';
+import { ReportPrintActions } from '../../print/report-print-actions';
 import { UiCompanyViewToggle } from '../../../shared/ui/company-view-toggle/company-view-toggle';
 
 const HEAD_COLS: DataTableColumn[] = [
@@ -47,7 +48,7 @@ const PAGE_SIZE = 20;
 @Component({
   selector: 'app-purchase-report',
   standalone: true,
-  imports: [UiCompanyViewToggle, UiDataTable, ScopeFilters, LoadError],
+  imports: [ReportPrintActions, UiCompanyViewToggle, UiDataTable, ScopeFilters, LoadError],
   templateUrl: './purchase-report.html',
   styleUrl: '../report-list.scss',
 })
@@ -72,6 +73,12 @@ export class PurchaseReport implements OnInit {
   readonly items = signal<PurchaseReportRow[]>([]);
   readonly total = signal(0);
 
+  readonly printQuery = computed<Record<string, string | null | undefined>>(() => ({
+    search: this.search(),
+    branchId: this.branchId(),
+    dateFrom: this.dateFrom(),
+    dateTo: this.dateTo(),
+  }));
   readonly hasDateFilter = computed(() => !!this.dateFrom() || !!this.dateTo());
   readonly hasMore = computed(() => this.page() * PAGE_SIZE < this.total());
   readonly isPartialTotals = computed(() => this.page() > 1 || this.hasMore());
@@ -157,10 +164,6 @@ export class PurchaseReport implements OnInit {
 
   retry(): void {
     this.load();
-  }
-
-  print(): void {
-    window.print();
   }
 
   private load(): void {

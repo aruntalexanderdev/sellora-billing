@@ -3,7 +3,7 @@
     <h1>Payment method summary</h1>
     <p>Money received and paid, by how it moved. Payments, refunds, reversals and expenses count; transfers between your own accounts don't.</p>
   </div>
-  <button type="button" class="report-print-btn" (click)="print()">Print</button>
+  <app-report-print-actions reportKey="payment-methods" permission="Reports.Accounts" [query]="printQuery()" />
 </div>
 
 <ui-company-view-toggle permission="Reports.Accounts" (changed)="onCompanyViewChange()" />

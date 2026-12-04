@@ -266,6 +266,12 @@ Challan value only when `ChallanShowValue` **and** caller may see source cost (F
 - Review minors fixed: audit-log filter values sanitised and capped at 100 characters; unknown branch/category/subcategory ids print "(unknown)"; current-stock note when a product has no selling price; sales note counts cancelled invoices; browser formatter prints 0 not -0 and rounds money half away from zero on the decimal (2.675 → 2.68), matching `ReportFormat`.
 - Carried to P4b: grouped queries run before the row-cap check, and profit has no row cap (both pre-existing; size-check in P4b). Cancelled invoices included in sales totals is screen behaviour; a change would be a separate task.
 
+**P4b status (2026-12-04): implemented, reviewed (approve with fixes; minors fixed), not yet committed.**
+- 11 reports: purchases, stock-movement, hsn-summary, vat-summary, purchase-payments, sales-payments, supplier-outstanding, expenses, cash-flow, cash-bank, payment-methods; 22 actions, all in `IsolationCases`. Screen JSON unchanged (19 new golden tests, captured before the move).
+- Unit 3,058 passed; frontend 1,829 passed. `ReportPrintP4bApiTests` (22 cases, Postgres) compile only; first run in CI.
+- Carry-overs resolved: row reports check the cap with a count first; grouped reports are aggregated in SQL and capped on the grouped result before mapping/rendering. Profit is a fixed summary (no rows), so no cap; its revenue/COGS/returns are now summed in SQL (results unchanged, Postgres-tested).
+- Provisional (owner to confirm): cash-bank hidden account prints "—" for figures and the unreconciled count (screen shows 0 for the count); cash-flow month rows are not totalled, with a note that they exclude transfers/funding; purchases totals include cancelled purchases as on the screen (noted on the print).
+
 ## Decisions
 - PD-D1: Formats are thermal 80 mm and 112 mm (58 mm out of scope), A4 and A5 for full documents; reports A4 portrait/landscape.
 - PD-D2: PDF is generated server-side with QuestPDF (.NET).

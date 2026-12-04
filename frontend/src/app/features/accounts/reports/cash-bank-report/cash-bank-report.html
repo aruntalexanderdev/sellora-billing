@@ -3,7 +3,7 @@
     <h1>Cash &amp; bank report</h1>
     <p>Each account's opening balance, money in and out, transfers and closing balance for the period, in the base currency.</p>
   </div>
-  <button type="button" class="report-print-btn" (click)="print()">Print</button>
+  <app-report-print-actions reportKey="cash-bank" permission="Reports.Accounts" [query]="printQuery()" />
 </div>
 
 <ui-company-view-toggle permission="Reports.Accounts" (changed)="onCompanyViewChange()" />

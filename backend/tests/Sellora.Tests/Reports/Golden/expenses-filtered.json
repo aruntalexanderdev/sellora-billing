@@ -1,0 +1,48 @@
+{
+  "items": [
+    {
+      "id": "000000f1-0000-4000-8000-000000000004",
+      "expenseNo": "EXP-0004",
+      "expenseDate": "2026-09-14",
+      "category": "Rent",
+      "reference": null,
+      "paymentMethod": "Cash",
+      "amount": 999,
+      "currencyCode": "INR",
+      "exchangeRateToBase": 1,
+      "baseAmount": 999,
+      "status": "Cancelled",
+      "accountName": null
+    },
+    {
+      "id": "000000f1-0000-4000-8000-000000000001",
+      "expenseNo": "EXP-0001",
+      "expenseDate": "2026-09-01",
+      "category": "Rent",
+      "reference": "June rent",
+      "paymentMethod": "Cash",
+      "amount": 300,
+      "currencyCode": "INR",
+      "exchangeRateToBase": 1,
+      "baseAmount": 300,
+      "status": "Active",
+      "accountName": "Main Cash"
+    }
+  ],
+  "total": 2,
+  "page": 1,
+  "pageSize": 20,
+  "totalBase": 300,
+  "byCategory": [
+    {
+      "category": "Rent",
+      "count": 1,
+      "baseTotal": 300
+    }
+  ],
+  "baseCurrency": {
+    "code": "INR",
+    "symbol": "\u20B9",
+    "decimalPrecision": 2
+  }
+}

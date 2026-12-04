@@ -23,151 +23,37 @@ namespace Sellora.Api.Controllers;
 [CompanyScopeRead]
 public class AccountsReportsController(SelloraDbContext db, IEffectivePermissionService effectivePermissions) : ControllerBase
 {
+    private AccountsReportQueries Queries => new(db);
+
     // ------------------------------------------------------------------ payment reports
 
     [HttpGet("purchase-payments")]
     public async Task<ActionResult<PaymentReportDto>> PurchasePayments(
         [FromQuery] string? search, [FromQuery] PaymentMethod? paymentMethod, [FromQuery] PaymentEntryKind? kind, [FromQuery] Guid? supplierId,
         [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
-    {
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize, 1, 100);
-
-        // Phase 5: only payments whose purchase order is visible (filter the root before aggregating/projecting).
-        var query = db.PurchasePayments.Where(p => db.PurchaseOrders.Any(o => o.Id == p.PurchaseOrderId));
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var s = search.Trim().ToLower();
-            query = query.Where(p => p.PurchaseOrder.PurchaseNo.ToLower().Contains(s) || p.PurchaseOrder.Supplier.Name.ToLower().Contains(s)
-                || (p.Reference != null && p.Reference.ToLower().Contains(s))); // CB-D9: the supplier payment reference
-        }
-        if (paymentMethod is not null) query = query.Where(p => p.PaymentMethod == paymentMethod);
-        if (kind is not null) query = query.Where(p => p.Kind == kind);
-        if (supplierId is not null) query = query.Where(p => p.PurchaseOrder.SupplierId == supplierId);
-        if (dateFrom is not null) query = query.Where(p => p.PaymentDate >= dateFrom);
-        if (dateTo is not null) query = query.Where(p => p.PaymentDate <= dateTo);
-
-        var total = await query.CountAsync(ct);
-        var sums = await query.GroupBy(p => p.Kind).Select(g => new { Kind = g.Key, Base = g.Sum(p => p.BaseAmount) }).ToListAsync(ct);
-
-        var items = await query
-            .OrderByDescending(p => p.PaymentDate).ThenByDescending(p => p.CreatedAt)
-            .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(p => new PaymentReportRowDto(
-                p.Id, p.PaymentDate, p.Kind, p.PurchaseOrder.Supplier.Name, p.PurchaseOrderId, p.PurchaseOrder.PurchaseNo,
-                p.PaymentMethod, p.Amount, p.PurchaseOrder.Currency.Code, p.ExchangeRateToBase, p.BaseAmount,
-                p.PurchaseOrder.OriginalGrandTotal - p.PurchaseOrder.OriginalReturnedAmount <= 0
-                    || p.PurchaseOrder.OriginalPaidAmount >= p.PurchaseOrder.OriginalGrandTotal - p.PurchaseOrder.OriginalReturnedAmount ? PaymentStatus.Paid
-                    : p.PurchaseOrder.OriginalPaidAmount <= 0 ? PaymentStatus.Due : PaymentStatus.PartiallyPaid,
-                db.FinancialTransactions.Where(t => t.PurchasePaymentId == p.Id).Select(t => t.Account!.Name).FirstOrDefault(),
-                p.Reason, p.Reference))
-            .ToListAsync(ct);
-
-        return Ok(ToPaymentReport(items, total, page, pageSize, sums.ToDictionary(x => x.Kind, x => x.Base), await BaseCurrencyAsync(ct)));
-    }
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default) =>
+        Ok(await Queries.PurchasePaymentsAsync(new PaymentReportFilter(search, paymentMethod, kind, supplierId, dateFrom, dateTo), ReportPaging.Screen(page, pageSize), ct));
 
     [HttpGet("sales-payments")]
     public async Task<ActionResult<PaymentReportDto>> SalesPayments(
         [FromQuery] string? search, [FromQuery] PaymentMethod? paymentMethod, [FromQuery] PaymentEntryKind? kind, [FromQuery] Guid? customerId,
         [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
-    {
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize, 1, 100);
-
-        var baseCurrency = await BaseCurrencyAsync(ct);
-        var query = db.SalesPayments.Where(p => db.SalesInvoices.Any(i => i.Id == p.SalesInvoiceId));
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var s = search.Trim().ToLower();
-            query = query.Where(p => p.SalesInvoice.InvoiceNo.ToLower().Contains(s) || p.SalesInvoice.Customer.Name.ToLower().Contains(s)
-                || (p.Reference != null && p.Reference.ToLower().Contains(s))); // UPI-D11 / CB: the UTR, card approval code or refund reference
-        }
-        if (paymentMethod is not null) query = query.Where(p => p.PaymentMethod == paymentMethod);
-        if (kind is not null) query = query.Where(p => p.Kind == kind);
-        if (customerId is not null) query = query.Where(p => p.SalesInvoice.CustomerId == customerId);
-        if (dateFrom is not null) query = query.Where(p => p.PaymentDate >= dateFrom);
-        if (dateTo is not null) query = query.Where(p => p.PaymentDate <= dateTo);
-
-        var total = await query.CountAsync(ct);
-        var sums = await query.GroupBy(p => p.Kind).Select(g => new { Kind = g.Key, Base = g.Sum(p => p.BaseAmount) }).ToListAsync(ct);
-
-        var items = await query
-            .OrderByDescending(p => p.PaymentDate).ThenByDescending(p => p.CreatedAt)
-            .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(p => new PaymentReportRowDto(
-                p.Id, p.PaymentDate, p.Kind, p.SalesInvoice.Customer.Name, p.SalesInvoiceId, p.SalesInvoice.InvoiceNo,
-                p.PaymentMethod, p.Amount, baseCurrency.Code, p.ExchangeRateToBase, p.BaseAmount,
-                p.SalesInvoice.GrandTotal - p.SalesInvoice.ReturnedAmount <= 0
-                    || p.SalesInvoice.PaidAmount >= p.SalesInvoice.GrandTotal - p.SalesInvoice.ReturnedAmount ? PaymentStatus.Paid
-                    : p.SalesInvoice.PaidAmount <= 0 ? PaymentStatus.Due : PaymentStatus.PartiallyPaid,
-                db.FinancialTransactions.Where(t => t.SalesPaymentId == p.Id).Select(t => t.Account!.Name).FirstOrDefault(),
-                p.Reason, p.Reference, p.CardLast4, p.CardNetwork, p.ReceivedOn))
-            .ToListAsync(ct);
-
-        return Ok(ToPaymentReport(items, total, page, pageSize, sums.ToDictionary(x => x.Kind, x => x.Base), baseCurrency));
-    }
-
-    private static PaymentReportDto ToPaymentReport(
-        IReadOnlyList<PaymentReportRowDto> items, int total, int page, int pageSize, Dictionary<PaymentEntryKind, decimal> sums, BaseCurrencyDto baseCurrency)
-    {
-        var payments = sums.GetValueOrDefault(PaymentEntryKind.Payment);
-        var refunds = sums.GetValueOrDefault(PaymentEntryKind.Refund);
-        var reversals = sums.GetValueOrDefault(PaymentEntryKind.Reversal);
-        return new PaymentReportDto(items, total, page, pageSize, payments, refunds, reversals, payments - refunds - reversals, baseCurrency);
-    }
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default) =>
+        Ok(await Queries.SalesPaymentsAsync(new PaymentReportFilter(search, paymentMethod, kind, customerId, dateFrom, dateTo), ReportPaging.Screen(page, pageSize), ct));
 
     // ------------------------------------------------------------------ outstanding
 
     [HttpGet("supplier-outstanding")]
     public async Task<ActionResult<OutstandingReportDto>> SupplierOutstanding(
         [FromQuery] string? search, [FromQuery] bool onlyOutstanding, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
-    {
-        var docs = db.PurchaseOrders.AsQueryable();
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var s = search.Trim().ToLower();
-            docs = docs.Where(p => p.Supplier.Name.ToLower().Contains(s));
-        }
-        if (dateFrom is not null) docs = docs.Where(p => p.PurchaseDate >= dateFrom);
-        if (dateTo is not null) docs = docs.Where(p => p.PurchaseDate <= dateTo);
-
-        // Live documents carry the totals; money paid on a cancelled purchase is held by the supplier, so it only
-        // counts toward the credit balance. A purchase is owed nothing once its transaction-currency due is zero, so
-        // rounding on a foreign purchase never leaves a stray paisa outstanding.
-        var rows = await docs
-            .GroupBy(p => new { p.SupplierId, p.Supplier.Name })
-            .Select(g => new
-            {
-                g.Key.SupplierId,
-                g.Key.Name,
-                Count = g.Count(p => p.Status == PurchaseStatus.Completed),
-                Total = g.Where(p => p.Status == PurchaseStatus.Completed).Sum(p => p.GrandTotal),
-                Returned = g.Where(p => p.Status == PurchaseStatus.Completed).Sum(p => p.ReturnedAmount),
-                Paid = g.Where(p => p.Status == PurchaseStatus.Completed).Sum(p => p.PaidAmount),
-                Outstanding = g.Where(p => p.Status == PurchaseStatus.Completed).Sum(p =>
-                    p.OriginalGrandTotal - p.OriginalReturnedAmount - p.OriginalPaidAmount <= 0 ? 0m
-                    : p.GrandTotal - p.ReturnedAmount - p.PaidAmount < 0m ? 0m : p.GrandTotal - p.ReturnedAmount - p.PaidAmount),
-                Credit = g.Sum(p => p.Status == PurchaseStatus.Cancelled ? p.PaidAmount
-                    : p.PaidAmount - (p.GrandTotal - p.ReturnedAmount) > 0m ? p.PaidAmount - (p.GrandTotal - p.ReturnedAmount) : 0m),
-                Unpaid = g.Count(p => p.Status == PurchaseStatus.Completed && p.OriginalPaidAmount <= 0 && p.OriginalGrandTotal - p.OriginalReturnedAmount > 0),
-                Partial = g.Count(p => p.Status == PurchaseStatus.Completed && p.OriginalPaidAmount > 0 && p.OriginalPaidAmount < p.OriginalGrandTotal - p.OriginalReturnedAmount),
-            })
-            .ToListAsync(ct);
-
-        return Ok(AccountsReportQueries.ToOutstandingReport(
-            rows.Select(r => new OutstandingRowDto(r.SupplierId, r.Name, r.Count, r.Total, r.Returned, r.Total - r.Returned, r.Paid,
-                r.Outstanding, r.Credit, r.Unpaid, r.Partial, r.Count - r.Unpaid - r.Partial)).ToList(),
-            onlyOutstanding, ReportPaging.Screen(page, pageSize), await BaseCurrencyAsync(ct)));
-    }
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default) =>
+        Ok(await Queries.SupplierOutstandingAsync(new OutstandingReportFilter(search, onlyOutstanding, dateFrom, dateTo), ReportPaging.Screen(page, pageSize), ct));
 
     [HttpGet("customer-outstanding")]
     public async Task<ActionResult<OutstandingReportDto>> CustomerOutstanding(
         [FromQuery] string? search, [FromQuery] bool onlyOutstanding, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default) =>
-        Ok(await new AccountsReportQueries(db).CustomerOutstandingAsync(new OutstandingReportFilter(search, onlyOutstanding, dateFrom, dateTo), ReportPaging.Screen(page, pageSize), ct));
+        Ok(await Queries.CustomerOutstandingAsync(new OutstandingReportFilter(search, onlyOutstanding, dateFrom, dateTo), ReportPaging.Screen(page, pageSize), ct));
 
     // ------------------------------------------------------------------ expenses
 
@@ -175,225 +61,20 @@ public class AccountsReportsController(SelloraDbContext db, IEffectivePermission
     public async Task<ActionResult<ExpenseReportDto>> Expenses(
         [FromQuery] string? search, [FromQuery] Guid? categoryId, [FromQuery] PaymentMethod? paymentMethod, [FromQuery] bool includeCancelled,
         [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
-    {
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize, 1, 100);
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default) =>
+        Ok(await Queries.ExpensesAsync(new ExpenseReportFilter(search, categoryId, paymentMethod, includeCancelled, dateFrom, dateTo), ReportPaging.Screen(page, pageSize), ct));
 
-        var query = db.Expenses.AsQueryable();
-        if (!includeCancelled) query = query.Where(e => e.Status == ExpenseStatus.Active);
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var s = search.Trim().ToLower();
-            query = query.Where(e => e.ExpenseNo.ToLower().Contains(s) || e.Category.Name.ToLower().Contains(s)
-                || (e.Reference != null && e.Reference.ToLower().Contains(s)));
-        }
-        if (categoryId is not null) query = query.Where(e => e.CategoryId == categoryId);
-        if (paymentMethod is not null) query = query.Where(e => e.PaymentMethod == paymentMethod);
-        if (dateFrom is not null) query = query.Where(e => e.ExpenseDate >= dateFrom);
-        if (dateTo is not null) query = query.Where(e => e.ExpenseDate <= dateTo);
-
-        var total = await query.CountAsync(ct);
-        var byCategory = await query.Where(e => e.Status == ExpenseStatus.Active)
-            .GroupBy(e => e.Category.Name)
-            .Select(g => new ExpenseCategoryTotalDto(g.Key, g.Count(), g.Sum(e => e.BaseAmount)))
-            .ToListAsync(ct);
-
-        var items = await query
-            .OrderByDescending(e => e.ExpenseDate).ThenByDescending(e => e.ExpenseNo)
-            .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(e => new ExpenseReportRowDto(
-                e.Id, e.ExpenseNo, e.ExpenseDate, e.Category.Name, e.Reference, e.PaymentMethod,
-                e.Amount, e.Currency.Code, e.ExchangeRateToBase, e.BaseAmount, e.Status,
-                db.FinancialTransactions.Where(t => t.ExpenseId == e.Id).Select(t => t.Account!.Name).FirstOrDefault()))
-            .ToListAsync(ct);
-
-        return Ok(new ExpenseReportDto(items, total, page, pageSize, byCategory.Sum(c => c.BaseTotal),
-            byCategory.OrderByDescending(c => c.BaseTotal).ToList(), await BaseCurrencyAsync(ct)));
-    }
-
-    // ------------------------------------------------------------------ cash flow
+    // ------------------------------------------------------------------ cash flow, cash & bank, payment methods
 
     [HttpGet("cash-flow")]
-    public async Task<ActionResult<CashFlowReportDto>> CashFlow([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, CancellationToken ct = default)
-    {
-        // Opening balances are not money movement; everything else is, active only.
-        var query = db.FinancialTransactions.VisibleTo(db).Where(t => t.Status == FinancialTransactionStatus.Active && t.Type != FinancialTransactionType.OpeningBalance);
-        if (dateFrom is not null) query = query.Where(t => t.TransactionDate >= dateFrom);
-        if (dateTo is not null) query = query.Where(t => t.TransactionDate <= dateTo);
-
-        var byType = await query
-            .GroupBy(t => new { t.Type, t.Direction })
-            .Select(g => new { g.Key.Type, g.Key.Direction, Sum = g.Sum(t => t.BaseAmount) })
-            .ToListAsync(ct);
-        decimal Sum(FinancialTransactionType type, MoneyDirection direction) =>
-            byType.Where(x => x.Type == type && x.Direction == direction).Sum(x => x.Sum);
-
-        var received = Sum(FinancialTransactionType.CustomerPayment, MoneyDirection.In);
-        var paid = Sum(FinancialTransactionType.SupplierPayment, MoneyDirection.Out);
-        var expenses = Sum(FinancialTransactionType.ExpensePayment, MoneyDirection.Out);
-        var customerRefunds = Sum(FinancialTransactionType.CustomerRefund, MoneyDirection.Out);
-        var supplierRefunds = Sum(FinancialTransactionType.SupplierRefund, MoneyDirection.In);
-        var reversalsIn = Sum(FinancialTransactionType.PaymentReversal, MoneyDirection.In);
-        var reversalsOut = Sum(FinancialTransactionType.PaymentReversal, MoneyDirection.Out);
-        var transfersIn = Sum(FinancialTransactionType.Transfer, MoneyDirection.In);
-        var transfersOut = Sum(FinancialTransactionType.Transfer, MoneyDirection.Out);
-
-        // Phase 07: funding is not trading cash - it has its own lines. A reversal nets against what it reverses (a reversed funding lowers its source,
-        // a reversed transfer lowers the transfer totals, a reversed opening balance is not movement); it never lands in the trading totals.
-        var funding = await query.Where(t => t.Type == FinancialTransactionType.Funding)
-            .Select(t => new { Source = t.FundingSource!.Value, t.BaseAmount }).ToListAsync(ct);
-        var reversals = await query.Where(t => t.Type == FinancialTransactionType.Reversal)
-            .Select(t => new
-            {
-                t.Direction, t.BaseAmount,
-                OriginalType = db.FinancialTransactions.Where(o => o.Id == t.ReversalOfTransactionId).Select(o => o.Type).FirstOrDefault(),
-                OriginalSource = db.FinancialTransactions.Where(o => o.Id == t.ReversalOfTransactionId).Select(o => o.FundingSource).FirstOrDefault(),
-            }).ToListAsync(ct);
-        // Reversing an Out leg credits the account (In), so it nets against transfers out, and vice versa.
-        transfersIn -= reversals.Where(r => r.OriginalType == FinancialTransactionType.Transfer && r.Direction == MoneyDirection.Out).Sum(r => r.BaseAmount);
-        transfersOut -= reversals.Where(r => r.OriginalType == FinancialTransactionType.Transfer && r.Direction == MoneyDirection.In).Sum(r => r.BaseAmount);
-        var fundingBySource = funding.Select(f => (f.Source, Amount: f.BaseAmount))
-            .Concat(reversals.Where(r => r.OriginalType == FinancialTransactionType.Funding && r.OriginalSource is not null)
-                .Select(r => (Source: r.OriginalSource!.Value, Amount: -r.BaseAmount)))
-            .GroupBy(x => x.Source).OrderBy(g => g.Key)
-            .Select(g => new FundingSourceTotalDto(g.Key, g.Sum(x => x.Amount))).ToList();
-
-        var moneyIn = received + supplierRefunds + reversalsIn;
-        var moneyOut = paid + expenses + customerRefunds + reversalsOut;
-
-        var months = await query.Where(t => t.Type != FinancialTransactionType.Transfer && t.Type != FinancialTransactionType.Funding && t.Type != FinancialTransactionType.Reversal)
-            .GroupBy(t => new { t.TransactionDate.Year, t.TransactionDate.Month })
-            .Select(g => new
-            {
-                g.Key.Year,
-                g.Key.Month,
-                In = g.Where(t => t.Direction == MoneyDirection.In).Sum(t => t.BaseAmount),
-                Out = g.Where(t => t.Direction == MoneyDirection.Out).Sum(t => t.BaseAmount),
-                Received = g.Where(t => t.Type == FinancialTransactionType.CustomerPayment).Sum(t => t.BaseAmount),
-                Paid = g.Where(t => t.Type == FinancialTransactionType.SupplierPayment).Sum(t => t.BaseAmount),
-                Expenses = g.Where(t => t.Type == FinancialTransactionType.ExpensePayment).Sum(t => t.BaseAmount),
-                CustomerRefunds = g.Where(t => t.Type == FinancialTransactionType.CustomerRefund).Sum(t => t.BaseAmount),
-                SupplierRefunds = g.Where(t => t.Type == FinancialTransactionType.SupplierRefund).Sum(t => t.BaseAmount),
-            })
-            .OrderBy(m => m.Year).ThenBy(m => m.Month)
-            .ToListAsync(ct);
-
-        return Ok(new CashFlowReportDto(
-            dateFrom, dateTo, received, paid, expenses, customerRefunds, supplierRefunds, customerRefunds - supplierRefunds,
-            reversalsIn, reversalsOut, transfersIn, transfersOut, moneyIn, moneyOut, moneyIn - moneyOut,
-            months.Select(m => new CashFlowPeriodDto($"{m.Year:D4}-{m.Month:D2}", m.In, m.Out, m.In - m.Out,
-                m.Received, m.Paid, m.Expenses, m.CustomerRefunds - m.SupplierRefunds)).ToList(),
-            await BaseCurrencyAsync(ct), fundingBySource, fundingBySource.Sum(f => f.Amount)));
-    }
-
-    // ------------------------------------------------------------------ cash & bank
+    public async Task<ActionResult<CashFlowReportDto>> CashFlow([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, CancellationToken ct = default) =>
+        Ok(await Queries.CashFlowAsync(dateFrom, dateTo, ct));
 
     [HttpGet("cash-bank")]
-    public async Task<ActionResult<CashBankReportDto>> CashBank([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, CancellationToken ct = default)
-    {
-        // Balances as at the end of the period: everything dated on or before it.
-        var query = db.FinancialTransactions.Where(t => t.AccountId != null && t.Status == FinancialTransactionStatus.Active);
-        if (dateTo is not null) query = query.Where(t => t.TransactionDate <= dateTo);
-
-        var balances = await query
-            .GroupBy(t => t.AccountId!.Value)
-            .Select(g => new CashBankFigures
-            {
-                AccountId = g.Key,
-                // The balance before the period starts, plus an opening balance entered during it.
-                Before = dateFrom == null ? 0m : g.Where(t => t.TransactionDate < dateFrom).Sum(t => t.Direction == MoneyDirection.In ? t.BaseAmount : -t.BaseAmount),
-                OpeningInPeriod = g.Where(t => t.Type == FinancialTransactionType.OpeningBalance && (dateFrom == null || t.TransactionDate >= dateFrom)).Sum(t => t.BaseAmount),
-                In = g.Where(t => (dateFrom == null || t.TransactionDate >= dateFrom) && t.Direction == MoneyDirection.In
-                    && t.Type != FinancialTransactionType.OpeningBalance && t.Type != FinancialTransactionType.Transfer).Sum(t => t.BaseAmount),
-                Out = g.Where(t => (dateFrom == null || t.TransactionDate >= dateFrom) && t.Direction == MoneyDirection.Out
-                    && t.Type != FinancialTransactionType.OpeningBalance && t.Type != FinancialTransactionType.Transfer).Sum(t => t.BaseAmount),
-                TransfersIn = g.Where(t => (dateFrom == null || t.TransactionDate >= dateFrom) && t.Type == FinancialTransactionType.Transfer && t.Direction == MoneyDirection.In).Sum(t => t.BaseAmount),
-                TransfersOut = g.Where(t => (dateFrom == null || t.TransactionDate >= dateFrom) && t.Type == FinancialTransactionType.Transfer && t.Direction == MoneyDirection.Out).Sum(t => t.BaseAmount),
-                Closing = g.Sum(t => t.Direction == MoneyDirection.In ? t.BaseAmount : -t.BaseAmount),
-                Unreconciled = g.Count(t => t.ReconciledAt == null),
-            })
-            .ToDictionaryAsync(b => b.AccountId, ct);
-
-        // Phase 07: a reversal of a transfer leg nets against the transfer figures instead of showing as ordinary money in/out (closing is unchanged).
-        var transferReversals = await query.Where(t => t.Type == FinancialTransactionType.Reversal && (dateFrom == null || t.TransactionDate >= dateFrom)
-                && db.FinancialTransactions.Any(o => o.Id == t.ReversalOfTransactionId && o.Type == FinancialTransactionType.Transfer))
-            .Select(t => new { AccountId = t.AccountId!.Value, t.Direction, t.BaseAmount }).ToListAsync(ct);
-        foreach (var r in transferReversals)
-        {
-            var figures = balances[r.AccountId];
-            if (r.Direction == MoneyDirection.In) { figures.In -= r.BaseAmount; figures.TransfersOut -= r.BaseAmount; }
-            else { figures.Out -= r.BaseAmount; figures.TransfersIn -= r.BaseAmount; }
-        }
-
-        var accounts = await db.FinancialAccounts.OrderBy(a => a.Kind).ThenBy(a => a.Name).ToListAsync(ct);
-        // FI-D12: figures of company-level accounts (BranchId null) only for a company-level Reports.Accounts holder; others get null figures.
-        // ...and only when the membership covers every branch (FI-D12 as amended: branch-limited members never see shared-account figures).
-        var sharedVisible = db.BranchContext.AllowedBranchIds is null
-            && (await effectivePermissions.GetCurrentAsync(ct)).PermittedBranches("Reports.Accounts") is null;
-        var rows = accounts
-            // An inactive account with no balance and no activity in the period is noise.
-            .Where(a => a.IsActive || balances.ContainsKey(a.Id))
-            .Select(a => new { Account = a, Hidden = a.BranchId is null && !sharedVisible, B = balances.GetValueOrDefault(a.Id) })
-            .Where(x => x.Hidden || x.Account.IsActive || (x.B is { } b0
-                && ((b0.Before + b0.OpeningInPeriod) != 0 || b0.In != 0 || b0.Out != 0 || b0.TransfersIn != 0 || b0.TransfersOut != 0 || b0.Closing != 0)))
-            .Select(x => x.Hidden
-                ? new CashBankReportRowDto(x.Account.Id, x.Account.Name, x.Account.Kind, x.Account.IsActive, null, null, null, null, null, null, 0)
-                : new CashBankReportRowDto(x.Account.Id, x.Account.Name, x.Account.Kind, x.Account.IsActive,
-                    (x.B?.Before ?? 0m) + (x.B?.OpeningInPeriod ?? 0m), x.B?.In ?? 0m, x.B?.Out ?? 0m, x.B?.TransfersIn ?? 0m, x.B?.TransfersOut ?? 0m,
-                    x.B?.Closing ?? 0m, x.B?.Unreconciled ?? 0))
-            .ToList();
-
-        // Totals cover the rows whose figures are visible to the reader.
-        return Ok(new CashBankReportDto(dateFrom, dateTo, rows,
-            rows.Sum(r => r.Opening ?? 0m), rows.Sum(r => r.MoneyIn ?? 0m), rows.Sum(r => r.MoneyOut ?? 0m),
-            rows.Sum(r => r.TransfersIn ?? 0m), rows.Sum(r => r.TransfersOut ?? 0m), rows.Sum(r => r.Closing ?? 0m), await BaseCurrencyAsync(ct)));
-    }
-
-    // ------------------------------------------------------------------ payment methods
+    public async Task<ActionResult<CashBankReportDto>> CashBank([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, CancellationToken ct = default) =>
+        Ok(await Queries.CashBankAsync(dateFrom, dateTo, await AccountsReportQueries.SharedAccountsVisibleAsync(db, effectivePermissions, ct), ct));
 
     [HttpGet("payment-methods")]
-    public async Task<ActionResult<PaymentMethodSummaryDto>> PaymentMethods([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, CancellationToken ct = default)
-    {
-        // Only movements that came from a payment, refund or expense have a real method; opening balances, transfers between
-        // accounts, funding and the reversals of manual entries do not.
-        var query = db.FinancialTransactions.VisibleTo(db).Where(t => t.Status == FinancialTransactionStatus.Active
-            && t.Type != FinancialTransactionType.OpeningBalance && t.Type != FinancialTransactionType.Transfer
-            && t.Type != FinancialTransactionType.Funding && t.Type != FinancialTransactionType.Reversal);
-        if (dateFrom is not null) query = query.Where(t => t.TransactionDate >= dateFrom);
-        if (dateTo is not null) query = query.Where(t => t.TransactionDate <= dateTo);
-
-        var rows = await query.GroupBy(t => t.PaymentMethod)
-            .Select(g => new
-            {
-                Method = g.Key,
-                Count = g.Count(),
-                Received = g.Where(t => t.Direction == MoneyDirection.In).Sum(t => t.BaseAmount),
-                Paid = g.Where(t => t.Direction == MoneyDirection.Out).Sum(t => t.BaseAmount),
-            })
-            .ToListAsync(ct);
-
-        var items = rows.OrderBy(r => r.Method).Select(r => new PaymentMethodSummaryRowDto(r.Method, r.Count, r.Received, r.Paid, r.Received - r.Paid)).ToList();
-        return Ok(new PaymentMethodSummaryDto(dateFrom, dateTo, items,
-            items.Sum(r => r.Received), items.Sum(r => r.Paid), items.Sum(r => r.Net), await BaseCurrencyAsync(ct)));
-    }
-
-    private sealed class CashBankFigures
-    {
-        public Guid AccountId { get; init; }
-        public decimal Before { get; init; }
-        public decimal OpeningInPeriod { get; init; }
-        public decimal In { get; set; }
-        public decimal Out { get; set; }
-        public decimal TransfersIn { get; set; }
-        public decimal TransfersOut { get; set; }
-        public decimal Closing { get; init; }
-        public int Unreconciled { get; init; }
-    }
-
-    private async Task<BaseCurrencyDto> BaseCurrencyAsync(CancellationToken ct)
-    {
-        var c = await db.GetBaseCurrencyAsync(ct);
-        return new BaseCurrencyDto(c.Code, c.Symbol, c.DecimalPrecision);
-    }
+    public async Task<ActionResult<PaymentMethodSummaryDto>> PaymentMethods([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, CancellationToken ct = default) =>
+        Ok(await Queries.PaymentMethodsAsync(dateFrom, dateTo, ct));
 }
