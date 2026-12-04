@@ -121,6 +121,12 @@ public static class PrintBuilderCommon
     /// <summary>PD-D44: the calendar date of a timestamp-only document in IST until a company time zone exists.</summary>
     public static DateOnly IstDate(DateTimeOffset at) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, IndiaTime).DateTime);
 
+    /// <summary>PD-D44: a timestamp in IST (no company time zone yet).</summary>
+    public static DateTime IstDateTime(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, IndiaTime).DateTime;
+
+    /// <summary>"dd-MM-yyyy HH:mm IST" (report prints: generated at).</summary>
+    public static string IstDateTimeText(DateTimeOffset at) => IstDateTime(at).ToString("dd-MM-yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " IST";
+
     /// <summary>"Code" label of a stock location for the From / To rows: "Name (CODE)".</summary>
     public static string LocationLabel(StockLocation location) => $"{location.Name} ({location.Code})";
 

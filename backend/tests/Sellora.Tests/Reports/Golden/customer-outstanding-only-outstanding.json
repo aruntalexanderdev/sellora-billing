@@ -1,0 +1,30 @@
+{
+  "items": [
+    {
+      "partyId": "00000030-0000-4000-8000-000000000003",
+      "partyName": "Mumbai Traders",
+      "documentCount": 1,
+      "total": 2100,
+      "returned": 210,
+      "net": 1890,
+      "paid": 500,
+      "outstanding": 1390,
+      "creditBalance": 0,
+      "unpaidCount": 0,
+      "partialCount": 1,
+      "paidCount": 0
+    }
+  ],
+  "total": 1,
+  "page": 1,
+  "pageSize": 20,
+  "totalNet": 1890,
+  "totalPaid": 500,
+  "totalOutstanding": 1390,
+  "totalCredit": 0,
+  "baseCurrency": {
+    "code": "INR",
+    "symbol": "\u20B9",
+    "decimalPrecision": 2
+  }
+}

@@ -5,6 +5,7 @@ import type { DataTableColumn, DataTableRow, DataTableState } from '../../../../
 import { AccountsReportsService } from '../accounts-reports.service';
 import { ReportDateFilter } from '../report-date-filter/report-date-filter';
 import type { OutstandingReport as OutstandingReportModel } from '../accounts-reports.models';
+import { ReportPrintActions } from '../../../print/report-print-actions';
 import { UiCompanyViewToggle } from '../../../../shared/ui/company-view-toggle/company-view-toggle';
 
 const PAGE_SIZE = 20;
@@ -14,7 +15,7 @@ const money = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 
 @Component({
   selector: 'app-outstanding-report',
   standalone: true,
-  imports: [UiCompanyViewToggle, UiDataTable, ReportDateFilter],
+  imports: [ReportPrintActions, UiCompanyViewToggle, UiDataTable, ReportDateFilter],
   templateUrl: './outstanding-report.html',
   styleUrl: '../accounts-report.scss',
 })
@@ -33,6 +34,12 @@ export class OutstandingReport implements OnInit {
   readonly state = signal<DataTableState>('loading');
   readonly report = signal<OutstandingReportModel | null>(null);
 
+  readonly printQuery = computed<Record<string, string | null | undefined>>(() => ({
+    search: this.search(),
+    onlyOutstanding: this.onlyOutstanding() ? 'true' : undefined,
+    dateFrom: this.dateFrom(),
+    dateTo: this.dateTo(),
+  }));
   readonly cols = computed<DataTableColumn[]>(() => [
     { label: this.supplier ? 'Supplier' : 'Customer', align: 'left' },
     { label: this.supplier ? 'Purchases' : 'Sales', align: 'right' },
@@ -100,6 +107,7 @@ export class OutstandingReport implements OnInit {
     this.load();
   }
 
+  /** Supplier side only until P4b (supplier-outstanding print); the customer side uses the report print actions. */
   print(): void {
     window.print();
   }

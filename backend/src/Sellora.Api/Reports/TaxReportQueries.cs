@@ -1,8 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using Sellora.Api.Contracts;
 using Sellora.Domain.Entities;
 using Sellora.Infrastructure.Data;
 
-namespace Sellora.Api.Controllers;
+namespace Sellora.Api.Reports;
 
 /// <summary>One document line as the tax reports see it (TP-5a). Built in SQL: the per-line sums come from correlated sub-selects over the line's tax rows, so each line
 /// counts once (taxable value) whatever its number of rows; the reports then GROUP BY in SQL. <see cref="Treatment"/> null marks a legacy line (its one row is the unsplit history row).</summary>
@@ -264,6 +265,133 @@ internal static class TaxReportQueries
                 .GroupBy(d => d.PurchaseOrder.BranchId).Select(g => new { g.Key, N = g.Count() }).ToListAsync(ct),
         };
         return rows.ToDictionary(r => r.Key, r => r.N);
+    }
+
+    // ------------------------------------------------------------------ GST summary (PD-D49: shared by the screen and the print endpoint)
+
+    public const int MaxDays = 366;
+
+    private static readonly TaxReportLimitationDto NoPartyGstin = new("NoPartyGstin",
+        "Customers carry no GSTIN yet, so every outward supply is shown as B2C (GSTR-1 B2CS). B2B invoices cannot be separated.");
+    private static readonly TaxReportLimitationDto InputTaxAsInvoiced = new("InputTaxAsInvoiced",
+        "Input tax is shown as invoiced on purchases, not as eligible ITC. Apply the eligibility and reversal rules when filing GSTR-3B.");
+
+    /// <summary>Field errors of a missing or invalid period (the same messages for the screen and the print endpoint); empty = valid.</summary>
+    public static IReadOnlyList<(string Field, string Message)> PeriodErrors(DateOnly? dateFrom, DateOnly? dateTo)
+    {
+        var errors = new List<(string, string)>();
+        if (dateFrom is null) errors.Add(("dateFrom", "Choose the start date of the period."));
+        if (dateTo is null) errors.Add(("dateTo", "Choose the end date of the period."));
+        if (dateFrom is { } f && dateTo is { } t)
+        {
+            if (t < f) errors.Add(("dateTo", "The end date cannot be before the start date."));
+            else if (t.DayNumber - f.DayNumber + 1 > MaxDays) errors.Add(("dateTo", $"The period cannot be longer than {MaxDays} days."));
+        }
+        return errors;
+    }
+
+    /// <summary>The GST summary (GSTR-1 / GSTR-3B shaped). Rows are grouped in SQL, merged per GSTIN and ordered in C#.</summary>
+    public static async Task<GstSummaryDto> GstSummaryAsync(SelloraDbContext db, DateOnly from, DateOnly to, Guid? branchId, CancellationToken ct)
+    {
+        var context = await LoadContextAsync(db, wantGst: true, branchId, ct);
+        var ids = context.BranchIds;
+        var sections = new (GstReportSection Section, TaxDocumentKind Kind, IQueryable<TaxLineFact> Facts)[]
+        {
+            (GstReportSection.Outward, TaxDocumentKind.Sale, SalesLines(db, from, to, ids)),
+            (GstReportSection.OutwardReturn, TaxDocumentKind.SaleReturn, SalesReturnLines(db, from, to, ids)),
+            (GstReportSection.Inward, TaxDocumentKind.Purchase, PurchaseLines(db, from, to, ids)),
+            (GstReportSection.InwardReturn, TaxDocumentKind.PurchaseReturn, PurchaseReturnLines(db, from, to, ids)),
+        };
+
+        var groups = new Dictionary<GstReportSection, List<TaxDocumentGroup>>();
+        var documents = new Dictionary<GstReportSection, Dictionary<Guid, int>>();
+        foreach (var (section, kind, facts) in sections)
+        {
+            groups[section] = ids.Count == 0 ? [] : await GroupForDocuments(facts, ct);
+            documents[section] = ids.Count == 0 ? [] : await DocumentCountsAsync(db, kind, from, to, ids, ct);
+        }
+
+        var stateIds = groups.Values.SelectMany(g => g).Where(g => g.StateId != null).Select(g => g.StateId!.Value).Distinct().ToList();
+        var states = await LoadStatesAsync(db, stateIds, ct);
+
+        // Merge the branches that share a GSTIN: a row is section x GSTIN x state x supply type x treatment x rate.
+        var rows = new List<GstSummaryRowDto>();
+        foreach (var (section, list) in groups)
+        {
+            rows.AddRange(list
+                .GroupBy(g => (Gstin: context.GstinOf(g.BranchId), g.StateId, g.Place, g.Treatment, g.Rate))
+                .Select(m =>
+                {
+                    var legacy = m.Key.Treatment is null;
+                    var state = m.Key.StateId is { } sid && states.TryGetValue(sid, out var s) ? s : (Name: (string?)null, Code: (string?)null);
+                    return new GstSummaryRowDto(
+                        section, m.Key.Gstin, m.Key.StateId, state.Name, state.Code, m.Key.Place, m.Key.Treatment, m.Key.Rate, legacy,
+                        m.Sum(g => g.Taxable),
+                        legacy ? 0m : m.Sum(g => g.Cgst), legacy ? 0m : m.Sum(g => g.Sgst + g.Utgst), legacy ? 0m : m.Sum(g => g.Igst), legacy ? 0m : m.Sum(g => g.Cess),
+                        legacy ? m.Sum(g => g.Tax) : 0m,
+                        m.Sum(g => g.Documents)); // distinct per branch, branches never share documents
+                }));
+        }
+        rows = rows.OrderBy(r => r.Section).ThenBy(r => r.Gstin, StringComparer.Ordinal).ThenBy(r => r.PlaceOfSupplyStateName, StringComparer.Ordinal)
+            .ThenBy(r => r.SupplyType).ThenBy(r => r.IsLegacy).ThenBy(r => r.Treatment).ThenBy(r => r.RatePercent).ToList();
+
+        var blocks = rows.Select(r => r.Gstin).Concat(documents.Values.SelectMany(d => d.Keys).Select(context.GstinOf)).Distinct().OrderBy(g => g, StringComparer.Ordinal)
+            .Select(gstin =>
+            {
+                TaxReportAmountsDto Sum(GstReportSection s) => Amounts(rows.Where(r => r.Section == s && r.Gstin == gstin));
+                var sectionTotals = Enum.GetValues<GstReportSection>().Select(s => new GstSectionTotalDto(
+                    s, Sum(s), documents[s].Where(d => context.GstinOf(d.Key) == gstin).Sum(d => d.Value))).ToList();
+                return new GstGstinBlockDto(gstin, sectionTotals,
+                    Subtract(Sum(GstReportSection.Outward), Sum(GstReportSection.OutwardReturn)),
+                    Subtract(Sum(GstReportSection.Inward), Sum(GstReportSection.InwardReturn)));
+            }).ToList();
+
+        return new GstSummaryDto(from, to, branchId, context.CurrencyCode, rows, blocks, [NoPartyGstin, InputTaxAsInvoiced]);
+    }
+
+    private static TaxReportAmountsDto Amounts(IEnumerable<GstSummaryRowDto> rows)
+    {
+        var list = rows.ToList();
+        decimal cgst = list.Sum(r => r.Cgst), sgst = list.Sum(r => r.SgstUtgst), igst = list.Sum(r => r.Igst), cess = list.Sum(r => r.Cess), legacy = list.Sum(r => r.LegacyTax);
+        return new TaxReportAmountsDto(list.Sum(r => r.TaxableValue), cgst, sgst, igst, cess, legacy, cgst + sgst + igst + cess + legacy);
+    }
+
+    private static TaxReportAmountsDto Subtract(TaxReportAmountsDto a, TaxReportAmountsDto b) => new(
+        a.TaxableValue - b.TaxableValue, a.Cgst - b.Cgst, a.SgstUtgst - b.SgstUtgst, a.Igst - b.Igst, a.Cess - b.Cess, a.LegacyTax - b.LegacyTax, a.TotalTax - b.TotalTax);
+
+    public static async Task<Dictionary<Guid, (string? Name, string? Code)>> LoadStatesAsync(SelloraDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        if (ids.Count == 0) return [];
+        return (await db.States.AsNoTracking().Where(s => ids.Contains(s.Id)).Select(s => new { s.Id, s.Name, s.GstStateCode }).ToListAsync(ct))
+            .ToDictionary(s => s.Id, s => (Name: (string?)s.Name, Code: s.GstStateCode));
+    }
+
+    /// <summary>The company's branches of one tax regime (a GST country, or any other for VAT; the branch's country, else the company's), with their GSTIN or tax registration and state.</summary>
+    public static async Task<ReportContext> LoadContextAsync(SelloraDbContext db, bool wantGst, Guid? branchId, CancellationToken ct)
+    {
+        var companyId = db.CompanyContext.RequireCompanyId();
+        var settings = await db.BusinessSettings.AsNoTracking().Where(s => s.CompanyId == companyId)
+            .Select(s => new { s.Gstin, s.StateId, s.CountryId, Currency = s.BaseCurrency.Code }).SingleAsync(ct);
+        var branches = await db.Branches.AsNoTracking().Where(b => b.CompanyId == companyId).Select(b => new { b.Id, b.Gstin, b.StateId, b.CountryId }).ToListAsync(ct);
+
+        var countryIds = branches.Select(b => b.CountryId).Append(settings.CountryId).Where(c => c != null).Select(c => c!.Value).Distinct().ToList();
+        var codes = await db.Countries.AsNoTracking().Where(c => countryIds.Contains(c.Id)).Select(c => new { c.Id, c.Code }).ToDictionaryAsync(c => c.Id, c => c.Code, ct);
+        bool IsGst(Guid? countryId) => countryId is not { } id || !codes.TryGetValue(id, out var code) || string.Equals(code, "IN", StringComparison.OrdinalIgnoreCase); // no country: the legacy GST default
+
+        var info = branches
+            .Where(b => IsGst(b.CountryId ?? settings.CountryId) == wantGst && (branchId is null || b.Id == branchId))
+            .ToDictionary(b => b.Id, b => new BranchInfo(b.Gstin ?? settings.Gstin, b.StateId ?? settings.StateId));
+        return new ReportContext(settings.Currency, info);
+    }
+
+    public sealed record BranchInfo(string? Registration, Guid? RegionId);
+
+    public sealed class ReportContext(string currencyCode, Dictionary<Guid, BranchInfo> branches)
+    {
+        public string CurrencyCode { get; } = currencyCode;
+        public IReadOnlyList<Guid> BranchIds { get; } = branches.Keys.ToList();
+        public string? GstinOf(Guid branchId) => branches.TryGetValue(branchId, out var b) ? b.Registration : null;
+        public Guid? RegionOf(Guid branchId) => branches.TryGetValue(branchId, out var b) ? b.RegionId : null;
     }
 }
 

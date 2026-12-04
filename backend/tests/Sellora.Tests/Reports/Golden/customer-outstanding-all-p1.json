@@ -1,0 +1,44 @@
+{
+  "items": [
+    {
+      "partyId": "00000030-0000-4000-8000-000000000003",
+      "partyName": "Mumbai Traders",
+      "documentCount": 1,
+      "total": 2100,
+      "returned": 210,
+      "net": 1890,
+      "paid": 500,
+      "outstanding": 1390,
+      "creditBalance": 0,
+      "unpaidCount": 0,
+      "partialCount": 1,
+      "paidCount": 0
+    },
+    {
+      "partyId": "00000030-0000-4000-8000-000000000002",
+      "partyName": "Kavitha Stores",
+      "documentCount": 2,
+      "total": 1850,
+      "returned": 0,
+      "net": 1850,
+      "paid": 2050,
+      "outstanding": 0,
+      "creditBalance": 500,
+      "unpaidCount": 0,
+      "partialCount": 0,
+      "paidCount": 2
+    }
+  ],
+  "total": 3,
+  "page": 1,
+  "pageSize": 2,
+  "totalNet": 4265,
+  "totalPaid": 3075,
+  "totalOutstanding": 1390,
+  "totalCredit": 500,
+  "baseCurrency": {
+    "code": "INR",
+    "symbol": "\u20B9",
+    "decimalPrecision": 2
+  }
+}

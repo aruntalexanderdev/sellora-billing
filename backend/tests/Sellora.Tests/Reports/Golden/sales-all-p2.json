@@ -1,0 +1,53 @@
+{
+  "items": [
+    {
+      "id": "00000020-0000-4000-8000-000000000003",
+      "invoiceNo": "INV-0003",
+      "invoiceDate": "2026-09-05",
+      "customerName": "Walk-in Customer",
+      "subtotal": 500,
+      "taxTotal": 25,
+      "discountTotal": 0,
+      "grandTotal": 525,
+      "paidAmount": 525,
+      "dueAmount": 0,
+      "status": "Completed",
+      "branchId": "000000b0-0000-4000-8000-000000000001",
+      "branchCode": "BLR",
+      "branchName": "Bengaluru",
+      "taxableTotal": 500,
+      "taxByKind": [
+        {
+          "kind": "Other",
+          "taxAmount": 25
+        }
+      ]
+    },
+    {
+      "id": "00000020-0000-4000-8000-000000000002",
+      "invoiceNo": "INV-0002",
+      "invoiceDate": "2026-09-05",
+      "customerName": "Mumbai Traders",
+      "subtotal": 2000,
+      "taxTotal": 100,
+      "discountTotal": 0,
+      "grandTotal": 2100,
+      "paidAmount": 500,
+      "dueAmount": 1390,
+      "status": "Completed",
+      "branchId": "0c0a1f00-0000-4000-8000-000000000002",
+      "branchCode": "MAIN",
+      "branchName": "Main",
+      "taxableTotal": 2000,
+      "taxByKind": [
+        {
+          "kind": "Igst",
+          "taxAmount": 100
+        }
+      ]
+    }
+  ],
+  "total": 5,
+  "page": 2,
+  "pageSize": 2
+}

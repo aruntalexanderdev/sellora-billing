@@ -1,0 +1,97 @@
+{
+  "items": [
+    {
+      "productId": "00000070-0000-4000-8000-000000000001",
+      "sku": "OIL",
+      "name": "Oil",
+      "category": "Grocery",
+      "baseUnitLabel": "litre",
+      "quantityOnHand": 3,
+      "averageCost": 100,
+      "stockValue": 300,
+      "sellingPricePerBaseUnit": null,
+      "sellingValue": null,
+      "status": "Low",
+      "locations": [
+        {
+          "locationId": "0c0a1f00-0000-4000-8000-000000000003",
+          "code": "MAIN",
+          "name": "Main",
+          "type": "BranchStore",
+          "qty": 3,
+          "avgCost": 100,
+          "value": 300,
+          "reservedQuantity": 0,
+          "availableQuantity": 3
+        }
+      ],
+      "baseDecimalPlaces": 3,
+      "breakdownUnits": [
+        {
+          "productUnitId": "00000071-0000-4000-8000-000000000001",
+          "unitCode": "litre",
+          "label": "Litre",
+          "factor": 1,
+          "isBaseUnit": true
+        }
+      ],
+      "categoryId": null,
+      "subcategoryName": null
+    },
+    {
+      "productId": "00000070-0000-4000-8000-000000000002",
+      "sku": "PEN",
+      "name": "Pen",
+      "category": "Stationery",
+      "baseUnitLabel": "pc",
+      "quantityOnHand": 122,
+      "averageCost": 2.5,
+      "stockValue": 305.0,
+      "sellingPricePerBaseUnit": 3,
+      "sellingValue": 366,
+      "status": "Normal",
+      "locations": [
+        {
+          "locationId": "0c0a1f00-0000-4000-8000-000000000003",
+          "code": "MAIN",
+          "name": "Main",
+          "type": "BranchStore",
+          "qty": 122,
+          "avgCost": 2.5,
+          "value": 305.0,
+          "reservedQuantity": 0,
+          "availableQuantity": 122
+        }
+      ],
+      "baseDecimalPlaces": 0,
+      "breakdownUnits": [
+        {
+          "productUnitId": "00000071-0000-4000-8000-000000000004",
+          "unitCode": "fctn",
+          "label": "Full Carton",
+          "factor": 100,
+          "isBaseUnit": false
+        },
+        {
+          "productUnitId": "00000071-0000-4000-8000-000000000003",
+          "unitCode": "box",
+          "label": "Box",
+          "factor": 10,
+          "isBaseUnit": false
+        },
+        {
+          "productUnitId": "00000071-0000-4000-8000-000000000002",
+          "unitCode": "pc",
+          "label": "Piece",
+          "factor": 1,
+          "isBaseUnit": true
+        }
+      ],
+      "categoryId": null,
+      "subcategoryName": null
+    }
+  ],
+  "total": 4,
+  "page": 1,
+  "pageSize": 2
+}

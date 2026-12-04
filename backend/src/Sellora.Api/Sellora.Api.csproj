@@ -20,4 +20,9 @@
     <ProjectReference Include="..\Sellora.Domain\Sellora.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sellora.Tests" />
+    <InternalsVisibleTo Include="Sellora.IntegrationTests" />
+  </ItemGroup>
+
 </Project>

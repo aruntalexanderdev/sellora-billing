@@ -3,6 +3,7 @@
     <h1>Profit / margin summary</h1>
     <p>Gross margin on completed sales, using the actual FIFO cost of goods sold — not the latest purchase price.</p>
   </div>
+  <app-report-print-actions reportKey="profit" permission="Reports.Profit" [query]="printQuery()" />
 </div>
 
 <ui-company-view-toggle permission="Reports.Profit" (changed)="onCompanyViewChange()" />

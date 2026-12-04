@@ -1,0 +1,88 @@
+import { Location } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { ContextService } from '../../core/context/context.service';
+import { saveBlob } from './print.service';
+import { REPORT_ORIENTATIONS, defaultOrientation, type ReportOrientation } from './report-print.models';
+import { ReportPrintService, reportErrorText, type ReportQuery } from './report-print.service';
+
+const LABELS: Record<ReportOrientation, string> = { A4Portrait: 'A4 portrait', A4Landscape: 'A4 landscape' };
+
+/**
+ * Print / PDF actions of a report screen. `query` = the screen's current filters (empty values are dropped);
+ * `scope=company` is added when the Company view is on for `permission`. Print opens the shell-less report page
+ * in a new tab with autoprint; PDF downloads the server-rendered file.
+ */
+@Component({
+  selector: 'app-report-print-actions',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="rpa">
+      <label class="rpa-orient">Paper
+        <select data-testid="rpa-orientation" [value]="orientation()" (change)="picked.set($any($event.target).value)">
+          @for (o of orientations; track o) { <option [value]="o" [selected]="o === orientation()">{{ label(o) }}</option> }
+        </select>
+      </label>
+      <button type="button" class="report-print-btn" data-testid="rpa-print" (click)="print()">Print</button>
+      <button type="button" class="report-print-btn" data-testid="rpa-pdf" [disabled]="busy()" (click)="pdf()">PDF</button>
+      @if (error()) { <span class="rpa-error" role="alert" data-testid="rpa-error">{{ error() }}</span> }
+    </div>
+  `,
+  styles: [`
+    .rpa { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .rpa-orient { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+    .rpa-error { color: var(--color-danger, #b91c1c); font-size: 13px; }
+  `],
+})
+export class ReportPrintActions {
+  private readonly router = inject(Router);
+  private readonly location = inject(Location);
+  private readonly context = inject(ContextService);
+  private readonly service = inject(ReportPrintService);
+
+  readonly reportKey = input.required<string>();
+  readonly query = input<Record<string, string | null | undefined>>({});
+  /** Permission whose company-level view adds `scope=company` (same rule as the screen's service). */
+  readonly permission = input<string | null>(null);
+
+  protected readonly orientations = REPORT_ORIENTATIONS;
+  protected readonly picked = signal<ReportOrientation | null>(null);
+  protected readonly orientation = computed(() => this.picked() ?? defaultOrientation(this.reportKey()));
+  protected readonly busy = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly label = (o: ReportOrientation) => LABELS[o];
+
+  private cleanQuery(): ReportQuery {
+    const out: ReportQuery = {};
+    for (const [k, v] of Object.entries(this.query())) if (v !== null && v !== undefined && v !== '') out[k] = v;
+    const p = this.permission();
+    if (p && this.context.companyViewActive(p)) out['scope'] = 'company';
+    return out;
+  }
+
+  url(autoprint = true): string {
+    const queryParams: Record<string, string> = { ...this.cleanQuery(), orientation: this.orientation() };
+    if (autoprint) queryParams['autoprint'] = '1';
+    const tree = this.router.createUrlTree(['/print', 'report', this.reportKey()], { queryParams });
+    return this.location.prepareExternalUrl(this.router.serializeUrl(tree));
+  }
+
+  protected print(): void {
+    this.error.set(null);
+    try {
+      if (!window.open(this.url(), '_blank')) this.error.set('The browser blocked the print tab. Allow pop-ups and try again.');
+    } catch {
+      this.error.set('Could not open the print view.');
+    }
+  }
+
+  protected pdf(): void {
+    this.error.set(null);
+    this.busy.set(true);
+    this.service.pdf(this.reportKey(), this.cleanQuery(), this.orientation()).subscribe({
+      next: ({ blob, fileName }) => { this.busy.set(false); saveBlob(blob, fileName ?? `${this.reportKey()}.pdf`); },
+      error: (err) => reportErrorText(err, 'Could not download the PDF.').then((m) => { this.busy.set(false); this.error.set(m); }),
+    });
+  }
+}

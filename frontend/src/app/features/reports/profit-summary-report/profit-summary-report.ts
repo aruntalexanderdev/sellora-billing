@@ -5,6 +5,7 @@ import { ScopeFilters } from '../../../shared/scope/scope-filters';
 import { injectBranchColumnVisible } from '../../../shared/scope/list-scope';
 import { ReportsService } from '../reports.service';
 import type { ProfitSummary } from '../reports.models';
+import { ReportPrintActions } from '../../print/report-print-actions';
 import { UiCompanyViewToggle } from '../../../shared/ui/company-view-toggle/company-view-toggle';
 
 const INR = (n: number) => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 0 });
@@ -12,7 +13,7 @@ const INR = (n: number) => '₹' + n.toLocaleString('en-IN', { maximumFractionDi
 @Component({
   selector: 'app-profit-summary-report',
   standalone: true,
-  imports: [UiCompanyViewToggle, UiCard, ScopeFilters],
+  imports: [ReportPrintActions, UiCompanyViewToggle, UiCard, ScopeFilters],
   templateUrl: './profit-summary-report.html',
   styleUrl: './profit-summary-report.scss',
 })
@@ -28,6 +29,7 @@ export class ProfitSummaryReport implements OnInit {
   readonly branchId = signal<string | null>(null);
   readonly summary = signal<ProfitSummary | null>(null);
 
+  readonly printQuery = computed<Record<string, string | null | undefined>>(() => ({ dateFrom: this.dateFrom(), dateTo: this.dateTo(), branchId: this.branchId() }));
   readonly hasDateFilter = computed(() => !!this.dateFrom() || !!this.dateTo());
 
   ngOnInit(): void {

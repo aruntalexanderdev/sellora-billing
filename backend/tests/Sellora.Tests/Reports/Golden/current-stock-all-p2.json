@@ -1,0 +1,78 @@
+{
+  "items": [
+    {
+      "productId": "00000070-0000-4000-8000-000000000003",
+      "sku": "RICE",
+      "name": "Rice",
+      "category": "Grocery",
+      "baseUnitLabel": "kg",
+      "quantityOnHand": 50.5,
+      "averageCost": 40,
+      "stockValue": 2020.0,
+      "sellingPricePerBaseUnit": 60,
+      "sellingValue": 3030.0,
+      "status": "Normal",
+      "locations": [
+        {
+          "locationId": "0c0a1f00-0000-4000-8000-000000000003",
+          "code": "MAIN",
+          "name": "Main",
+          "type": "BranchStore",
+          "qty": 50.5,
+          "avgCost": 40,
+          "value": 2020.0,
+          "reservedQuantity": 0,
+          "availableQuantity": 50.5
+        }
+      ],
+      "baseDecimalPlaces": 3,
+      "breakdownUnits": [
+        {
+          "productUnitId": "00000071-0000-4000-8000-000000000006",
+          "unitCode": "bag",
+          "label": "Bag",
+          "factor": 25,
+          "isBaseUnit": false
+        },
+        {
+          "productUnitId": "00000071-0000-4000-8000-000000000005",
+          "unitCode": "kg",
+          "label": "Kilogram",
+          "factor": 1,
+          "isBaseUnit": true
+        }
+      ],
+      "categoryId": null,
+      "subcategoryName": null
+    },
+    {
+      "productId": "00000070-0000-4000-8000-000000000004",
+      "sku": "SALT",
+      "name": "Salt",
+      "category": "Grocery",
+      "baseUnitLabel": "kg",
+      "quantityOnHand": 0,
+      "averageCost": 0,
+      "stockValue": 0,
+      "sellingPricePerBaseUnit": null,
+      "sellingValue": null,
+      "status": "OutOfStock",
+      "locations": null,
+      "baseDecimalPlaces": 3,
+      "breakdownUnits": [
+        {
+          "productUnitId": "00000071-0000-4000-8000-000000000007",
+          "unitCode": "kg",
+          "label": "Kilogram",
+          "factor": 1,
+          "isBaseUnit": true
+        }
+      ],
+      "categoryId": null,
+      "subcategoryName": null
+    }
+  ],
+  "total": 4,
+  "page": 2,
+  "pageSize": 2
+}

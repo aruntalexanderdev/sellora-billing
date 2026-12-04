@@ -6,7 +6,11 @@
       Amounts are in the base currency.
     </p>
   </div>
-  <button type="button" class="report-print-btn" (click)="print()">Print</button>
+  @if (supplier) {
+    <button type="button" class="report-print-btn" (click)="print()">Print</button>
+  } @else {
+    <app-report-print-actions reportKey="customer-outstanding" permission="Reports.Accounts" [query]="printQuery()" />
+  }
 </div>
 
 <ui-company-view-toggle permission="Reports.Accounts" (changed)="onCompanyViewChange()" />

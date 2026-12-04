@@ -3,6 +3,7 @@ using Sellora.Api.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Sellora.Api.Contracts;
+using Sellora.Api.Reports;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
 using Sellora.Infrastructure.Data;
@@ -156,65 +157,17 @@ public class AccountsReportsController(SelloraDbContext db, IEffectivePermission
             })
             .ToListAsync(ct);
 
-        return Ok(ToOutstandingReport(
+        return Ok(AccountsReportQueries.ToOutstandingReport(
             rows.Select(r => new OutstandingRowDto(r.SupplierId, r.Name, r.Count, r.Total, r.Returned, r.Total - r.Returned, r.Paid,
                 r.Outstanding, r.Credit, r.Unpaid, r.Partial, r.Count - r.Unpaid - r.Partial)).ToList(),
-            onlyOutstanding, page, pageSize, await BaseCurrencyAsync(ct)));
+            onlyOutstanding, ReportPaging.Screen(page, pageSize), await BaseCurrencyAsync(ct)));
     }
 
     [HttpGet("customer-outstanding")]
     public async Task<ActionResult<OutstandingReportDto>> CustomerOutstanding(
         [FromQuery] string? search, [FromQuery] bool onlyOutstanding, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
-    {
-        var docs = db.SalesInvoices.AsQueryable();
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var s = search.Trim().ToLower();
-            docs = docs.Where(i => i.Customer.Name.ToLower().Contains(s));
-        }
-        if (dateFrom is not null) docs = docs.Where(i => i.InvoiceDate >= dateFrom);
-        if (dateTo is not null) docs = docs.Where(i => i.InvoiceDate <= dateTo);
-
-        var rows = await docs
-            .GroupBy(i => new { i.CustomerId, i.Customer.Name })
-            .Select(g => new
-            {
-                g.Key.CustomerId,
-                g.Key.Name,
-                Count = g.Count(i => i.Status == SalesStatus.Completed),
-                Total = g.Where(i => i.Status == SalesStatus.Completed).Sum(i => i.GrandTotal),
-                Returned = g.Where(i => i.Status == SalesStatus.Completed).Sum(i => i.ReturnedAmount),
-                Paid = g.Where(i => i.Status == SalesStatus.Completed).Sum(i => i.PaidAmount),
-                Outstanding = g.Where(i => i.Status == SalesStatus.Completed).Sum(i =>
-                    i.GrandTotal - i.ReturnedAmount - i.PaidAmount < 0m ? 0m : i.GrandTotal - i.ReturnedAmount - i.PaidAmount),
-                Credit = g.Sum(i => i.Status == SalesStatus.Cancelled ? i.PaidAmount
-                    : i.PaidAmount - (i.GrandTotal - i.ReturnedAmount) > 0m ? i.PaidAmount - (i.GrandTotal - i.ReturnedAmount) : 0m),
-                Unpaid = g.Count(i => i.Status == SalesStatus.Completed && i.PaidAmount <= 0 && i.GrandTotal - i.ReturnedAmount > 0),
-                Partial = g.Count(i => i.Status == SalesStatus.Completed && i.PaidAmount > 0 && i.PaidAmount < i.GrandTotal - i.ReturnedAmount),
-            })
-            .ToListAsync(ct);
-
-        return Ok(ToOutstandingReport(
-            rows.Select(r => new OutstandingRowDto(r.CustomerId, r.Name, r.Count, r.Total, r.Returned, r.Total - r.Returned, r.Paid,
-                r.Outstanding, r.Credit, r.Unpaid, r.Partial, r.Count - r.Unpaid - r.Partial)).ToList(),
-            onlyOutstanding, page, pageSize, await BaseCurrencyAsync(ct)));
-    }
-
-    // Parties are grouped in the database and paged here: the totals must cover every party, not just the page.
-    private static OutstandingReportDto ToOutstandingReport(List<OutstandingRowDto> all, bool onlyOutstanding, int page, int pageSize, BaseCurrencyDto baseCurrency)
-    {
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize, 1, 100);
-
-        var shown = all.Where(r => r.DocumentCount > 0 || r.CreditBalance > 0);
-        if (onlyOutstanding) shown = shown.Where(r => r.Outstanding > 0);
-        var ordered = shown.OrderByDescending(r => r.Outstanding).ThenBy(r => r.PartyName).ToList();
-
-        return new OutstandingReportDto(
-            ordered.Skip((page - 1) * pageSize).Take(pageSize).ToList(), ordered.Count, page, pageSize,
-            ordered.Sum(r => r.Net), ordered.Sum(r => r.Paid), ordered.Sum(r => r.Outstanding), ordered.Sum(r => r.CreditBalance), baseCurrency);
-    }
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default) =>
+        Ok(await new AccountsReportQueries(db).CustomerOutstandingAsync(new OutstandingReportFilter(search, onlyOutstanding, dateFrom, dateTo), ReportPaging.Screen(page, pageSize), ct));
 
     // ------------------------------------------------------------------ expenses
 
