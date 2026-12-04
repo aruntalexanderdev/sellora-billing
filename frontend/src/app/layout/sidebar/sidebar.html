@@ -9,26 +9,96 @@
   </div>
 </div>
 
-<nav class="sb-nav">
-  @for (group of navGroups(); track group.label) {
-    <div class="sb-group">
-      <div class="sb-group-label">{{ group.label }}</div>
+<div class="sb-search" role="search">
+  <label class="sb-sr-only" for="sb-search-input">Search menu</label>
+  <input
+    #searchInput
+    id="sb-search-input"
+    class="sb-search-input"
+    type="search"
+    autocomplete="off"
+    placeholder="Search menu…"
+    aria-keyshortcuts="Control+K Meta+K"
+    (input)="onSearchInput($event)"
+    (keydown)="onSearchKeydown($event)"
+  >
+  <kbd class="sb-kbd" aria-hidden="true">Ctrl K</kbd>
+</div>
+
+<nav class="sb-nav" aria-label="Main menu">
+  @for (group of view(); track group.key) {
+    @if (group.sectionLabel) {
+      <div class="sb-section">{{ group.sectionLabel }}</div>
+    }
+
+    @if (group.standalone) {
       <div class="sb-items">
         @for (item of group.items; track item.routerLink) {
-          <a
-            class="sb-item"
-            [class.sb-item--active]="item.routerLink === activeLink()"
-            [routerLink]="item.routerLink"
-            (click)="closeRequested.emit()"
-          >
-            <span class="sb-dot"></span>
-            <span class="sb-item-label">{{ item.label }}</span>
-            @if (item.badge) {
-              <span class="sb-badge">{{ item.badge }}</span>
-            }
-          </a>
+          <ng-container *ngTemplateOutlet="link; context: { $implicit: item }" />
         }
       </div>
-    </div>
+    } @else {
+      <div class="sb-group">
+        <button
+          type="button"
+          class="sb-group-toggle"
+          [attr.aria-expanded]="group.open"
+          [attr.aria-controls]="'sb-g-' + group.key"
+          (click)="toggle(group.key, group.open)"
+        >
+          <svg class="sb-chevron" [class.sb-chevron--open]="group.open" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span class="sb-group-label">{{ group.label }}</span>
+          <span class="sb-count">{{ group.count }}</span>
+        </button>
+
+        <div class="sb-items sb-items--nested" [id]="'sb-g-' + group.key" [hidden]="!group.open">
+          @for (item of group.items; track item.routerLink) {
+            <ng-container *ngTemplateOutlet="link; context: { $implicit: item }" />
+          }
+          @for (sub of group.subgroups; track sub.key) {
+            <button
+              type="button"
+              class="sb-sub-toggle"
+              [attr.aria-expanded]="sub.open"
+              [attr.aria-controls]="'sb-s-' + sub.key"
+              (click)="toggle(sub.key, sub.open)"
+            >
+              <svg class="sb-chevron" [class.sb-chevron--open]="sub.open" width="10" height="10" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span class="sb-sub-label">{{ sub.label }}</span>
+              <span class="sb-count">{{ sub.items.length }}</span>
+            </button>
+            <div class="sb-items sb-items--nested" [id]="'sb-s-' + sub.key" [hidden]="!sub.open">
+              @for (item of sub.items; track item.routerLink) {
+                <ng-container *ngTemplateOutlet="link; context: { $implicit: item }" />
+              }
+            </div>
+          }
+        </div>
+      </div>
+    }
+  } @empty {
+    @if (hasQuery()) {
+      <p class="sb-empty">No menu item matches “{{ query() }}”.</p>
+    }
   }
 </nav>
+
+<ng-template #link let-item>
+  <a
+    class="sb-item"
+    [class.sb-item--active]="item.routerLink === activeLink()"
+    [attr.aria-current]="item.routerLink === activeLink() ? 'page' : null"
+    [routerLink]="item.routerLink"
+    (click)="itemChosen()"
+  >
+    <span class="sb-dot"></span>
+    <span class="sb-item-label">{{ item.label }}</span>
+    @if (item.badge) {
+      <span class="sb-badge">{{ item.badge }}</span>
+    }
+  </a>
+</ng-template>

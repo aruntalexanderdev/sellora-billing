@@ -103,6 +103,17 @@ export class Shell {
     });
   }
 
+  openSidebar(): void {
+    if (this.sidebarOpen()) return;
+    this.sidebarOpen.set(true);
+    if (isDesktopWidth()) this.persistSidebarPreference(true);
+  }
+
+  /** A menu link was chosen: the mobile drawer closes; the desktop pane stays as the user set it. */
+  onSidebarNavigate(): void {
+    if (!isDesktopWidth()) this.sidebarOpen.set(false);
+  }
+
   closeSidebar(): void {
     this.sidebarOpen.set(false);
     if (isDesktopWidth()) this.persistSidebarPreference(false);

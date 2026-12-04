@@ -33,7 +33,7 @@ export const routes: Routes = [
       {
         path: 'ui-showcase',
         loadComponent: () => import('./features/ui-showcase/ui-showcase').then((m) => m.UiShowcase),
-        data: { group: 'System', page: 'UI Kit' },
+        data: { group: 'Developer', page: 'UI Kit' },
       },
       {
         path: 'profile',

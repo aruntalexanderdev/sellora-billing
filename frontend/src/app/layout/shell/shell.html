@@ -3,7 +3,7 @@
     <div class="shell-backdrop" (click)="closeSidebar()"></div>
   }
 
-  <app-sidebar [navGroups]="navGroups()" [companyName]="companyName()" [branchName]="branchName()" [open]="sidebarOpen()" (closeRequested)="closeSidebar()" />
+  <app-sidebar [navGroups]="navGroups()" [companyName]="companyName()" [branchName]="branchName()" [open]="sidebarOpen()" (navigated)="onSidebarNavigate()" (openRequested)="openSidebar()" />
 
   <div class="shell-content">
     <app-header
