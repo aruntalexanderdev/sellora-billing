@@ -24,8 +24,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 
 | Ref | Date (IST) | Branch / phase | What needs the owner | Work paused |
 |---|---|---|---|---|
-| OP-001 | 2026-12-03 18:15 | feature/print-documents · design gate | Approve design PD-D19…D26 (provisional now) | All DB/backend/frontend work for print-documents |
-| OP-006 | 2026-12-03 18:15 | feature/print-documents · DOQ4b | Accept printing customer/product names from current masters (BR1 deviation) or add snapshot columns before P1 ships | P1 builders |
+| _none_ | | | | |
 
 ## Entries
 
@@ -37,7 +36,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Rejected: Approve outright → schema + RBAC + tax field need the owner
 - Affected files/commits: docs/features/print-documents.md (uncommitted)
 - Owner review note: (a) PD-D23 lets all Masters.Edit holders change bank/UPI details printed on invoices (payment-diversion risk); (b) PD-D24 GST registration type decides invoice title.
-- Status: pending-owner-review
+- Status: ✔ accepted — owner approved design 2026-12-04
 
 ### OP-002 — Vouchers deferred (DOQ1)  (2026-12-03, feature/print-documents, design gate)
 - Verdict: DEFER    Category: trimming approved scope
@@ -87,7 +86,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Rejected: —
 - Affected files/commits: docs/features/print-documents.md (uncommitted)
 - Owner review note: Accept deviation for now, or add snapshot columns (additive) before P1 ships.
-- Status: pending-owner-review
+- Status: ✔ answered — owner: add snapshot columns (no BR1 deviation) 2026-12-04
 
 ### OP-007 — UPI amount, watermarks, cancelled consignments (DOQ5)  (2026-12-03, feature/print-documents, design gate)
 - Verdict: DEFER    Category: money display / document validity

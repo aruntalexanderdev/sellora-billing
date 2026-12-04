@@ -1,6 +1,6 @@
 # Print documents (thermal, A4/A5, PDF, reports)
 
-status: requirements-approved
+status: design-approved
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -109,13 +109,13 @@ Printing today is a screen printout. `sales-detail.ts:448` and `purchase-detail.
 - None open. OQ1–OQ11 resolved by the owner as PD-D8…PD-D18 (approved with recommendations, 2026-12-03).
 
 ## Database design
-> **Provisional (owner-proxy OP-001, pending owner approval).** Design + API contract + PD-D19…D26 are not approved; no migration or code until the owner approves. Proxy outcomes on DOQ1–6: OP-002…OP-008 in `docs/decisions/owner-proxy-log.md` (DOQ4b escalated).
+> **Approved by owner 2026-12-04** (OP-001). Owner also chose snapshot columns over the BR1 deviation (OP-006, PD-D27). Proxy outcomes on DOQ1–6: OP-002…OP-008 in `docs/decisions/owner-proxy-log.md` (DOQ4b escalated).
 
 One additive migration `AddPrintDocuments` in P1; P2–P4 need no schema. No change to transaction tables. Entities `Sellora.Domain/Entities/Print*.cs`, config `Data/Configurations/PrintConfigurations.cs`; all `ICompanyOwned` (company FK + filter). Branch access is checked in the service.
 
 **Enums (string + CHECK):** `PrintDocumentType` SalesInvoice, SalesReturn, Purchase, PurchaseReturn, StockTransfer, Shipment, Consignment, SendBack, StockAdjustment, Expense, ReceiptVoucher, PaymentVoucher (vouchers pending DOQ1). `PrintFormat` T80, T112, A4, A5, A4Portrait, A4Landscape. `PrintOutput` Browser, Pdf. `GstRegistrationType` Regular, Composition. Allowed formats per type = code constant `Sellora.Domain/Printing/PrintFormats.cs` (PD-D9).
 
-**PrintSettings** — company row (`BranchId` NULL) + ≤1 row per branch. `Id`, `CompanyId`, `BranchId` NULL (FK Branches, Restrict, same company); `HeaderLines` varchar(500), `FooterText` (1000), `TermsText` (2000), `SignatureLabel` (100); `BankAccountName` (150), `BankName` (100), `BankAccountNumber` (40), `BankIfsc` (20), `BankBranchName` (100); `UpiFinancialAccountId` NULL (FK FinancialAccounts); `LogoId` NULL (FK PrintLogos, SetNull); tri-state `bool?` `ShowLogo`, `ShowBankDetails`, `ShowUpiQr`, `ShowHsn`, `ShowMrp`, `ShowDiscount`, `ShowYouSaved`, `ShowSignature`, `ShowTerms`, `ChallanShowValue`; `UpdatedAt`, `UpdatedByUserId`. Partial unique `(CompanyId) WHERE BranchId IS NULL` and `(CompanyId, BranchId) WHERE BranchId IS NOT NULL` (DocumentSequences precedent). Resolution branch → company → `PrintDefaults` constant; UI shows Inherit / On / Off.
+**PrintSettings** — company row (`BranchId` NULL) + ≤1 row per branch. `Id`, `CompanyId`, `BranchId` NULL (FK Branches, Restrict, same company); `HeaderLines` varchar(500), `FooterText` (1000), `TermsText` (2000), `SignatureLabel` (100); `BankAccountName` (150), `BankName` (100), `BankAccountNumber` (40), `BankIfsc` (20), `BankBranchName` (100); `UpiFinancialAccountId` NULL (FK FinancialAccounts); `LogoId` NULL (FK PrintLogos, SetNull); tri-state `bool?` `ShowLogo`, `ShowBankDetails`, `ShowUpiQr`, `ShowHsn`, `ShowDiscount`, `ShowYouSaved`, `ShowSignature`, `ShowTerms`, `ChallanShowValue`; `UpdatedAt`, `UpdatedByUserId`. Partial unique `(CompanyId) WHERE BranchId IS NULL` and `(CompanyId, BranchId) WHERE BranchId IS NOT NULL` (DocumentSequences precedent). Resolution branch → company → `PrintDefaults` constant; UI shows Inherit / On / Off.
 
 **PrintDocumentTypeSettings** — `Id`, `CompanyId`, `PrintSettingsId` (FK Cascade), `DocumentType` varchar(30), `DefaultFormat` varchar(15) NULL, `Copies` smallint NULL (CHECK 1–3), `CopyLabelsEnabled` bool NULL. Unique `(PrintSettingsId, DocumentType)`. DefaultFormat validated against the allowed map (400 on `DefaultFormat`). System defaults: first allowed format, 1 copy, labels on for SalesInvoice + challan types.
 
@@ -189,6 +189,10 @@ One additive migration `AddPrintDocuments` in P1; P2–P4 need no schema. No cha
 - PD-D24: `BusinessSettings.GstRegistrationType` (Regular | Composition, default Regular), edited on business settings; "wholly exempt" from saved `LineTaxes.Treatment`.
 - PD-D25: UPI QR uses `UpiFinancialAccountId` in print settings (branch → company); none set or no VPA → no QR.
 - PD-D26 (P4): Report PDF server-side from a shared `ReportPrintDto`; report queries move into `*ReportQueries` classes; report prints are not logged.
+- PD-D27 (OP-006): Documents snapshot party and product display data at save time (additive nullable columns, backfilled from current masters for existing rows); prints never read live master names/addresses. Sales invoice snapshots land in P1; other documents add theirs in the part that prints them.
+- PD-D28 (owner 2026-12-04): Add `Customer.Gstin` (nullable, 15-char GSTIN format) in P1, edited on the customer form, so B2B tax invoices carry the buyer GSTIN (CGST Rule 46).
+- PD-D29 (owner 2026-12-04): P1 snapshots — `SalesInvoice`: CustomerName, CustomerPhone, CustomerAddress, CustomerStateName, CustomerGstin; `SalesInvoiceLine`: ProductName. HSN, unit code, rates are already snapshotted. Seller header is not snapshotted (reads branch/company at print time). Existing rows backfilled from current masters.
+- PD-D30: Proxy outcomes applied pending owner review: `ShowMrp` dropped (OP-005), vouchers deferred out of P3 (OP-002), GST registration company-level (OP-003), `PrintSettings.Manage` company-only (OP-004), UPI QR = due amount (OP-007), send-back no. `<ConsignmentNo>-SB<Sequence>` (OP-008).
 
 ## Deployment notes
 - QuestPDF Community licence is free under US$1M annual gross revenue; record as a compliance note for the deployment owner, not a blocker.
