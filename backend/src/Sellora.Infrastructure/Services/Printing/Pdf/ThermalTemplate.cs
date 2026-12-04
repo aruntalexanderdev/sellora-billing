@@ -42,9 +42,12 @@ internal sealed class ThermalTemplate(PdfData d, float widthMm)
             r.RelativeItem().Text($"No: {doc.Meta.Number}");
             r.AutoItem().Text(doc.Meta.Date.ToString("dd-MM-yyyy"));
         });
+        foreach (var reference in doc.Meta.References) col.Item().Text(PdfData.ReferenceLine(reference));
+        if (d.ExchangeRateLine() is { } fx) col.Item().Text(fx);
         if (doc.Party is { } party)
         {
-            col.Item().Text($"To: {party.Name}");
+            col.Item().Text($"{party.Label}:");
+            col.Item().Text(party.Name).SemiBold();
             foreach (var line in party.AddressLines) col.Item().Text(line);
             if (party.Gstin is { } pg) col.Item().Text($"GSTIN: {pg}");
             if (party.PlaceOfSupply is { } pos) col.Item().Text($"Place of supply: {pos}");
@@ -75,8 +78,12 @@ internal sealed class ThermalTemplate(PdfData d, float widthMm)
             r.RelativeItem().Text("TOTAL").Bold();
             r.AutoItem().Text($"{d.Symbol} {d.Money(t.Net)}").Bold();
         });
-        if (t.Paid > 0) Pair(col, "Paid", t.Paid);
-        if (t.Due > 0) Pair(col, "Due", t.Due);
+        if (t.Returned > 0) Pair(col, "Returned", t.Returned);
+        if (d.ShowPaidDue)
+        {
+            Pair(col, "Paid", t.Paid);
+            Pair(col, "Due", t.Due);
+        }
         if (t.YouSaved is { } saved) col.Item().AlignCenter().Text($"You saved {d.Symbol} {d.Money(saved)}").Bold();
         col.Item().Text(doc.AmountInWords).FontSize(7.5f);
 

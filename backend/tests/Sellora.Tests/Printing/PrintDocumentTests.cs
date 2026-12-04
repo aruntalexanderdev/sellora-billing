@@ -78,7 +78,7 @@ public class PrintDocumentTests
     public async Task Print_OtherDocumentTypes_AreNotPrintableYet()
     {
         var f = await SeedAsync();
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => NewService(f.Db, "Purchase.View").PrintAsync(PrintDocumentType.Purchase, Guid.NewGuid(), Browser(), f.UserId));
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => NewService(f.Db, "StockTransfers.View").PrintAsync(PrintDocumentType.StockTransfer, Guid.NewGuid(), Browser(), f.UserId));
         Assert.Contains("not printable yet", ex.Message);
     }
 
@@ -181,6 +181,28 @@ public class PrintDocumentTests
         Assert.Equal(AmountInWords.Convert(sale.GrandTotal, CurrencyWords.For("INR")), doc.AmountInWords);
         Assert.Equal("sales-invoice", doc.DocumentType);
         Assert.False(doc.Columns.Mrp);
+    }
+
+    private static string GoldenPath([System.Runtime.CompilerServices.CallerFilePath] string here = "") => Path.Combine(Path.GetDirectoryName(here)!, "Golden", "sales-invoice-p1.json");
+
+    [Fact]
+    public async Task SalesInvoiceDto_SerializedJson_MatchesTheP1Golden()
+    {
+        // PD-D39 regression: extracting PrintBuilderCommon must not change the sales invoice output. The golden was captured from the P1 builder and
+        // only gained the intended new fields (party.label, meta.references, currency.decimals/baseCode).
+        var f = await SeedAsync();
+        var sale = await SellAsync(f, qty: 2, unit: f.Bag);
+        var doc = (await NewService(f.Db, "Sales.View").PrintAsync(PrintDocumentType.SalesInvoice, sale.Id, Browser(preview: true), f.UserId))!;
+        var options = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web) { WriteIndented = true };
+        options.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+        var json = System.Text.Json.JsonSerializer.Serialize(doc, options);
+
+        if (!File.Exists(GoldenPath()) && Environment.GetEnvironmentVariable("WRITE_GOLDEN") == "1")
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(GoldenPath())!);
+            await File.WriteAllTextAsync(GoldenPath(), json);
+        }
+        Assert.Equal((await File.ReadAllTextAsync(GoldenPath())).ReplaceLineEndings(), json.ReplaceLineEndings());
     }
 
     [Fact]

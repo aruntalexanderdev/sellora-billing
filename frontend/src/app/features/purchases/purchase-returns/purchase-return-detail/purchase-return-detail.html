@@ -5,6 +5,7 @@
       <p>{{ r.supplierName }} · {{ r.returnDate }} · against <a class="link" [routerLink]="['/purchases', r.purchaseOrderId]">{{ r.purchaseNo }}</a></p>
     </div>
     <div class="header-actions">
+      <ui-button variant="secondary" (onClick)="printOpen.set(true)" data-testid="print-btn">Print</ui-button>
       <a routerLink="/purchases/returns" class="back-link">Back to returns</a>
     </div>
   </div>
@@ -102,4 +103,8 @@
   </div>
 } @else if (!loading()) {
   <div class="not-found" [attr.role]="loadError() ? 'alert' : null">{{ loadError() ?? 'Return not found.' }}</div>
+}
+
+@if (printOpen() && ret(); as d) {
+  <app-print-dialog docType="purchase-return" [documentId]="d.id" (closed)="printOpen.set(false)" />
 }

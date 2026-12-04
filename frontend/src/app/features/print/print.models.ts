@@ -47,17 +47,26 @@ export interface PrintSeller {
 }
 
 export interface PrintParty {
+  /** PD-D39: heading for the party block (Customer / Supplier ...), supplied by the backend. */
+  label: string;
   name: string;
   addressLines: string[];
   gstin?: string | null;
   placeOfSupply?: string | null;
 }
 
+export interface PrintReference {
+  type: string;
+  number: string;
+  /** ISO date (yyyy-MM-dd) or null. */
+  date: string | null;
+}
+
 export interface PrintMeta {
   number: string;
   date: string;
   branchName: string;
-  reference?: { type: string; number: string } | null;
+  references: PrintReference[];
   fromLocation?: string | null;
   toLocation?: string | null;
   vehicle?: string | null;
@@ -95,6 +104,8 @@ export interface PrintTotals {
   net: number;
   paid: number;
   due: number;
+  /** Value returned against the document so far; own row when > 0 (PD-D41). */
+  returned?: number;
   youSaved?: number | null;
 }
 
@@ -102,6 +113,9 @@ export interface PrintCurrency {
   code: string;
   symbol: string;
   rate: number;
+  /** Money decimals of the document currency (PD-D39). */
+  decimals: number;
+  baseCode: string;
 }
 
 export interface PrintUpi {

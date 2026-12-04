@@ -157,15 +157,6 @@
   background: var(--color-surface-subtle);
 }
 
-@media print {
-  :host {
-    display: block;
-  }
-  .no-print {
-    display: none !important;
-  }
-}
-
 @media (max-width: 700px) {
   .header-actions {
     flex-wrap: wrap;

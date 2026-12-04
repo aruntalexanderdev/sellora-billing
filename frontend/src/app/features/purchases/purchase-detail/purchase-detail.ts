@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { PrintDialog } from '../../print/print-dialog';
 import { UiButton } from '../../../shared/ui/button/button';
 import { UiBadge } from '../../../shared/ui/badge/badge';
 import { ToastService } from '../../../shared/ui/toast/toast.service';
@@ -34,7 +35,7 @@ const FORMAT = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits:
 @Component({
   selector: 'app-purchase-detail',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton, UiBadge, DocumentScope, LocationSelect, LineTaxBreakdown],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, UiBadge, DocumentScope, LocationSelect, LineTaxBreakdown, PrintDialog],
   templateUrl: './purchase-detail.html',
   styleUrl: './purchase-detail.scss',
 })
@@ -71,6 +72,7 @@ export class PurchaseDetail implements OnInit {
       { label: 'Stock location', value: placeLabel(p.stockLocationCode, p.stockLocationName), testId: 'scope-location' },
     ];
   });
+  readonly printOpen = signal(false);
   readonly editing = signal(false);
   readonly saving = signal(false);
 
@@ -424,10 +426,6 @@ export class PurchaseDetail implements OnInit {
         this.toast.error(problemText(err, 'Could not update this purchase.'));
       },
     });
-  }
-
-  print(): void {
-    window.print();
   }
 
   cancelPurchase(): void {

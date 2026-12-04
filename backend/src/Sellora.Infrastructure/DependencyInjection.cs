@@ -59,6 +59,9 @@ public static class DependencyInjection
         services.AddScoped<ISalesService, SalesService>();
         services.AddScoped<Sellora.Domain.Printing.IPrintSettingsResolver, Sellora.Infrastructure.Services.Printing.PrintSettingsResolver>();
         services.AddScoped<Sellora.Domain.Printing.IPrintDocumentBuilder, Sellora.Infrastructure.Services.Printing.Builders.SalesInvoicePrintBuilder>();
+        services.AddScoped<Sellora.Domain.Printing.IPrintDocumentBuilder, Sellora.Infrastructure.Services.Printing.Builders.PurchasePrintBuilder>();
+        services.AddScoped<Sellora.Domain.Printing.IPrintDocumentBuilder, Sellora.Infrastructure.Services.Printing.Builders.SalesReturnPrintBuilder>();
+        services.AddScoped<Sellora.Domain.Printing.IPrintDocumentBuilder, Sellora.Infrastructure.Services.Printing.Builders.PurchaseReturnPrintBuilder>();
         services.AddSingleton<Sellora.Domain.Printing.IPrintPdfRenderer, Sellora.Infrastructure.Services.Printing.Pdf.PrintPdfRenderer>();
         services.AddScoped<Sellora.Domain.Printing.IPrintSettingsService, Sellora.Infrastructure.Services.Printing.PrintSettingsService>();
         services.AddScoped<Sellora.Domain.Printing.IPrintService, Sellora.Infrastructure.Services.Printing.PrintService>();

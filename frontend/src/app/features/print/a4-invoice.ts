@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ViewEncapsulation, computed, effect, inject, input } from '@angular/core';
-import { applyPageStyle, copyPages, money, qtyWithUnit } from './print.format';
+import { applyPageStyle, copyPages, ddMMyyyy, exchangeRateLine, money, qtyWithUnit, referenceLine, showPaidDue } from './print.format';
 import type { PrintDocumentDto } from './print.models';
 
 /** A4 / A5 tax invoice. One page-block per copy label (CGST Rule 48), `break-after: page` between copies. */
@@ -32,7 +32,7 @@ import type { PrintDocumentDto } from './print.models';
         <div class="inv-grid">
           @if (doc().party; as p) {
             <div class="buyer">
-              <div class="label">Bill to</div>
+              <div class="label">{{ p.label }}</div>
               <div class="strong">{{ p.name }}</div>
               @for (l of p.addressLines; track $index) { <div>{{ l }}</div> }
               @if (p.gstin) { <div>GSTIN: {{ p.gstin }}</div> }
@@ -41,9 +41,10 @@ import type { PrintDocumentDto } from './print.models';
           }
           <div class="meta">
             <div><span class="label">No:</span> {{ doc().meta.number }}</div>
-            <div><span class="label">Date:</span> {{ doc().meta.date }}</div>
+            <div><span class="label">Date:</span> {{ dmy(doc().meta.date) }}</div>
             <div><span class="label">Branch:</span> {{ doc().meta.branchName }}</div>
-            @if (doc().meta.reference; as r) { <div><span class="label">{{ r.type }}:</span> {{ r.number }}</div> }
+            @for (r of doc().meta.references; track $index) { <div class="ref">{{ refLine(r) }}</div> }
+            @if (fx(); as x) { <div class="fx">{{ x }}</div> }
             <div><span class="label">Created by:</span> {{ doc().meta.createdBy }}</div>
           </div>
         </div>
@@ -85,8 +86,13 @@ import type { PrintDocumentDto } from './print.models';
             @if (doc().totals.charges) { <div class="row"><span>Charges</span><span>{{ m(doc().totals.charges) }}</span></div> }
             @if (doc().totals.roundOff) { <div class="row"><span>Round off</span><span>{{ m(doc().totals.roundOff) }}</span></div> }
             <div class="row net strong"><span>Net</span><span>{{ m(doc().totals.net) }}</span></div>
-            <div class="row"><span>Paid</span><span>{{ m(doc().totals.paid) }}</span></div>
-            <div class="row"><span>Due</span><span>{{ m(doc().totals.due) }}</span></div>
+            @if (doc().totals.returned) {
+              <div class="row"><span>Returned</span><span>{{ m(doc().totals.returned!) }}</span></div>
+            }
+            @if (paidDue()) {
+              <div class="row"><span>Paid</span><span>{{ m(doc().totals.paid) }}</span></div>
+              <div class="row"><span>Due</span><span>{{ m(doc().totals.due) }}</span></div>
+            }
             @if (doc().columns.youSaved && doc().totals.youSaved) { <div class="row"><span>You saved</span><span>{{ m(doc().totals.youSaved) }}</span></div> }
           </div>
         </div>
@@ -160,6 +166,10 @@ export class A4Invoice {
     inject(DestroyRef).onDestroy(() => remove.fn?.());
   }
 
+  protected readonly fx = computed(() => exchangeRateLine(this.doc().currency));
+  protected readonly paidDue = computed(() => showPaidDue(this.doc().totals));
+  protected refLine = referenceLine;
+  protected dmy = ddMMyyyy;
   protected m(v: number | null | undefined): string { return money(v, this.doc().currency); }
   protected qty(q: number, u: string): string { return qtyWithUnit(q, u); }
 }

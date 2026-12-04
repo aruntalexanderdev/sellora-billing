@@ -10,11 +10,13 @@ public sealed record PrintDocumentDto(
 
 public sealed record PrintSellerDto(string Name, IReadOnlyList<string> AddressLines, string? Gstin, string? Phone, string? Email, string RegistrationType, Guid? LogoId);
 
-public sealed record PrintPartyDto(string Name, IReadOnlyList<string> AddressLines, string? Gstin, string? PlaceOfSupply);
+/// <summary><paramref name="Label"/> is the heading of the party block ("Customer" / "Supplier"), supplied by the backend (PD-D39).</summary>
+public sealed record PrintPartyDto(string Label, string Name, IReadOnlyList<string> AddressLines, string? Gstin, string? PlaceOfSupply);
 
-public sealed record PrintReferenceDto(string Type, string Number);
+/// <summary>A document the print refers to (supplier invoice, original invoice, purchase); serialised date is yyyy-MM-dd or null (PD-D39).</summary>
+public sealed record PrintReferenceDto(string Type, string Number, DateOnly? Date);
 
-public sealed record PrintMetaDto(string Number, DateOnly Date, string BranchName, PrintReferenceDto? Reference, string? FromLocation, string? ToLocation, string? Vehicle, string CreatedBy);
+public sealed record PrintMetaDto(string Number, DateOnly Date, string BranchName, IReadOnlyList<PrintReferenceDto> References, string? FromLocation, string? ToLocation, string? Vehicle, string CreatedBy);
 
 /// <summary>Quantity is the entered quantity with the saved unit code (BR1); base quantities never appear.</summary>
 public sealed record PrintLineDto(
@@ -23,9 +25,11 @@ public sealed record PrintLineDto(
 
 public sealed record PrintTaxSummaryDto(string ComponentCode, decimal Rate, decimal Taxable, decimal Tax);
 
-public sealed record PrintTotalsDto(decimal Taxable, decimal Tax, decimal BillDiscount, decimal Charges, decimal? RoundOff, decimal Net, decimal Paid, decimal Due, decimal? YouSaved);
+/// <summary><paramref name="Returned"/>: value returned against the document so far (Due = Net − Returned − Paid); printed as its own row when &gt; 0 (PD-D41).</summary>
+public sealed record PrintTotalsDto(decimal Taxable, decimal Tax, decimal BillDiscount, decimal Charges, decimal? RoundOff, decimal Net, decimal Paid, decimal Due, decimal? YouSaved, decimal Returned = 0m);
 
-public sealed record PrintCurrencyDto(string Code, string Symbol, decimal Rate);
+/// <summary><paramref name="Rate"/> is base units per 1 unit of the document currency; <paramref name="Decimals"/> the money decimals of the document currency; <paramref name="BaseCode"/> the business base currency (PD-D39).</summary>
+public sealed record PrintCurrencyDto(string Code, string Symbol, decimal Rate, int Decimals, string BaseCode);
 
 public sealed record PrintUpiDto(string Vpa, string PayeeName, decimal Amount);
 
