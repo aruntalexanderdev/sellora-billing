@@ -28,6 +28,14 @@ public enum PrintFormat
     A4Landscape,
 }
 
+/// <summary>How the template lays the document out (PD-D42): the tax invoice table, a delivery challan / manifest / note (no tax block) or a voucher (Particulars / Amount). Serialised as its name.</summary>
+public enum PrintLayout
+{
+    Invoice,
+    Challan,
+    Voucher,
+}
+
 public enum PrintOutput
 {
     Browser,

@@ -108,6 +108,8 @@ public class StockTransferLineConfiguration : IEntityTypeConfiguration<StockTran
     {
         builder.HasKey(l => l.Id);
         builder.HasAlternateKey(l => new { l.CompanyId, l.Id });
+        builder.Property(l => l.ProductName).HasMaxLength(150);
+        builder.Property(l => l.HsnCode).HasMaxLength(8);
         builder.Property(l => l.UnitCode).HasMaxLength(10).IsRequired();
         builder.Property(l => l.DispatchUnitCode).HasMaxLength(10);
         builder.Property(l => l.ConversionFactorToBase).HasColumnType("numeric(28,10)");

@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { ContextService } from '../../../../core/context/context.service';
 import { problemMessage, toProblem } from '../../../../core/http/api-errors';
 import { IdempotentSubmission } from '../../../../core/idempotency';
+import { PrintDialog } from '../../../print/print-dialog';
 import { LoadError } from '../../../../shared/scope/load-error';
 import { UiBadge } from '../../../../shared/ui/badge/badge';
 import { UiButton } from '../../../../shared/ui/button/button';
@@ -21,7 +22,7 @@ import { SendBacksService } from '../send-backs.service';
 @Component({
   selector: 'app-send-backs-page',
   standalone: true,
-  imports: [RouterLink, UiBadge, UiButton, LoadError, UiCompanyViewToggle],
+  imports: [RouterLink, UiBadge, UiButton, LoadError, UiCompanyViewToggle, PrintDialog],
   templateUrl: './send-backs-page.html',
   styleUrl: './send-backs-page.scss',
 })
@@ -34,6 +35,7 @@ export class SendBacksPage implements OnInit {
   readonly view = signal<SendBackDirection>('returning');
   readonly items = signal<SendBack[]>([]);
   readonly loading = signal(true);
+  readonly printId = signal<string | null>(null);
   readonly errorMessage = signal<string | null>(null);
   /** The send-back being counted: received quantity per line (line unit). */
   readonly counting = signal<{ id: string; qty: Record<string, number | null>; errors: Record<string, string>; server: string | null } | null>(null);

@@ -1,0 +1,5 @@
+-- print-documents P3 validation (run by the release engineer after applying AddPrintSnapshotsP3). NOT executed by the migration. Every query must return 0 rows. The two NULL checks hold only AFTER the post-deploy script 2026.12.04.005__print-documents-p3-snapshot-backfill.sql; see also backend/db/validation/V__print-documents-p3-snapshot.sql. HsnCode may legitimately stay NULL (product and subcategory without HSN).
+SELECT 'missing-or-not-nullable' AS chk, x.t, x.c FROM (VALUES ('StockTransferLines','ProductName'),('StockTransferLines','HsnCode'),('StockAdjustments','ProductName')) AS x(t, c) WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns k WHERE k.table_schema = current_schema() AND k.table_name = x.t AND k.column_name = x.c AND k.is_nullable = 'YES');
+SELECT "Id" FROM "StockTransferLines" WHERE "ProductName" IS NULL;
+SELECT "Id" FROM "StockAdjustments" WHERE "ProductName" IS NULL;
+-- Also compare before/after: SELECT count(*) FROM "StockTransferLines", "StockAdjustments" (unchanged by this migration).

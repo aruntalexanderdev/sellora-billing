@@ -56,9 +56,9 @@ public static class PrintFormats
 
     public static string ToSlug(PrintDocumentType type) => Slugs.First(kv => kv.Value == type).Key;
 
-    /// <summary>The document types printable so far: P1 sales invoice, P2 purchase, sales return and purchase return.</summary>
+    /// <summary>The document types printable so far: P1 sales invoice, P2 purchase, sales return and purchase return, P3 stock transfer, shipment, consignment, send-back, stock adjustment and expense. Vouchers stay deferred (OP-002).</summary>
     public static bool IsPrintableNow(PrintDocumentType type) =>
-        type is PrintDocumentType.SalesInvoice or PrintDocumentType.Purchase or PrintDocumentType.SalesReturn or PrintDocumentType.PurchaseReturn;
+        type is not (PrintDocumentType.ReceiptVoucher or PrintDocumentType.PaymentVoucher);
 
     public static bool IsThermal(PrintFormat format) => format is PrintFormat.T80 or PrintFormat.T112;
 }

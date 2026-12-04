@@ -62,6 +62,12 @@ public static class DependencyInjection
         services.AddScoped<Sellora.Domain.Printing.IPrintDocumentBuilder, Sellora.Infrastructure.Services.Printing.Builders.PurchasePrintBuilder>();
         services.AddScoped<Sellora.Domain.Printing.IPrintDocumentBuilder, Sellora.Infrastructure.Services.Printing.Builders.SalesReturnPrintBuilder>();
         services.AddScoped<Sellora.Domain.Printing.IPrintDocumentBuilder, Sellora.Infrastructure.Services.Printing.Builders.PurchaseReturnPrintBuilder>();
+        services.AddScoped<Sellora.Domain.Printing.IPrintDocumentBuilder, Sellora.Infrastructure.Services.Printing.Builders.StockTransferPrintBuilder>();
+        services.AddScoped<Sellora.Domain.Printing.IPrintDocumentBuilder, Sellora.Infrastructure.Services.Printing.Builders.ShipmentPrintBuilder>();
+        services.AddScoped<Sellora.Domain.Printing.IPrintDocumentBuilder, Sellora.Infrastructure.Services.Printing.Builders.ConsignmentPrintBuilder>();
+        services.AddScoped<Sellora.Domain.Printing.IPrintDocumentBuilder, Sellora.Infrastructure.Services.Printing.Builders.SendBackPrintBuilder>();
+        services.AddScoped<Sellora.Domain.Printing.IPrintDocumentBuilder, Sellora.Infrastructure.Services.Printing.Builders.StockAdjustmentPrintBuilder>();
+        services.AddScoped<Sellora.Domain.Printing.IPrintDocumentBuilder, Sellora.Infrastructure.Services.Printing.Builders.ExpensePrintBuilder>();
         services.AddSingleton<Sellora.Domain.Printing.IPrintPdfRenderer, Sellora.Infrastructure.Services.Printing.Pdf.PrintPdfRenderer>();
         services.AddScoped<Sellora.Domain.Printing.IPrintSettingsService, Sellora.Infrastructure.Services.Printing.PrintSettingsService>();
         services.AddScoped<Sellora.Domain.Printing.IPrintService, Sellora.Infrastructure.Services.Printing.PrintService>();

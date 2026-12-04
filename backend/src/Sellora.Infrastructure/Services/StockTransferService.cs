@@ -1062,6 +1062,7 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
     private async Task<List<StockTransferLine>> BuildRequestLinesAsync(Guid transferId, IReadOnlyList<StockTransferLineInput> inputs, CancellationToken ct)
     {
         var (products, units) = await LoadProductsAndUnitsAsync(inputs.Select(l => l.ProductId), inputs.Select(l => l.ProductUnitId), ct);
+        var subcategoryHsn = await LoadSubcategoryHsnAsync(products.Values, ct);
         var lines = new List<StockTransferLine>();
         for (var i = 0; i < inputs.Count; i++)
         {
@@ -1080,6 +1081,10 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
                 TransferId = transferId,
                 LineNo = i + 1,
                 ProductId = product.Id,
+                // Print snapshots (PD-D27, CGST Rule 55): what the product was called and which HSN it carried when the request was made.
+                ProductName = product.Name,
+                HsnCode = !string.IsNullOrEmpty(product.HsnCode) ? product.HsnCode
+                    : product.SubcategoryId is { } subcategoryId && subcategoryHsn.TryGetValue(subcategoryId, out var subHsn) ? subHsn : null,
                 ProductUnitId = unit.Id,
                 UnitId = unit.UnitId,
                 UnitCode = unit.Unit.ShortCode,
@@ -1089,6 +1094,14 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
             });
         }
         return lines;
+    }
+
+    /// <summary>HSN of the subcategories of products that carry none of their own: the fallback the tax resolver applies (product, then subcategory).</summary>
+    private async Task<Dictionary<Guid, string>> LoadSubcategoryHsnAsync(IEnumerable<Product> products, CancellationToken ct)
+    {
+        var ids = products.Where(p => string.IsNullOrEmpty(p.HsnCode) && p.SubcategoryId != null).Select(p => p.SubcategoryId!.Value).Distinct().ToList();
+        if (ids.Count == 0) return [];
+        return await db.ProductSubcategories.AsNoTracking().Where(sc => ids.Contains(sc.Id) && sc.HsnCode != null && sc.HsnCode != "").ToDictionaryAsync(sc => sc.Id, sc => sc.HsnCode!, ct);
     }
 
     internal static StockMovement Movement(

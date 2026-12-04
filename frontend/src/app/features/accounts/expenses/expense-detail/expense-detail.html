@@ -5,6 +5,7 @@
       <p>{{ e.categoryName }} · {{ e.expenseDate }}</p>
     </div>
     <div class="header-actions">
+      <ui-button variant="secondary" (onClick)="printOpen.set(true)" data-testid="print-btn">Print</ui-button>
       @if (canEdit() && !editing() && !cancelling()) {
         <ui-button variant="secondary" (onClick)="startEdit()">Edit</ui-button>
       }
@@ -93,6 +94,9 @@
       }
     </div>
   </div>
+@if (printOpen()) {
+  <app-print-dialog docType="expense" [documentId]="e.id" (closed)="printOpen.set(false)" />
+}
 } @else if (!loading()) {
   <div class="not-found" [attr.role]="loadError() ? 'alert' : null">{{ loadError() ?? 'Expense not found.' }}</div>
 }

@@ -17,7 +17,7 @@ public sealed class PurchasePrintBuilder(SelloraDbContext db) : IPrintDocumentBu
     public PrintDocumentType DocumentType => PrintDocumentType.Purchase;
 
     public async Task<PrintDocumentHead?> FindHeadAsync(Guid documentId, CancellationToken ct = default) =>
-        await db.PurchaseOrders.AsNoTracking().Where(p => p.Id == documentId).Select(p => new PrintDocumentHead(p.BranchId, p.PurchaseNo)).FirstOrDefaultAsync(ct);
+        await db.PurchaseOrders.AsNoTracking().Where(p => p.Id == documentId).Select(p => new PrintDocumentHead(p.BranchId, p.PurchaseNo, null, false)).FirstOrDefaultAsync(ct);
 
     public async Task<PrintDocumentDto> BuildAsync(Guid documentId, PrintBuildContext context, CancellationToken ct = default)
     {
@@ -61,7 +61,7 @@ public sealed class PurchasePrintBuilder(SelloraDbContext db) : IPrintDocumentBu
 
         return new PrintDocumentDto(PrintFormats.ToSlug(DocumentType), context.Format, Title, context.CopyLabels, context.CopyNo, context.CopyNo >= 2,
             purchase.Status == PurchaseStatus.Cancelled, seller, party,
-            new PrintMetaDto(purchase.PurchaseNo, purchase.PurchaseDate, ctx.Branch.Name, references, null, null, null, PrintBuilderCommon.FullName(purchase.CreatedByUser)),
+            new PrintMetaDto(purchase.PurchaseNo, purchase.PurchaseDate, ctx.BranchName, references, null, null, null, PrintBuilderCommon.FullName(purchase.CreatedByUser)),
             lines, taxSummary, totals, currency, AmountInWords.Convert(totals.Net, CurrencyWords.For(currency.Code)), null, null,
             s.FooterText, null, PrintBuilderCommon.SignatureLabel(s), new PrintColumnsDto(s.ShowHsn, false, s.ShowDiscount, false));
     }

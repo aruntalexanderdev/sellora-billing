@@ -92,6 +92,10 @@ internal static class SendBackReads
 {
     private static readonly string[] Codes = ["Shipments.View", "StockTransfers.Receive", "StockTransfers.View"];
 
+    /// <summary>True when the caller's location visibility reaches the send-back (the one rule of the list and detail reads; also the print access check, PD-D43).</summary>
+    public static async Task<bool> CanReadAsync(SelloraDbContext db, IEffectivePermissionService permissions, Guid sendBackId, CancellationToken ct) =>
+        (await LoadAsync(db, permissions, q => q.Where(b => b.Id == sendBackId), ct)).Count > 0;
+
     public static async Task<IReadOnlyList<SendBackDto>> LoadAsync(
         SelloraDbContext db, IEffectivePermissionService permissions, Func<IQueryable<ConsignmentSendBack>, IQueryable<ConsignmentSendBack>> filter, CancellationToken ct)
     {

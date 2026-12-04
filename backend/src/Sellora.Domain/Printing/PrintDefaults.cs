@@ -21,6 +21,21 @@ public static class PrintDefaults
     /// <summary>CGST Rule 48 labels, in copy order (BR7).</summary>
     public static readonly IReadOnlyList<string> CopyLabels = ["Original for Recipient", "Duplicate for Transporter", "Triplicate for Supplier"];
 
+    /// <summary>CGST Rule 55 labels for delivery challans, in copy order (PD-D46).</summary>
+    public static readonly IReadOnlyList<string> ChallanCopyLabels = ["Original for Consignee", "Duplicate for Transporter", "Triplicate for Consignor"];
+
+    /// <summary>
+    /// The label set a document type's copies carry when copy labels are enabled: Rule 55 for challan types (stock transfer, consignment, send-back), Rule 48 for tax documents,
+    /// none for manifests, adjustment notes and vouchers (which are not tax or challan documents). A transfer request prints no labels: its builder drops them (PD-D46).
+    /// </summary>
+    public static IReadOnlyList<string> CopyLabelsFor(PrintDocumentType type) => type switch
+    {
+        PrintDocumentType.StockTransfer or PrintDocumentType.Consignment or PrintDocumentType.SendBack => ChallanCopyLabels,
+        PrintDocumentType.Shipment or PrintDocumentType.StockAdjustment or PrintDocumentType.Expense
+            or PrintDocumentType.ReceiptVoucher or PrintDocumentType.PaymentVoucher => [],
+        _ => CopyLabels,
+    };
+
     /// <summary>Copy labels default on for tax invoices and delivery challans (PD-D15).</summary>
     public static bool CopyLabelsEnabled(PrintDocumentType type) =>
         type is PrintDocumentType.SalesInvoice or PrintDocumentType.StockTransfer or PrintDocumentType.Shipment

@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { toProblem, problemMessage } from '../../../../core/http/api-errors';
 import { UiBadge } from '../../../../shared/ui/badge/badge';
+import { PrintDialog } from '../../../print/print-dialog';
 import { UiButton } from '../../../../shared/ui/button/button';
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import { formatChainQuantity, formatQuantity } from '../../../../shared/units/unit-conversion';
@@ -34,7 +35,7 @@ interface TimelineEntry {
 @Component({
   selector: 'app-stock-transfer-detail',
   standalone: true,
-  imports: [RouterLink, DatePipe, DecimalPipe, UiBadge, UiButton, ReasonPrompt, TransferReceiveDialog, TransferResolveDialog, TransferApproveDialog],
+  imports: [RouterLink, DatePipe, DecimalPipe, UiBadge, UiButton, ReasonPrompt, TransferReceiveDialog, TransferResolveDialog, TransferApproveDialog, PrintDialog],
   templateUrl: './stock-transfer-detail.html',
   styleUrl: './stock-transfer-detail.scss',
 })
@@ -48,6 +49,7 @@ export class StockTransferDetail implements OnInit {
 
   readonly transfer = signal<StockTransfer | null>(null);
   readonly loading = signal(true);
+  readonly printOpen = signal(false);
   readonly loadError = signal<string | null>(null);
   readonly panel = signal<Panel | null>(null);
   /** Legacy direct dispatch is gone (FI-D34): approved requests are dispatched through a shipment. */

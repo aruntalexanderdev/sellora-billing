@@ -15,7 +15,7 @@ public sealed class SalesInvoicePrintBuilder(SelloraDbContext db) : IPrintDocume
     public PrintDocumentType DocumentType => PrintDocumentType.SalesInvoice;
 
     public async Task<PrintDocumentHead?> FindHeadAsync(Guid documentId, CancellationToken ct = default) =>
-        await db.SalesInvoices.AsNoTracking().Where(i => i.Id == documentId).Select(i => new PrintDocumentHead(i.BranchId, i.InvoiceNo)).FirstOrDefaultAsync(ct);
+        await db.SalesInvoices.AsNoTracking().Where(i => i.Id == documentId).Select(i => new PrintDocumentHead(i.BranchId, i.InvoiceNo, null, false)).FirstOrDefaultAsync(ct);
 
     public async Task<PrintDocumentDto> BuildAsync(Guid documentId, PrintBuildContext context, CancellationToken ct = default)
     {
@@ -63,7 +63,7 @@ public sealed class SalesInvoicePrintBuilder(SelloraDbContext db) : IPrintDocume
 
         return new PrintDocumentDto(PrintFormats.ToSlug(DocumentType), context.Format, Title(settings.GstRegistrationType, invoice), context.CopyLabels, context.CopyNo,
             context.CopyNo >= 2, invoice.Status == SalesStatus.Cancelled, seller, party,
-            new PrintMetaDto(invoice.InvoiceNo, invoice.InvoiceDate, ctx.Branch.Name, [], null, null, null, createdBy),
+            new PrintMetaDto(invoice.InvoiceNo, invoice.InvoiceDate, ctx.BranchName, [], null, null, null, createdBy),
             lines, taxSummary, totals, new PrintCurrencyDto(currency.Code, currency.Symbol, 1m, currency.DecimalPrecision, currency.Code), words, upi, bank,
             s.FooterText, s.ShowTerms ? s.TermsText : null, PrintBuilderCommon.SignatureLabel(s),
             new PrintColumnsDto(s.ShowHsn, false, s.ShowDiscount, s.ShowYouSaved));

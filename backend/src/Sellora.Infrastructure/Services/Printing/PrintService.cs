@@ -14,7 +14,7 @@ namespace Sellora.Infrastructure.Services.Printing;
 /// </summary>
 public sealed class PrintService(
     SelloraDbContext db, IEffectivePermissionService permissions, IPrintSettingsResolver resolver,
-    IEnumerable<IPrintDocumentBuilder> builders, IPrintPdfRenderer pdf) : IPrintService
+    IEnumerable<IPrintDocumentBuilder> builders, IPrintPdfRenderer pdf, IPrintAccessCheck? access = null) : IPrintService
 {
     /// <summary>View permission per document type (spec "API contract"); any-of for the multi-permission types. Vouchers are deferred (OP-002).</summary>
     private static readonly IReadOnlyDictionary<PrintDocumentType, string[]> ViewPermissions = new Dictionary<PrintDocumentType, string[]>
@@ -105,7 +105,7 @@ public sealed class PrintService(
         var settings = await resolver.ResolveAsync(head.BranchId, ct);
         var effective = settings.For(type);
         var copies = input.Copies ?? effective.Copies;
-        IReadOnlyList<string> labels = effective.CopyLabelsEnabled ? PrintDefaults.CopyLabels.Take(copies).ToList() : [];
+        IReadOnlyList<string> labels = effective.CopyLabelsEnabled ? PrintDefaults.CopyLabelsFor(type).Take(copies).ToList() : [];
 
         if (input.Preview)
         {
@@ -162,11 +162,27 @@ public sealed class PrintService(
         return (builder, set);
     }
 
-    private static async Task<PrintDocumentHead?> FindAuthorisedAsync(IPrintDocumentBuilder builder, EffectivePermissionSet set, PrintDocumentType type, Guid documentId, CancellationToken ct)
+    private async Task<PrintDocumentHead?> FindAuthorisedAsync(IPrintDocumentBuilder builder, EffectivePermissionSet set, PrintDocumentType type, Guid documentId, CancellationToken ct)
     {
         var head = await builder.FindHeadAsync(documentId, ct); // existing branch query filters: outside the caller's branches = null = 404
         if (head is null) return null;
-        if (!ViewPermissions[type].Any(code => set.HasAtBranch(code, head.BranchId)))
+
+        // Shipments also follow the read API's source-location visibility (FI-D32, ShipmentsController.Get): a hidden source is a 404.
+        if (type == PrintDocumentType.Shipment && access is not null && !await access.CanViewAsync(type, documentId, ct)) return null;
+
+        // PD-D43: consignments and send-backs are location-scoped, not branch-filtered; the API's visibility rules decide, and hidden is a 404 (no existence leak).
+        if (type is PrintDocumentType.Consignment or PrintDocumentType.SendBack)
+        {
+            return access is not null && await access.CanViewAsync(type, documentId, ct) ? head : null;
+        }
+
+        var codes = ViewPermissions[type];
+        // A company-level document (a shipment with no source branch) is for company-wide permission holders only; anyone else sees nothing, like the read API.
+        if (head.CompanyLevelOnly) return codes.Any(code => set.PermittedBranches(code) is null) ? head : null;
+
+        // A document with no branch (an expense tagged to none) is visible to every holder of the permission; PrepareAsync checked it is held somewhere.
+        var branches = head.AccessBranches;
+        if (branches.Count > 0 && !codes.Any(code => branches.Any(branch => set.HasAtBranch(code, branch))))
         {
             throw new PrintForbiddenException("You do not have permission to print documents of this branch.");
         }
