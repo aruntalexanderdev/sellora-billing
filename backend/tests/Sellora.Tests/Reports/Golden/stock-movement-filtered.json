@@ -1,0 +1,30 @@
+{
+  "items": [
+    {
+      "id": "00000080-0000-4000-8000-000000000002",
+      "occurredAt": "2026-09-02T11:00:00+00:00",
+      "productName": "Pen",
+      "sku": "PEN",
+      "baseUnitLabel": "pc",
+      "type": "Sale",
+      "quantityBaseUnits": -3,
+      "referenceType": "SalesInvoice",
+      "referenceNo": "INV-0001",
+      "userName": "Ravi Krishnan",
+      "reasonCode": null,
+      "enteredQuantity": 3,
+      "enteredProductUnitId": "00000071-0000-4000-8000-000000000002",
+      "enteredUnitCode": "pc",
+      "conversionFactorSnapshot": 1,
+      "enteredDecimalPlaces": 0,
+      "baseDecimalPlaces": 0,
+      "stockLocationId": "0c0a1f00-0000-4000-8000-000000000003",
+      "stockLocationCode": "MAIN",
+      "stockLocationName": "Main",
+      "referenceId": "00000081-0000-4000-8000-000000000002"
+    }
+  ],
+  "total": 1,
+  "page": 1,
+  "pageSize": 20
+}

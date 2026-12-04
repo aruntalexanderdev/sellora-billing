@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { UiDataTable } from '../../../../shared/ui/data-table/data-table';
 import type { DataTableColumn, DataTableFilter, DataTableRow, DataTableState } from '../../../../shared/ui/data-table/data-table.types';
+import { ReportPrintActions } from '../../../print/report-print-actions';
 import { AccountsReportsService } from '../accounts-reports.service';
 import { ReportDateFilter } from '../report-date-filter/report-date-filter';
 import { paymentReferenceText, receivedOnText } from '../../../../shared/payments/payment-references';
@@ -16,7 +17,7 @@ const money = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 
 @Component({
   selector: 'app-payment-report',
   standalone: true,
-  imports: [UiCompanyViewToggle, UiDataTable, ReportDateFilter],
+  imports: [ReportPrintActions, UiCompanyViewToggle, UiDataTable, ReportDateFilter],
   templateUrl: './payment-report.html',
   styleUrl: '../accounts-report.scss',
 })
@@ -33,6 +34,13 @@ export class PaymentReport implements OnInit {
   readonly kind = signal<'All' | PaymentEntryKind>(ALL);
   readonly dateFrom = signal('');
   readonly dateTo = signal('');
+  readonly printQuery = computed<Record<string, string | null | undefined>>(() => ({
+    search: this.search(),
+    paymentMethod: this.method() === ALL ? undefined : this.method(),
+    kind: this.kind() === ALL ? undefined : this.kind(),
+    dateFrom: this.dateFrom(),
+    dateTo: this.dateTo(),
+  }));
   readonly page = signal(1);
   readonly state = signal<DataTableState>('loading');
   readonly report = signal<PaymentReportModel | null>(null);
@@ -120,10 +128,6 @@ export class PaymentReport implements OnInit {
 
   retry(): void {
     this.load();
-  }
-
-  print(): void {
-    window.print();
   }
 
   private load(): void {

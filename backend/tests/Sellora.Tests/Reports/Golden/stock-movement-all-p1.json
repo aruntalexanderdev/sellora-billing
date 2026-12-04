@@ -1,0 +1,53 @@
+{
+  "items": [
+    {
+      "id": "00000080-0000-4000-8000-000000000005",
+      "occurredAt": "2026-09-30T23:30:00+00:00",
+      "productName": "Rice",
+      "sku": "RICE",
+      "baseUnitLabel": "kg",
+      "type": "Sale",
+      "quantityBaseUnits": -0.25,
+      "referenceType": "SalesInvoice",
+      "referenceNo": "INV-0002",
+      "userName": "Ravi Krishnan",
+      "reasonCode": null,
+      "enteredQuantity": 0.25,
+      "enteredProductUnitId": "00000071-0000-4000-8000-000000000005",
+      "enteredUnitCode": "kg",
+      "conversionFactorSnapshot": 1,
+      "enteredDecimalPlaces": 3,
+      "baseDecimalPlaces": 3,
+      "stockLocationId": "0c0a1f00-0000-4000-8000-000000000003",
+      "stockLocationCode": "MAIN",
+      "stockLocationName": "Main",
+      "referenceId": "00000081-0000-4000-8000-000000000005"
+    },
+    {
+      "id": "00000080-0000-4000-8000-000000000004",
+      "occurredAt": "2026-09-04T09:00:00+00:00",
+      "productName": "Rice",
+      "sku": "RICE",
+      "baseUnitLabel": "kg",
+      "type": "Purchase",
+      "quantityBaseUnits": 50.5,
+      "referenceType": "PurchaseOrder",
+      "referenceNo": "PUR-0002",
+      "userName": "Ravi Krishnan",
+      "reasonCode": null,
+      "enteredQuantity": 50.5,
+      "enteredProductUnitId": "00000071-0000-4000-8000-000000000005",
+      "enteredUnitCode": "kg",
+      "conversionFactorSnapshot": 1,
+      "enteredDecimalPlaces": 3,
+      "baseDecimalPlaces": 3,
+      "stockLocationId": "0c0a1f00-0000-4000-8000-000000000003",
+      "stockLocationCode": "MAIN",
+      "stockLocationName": "Main",
+      "referenceId": "00000081-0000-4000-8000-000000000004"
+    }
+  ],
+  "total": 5,
+  "page": 1,
+  "pageSize": 2
+}

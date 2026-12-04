@@ -1,11 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using Sellora.Api.Contracts;
 using Sellora.Api.Controllers;
+using Sellora.Domain.Entities;
 using Sellora.Domain.Stock;
 using Sellora.Infrastructure.Data;
 
 namespace Sellora.Api.Reports;
 
+internal sealed record StockMovementReportFilter(string? Search, StockMovementType? Type, DateOnly? DateFrom, DateOnly? DateTo, Guid? StockLocationId);
 internal sealed record StockReportFilter(string? Search, string? Category, Guid? CategoryId, Guid? SubcategoryId, StockStatus? Status, Guid? StockLocationId);
 
 /// <summary>Current-stock report query (PD-D49), shared by the screen endpoint and the report print endpoint. The caller loads <see cref="StockVisibility"/> and has already denied an invisible location.</summary>
@@ -107,6 +109,56 @@ internal sealed class StockReportQueries(SelloraDbContext db)
         }).ToList();
 
         return paging.All ? new PagedResult<CurrentStockReportRowDto>(items, total, 1, total) : new PagedResult<CurrentStockReportRowDto>(items, total, paging.Page, paging.PageSize);
+    }
+
+    // ------------------------------------------------------------------ stock movement
+    // The date bounds are UTC day bounds, as before (issue #80: not fixed here).
+
+    private IQueryable<StockMovement> MovementQuery(StockVisibility visibility, StockMovementReportFilter f)
+    {
+        var scope = visibility.Scope(f.StockLocationId);
+        var query = db.StockMovements.Include(m => m.Product).ThenInclude(p => p.BaseUnit).Include(m => m.User)
+            .Where(m => scope.Contains(m.StockLocationId));
+
+        if (!string.IsNullOrWhiteSpace(f.Search))
+        {
+            var s = f.Search.Trim().ToLower();
+            query = query.Where(m => m.Product.Name.ToLower().Contains(s) || m.Product.Sku.ToLower().Contains(s) || m.ReferenceNo.ToLower().Contains(s));
+        }
+        if (f.Type is not null) query = query.Where(m => m.Type == f.Type);
+        if (f.DateFrom is not null)
+        {
+            var from = new DateTimeOffset(f.DateFrom.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+            query = query.Where(m => m.OccurredAt >= from);
+        }
+        if (f.DateTo is not null)
+        {
+            var to = new DateTimeOffset(f.DateTo.Value.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+            query = query.Where(m => m.OccurredAt < to);
+        }
+        return query;
+    }
+
+    public Task<int> CountMovementsAsync(StockVisibility visibility, StockMovementReportFilter f, CancellationToken ct) => MovementQuery(visibility, f).CountAsync(ct);
+
+    public async Task<PagedResult<StockMovementReportRowDto>> StockMovementAsync(StockVisibility visibility, StockMovementReportFilter f, ReportPaging paging, CancellationToken ct)
+    {
+        var query = MovementQuery(visibility, f);
+        var total = await query.CountAsync(ct);
+        IQueryable<StockMovement> ordered = query.OrderByDescending(m => m.OccurredAt);
+        if (!paging.All) ordered = ordered.Skip((paging.Page - 1) * paging.PageSize).Take(paging.PageSize);
+        var items = await ordered
+            .Select(m => new StockMovementReportRowDto(
+                m.Id, m.OccurredAt, m.Product.Name, m.Product.Sku, m.Product.BaseUnit.ShortCode,
+                m.Type, m.QuantityBaseUnits, m.ReferenceType, m.ReferenceNo, $"{m.User.FirstName} {m.User.LastName}",
+                m.ReasonCode, m.EnteredQuantity, m.EnteredProductUnitId, m.EnteredUnitCode, m.ConversionFactorSnapshot,
+                m.EnteredProductUnit != null ? m.EnteredProductUnit.Unit.DecimalPlaces : (int?)null,
+                m.Product.BaseUnit.DecimalPlaces,
+                m.StockLocationId, null, null, m.ReferenceId))
+            .ToListAsync(ct);
+        items = items.Select(r => r with { StockLocationCode = visibility.Code(r.StockLocationId!.Value), StockLocationName = visibility.Name(r.StockLocationId!.Value) }).ToList();
+
+        return paging.All ? new PagedResult<StockMovementReportRowDto>(items, total, 1, total) : new PagedResult<StockMovementReportRowDto>(items, total, paging.Page, paging.PageSize);
     }
 }
 

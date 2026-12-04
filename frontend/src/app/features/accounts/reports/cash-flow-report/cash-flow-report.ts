@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ReportPrintActions } from '../../../print/report-print-actions';
 import { AccountsReportsService } from '../accounts-reports.service';
 import { ReportDateFilter } from '../report-date-filter/report-date-filter';
 import type { CashFlowReport as CashFlowReportModel } from '../accounts-reports.models';
@@ -11,7 +12,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 @Component({
   selector: 'app-cash-flow-report',
   standalone: true,
-  imports: [UiCompanyViewToggle, ReportDateFilter],
+  imports: [ReportPrintActions, UiCompanyViewToggle, ReportDateFilter],
   templateUrl: './cash-flow-report.html',
   styleUrl: '../accounts-report.scss',
 })
@@ -20,6 +21,10 @@ export class CashFlowReport implements OnInit {
 
   readonly dateFrom = signal('');
   readonly dateTo = signal('');
+  readonly printQuery = computed<Record<string, string | null | undefined>>(() => ({
+    dateFrom: this.dateFrom(),
+    dateTo: this.dateTo(),
+  }));
   readonly loading = signal(true);
   readonly failed = signal(false);
   readonly report = signal<CashFlowReportModel | null>(null);
@@ -37,10 +42,6 @@ export class CashFlowReport implements OnInit {
     if (from !== null) this.dateFrom.set(from);
     if (to !== null) this.dateTo.set(to);
     this.load();
-  }
-
-  print(): void {
-    window.print();
   }
 
   onCompanyViewChange(): void {

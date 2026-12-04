@@ -55,6 +55,10 @@ export interface ReportPrintDto {
 export const REPORT_ORIENTATIONS: readonly ReportOrientation[] = ['A4Portrait', 'A4Landscape'];
 export const isReportOrientation = (v: string | null | undefined): v is ReportOrientation => v === 'A4Portrait' || v === 'A4Landscape';
 
-/** Default orientation per report key (design table); landscape unless listed. */
-export const REPORT_DEFAULT_ORIENTATION: Record<string, ReportOrientation> = { profit: 'A4Portrait' };
+/** Default orientation per report key (design table); landscape unless listed (wide tables: purchases, stock-movement, hsn, vat, cash-flow, cash-bank, payments, outstanding). */
+export const REPORT_DEFAULT_ORIENTATION: Record<string, ReportOrientation> = {
+  profit: 'A4Portrait',
+  expenses: 'A4Portrait',
+  'payment-methods': 'A4Portrait',
+};
 export const defaultOrientation = (key: string): ReportOrientation => REPORT_DEFAULT_ORIENTATION[key] ?? 'A4Landscape';

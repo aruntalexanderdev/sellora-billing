@@ -3,7 +3,7 @@
     <h1>Cash flow / money movement</h1>
     <p>Where the business's money came from and went. Amounts are in the base currency; cancelled expenses never happened.</p>
   </div>
-  <button type="button" class="report-print-btn" (click)="print()">Print</button>
+  <app-report-print-actions reportKey="cash-flow" permission="Reports.Accounts" [query]="printQuery()" />
 </div>
 
 <ui-company-view-toggle permission="Reports.Accounts" (changed)="onCompanyViewChange()" />

@@ -1,0 +1,30 @@
+{
+  "items": [
+    {
+      "partyId": "00000031-0000-4000-8000-000000000002",
+      "partyName": "Global Ingredients",
+      "documentCount": 1,
+      "total": 8320,
+      "returned": 0,
+      "net": 8320,
+      "paid": 0,
+      "outstanding": 8320,
+      "creditBalance": 0,
+      "unpaidCount": 1,
+      "partialCount": 0,
+      "paidCount": 0
+    }
+  ],
+  "total": 2,
+  "page": 1,
+  "pageSize": 1,
+  "totalNet": 9870,
+  "totalPaid": 1250,
+  "totalOutstanding": 8620,
+  "totalCredit": 300,
+  "baseCurrency": {
+    "code": "INR",
+    "symbol": "\u20B9",
+    "decimalPrecision": 2
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "items": [
+    {
+      "id": "000000f1-0000-4000-8000-000000000002",
+      "expenseNo": "EXP-0002",
+      "expenseDate": "2026-09-06",
+      "category": "Electricity",
+      "reference": null,
+      "paymentMethod": "Upi",
+      "amount": 120,
+      "currencyCode": "INR",
+      "exchangeRateToBase": 1,
+      "baseAmount": 120,
+      "status": "Active",
+      "accountName": null
+    },
+    {
+      "id": "000000f1-0000-4000-8000-000000000001",
+      "expenseNo": "EXP-0001",
+      "expenseDate": "2026-09-01",
+      "category": "Rent",
+      "reference": "June rent",
+      "paymentMethod": "Cash",
+      "amount": 300,
+      "currencyCode": "INR",
+      "exchangeRateToBase": 1,
+      "baseAmount": 300,
+      "status": "Active",
+      "accountName": "Main Cash"
+    }
+  ],
+  "total": 4,
+  "page": 2,
+  "pageSize": 2,
+  "totalBase": 1252.0,
+  "byCategory": [
+    {
+      "category": "Electricity",
+      "count": 2,
+      "baseTotal": 952.0
+    },
+    {
+      "category": "Rent",
+      "count": 1,
+      "baseTotal": 300
+    }
+  ],
+  "baseCurrency": {
+    "code": "INR",
+    "symbol": "\u20B9",
+    "decimalPrecision": 2
+  }
+}

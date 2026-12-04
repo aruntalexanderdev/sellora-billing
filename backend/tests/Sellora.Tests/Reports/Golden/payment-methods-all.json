@@ -1,0 +1,28 @@
+{
+  "dateFrom": null,
+  "dateTo": null,
+  "items": [
+    {
+      "paymentMethod": "Cash",
+      "transactions": 7,
+      "received": 1100,
+      "paid": 2849,
+      "net": -1749
+    },
+    {
+      "paymentMethod": "Upi",
+      "transactions": 2,
+      "received": 500,
+      "paid": 500,
+      "net": 0
+    }
+  ],
+  "totalReceived": 1600,
+  "totalPaid": 3349,
+  "totalNet": -1749,
+  "baseCurrency": {
+    "code": "INR",
+    "symbol": "\u20B9",
+    "decimalPrecision": 2
+  }
+}

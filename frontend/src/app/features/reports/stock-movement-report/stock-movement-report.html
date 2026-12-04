@@ -3,6 +3,7 @@
     <h1>Stock movement report</h1>
     <p>Every purchase, sale, adjustment and transfer that changed stock, in one ledger.</p>
   </div>
+  <app-report-print-actions reportKey="stock-movement" permission="Reports.Movement" [query]="printQuery()" />
 </div>
 
 <ui-company-view-toggle permission="Reports.Movement" (changed)="onCompanyViewChange()" />

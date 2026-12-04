@@ -1,0 +1,30 @@
+{
+  "items": [
+    {
+      "id": "00000080-0000-4000-8000-000000000001",
+      "occurredAt": "2026-09-01T10:00:00+00:00",
+      "productName": "Pen",
+      "sku": "PEN",
+      "baseUnitLabel": "pc",
+      "type": "Purchase",
+      "quantityBaseUnits": 100,
+      "referenceType": "PurchaseOrder",
+      "referenceNo": "PUR-0001",
+      "userName": "Ravi Krishnan",
+      "reasonCode": null,
+      "enteredQuantity": 10,
+      "enteredProductUnitId": "00000071-0000-4000-8000-000000000003",
+      "enteredUnitCode": "box",
+      "conversionFactorSnapshot": 10,
+      "enteredDecimalPlaces": 0,
+      "baseDecimalPlaces": 0,
+      "stockLocationId": "0c0a1f00-0000-4000-8000-000000000003",
+      "stockLocationCode": "MAIN",
+      "stockLocationName": "Main",
+      "referenceId": "00000081-0000-4000-8000-000000000001"
+    }
+  ],
+  "total": 5,
+  "page": 3,
+  "pageSize": 2
+}
