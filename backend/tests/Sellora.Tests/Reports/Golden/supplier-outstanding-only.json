@@ -1,0 +1,44 @@
+{
+  "items": [
+    {
+      "partyId": "00000031-0000-4000-8000-000000000002",
+      "partyName": "Global Ingredients",
+      "documentCount": 1,
+      "total": 8320,
+      "returned": 0,
+      "net": 8320,
+      "paid": 0,
+      "outstanding": 8320,
+      "creditBalance": 0,
+      "unpaidCount": 1,
+      "partialCount": 0,
+      "paidCount": 0
+    },
+    {
+      "partyId": "00000031-0000-4000-8000-000000000001",
+      "partyName": "Annapoorna Traders",
+      "documentCount": 2,
+      "total": 1600,
+      "returned": 50,
+      "net": 1550,
+      "paid": 1250,
+      "outstanding": 300,
+      "creditBalance": 300,
+      "unpaidCount": 0,
+      "partialCount": 1,
+      "paidCount": 1
+    }
+  ],
+  "total": 2,
+  "page": 1,
+  "pageSize": 20,
+  "totalNet": 9870,
+  "totalPaid": 1250,
+  "totalOutstanding": 8620,
+  "totalCredit": 300,
+  "baseCurrency": {
+    "code": "INR",
+    "symbol": "\u20B9",
+    "decimalPrecision": 2
+  }
+}

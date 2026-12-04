@@ -31,7 +31,7 @@ public class CustomersController(SelloraDbContext db) : ControllerBase
         var total = await query.CountAsync(ct);
         var items = await query.OrderByDescending(x => x.IsWalkIn).ThenBy(x => x.Name).Skip((page - 1) * pageSize).Take(pageSize)
             .Select(x => new CustomerDto(x.Id, x.Name, x.Phone, x.Address, x.IsWalkIn, x.IsActive,
-                x.CountryId, x.CountryId == null ? null : db.Countries.Where(c => c.Id == x.CountryId).Select(c => c.Name).FirstOrDefault(), x.StateId, x.StateId == null ? null : db.States.Where(st => st.Id == x.StateId).Select(st => st.Name).FirstOrDefault()))
+                x.CountryId, x.CountryId == null ? null : db.Countries.Where(c => c.Id == x.CountryId).Select(c => c.Name).FirstOrDefault(), x.StateId, x.StateId == null ? null : db.States.Where(st => st.Id == x.StateId).Select(st => st.Name).FirstOrDefault(), x.Gstin))
             .ToListAsync(ct);
 
         return Ok(new PagedResult<CustomerDto>(items, total, page, pageSize));
@@ -51,6 +51,8 @@ public class CustomersController(SelloraDbContext db) : ControllerBase
     {
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
+        if (!TryNormalizeGstin(request.Gstin, out var gstin)) return ValidationProblem(ModelState);
+
         try
         {
             await GeoLinkValidator.ValidateAsync(db, request.CountryId, request.StateId, null, null, ct);
@@ -64,7 +66,7 @@ public class CustomersController(SelloraDbContext db) : ControllerBase
         var customer = new Customer
         {
             Id = Guid.NewGuid(), Name = request.Name.Trim(), Phone = request.Phone, Address = request.Address,
-            CountryId = request.CountryId, StateId = request.StateId,
+            CountryId = request.CountryId, StateId = request.StateId, Gstin = gstin,
         };
         db.Customers.Add(customer);
         await db.SaveChangesAsync(ct);
@@ -81,6 +83,8 @@ public class CustomersController(SelloraDbContext db) : ControllerBase
         var customer = await db.Customers.SingleOrDefaultAsync(x => x.Id == id, ct);
         if (customer is null) return NotFound();
 
+        if (!TryNormalizeGstin(request.Gstin, out var gstin)) return ValidationProblem(ModelState);
+
         try
         {
             await GeoLinkValidator.ValidateAsync(db, request.CountryId, request.StateId, customer.CountryId, customer.StateId, ct);
@@ -96,6 +100,7 @@ public class CustomersController(SelloraDbContext db) : ControllerBase
         customer.Address = request.Address;
         customer.CountryId = request.CountryId; // D17: null clears
         customer.StateId = request.StateId;
+        customer.Gstin = gstin;
         await db.SaveChangesAsync(ct);
 
         return Ok(await ToDtoAsync(customer, ct));
@@ -118,9 +123,24 @@ public class CustomersController(SelloraDbContext db) : ControllerBase
         return NoContent();
     }
 
+    private bool TryNormalizeGstin(string? value, out string? gstin)
+    {
+        try
+        {
+            gstin = Sellora.Domain.Printing.GstinFormat.NormalizeAndValidate(value);
+            return true;
+        }
+        catch (DomainValidationException ex)
+        {
+            gstin = null;
+            ModelState.AddModelError(ex.Field, ex.Message);
+            return false;
+        }
+    }
+
     private async Task<CustomerDto> ToDtoAsync(Customer c, CancellationToken ct)
     {
         var geo = await GeoNames.LoadAsync(db, [c.CountryId], [c.StateId], ct);
-        return new(c.Id, c.Name, c.Phone, c.Address, c.IsWalkIn, c.IsActive, c.CountryId, geo.Country(c.CountryId), c.StateId, geo.State(c.StateId));
+        return new(c.Id, c.Name, c.Phone, c.Address, c.IsWalkIn, c.IsActive, c.CountryId, geo.Country(c.CountryId), c.StateId, geo.State(c.StateId), c.Gstin);
     }
 }

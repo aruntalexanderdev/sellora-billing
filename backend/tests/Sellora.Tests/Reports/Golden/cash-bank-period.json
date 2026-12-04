@@ -1,0 +1,43 @@
+{
+  "dateFrom": "2026-09-05",
+  "dateTo": "2026-09-12",
+  "items": [
+    {
+      "accountId": "000000c0-0000-4000-8000-000000000001",
+      "accountName": "Main Cash",
+      "kind": "Cash",
+      "isActive": true,
+      "opening": 9600,
+      "moneyIn": 50,
+      "moneyOut": 400,
+      "transfersIn": 0,
+      "transfersOut": 2000,
+      "closing": 7250,
+      "unreconciledCount": 7
+    },
+    {
+      "accountId": "000000c0-0000-4000-8000-000000000002",
+      "accountName": "HDFC Current",
+      "kind": "Bank",
+      "isActive": true,
+      "opening": 0,
+      "moneyIn": 5500,
+      "moneyOut": 500,
+      "transfersIn": 2000,
+      "transfersOut": 0,
+      "closing": 7000,
+      "unreconciledCount": 4
+    }
+  ],
+  "opening": 9600,
+  "moneyIn": 5550,
+  "moneyOut": 900,
+  "transfersIn": 2000,
+  "transfersOut": 2000,
+  "closing": 14250,
+  "baseCurrency": {
+    "code": "INR",
+    "symbol": "\u20B9",
+    "decimalPrecision": 2
+  }
+}

@@ -1,3 +1,5 @@
+import { UiButton } from '../../../../shared/ui/button/button';
+import { PrintDialog } from '../../../print/print-dialog';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DocumentScope, type DocumentScopeItem } from '../../../../shared/scope/document-scope';
@@ -14,7 +16,7 @@ const FORMAT = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits:
 @Component({
   selector: 'app-purchase-return-detail',
   standalone: true,
-  imports: [RouterLink, DocumentScope, LineTaxBreakdown],
+  imports: [RouterLink, UiButton, PrintDialog, DocumentScope, LineTaxBreakdown],
   templateUrl: './purchase-return-detail.html',
   styleUrl: '../../purchase-detail/purchase-detail.scss',
 })
@@ -23,6 +25,7 @@ export class PurchaseReturnDetail implements OnInit {
   private readonly purchasesService = inject(PurchasesService);
   private readonly route = inject(ActivatedRoute);
 
+  readonly printOpen = signal(false);
   readonly ret = signal<PurchaseReturnDetailModel | null>(null);
   readonly loading = signal(true);
   readonly loadError = signal<string | null>(null);

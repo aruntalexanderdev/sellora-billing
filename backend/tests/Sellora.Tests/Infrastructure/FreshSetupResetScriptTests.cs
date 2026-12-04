@@ -72,7 +72,7 @@ public partial class FreshSetupResetScriptTests
     {
         var listed = ResetList().Select(r => r.Table).ToList();
 
-        Assert.Equal(63, listed.Count); // UPI QR: + UpiPaymentAttempts, PaymentReferenceClaims; N3: + Announcements, AnnouncementTargets; FI-D58: + ConsignmentSendBacks, ConsignmentSendBackLines; Notifications N1: + 4 notification tables
+        Assert.Equal(67, listed.Count); // UPI QR: + UpiPaymentAttempts, PaymentReferenceClaims; N3: + Announcements, AnnouncementTargets; FI-D58: + ConsignmentSendBacks, ConsignmentSendBackLines; Notifications N1: + 4 notification tables; print documents: + 4 Print tables
         Assert.Equal(listed.Count, listed.Distinct(StringComparer.Ordinal).Count());
         Assert.Empty(listed.Intersect(NeverEmptied, StringComparer.Ordinal));
         Assert.Equal(ModelTables(), listed.Concat(NeverEmptied).Order(StringComparer.Ordinal).ToList());

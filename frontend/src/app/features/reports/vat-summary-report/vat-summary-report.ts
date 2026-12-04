@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ReportPrintActions } from '../../print/report-print-actions';
 import { downloadCsv, type CsvCell } from '../../../shared/export/csv';
 import { injectBranchColumnVisible } from '../../../shared/scope/list-scope';
 import type { VatCategory, VatReportSection, VatSummary, VatSummaryRow } from '../reports.models';
@@ -24,7 +25,7 @@ const SECTIONS: VatReportSection[] = ['Output', 'OutputReturn', 'Input', 'InputR
 @Component({
   selector: 'app-vat-summary-report',
   standalone: true,
-  imports: [TaxReportFilters, TaxReportLimitations],
+  imports: [ReportPrintActions, TaxReportFilters, TaxReportLimitations],
   styleUrl: '../tax-report-common/tax-report.scss',
   template: `
     <div class="page-head no-print">
@@ -34,7 +35,7 @@ const SECTIONS: VatReportSection[] = ['Output', 'OutputReturn', 'Input', 'InputR
       </div>
       <div class="tr-actions">
         <button type="button" class="report-print-btn" data-testid="export-csv" [disabled]="!report()" (click)="exportCsv()">Export CSV</button>
-        <button type="button" class="report-print-btn" (click)="print()">Print</button>
+        <app-report-print-actions reportKey="vat-summary" permission="Reports.Tax" [query]="printQuery()" />
       </div>
     </div>
 
@@ -87,6 +88,7 @@ export class VatSummaryReport implements OnInit {
   readonly dateFrom = signal(currentMonthRange().from);
   readonly dateTo = signal(currentMonthRange().to);
   readonly branchId = signal<string | null>(null);
+  readonly printQuery = computed<Record<string, string | null | undefined>>(() => ({ dateFrom: this.dateFrom(), dateTo: this.dateTo(), branchId: this.branchId() }));
   readonly report = signal<VatSummary | null>(null);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
@@ -151,9 +153,5 @@ export class VatSummaryReport implements OnInit {
     const r = this.report();
     if (!r) return;
     downloadCsv(`vat-summary_${r.dateFrom}_${r.dateTo}.csv`, ['Section', 'Category', 'Region', 'Rate %', 'Taxable value', 'VAT', 'Documents'], this.csvRows());
-  }
-
-  print(): void {
-    window.print();
   }
 }

@@ -7,6 +7,8 @@ import { provideScopeStubs } from '../../../shared/scope/scope-testing';
 import { SalesService } from '../sales.service';
 import { CashBankService } from '../../accounts/cash-bank/cash-bank.service';
 import type { AccountOption } from '../../accounts/cash-bank/cash-bank.models';
+import { PrintLauncher } from '../../print/print-launcher';
+import { PrintService } from '../../print/print.service';
 import { SettingsService } from '../../masters/settings/settings.service';
 import type { SalesInvoiceDetail as Detail } from '../sales.models';
 import { SalesDetail } from './sales-detail';
@@ -19,7 +21,7 @@ const invoice = (over: Partial<Detail> = {}): Detail => ({
   ...over,
 });
 
-function setup(response: Observable<Detail>, opts: { permissions?: string[]; settings?: unknown } = {}) {
+function setup(response: Observable<Detail>, opts: { permissions?: string[]; print?: unknown } = {}) {
   const get = vi.fn(() => response);
   TestBed.configureTestingModule({
     providers: [
@@ -28,7 +30,6 @@ function setup(response: Observable<Detail>, opts: { permissions?: string[]; set
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 's1' }), queryParamMap: convertToParamMap({}) } } },
       { provide: SalesService, useValue: { get } },
       { provide: AuthService, useValue: { hasPermission: (c: string) => (opts.permissions ?? []).includes(c) } },
-      { provide: SettingsService, useValue: { get: () => of(opts.settings) } },
     ],
   });
   const fixture = TestBed.createComponent(SalesDetail);
@@ -86,36 +87,15 @@ describe('SalesDetail tax invoice (TP-4)', () => {
   const taxed = (over: Partial<Detail> = {}) =>
     invoice({ lines: [tline('a')], subtotal: 100, taxableTotal: 100, taxTotal: 18, grandTotal: 118, regime: 'Gst', placeOfSupply: 'IntraState', placeOfSupplyStateName: 'Karnataka', sellerStateName: 'Karnataka', ...over });
 
-  it('prints "Tax Invoice" with the seller (name, address, GSTIN) and the place of supply as a state name', () => {
-    const { el, text } = setup(of(taxed()), {
-      permissions: ['Masters.View'],
-      settings: { businessName: 'Sellora Mart', addressLine: '1 MG Road', city: 'Bengaluru', stateName: 'Karnataka', phone: '080 1234', email: null },
-    });
-    expect(text('[data-testid="invoice-title"]')).toBe('Tax Invoice');
-    expect(text('[data-testid="seller-name"]')).toBe('Sellora Mart');
-    expect(text('[data-testid="seller-address"]')).toBe('1 MG Road, Bengaluru, Karnataka');
-    expect(text('[data-testid="seller-tax-id"]')).toBe('GSTIN: 29ABCDE1234F1Z5');
-    expect(text('[data-testid="place-of-supply"]')).toBe('Place of supply: Karnataka (Same state)');
-    expect(el.querySelector('[data-testid="invoice-head"]')?.classList.contains('print-only')).toBe(true);
-  });
-
-  it('falls back to the branch name without Masters.View, and labels a VAT registration "TRN" without a place of supply state', () => {
+  it('labels a VAT registration "TRN" in the scope strip', () => {
     const { text } = setup(of(taxed({ regime: 'Vat', placeOfSupply: 'NotApplicable', placeOfSupplyStateName: null, sellerGstin: '100234567890003' })));
-    expect(text('[data-testid="seller-name"]')).toBe('North');
-    expect(text('[data-testid="seller-tax-id"]')).toBe('TRN: 100234567890003');
-    expect(text('[data-testid="place-of-supply"]')).toBe('Place of supply: — (VAT)');
     expect(text('[data-testid="scope-gstin"]')).toBe('100234567890003');
   });
 
-  it('prints the server seller block and GST state codes for a cashier without Masters.View (T31b)', () => {
-    const { text } = setup(of(taxed({
-      sellerName: 'Sellora Retail Pvt Ltd', sellerAddress: '1 MG Road, Bengaluru', sellerTaxIdLabel: 'GSTIN', sellerStateGstCode: '29',
-      placeOfSupplyStateName: 'Kerala', placeOfSupplyStateGstCode: '32', placeOfSupply: 'InterState',
-    })));
-    expect(text('[data-testid="seller-name"]')).toBe('Sellora Retail Pvt Ltd');
-    expect(text('[data-testid="seller-address"]')).toBe('1 MG Road, Bengaluru, Karnataka (29)');
-    expect(text('[data-testid="seller-tax-id"]')).toBe('GSTIN: 29ABCDE1234F1Z5');
-    expect(text('[data-testid="place-of-supply"]')).toBe('Place of supply: Kerala (32) (Other state)');
+  it('has no screen-print header (AC26): the old print-only block is gone', () => {
+    const { el } = setup(of(taxed()));
+    expect(el.querySelector('[data-testid="invoice-head"]')).toBeNull();
+    expect(el.querySelector('.print-only')).toBeNull();
   });
 
   it('intra-state: HSN, discount, taxable and CGST/SGST columns with a component footer', () => {
@@ -136,7 +116,6 @@ describe('SalesDetail tax invoice (TP-4)', () => {
     const line = tline('a', { taxes: [trow('Cess', 'Cess', 1, 1), trow('IGST', 'Igst', 18, 18)] });
     const { el } = setup(of(taxed({ lines: [line], placeOfSupply: 'InterState', placeOfSupplyStateName: 'Kerala' })));
     expect(texts(el, '[data-testid="tax-col"]')).toEqual(['IGST', 'Cess']);
-    expect(texts(el, '[data-testid="place-of-supply"]')).toEqual(['Place of supply: Kerala (Other state)']);
   });
 
   it('VAT: a single VAT column', () => {
@@ -151,7 +130,6 @@ describe('SalesDetail tax invoice (TP-4)', () => {
     const { el } = setup(of(invoice({ lines: [line], subtotal: 100, discountTotal: 0, taxTotal: 5, grandTotal: 105, taxableTotal: undefined, regime: null, placeOfSupply: null })));
     expect(texts(el, '[data-testid="tax-col"]')).toEqual(['Tax']);
     expect(texts(el, '[data-testid="taxable-total"]')).toEqual(['Taxable value₹100.00']);
-    expect(el.querySelector('[data-testid="place-of-supply"]')).toBeNull();
     expect(el.querySelector('[data-testid="tax-component"]')).toBeNull();
   });
 
@@ -179,7 +157,6 @@ describe('SalesDetail UPI refund (UPI-D27)', () => {
         { provide: SalesService, useValue: { get: () => of(sale), addRefund: add } },
         { provide: CashBankService, useValue: { options: () => of(ACCOUNTS) } },
         { provide: AuthService, useValue: { hasPermission: (c: string) => c === 'Sales.Refund' } },
-        { provide: SettingsService, useValue: { get: () => of(undefined) } },
       ],
     });
     const fixture = TestBed.createComponent(SalesDetail);
@@ -222,6 +199,75 @@ describe('SalesDetail UPI refund (UPI-D27)', () => {
     expect(c.refundForm.controls.accountId.errors).toEqual({ server: 'A UPI refund must use a bank account.' });
     expect(el.querySelector('[data-testid="refund-account-error"]')?.textContent).toContain('A UPI refund must use a bank account.');
     expect(c.refundError()).toBeNull();
+  });
+});
+
+describe('SalesDetail print dialog (AC20, AC26)', () => {
+  const OPTIONS = { allowedFormats: ['T80', 'A4', 'A5'], defaultFormat: 'T80', copies: 1, nextCopyNo: 1 };
+
+  function printSetup(opened = true) {
+    const options = vi.fn(() => of(OPTIONS));
+    const pdf = vi.fn(() => of({ blob: new Blob(['x']), fileName: 'INV-1.pdf' }));
+    const open = vi.fn(() => opened);
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        ...provideScopeStubs(),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 's1' }), queryParamMap: convertToParamMap({}) } } },
+        { provide: SalesService, useValue: { get: () => of(invoice()) } },
+        { provide: AuthService, useValue: { hasPermission: () => false } },
+        { provide: PrintService, useValue: { options, pdf } },
+        { provide: PrintLauncher, useValue: { open } },
+      ],
+    });
+    const fixture = TestBed.createComponent(SalesDetail);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    return { fixture, el, options, pdf, open, printSpy };
+  }
+  const q = <T extends Element>(el: HTMLElement, sel: string) => el.querySelector(sel) as T;
+
+  it('the Print button opens a chooser limited to the allowed formats with the default selected; window.print() is never called', () => {
+    const { fixture, el, options, printSpy } = printSetup();
+    (q(el, '[data-testid="print-btn"] button') ?? q(el, '[data-testid="print-btn"]')).dispatchEvent(new Event('click'));
+    fixture.detectChanges();
+    expect(options).toHaveBeenCalledWith('sales-invoice', 's1');
+    fixture.detectChanges();
+    const select = q<HTMLSelectElement>(el, '[data-testid="print-format"]');
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(['T80', 'A4', 'A5']);
+    expect(printSpy).not.toHaveBeenCalled();
+  });
+
+  it('Print opens the print route in a new tab with format, copies and autoprint; Download PDF fetches the PDF', async () => {
+    const { fixture, el, open, pdf } = printSetup();
+    fixture.componentInstance.openPrint();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const select = q<HTMLSelectElement>(el, '[data-testid="print-format"]');
+    select.value = 'A5';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const buttons = Array.from(el.querySelectorAll('ui-modal ui-button button')) as HTMLButtonElement[];
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    buttons.find((b) => b.textContent?.trim() === 'Download PDF')!.click();
+    expect(pdf).toHaveBeenCalledWith('sales-invoice', 's1', { format: 'A5', copies: 1 });
+    buttons.find((b) => b.textContent?.trim() === 'Print')!.click();
+    expect(open).toHaveBeenCalledWith('sales-invoice', 's1', { format: 'A5', copies: 1, autoprint: true });
+  });
+
+  it('a blocked print window is reported in the dialog instead of failing silently', async () => {
+    const { fixture, el } = printSetup(false);
+    fixture.componentInstance.openPrint();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    (Array.from(el.querySelectorAll('ui-modal ui-button button')) as HTMLButtonElement[]).find((b) => b.textContent?.trim() === 'Print')!.click();
+    fixture.detectChanges();
+    expect(q(el, '[data-testid="print-error"]').textContent).toContain('blocked');
   });
 });
 

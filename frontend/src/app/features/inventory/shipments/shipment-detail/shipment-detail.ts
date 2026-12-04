@@ -5,6 +5,7 @@ import { AuthService } from '../../../../core/auth/auth.service';
 import { toProblem } from '../../../../core/http/api-errors';
 import { IdempotentSubmission } from '../../../../core/idempotency';
 import { loadErrorText } from '../../../../shared/scope/problem-text';
+import { PrintDialog } from '../../../print/print-dialog';
 import { UiBadge } from '../../../../shared/ui/badge/badge';
 import { UiButton } from '../../../../shared/ui/button/button';
 import { ConfirmDialogService } from '../../../../shared/ui/confirm-dialog/confirm-dialog.service';
@@ -31,7 +32,7 @@ type Panel = { kind: 'header' } | { kind: 'cancelShipment' } | { kind: 'cancelCo
 @Component({
   selector: 'app-shipment-detail',
   standalone: true,
-  imports: [RouterLink, DatePipe, UiBadge, UiButton, ReasonPrompt, ShipmentForm, ShipmentVehiclesPanel, ShipmentAllocatePanel, ConsignmentLoadDialog],
+  imports: [RouterLink, DatePipe, UiBadge, UiButton, ReasonPrompt, ShipmentForm, ShipmentVehiclesPanel, ShipmentAllocatePanel, ConsignmentLoadDialog, PrintDialog],
   templateUrl: './shipment-detail.html',
   styleUrl: './shipment-detail.scss',
 })
@@ -46,6 +47,7 @@ export class ShipmentDetail implements OnInit {
 
   readonly shipment = signal<Shipment | null>(null);
   readonly loading = signal(true);
+  readonly printOpen = signal(false);
   readonly loadError = signal<string | null>(null);
   readonly panel = signal<Panel | null>(null);
   readonly busy = signal(false);

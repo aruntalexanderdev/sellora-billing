@@ -76,6 +76,11 @@ public static class IsolationCases
         new("StockController.Detail", i => $"/api/v1/stock/{i.ProductId}", Detail: true),
         new("StockController.BatchConsumptions", i => $"/api/v1/stock/batches/{i.BatchId}/consumptions", Detail: true),
         new("SettingsController.Get", _ => "/api/v1/settings"),
+        // print-documents P1: a print of the other company's invoice, its print log and its branch's effective print settings are 404 (company filter).
+        new("PrintController.Options", i => $"/api/v1/print/sales-invoice/{i.SaleId}/options", Detail: true, ShowsRowIds: false),
+        new("PrintController.Logs", i => $"/api/v1/print/logs?docType=sales-invoice&documentId={i.SaleId}", Detail: true, ShowsRowIds: false),
+        new("PrintSettingsController.Get", _ => "/api/v1/print-settings", ShowsRowIds: false),
+        new("PrintSettingsController.Effective", i => $"/api/v1/print-settings/effective?branchId={i.BranchId}", Detail: true, ShowsRowIds: false),
         new("DashboardController.Get", _ => "/api/v1/dashboard", ShowsRowIds: false),
         new("ReportsController.CurrentStock", _ => "/api/v1/reports/current-stock"),
         new("ReportsController.CurrentStockCategories", _ => "/api/v1/reports/current-stock/categories", ShowsRowIds: false),
@@ -83,6 +88,39 @@ public static class IsolationCases
         new("ReportsController.Purchases", _ => "/api/v1/reports/purchases"),
         new("ReportsController.Sales", _ => "/api/v1/reports/sales"),
         new("ReportsController.ProfitSummary", _ => "/api/v1/reports/profit-summary", ShowsRowIds: false),
+        // print-documents P4a: report print (browser model and PDF); the model carries names, not row ids.
+        new("ReportPrintController.Sales", _ => "/api/v1/reports/print/sales", ShowsRowIds: false),
+        new("ReportPrintController.SalesPdf", _ => "/api/v1/reports/print/sales/pdf", ShowsRowIds: false),
+        new("ReportPrintController.CurrentStock", _ => "/api/v1/reports/print/current-stock", ShowsRowIds: false),
+        new("ReportPrintController.CurrentStockPdf", _ => "/api/v1/reports/print/current-stock/pdf", ShowsRowIds: false),
+        new("ReportPrintController.Profit", _ => "/api/v1/reports/print/profit", ShowsRowIds: false),
+        new("ReportPrintController.ProfitPdf", _ => "/api/v1/reports/print/profit/pdf", ShowsRowIds: false),
+        new("ReportPrintController.GstSummary", _ => $"/api/v1/reports/print/gst-summary?dateFrom={Today.AddDays(-30):yyyy-MM-dd}&dateTo={Today:yyyy-MM-dd}", ShowsRowIds: false),
+        new("ReportPrintController.GstSummaryPdf", _ => $"/api/v1/reports/print/gst-summary/pdf?dateFrom={Today.AddDays(-30):yyyy-MM-dd}&dateTo={Today:yyyy-MM-dd}", ShowsRowIds: false),
+        new("ReportPrintController.CustomerOutstanding", _ => "/api/v1/reports/print/customer-outstanding", ShowsRowIds: false),
+        new("ReportPrintController.CustomerOutstandingPdf", _ => "/api/v1/reports/print/customer-outstanding/pdf", ShowsRowIds: false),
+        new("ReportPrintController.Purchases", _ => "/api/v1/reports/print/purchases", ShowsRowIds: false),
+        new("ReportPrintController.PurchasesPdf", _ => "/api/v1/reports/print/purchases/pdf", ShowsRowIds: false),
+        new("ReportPrintController.StockMovement", _ => "/api/v1/reports/print/stock-movement", ShowsRowIds: false),
+        new("ReportPrintController.StockMovementPdf", _ => "/api/v1/reports/print/stock-movement/pdf", ShowsRowIds: false),
+        new("ReportPrintController.HsnSummary", _ => $"/api/v1/reports/print/hsn-summary?dateFrom={Today.AddDays(-30):yyyy-MM-dd}&dateTo={Today:yyyy-MM-dd}", ShowsRowIds: false),
+        new("ReportPrintController.HsnSummaryPdf", _ => $"/api/v1/reports/print/hsn-summary/pdf?dateFrom={Today.AddDays(-30):yyyy-MM-dd}&dateTo={Today:yyyy-MM-dd}", ShowsRowIds: false),
+        new("ReportPrintController.VatSummary", _ => $"/api/v1/reports/print/vat-summary?dateFrom={Today.AddDays(-30):yyyy-MM-dd}&dateTo={Today:yyyy-MM-dd}", ShowsRowIds: false),
+        new("ReportPrintController.VatSummaryPdf", _ => $"/api/v1/reports/print/vat-summary/pdf?dateFrom={Today.AddDays(-30):yyyy-MM-dd}&dateTo={Today:yyyy-MM-dd}", ShowsRowIds: false),
+        new("ReportPrintController.PurchasePayments", _ => "/api/v1/reports/print/purchase-payments", ShowsRowIds: false),
+        new("ReportPrintController.PurchasePaymentsPdf", _ => "/api/v1/reports/print/purchase-payments/pdf", ShowsRowIds: false),
+        new("ReportPrintController.SalesPayments", _ => "/api/v1/reports/print/sales-payments", ShowsRowIds: false),
+        new("ReportPrintController.SalesPaymentsPdf", _ => "/api/v1/reports/print/sales-payments/pdf", ShowsRowIds: false),
+        new("ReportPrintController.SupplierOutstanding", _ => "/api/v1/reports/print/supplier-outstanding", ShowsRowIds: false),
+        new("ReportPrintController.SupplierOutstandingPdf", _ => "/api/v1/reports/print/supplier-outstanding/pdf", ShowsRowIds: false),
+        new("ReportPrintController.Expenses", _ => "/api/v1/reports/print/expenses", ShowsRowIds: false),
+        new("ReportPrintController.ExpensesPdf", _ => "/api/v1/reports/print/expenses/pdf", ShowsRowIds: false),
+        new("ReportPrintController.CashFlow", _ => "/api/v1/reports/print/cash-flow", ShowsRowIds: false),
+        new("ReportPrintController.CashFlowPdf", _ => "/api/v1/reports/print/cash-flow/pdf", ShowsRowIds: false),
+        new("ReportPrintController.CashBank", _ => "/api/v1/reports/print/cash-bank", ShowsRowIds: false),
+        new("ReportPrintController.CashBankPdf", _ => "/api/v1/reports/print/cash-bank/pdf", ShowsRowIds: false),
+        new("ReportPrintController.PaymentMethods", _ => "/api/v1/reports/print/payment-methods", ShowsRowIds: false),
+        new("ReportPrintController.PaymentMethodsPdf", _ => "/api/v1/reports/print/payment-methods/pdf", ShowsRowIds: false),
         new("AccountsReportsController.PurchasePayments", _ => "/api/v1/reports/accounts/purchase-payments"),
         new("AccountsReportsController.SalesPayments", _ => "/api/v1/reports/accounts/sales-payments", ShowsRowIds: false),
         new("AccountsReportsController.SupplierOutstanding", _ => "/api/v1/reports/accounts/supplier-outstanding"),
@@ -245,6 +283,22 @@ public static class IsolationCases
             ($"/api/v1/sales/{other.SaleId}/payments/{Guid.NewGuid()}/reverse", new ReversePaymentRequest("x"))),
         new("SalesController.CreateUpiAttempt", "other company's invoice", Post, (own, other) =>
             ($"/api/v1/sales/{other.SaleId}/upi-attempts", new CreateUpiAttemptRequest(own.AccountId, 1m))),
+        // print-documents P1: printing (browser or PDF) the other company's invoice is 404 and writes no PrintLogs row; settings naming its branch,
+        // logo or UPI account are refused.
+        new("PrintController.Print", "other company's invoice", Post, (own, other) =>
+            ($"/api/v1/print/sales-invoice/{other.SaleId}", new { format = "A4", preview = false })),
+        new("PrintController.Pdf", "other company's invoice", Post, (own, other) =>
+            ($"/api/v1/print/sales-invoice/{other.SaleId}/pdf", new { format = "A4" })),
+        new("PrintController.Logo", "unknown or other company's logo", HttpMethod.Get, (own, other) =>
+            ($"/api/v1/print/logos/{Guid.NewGuid()}", null)),
+        new("PrintSettingsController.PutCompany", "other company's UPI account", HttpMethod.Put, (own, other) =>
+            ("/api/v1/print-settings/company", new { upiFinancialAccountId = other.AccountId })),
+        new("PrintSettingsController.PutBranch", "other company's branch", HttpMethod.Put, (own, other) =>
+            ($"/api/v1/print-settings/branches/{other.BranchId}", new { footerText = "x" })),
+        new("PrintSettingsController.DeleteBranch", "other company's branch", HttpMethod.Delete, (own, other) =>
+            ($"/api/v1/print-settings/branches/{other.BranchId}", null)),
+        new("PrintSettingsController.DeleteLogo", "other company's branch", HttpMethod.Delete, (own, other) =>
+            ($"/api/v1/print-settings/logo?branchId={other.BranchId}", null)),
         new("SalesController.CreateUpiAttempt", "other company's account", Post, (own, other) =>
             ($"/api/v1/sales/{own.SaleId}/upi-attempts", new CreateUpiAttemptRequest(other.AccountId, 1m))),
         new("SalesController.GetUpiAttempt", "other company's invoice", HttpMethod.Get, (own, other) =>
@@ -333,6 +387,9 @@ public static class IsolationCases
         // TP-1: TaxProfilesController.SeedStandard and TaxAssignmentsController.ClearRedundantOverrides only ever act on the caller's own company and country (no foreign id in their input);
         // the same-name and ownership rules are proven by Create_SameNameTaxProfileInBothCompanies_SucceedsButDuplicateWithinACompanyIsRefused and the writes above.
         "TaxProfilesController.SeedStandard", "TaxAssignmentsController.ClearRedundantOverrides",
+        // print-documents P1: UploadLogo is multipart (this table sends JSON); the logo is stored for the caller's own company and a foreign/unknown branchId
+        // is a 404 through the same BranchUsableAsync check as PutBranch/DeleteBranch above (PrintDocumentsApiTests covers the upload rules).
+        "PrintSettingsController.UploadLogo",
         "ExpenseCategoriesController.Create", "FinancialAccountsController.Create", "ExchangeRatesController.Create",
         // Phase 07: reversing another company's transaction id is a 404 and writes nothing - CashBankOperationsApiTests.Reverse_AnotherCompanysTransaction_IsNotFound_AndUnknownIdIsNotFound.
         "FinancialTransactionsController.Reverse",

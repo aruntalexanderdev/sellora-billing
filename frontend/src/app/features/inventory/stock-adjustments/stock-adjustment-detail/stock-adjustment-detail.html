@@ -8,6 +8,7 @@
       </p>
     </div>
     <div class="header-actions">
+      <ui-button variant="secondary" (onClick)="printOpen.set(true)" data-testid="print-btn">Print</ui-button>
       <a routerLink="/inventory/stock-adjustments" class="back-link">Back to adjustments</a>
     </div>
   </div>
@@ -88,6 +89,9 @@
       </div>
     }
   </div>
+@if (printOpen()) {
+  <app-print-dialog docType="stock-adjustment" [documentId]="a.id" (closed)="printOpen.set(false)" />
+}
 } @else if (!loading()) {
   <div class="not-found" [attr.role]="loadError() ? 'alert' : null">{{ loadError() ?? 'Adjustment not found.' }}</div>
 }

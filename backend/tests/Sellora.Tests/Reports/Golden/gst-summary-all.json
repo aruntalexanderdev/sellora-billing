@@ -1,0 +1,278 @@
+{
+  "dateFrom": "2026-09-01",
+  "dateTo": "2026-09-30",
+  "branchId": null,
+  "currencyCode": "INR",
+  "rows": [
+    {
+      "section": "Outward",
+      "gstin": "29AABCS1234A1Z5",
+      "placeOfSupplyStateId": "00000080-0000-4000-8000-000000000001",
+      "placeOfSupplyStateName": "Karnataka",
+      "placeOfSupplyStateCode": "29",
+      "supplyType": "IntraState",
+      "treatment": "Taxable",
+      "ratePercent": 18,
+      "isLegacy": false,
+      "taxableValue": 700,
+      "cgst": 63,
+      "sgstUtgst": 63,
+      "igst": 0,
+      "cess": 0,
+      "legacyTax": 0,
+      "documentCount": 1
+    },
+    {
+      "section": "Outward",
+      "gstin": "29COMPANY0000Z1",
+      "placeOfSupplyStateId": "00000080-0000-4000-8000-000000000001",
+      "placeOfSupplyStateName": "Karnataka",
+      "placeOfSupplyStateCode": "29",
+      "supplyType": null,
+      "treatment": null,
+      "ratePercent": 5,
+      "isLegacy": true,
+      "taxableValue": 100,
+      "cgst": 0,
+      "sgstUtgst": 0,
+      "igst": 0,
+      "cess": 0,
+      "legacyTax": 5,
+      "documentCount": 1
+    },
+    {
+      "section": "Outward",
+      "gstin": "29COMPANY0000Z1",
+      "placeOfSupplyStateId": "00000080-0000-4000-8000-000000000001",
+      "placeOfSupplyStateName": "Karnataka",
+      "placeOfSupplyStateCode": "29",
+      "supplyType": "IntraState",
+      "treatment": "Taxable",
+      "ratePercent": 18,
+      "isLegacy": false,
+      "taxableValue": 1500,
+      "cgst": 135,
+      "sgstUtgst": 135,
+      "igst": 0,
+      "cess": 0,
+      "legacyTax": 0,
+      "documentCount": 2
+    },
+    {
+      "section": "Outward",
+      "gstin": "29COMPANY0000Z1",
+      "placeOfSupplyStateId": "00000080-0000-4000-8000-000000000002",
+      "placeOfSupplyStateName": "Maharashtra",
+      "placeOfSupplyStateCode": "27",
+      "supplyType": "InterState",
+      "treatment": "Taxable",
+      "ratePercent": 12,
+      "isLegacy": false,
+      "taxableValue": 2000,
+      "cgst": 0,
+      "sgstUtgst": 0,
+      "igst": 240,
+      "cess": 0,
+      "legacyTax": 0,
+      "documentCount": 1
+    },
+    {
+      "section": "Inward",
+      "gstin": "29AABCS1234A1Z5",
+      "placeOfSupplyStateId": "00000080-0000-4000-8000-000000000001",
+      "placeOfSupplyStateName": "Karnataka",
+      "placeOfSupplyStateCode": "29",
+      "supplyType": "IntraState",
+      "treatment": "Taxable",
+      "ratePercent": 18,
+      "isLegacy": false,
+      "taxableValue": 600,
+      "cgst": 54,
+      "sgstUtgst": 54,
+      "igst": 0,
+      "cess": 0,
+      "legacyTax": 0,
+      "documentCount": 1
+    },
+    {
+      "section": "Inward",
+      "gstin": "29COMPANY0000Z1",
+      "placeOfSupplyStateId": "00000080-0000-4000-8000-000000000001",
+      "placeOfSupplyStateName": "Karnataka",
+      "placeOfSupplyStateCode": "29",
+      "supplyType": "IntraState",
+      "treatment": "Taxable",
+      "ratePercent": 18,
+      "isLegacy": false,
+      "taxableValue": 3000,
+      "cgst": 270,
+      "sgstUtgst": 270,
+      "igst": 0,
+      "cess": 0,
+      "legacyTax": 0,
+      "documentCount": 1
+    }
+  ],
+  "blocks": [
+    {
+      "gstin": "29AABCS1234A1Z5",
+      "sections": [
+        {
+          "section": "Outward",
+          "amounts": {
+            "taxableValue": 700,
+            "cgst": 63,
+            "sgstUtgst": 63,
+            "igst": 0,
+            "cess": 0,
+            "legacyTax": 0,
+            "totalTax": 126
+          },
+          "documentCount": 1
+        },
+        {
+          "section": "OutwardReturn",
+          "amounts": {
+            "taxableValue": 0,
+            "cgst": 0,
+            "sgstUtgst": 0,
+            "igst": 0,
+            "cess": 0,
+            "legacyTax": 0,
+            "totalTax": 0
+          },
+          "documentCount": 0
+        },
+        {
+          "section": "Inward",
+          "amounts": {
+            "taxableValue": 600,
+            "cgst": 54,
+            "sgstUtgst": 54,
+            "igst": 0,
+            "cess": 0,
+            "legacyTax": 0,
+            "totalTax": 108
+          },
+          "documentCount": 1
+        },
+        {
+          "section": "InwardReturn",
+          "amounts": {
+            "taxableValue": 0,
+            "cgst": 0,
+            "sgstUtgst": 0,
+            "igst": 0,
+            "cess": 0,
+            "legacyTax": 0,
+            "totalTax": 0
+          },
+          "documentCount": 0
+        }
+      ],
+      "outwardNet": {
+        "taxableValue": 700,
+        "cgst": 63,
+        "sgstUtgst": 63,
+        "igst": 0,
+        "cess": 0,
+        "legacyTax": 0,
+        "totalTax": 126
+      },
+      "inwardNet": {
+        "taxableValue": 600,
+        "cgst": 54,
+        "sgstUtgst": 54,
+        "igst": 0,
+        "cess": 0,
+        "legacyTax": 0,
+        "totalTax": 108
+      }
+    },
+    {
+      "gstin": "29COMPANY0000Z1",
+      "sections": [
+        {
+          "section": "Outward",
+          "amounts": {
+            "taxableValue": 3600,
+            "cgst": 135,
+            "sgstUtgst": 135,
+            "igst": 240,
+            "cess": 0,
+            "legacyTax": 5,
+            "totalTax": 515
+          },
+          "documentCount": 4
+        },
+        {
+          "section": "OutwardReturn",
+          "amounts": {
+            "taxableValue": 0,
+            "cgst": 0,
+            "sgstUtgst": 0,
+            "igst": 0,
+            "cess": 0,
+            "legacyTax": 0,
+            "totalTax": 0
+          },
+          "documentCount": 0
+        },
+        {
+          "section": "Inward",
+          "amounts": {
+            "taxableValue": 3000,
+            "cgst": 270,
+            "sgstUtgst": 270,
+            "igst": 0,
+            "cess": 0,
+            "legacyTax": 0,
+            "totalTax": 540
+          },
+          "documentCount": 1
+        },
+        {
+          "section": "InwardReturn",
+          "amounts": {
+            "taxableValue": 0,
+            "cgst": 0,
+            "sgstUtgst": 0,
+            "igst": 0,
+            "cess": 0,
+            "legacyTax": 0,
+            "totalTax": 0
+          },
+          "documentCount": 0
+        }
+      ],
+      "outwardNet": {
+        "taxableValue": 3600,
+        "cgst": 135,
+        "sgstUtgst": 135,
+        "igst": 240,
+        "cess": 0,
+        "legacyTax": 5,
+        "totalTax": 515
+      },
+      "inwardNet": {
+        "taxableValue": 3000,
+        "cgst": 270,
+        "sgstUtgst": 270,
+        "igst": 0,
+        "cess": 0,
+        "legacyTax": 0,
+        "totalTax": 540
+      }
+    }
+  ],
+  "limitations": [
+    {
+      "code": "NoPartyGstin",
+      "message": "Customers carry no GSTIN yet, so every outward supply is shown as B2C (GSTR-1 B2CS). B2B invoices cannot be separated."
+    },
+    {
+      "code": "InputTaxAsInvoiced",
+      "message": "Input tax is shown as invoiced on purchases, not as eligible ITC. Apply the eligibility and reversal rules when filing GSTR-3B."
+    }
+  ]
+}

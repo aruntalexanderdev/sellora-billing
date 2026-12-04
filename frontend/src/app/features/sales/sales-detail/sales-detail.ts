@@ -1,4 +1,4 @@
-import { Component, Injector, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -10,9 +10,8 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { SalesService } from '../sales.service';
 import { formatQuantity } from '../../../shared/units/unit-conversion';
 import type { PaymentMethod, SalesInvoiceDetail as SalesInvoiceDetailModel, SalesInvoiceLine, SalesPayment } from '../sales.models';
-import { SettingsService } from '../../masters/settings/settings.service';
-import type { BusinessSettings } from '../../masters/settings/settings.models';
-import { LEGACY_TAX_CODE, placeOfSupplyLabel, taxByComponent, taxColumns, taxInColumn } from '../../../shared/tax/tax-breakdown';
+import { PrintDialog } from '../../print/print-dialog';
+import { LEGACY_TAX_CODE, taxByComponent, taxColumns, taxInColumn } from '../../../shared/tax/tax-breakdown';
 import type { TaxRowView } from '../../../shared/tax/tax-preview.models';
 import { DocumentScope, type DocumentScopeItem } from '../../../shared/scope/document-scope';
 import { placeLabel } from '../../../shared/scope/list-scope';
@@ -35,9 +34,9 @@ const INR = (n: number) => '₹' + n.toLocaleString('en-IN', { minimumFractionDi
 @Component({
   selector: 'app-sales-detail',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton, UiBadge, DocumentScope, UpiQrDialog],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, UiBadge, DocumentScope, UpiQrDialog, PrintDialog],
   templateUrl: './sales-detail.html',
-  styleUrls: ['../../purchases/purchase-detail/purchase-detail.scss', './sales-detail.scss'],
+  styleUrls: ['../../purchases/purchase-detail/purchase-detail.scss'],
 })
 export class SalesDetail implements OnInit {
   readonly formatQuantity = formatQuantity;
@@ -49,7 +48,6 @@ export class SalesDetail implements OnInit {
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
   private readonly cashBank = inject(CashBankService);
-  private readonly injector = inject(Injector);
   readonly accountOptions = signal<AccountOption[]>([]);
   /** Account picker label with the balance where the caller may see it (FI-D59). */
   readonly accountLabel = accountOptionLabel;
@@ -69,30 +67,15 @@ export class SalesDetail implements OnInit {
     ];
   });
 
-  // ---- TP-4: tax invoice (A4 print) ----
+  // ---- Print (print-documents P1): the print route replaces screen printing (AC26) ----
+  readonly printOpen = signal(false);
+  /** The POS could not open the print window after the sale (AC19): offer the button instead. */
+  readonly printBlocked = signal(((history.state as { printBlocked?: boolean } | null)?.printBlocked) === true);
+
   /** Warnings of the save that created this invoice (passed once via the router state; GET returns none). */
   readonly createWarnings = signal<string[]>(((history.state as { warnings?: string[] } | null)?.warnings) ?? []);
-  /** Business settings, read only for the seller's phone and e-mail when the user has Masters.View (name, address and
-   * tax id come from the invoice itself, T31b). */
-  readonly seller = signal<BusinessSettings | null>(null);
-
   /** VAT registrations are "TRN", everything else (and history) "GSTIN". */
   readonly taxIdLabel = computed(() => this.invoice()?.sellerTaxIdLabel || (this.invoice()?.regime === 'Vat' ? 'TRN' : 'GSTIN'));
-  readonly sellerName = computed(() => this.invoice()?.sellerName || this.seller()?.businessName || this.invoice()?.branchName || '');
-  readonly sellerAddress = computed(() => {
-    const i = this.invoice();
-    const state = withGstCode(i?.sellerStateName ?? null, i?.sellerStateGstCode ?? null);
-    const address = i?.sellerAddress || [this.seller()?.addressLine, this.seller()?.city].filter((x): x is string => !!x).join(', ');
-    return [address, state].filter((x): x is string => !!x).join(', ');
-  });
-  readonly sellerContact = computed(() => [this.seller()?.phone, this.seller()?.email].filter((x): x is string => !!x).join(' · '));
-  readonly placeLabel = computed(() => placeOfSupplyLabel(this.invoice()?.placeOfSupply, this.invoice()?.regime));
-  /** State name of the place of supply (GST), else null (VAT or history). */
-  readonly placeState = computed(() => {
-    const i = this.invoice();
-    return i?.regime === 'Vat' ? null : withGstCode(i?.placeOfSupplyStateName ?? null, i?.placeOfSupplyStateGstCode ?? null);
-  });
-
   /** Tax rows of a line; history without rows shows the line's tax as one legacy "Tax" row. */
   readonly rowsOf = (line: SalesInvoiceLine): TaxRowView[] =>
     line.taxes && line.taxes.length > 0
@@ -122,8 +105,6 @@ export class SalesDetail implements OnInit {
   readonly paySaving = signal(false);
   readonly payError = signal<string | null>(null);
   private payRequested = this.route.snapshot.queryParamMap.get('pay') !== null;
-  /** Set by the POS after a UPI payment was confirmed (UPI-D15): print the bill, with its UTR, once it is loaded. */
-  private printRequested = ((history.state as { print?: boolean } | null)?.print) === true;
 
   readonly canReceive = computed(() => {
     const i = this.invoice();
@@ -334,10 +315,6 @@ export class SalesDetail implements OnInit {
 
   ngOnInit(): void {
     this.load();
-    // Seller phone/e-mail only (the endpoint needs Masters.View); name, address and tax id come from the invoice.
-    if (this.auth.hasPermission('Masters.View')) {
-      this.injector.get(SettingsService).get().subscribe({ next: (s) => this.seller.set(s), error: () => undefined });
-    }
     this.refundForm.controls.paymentMethod.valueChanges.subscribe((m) => {
       this.refundForm.patchValue({ accountId: this.defaultRefundAccount(m) });
       this.syncRefundRules(m);
@@ -356,11 +333,6 @@ export class SalesDetail implements OnInit {
       next: (i) => {
         this.invoice.set(i);
         this.loading.set(false);
-
-        if (this.printRequested) {
-          this.printRequested = false;
-          setTimeout(() => this.print(), 300);
-        }
 
         // Arriving from the list's Receive payment action opens the payment panel straight away.
         if (this.payRequested) {
@@ -500,8 +472,8 @@ export class SalesDetail implements OnInit {
     });
   }
 
-  print(): void {
-    window.print();
+  openPrint(): void {
+    this.printOpen.set(true);
   }
 
   cancelSale(): void {
@@ -530,10 +502,4 @@ export class SalesDetail implements OnInit {
   goBack(): void {
     this.router.navigateByUrl('/sales');
   }
-}
-
-/** "Kerala (32)": a state name with its GST state code when known. */
-function withGstCode(name: string | null, code: string | null): string | null {
-  if (!name) return null;
-  return code ? `${name} (${code})` : name;
 }

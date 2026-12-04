@@ -8,6 +8,7 @@
       <p>{{ label(t.from) }} → {{ label(t.to) }} · created {{ t.created.at | date: 'd MMM y, HH:mm' }}{{ t.created.userName ? ' by ' + t.created.userName : '' }}</p>
     </div>
     <div class="header-actions">
+      <ui-button variant="secondary" (onClick)="printOpen.set(true)" data-testid="print-btn">Print</ui-button>
       <a routerLink="/inventory/stock-transfers" class="back-link">Back to transfers</a>
     </div>
   </div>
@@ -227,6 +228,9 @@
       }
     </div>
   }
+@if (printOpen() && transfer(); as pt) {
+  <app-print-dialog docType="stock-transfer" [documentId]="pt.id" (closed)="printOpen.set(false)" />
+}
 } @else if (!loading() && !loadError()) {
   <p>Transfer not found.</p>
 }

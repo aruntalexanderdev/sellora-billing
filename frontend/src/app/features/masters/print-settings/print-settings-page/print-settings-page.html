@@ -1,0 +1,167 @@
+<div class="page-head">
+  <div>
+    <h1>Print settings</h1>
+    <p>Layout defaults for printed and PDF documents. Branch overrides inherit anything left unset.</p>
+  </div>
+</div>
+
+@if (serverError()) {
+  <div class="server-error" role="alert" data-testid="ps-error">{{ serverError() }}</div>
+}
+
+@if (!loading() && list()) {
+  <div class="tabs" role="tablist">
+    <button type="button" class="tab" [class.on]="tab() === 'company'" role="tab" data-testid="ps-tab-company" (click)="selectTab('company')">Company</button>
+    <button type="button" class="tab" [class.on]="tab() === 'branch'" role="tab" data-testid="ps-tab-branch" (click)="selectTab('branch')">Branch override</button>
+    @if (tab() === 'branch') {
+      <select class="field-input" style="max-width: 260px" aria-label="Branch" data-testid="ps-branch" [value]="branchId() ?? ''" (change)="selectBranch($any($event.target).value)">
+        @for (b of branches(); track b.id) { <option [value]="b.id" [selected]="b.id === branchId()">{{ b.name }} ({{ b.code }})</option> }
+      </select>
+    }
+  </div>
+
+  <form [formGroup]="form" (ngSubmit)="submit()" data-testid="ps-form">
+    <div class="ps-card">
+      <h2>Header, footer and terms</h2>
+      <label class="field-label" for="ps-header">Header lines</label>
+      <textarea id="ps-header" rows="3" class="field-input" formControlName="headerLines" [attr.maxlength]="limits.headerLines" placeholder="Blank = inherit"></textarea>
+      <label class="field-label" for="ps-footer">Footer</label>
+      <textarea id="ps-footer" rows="2" class="field-input" formControlName="footerText" [attr.maxlength]="limits.footerText" placeholder="Blank = inherit"></textarea>
+      @if (form.controls.footerText.errors?.['server']) { <div class="inline-error">{{ form.controls.footerText.errors?.['server'] }}</div> }
+      <label class="field-label" for="ps-terms">Terms and conditions</label>
+      <textarea id="ps-terms" rows="3" class="field-input" formControlName="termsText" [attr.maxlength]="limits.termsText" placeholder="Blank = inherit"></textarea>
+      @if (form.controls.termsText.errors?.['maxlength']) { <div class="inline-error" data-testid="ps-terms-error">Terms can be at most {{ limits.termsText }} characters.</div> }
+      @if (form.controls.termsText.errors?.['server']) { <div class="inline-error">{{ form.controls.termsText.errors?.['server'] }}</div> }
+      <label class="field-label" for="ps-signature">Signature label</label>
+      <input id="ps-signature" type="text" class="field-input" formControlName="signatureLabel" [attr.maxlength]="limits.signatureLabel" placeholder="Blank = inherit" />
+    </div>
+
+    <div class="ps-card">
+      <h2>Bank details</h2>
+      <div class="grid-2">
+        <div><label class="field-label" for="ps-bank-acc-name">Account name</label><input id="ps-bank-acc-name" type="text" class="field-input" formControlName="bankAccountName" [attr.maxlength]="limits.bankAccountName" /></div>
+        <div><label class="field-label" for="ps-bank-name">Bank</label><input id="ps-bank-name" type="text" class="field-input" formControlName="bankName" [attr.maxlength]="limits.bankName" /></div>
+      </div>
+      <div class="grid-2">
+        <div><label class="field-label" for="ps-bank-acc-no">Account number</label><input id="ps-bank-acc-no" type="text" class="field-input" formControlName="bankAccountNumber" [attr.maxlength]="limits.bankAccountNumber" /></div>
+        <div><label class="field-label" for="ps-bank-ifsc">IFSC</label><input id="ps-bank-ifsc" type="text" class="field-input" formControlName="bankIfsc" [attr.maxlength]="limits.bankIfsc" /></div>
+      </div>
+      <div class="grid-2">
+        <div><label class="field-label" for="ps-bank-branch">Bank branch</label><input id="ps-bank-branch" type="text" class="field-input" formControlName="bankBranchName" [attr.maxlength]="limits.bankBranchName" /></div>
+        <div>
+          <label class="field-label" for="ps-upi">UPI account for the QR</label>
+          <select id="ps-upi" class="field-input" formControlName="upiFinancialAccountId" data-testid="ps-upi">
+            <option value="">{{ inheritLabel() }}</option>
+            @for (a of upiAccounts(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }
+          </select>
+          <div class="muted">Only bank accounts with a UPI VPA are listed.</div>
+          @if (form.controls.upiFinancialAccountId.errors?.['server']) { <div class="inline-error">{{ form.controls.upiFinancialAccountId.errors?.['server'] }}</div> }
+        </div>
+      </div>
+    </div>
+
+    <div class="ps-card">
+      <h2>What to show</h2>
+      <div class="toggles">
+        @for (t of generalToggles; track t.key) {
+          <label class="toggle">{{ t.label }}
+            <select class="field-input" [formControlName]="t.key" [attr.data-testid]="'ps-' + t.key">
+              @for (s of triStates; track s) { <option [value]="s">{{ triLabel(s) }}</option> }
+            </select>
+          </label>
+        }
+      </div>
+      <h2 style="margin-top: 16px">Columns</h2>
+      <div class="toggles">
+        @for (t of columnToggles; track t.key) {
+          <label class="toggle">{{ t.label }}
+            <select class="field-input" [formControlName]="t.key" [attr.data-testid]="'ps-' + t.key">
+              @for (s of triStates; track s) { <option [value]="s">{{ triLabel(s) }}</option> }
+            </select>
+          </label>
+        }
+        <label class="toggle">Delivery challan shows value
+          <select class="field-input" formControlName="challanShowValue" data-testid="ps-challanShowValue">
+            @for (s of triStates; track s) { <option [value]="s">{{ triLabel(s) }}</option> }
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div class="ps-card">
+      <h2>Per document type</h2>
+      <table class="ps-table" data-testid="ps-doc-types">
+        <thead><tr><th>Document</th><th>Default format</th><th>Copies</th><th>Copy labels</th></tr></thead>
+        <tbody formArrayName="documentTypes">
+          @for (g of docTypeGroups(); track $index; let i = $index) {
+            <tr [formGroupName]="i">
+              <td>{{ docTypeRows[i].label }}</td>
+              <td>
+                <select class="field-input" formControlName="defaultFormat" [attr.data-testid]="'ps-format-' + docTypeRows[i].type">
+                  <option value="">{{ inheritLabel() }}</option>
+                  @for (f of docTypeRows[i].formats; track f) { <option [value]="f">{{ f }}</option> }
+                </select>
+              </td>
+              <td>
+                <select class="field-input" formControlName="copies" [attr.data-testid]="'ps-copies-' + docTypeRows[i].type">
+                  <option value="">{{ inheritLabel() }}</option>
+                  @for (c of copyOptions; track c) { <option [value]="c">{{ c }}</option> }
+                </select>
+              </td>
+              <td>
+                <select class="field-input" formControlName="copyLabels" [attr.data-testid]="'ps-labels-' + docTypeRows[i].type">
+                  @for (s of triStates; track s) { <option [value]="s">{{ triLabel(s) }}</option> }
+                </select>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <div class="muted">Copy labels: Original for Recipient, Duplicate for Transporter, Triplicate for Supplier.</div>
+    </div>
+
+    <div class="actions">
+      <ui-button type="submit" variant="primary" [disabled]="saving() || !canSave()">{{ saving() ? 'Saving…' : 'Save' }}</ui-button>
+      @if (isBranch()) {
+        <ui-button variant="secondary" [disabled]="!canResetBranch()" (onClick)="resetBranch()">Reset branch to inherit</ui-button>
+      }
+    </div>
+  </form>
+
+  <div class="ps-card" style="margin-top: 16px" data-testid="ps-logo">
+    <h2>Logo</h2>
+    <div class="logo-box">
+      @if (logoUrl(); as url) { <img [src]="url" alt="Logo" data-testid="ps-logo-img" /> } @else { <span class="muted">{{ isBranch() ? 'No branch logo (the company logo is inherited).' : 'No logo.' }}</span> }
+      <label class="tab" style="cursor: pointer">
+        {{ hasLogo() ? 'Replace' : 'Upload' }}
+        <input type="file" accept="image/png,image/jpeg" hidden data-testid="ps-logo-file" (change)="onLogoPicked($event)" [disabled]="logoBusy() || !canSave()" />
+      </label>
+      @if (hasLogo()) { <ui-button variant="secondary" [disabled]="logoBusy()" (onClick)="removeLogo()">Remove</ui-button> }
+    </div>
+    <div class="muted">PNG or JPG, up to {{ maxLogoKb }} KB. Printed in grayscale on thermal paper.</div>
+    @if (logoError()) { <div class="inline-error" role="alert" data-testid="ps-logo-error">{{ logoError() }}</div> }
+  </div>
+
+  <div class="ps-card" data-testid="ps-effective">
+    <h2>Effective settings{{ isBranch() ? ' for this branch' : ' (company)' }}</h2>
+    @if (effective(); as e) {
+      <dl class="effective">
+        <dt>Header lines</dt><dd>{{ e.headerLines || '-' }}</dd>
+        <dt>Footer</dt><dd>{{ e.footerText || '-' }}</dd>
+        <dt>Terms</dt><dd>{{ e.termsText || '-' }}</dd>
+        <dt>Signature label</dt><dd>{{ e.signatureLabel || '-' }}</dd>
+        <dt>Bank</dt><dd>{{ [e.bankAccountName, e.bankName, e.bankAccountNumber, e.bankIfsc, e.bankBranchName].filter(x => !!x).join(', ') || '-' }}</dd>
+        <dt>UPI account</dt><dd>{{ accountLabel(e.upiFinancialAccountId) }}</dd>
+        <dt>Logo</dt><dd>{{ e.logoId ? 'Yes' : 'No' }}</dd>
+        <dt>Show logo / bank / UPI QR</dt><dd>{{ yesNo(e.showLogo) }} / {{ yesNo(e.showBankDetails) }} / {{ yesNo(e.showUpiQr) }}</dd>
+        <dt>Show signature / terms</dt><dd>{{ yesNo(e.showSignature) }} / {{ yesNo(e.showTerms) }}</dd>
+        <dt>Columns: HSN / discount / you saved</dt><dd>{{ yesNo(e.showHsn) }} / {{ yesNo(e.showDiscount) }} / {{ yesNo(e.showYouSaved) }}</dd>
+        <dt>Challan shows value</dt><dd>{{ yesNo(e.challanShowValue) }}</dd>
+        @for (d of e.documentTypes; track d.documentType) {
+          <dt>{{ d.documentType }}</dt><dd>{{ d.defaultFormat }}, {{ d.copies }} cop{{ d.copies === 1 ? 'y' : 'ies' }}, labels {{ d.copyLabelsEnabled ? 'on' : 'off' }}</dd>
+        }
+      </dl>
+      <div class="muted">Reflects the saved settings; save to update this panel.</div>
+    }
+  </div>
+}

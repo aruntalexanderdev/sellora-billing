@@ -80,7 +80,7 @@ public class CompanyQueryFilterTests
         string[] expected =
         [
             "Announcement", "AnnouncementTarget", "AuditEvent", "BatchLocationBalance", "Branch", "BusinessSettings", "CompanyGovernanceMember", "Consignment", "ConsignmentDisposition", "ConsignmentDispositionLine", "ConsignmentLine", "ConsignmentReceipt", "ConsignmentReceiptLine", "ConsignmentSendBack", "ConsignmentSendBackLine", "Customer", "DocumentSequence", "ExchangeRate", "Expense", "ExpenseCategory", "FinancialAccount",
-            "FinancialTransaction", "GovernanceMemberPermission", "IdempotencyKey", "Notification", "NotificationAudience", "NotificationRead", "NotificationReadState", "PaymentReferenceClaim", "Product", "ProductCategory", "ProductSubcategory", "ProductUnit", "PurchaseBatch", "PurchaseOrder", "PurchaseReturn", "PushSubscription",
+            "FinancialTransaction", "GovernanceMemberPermission", "IdempotencyKey", "Notification", "NotificationAudience", "NotificationRead", "NotificationReadState", "PaymentReferenceClaim", "PrintDocumentTypeSettings", "PrintLog", "PrintLogo", "PrintSettings", "Product", "ProductCategory", "ProductSubcategory", "ProductUnit", "PurchaseBatch", "PurchaseOrder", "PurchaseReturn", "PushSubscription",
             "Role", "SalesInvoice", "SalesReturn", "Shipment", "ShipmentVehicle", "StockAdjustment", "StockItem", "StockLocation", "StockMovement", "StockReservation", "StockTransfer", "StockTransferLine", "StockTransferLineBatch", "StockTransferReceipt", "StockTransferReceiptLine", "Supplier", "Tax", "TaxAssignment", "TaxComponent", "TaxProfile", "TaxProfileVersion", "TaxProfileVersionComponent", "UpiPaymentAttempt", "UserBranchAssignment", "UserRoleAssignment", "Vehicle", "Warehouse",
         ];
         Assert.Equal(expected, owned);
@@ -103,6 +103,8 @@ public class CompanyQueryFilterTests
         string[] roleScope = ["Role", "UserRoleAssignment"];
         // Notifications: AnnouncementTarget.BranchId is an audience target (null for role targets, CK_AnnouncementTargets_Kind). Notification.BranchId is a label / deep-link branch, NOT a document tag; visibility uses the audience predicate (no Branch filter).
         string[] notificationLabel = ["Notification", "AnnouncementTarget"];
+        // Print documents: PrintSettings.BranchId NULL = the company row; PrintLog.BranchId is a label of where it was printed. Neither is a document tag.
+        string[] printScope = ["PrintSettings", "PrintLog"];
 
         var required_ = new List<string>();
         var optional_ = new List<string>();
@@ -116,7 +118,7 @@ public class CompanyQueryFilterTests
         // Phase 5: UserBranchAssignment.BranchId is mandatory (an allocation, not a document tag); it is NOT branch-filtered (the middleware reads it).
         string[] allocations = ["UserBranchAssignment"];
         Assert.Equal(required.Concat(allocations).Order(), required_.Order());
-        Assert.Equal(optional.Concat(counterScope).Concat(locations).Concat(roleScope).Concat(notificationLabel).Order(), optional_.Order());
+        Assert.Equal(optional.Concat(counterScope).Concat(locations).Concat(roleScope).Concat(notificationLabel).Concat(printScope).Order(), optional_.Order());
         Assert.Null(db.Model.FindEntityType(typeof(Branch))!.FindProperty("BranchId"));
     }
 

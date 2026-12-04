@@ -20,6 +20,8 @@ public class IgnoreQueryFiltersBypassTests
         "VehicleTripsController.cs",
         // FI-D58: a send-back joins the outbound and return shipments of two branches; the warehouse / branch location visibility is the scope.
         "SendBacksController.cs",
+        // Print P3 (PD-D43): a consignment / send-back challan reads the shipment header(s) outside the Branch filter like the consignment and send-back reads do; PrintService gates it through IPrintAccessCheck first (Company stays on).
+        "ConsignmentPrintBuilder.cs", "SendBackPrintBuilder.cs", "ShipmentPrintBuilder.cs",
         // FI-D59: the payment balance check reads the account a reversal goes back through, which may since be outside the branch filter.
         "FinancialAccountRules.cs",
         // UPI QR payments: an attempt's account name is a label only; the account may since be outside the reader's branch scope (the sale itself is read through the branch filter).

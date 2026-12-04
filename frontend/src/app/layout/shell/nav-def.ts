@@ -42,6 +42,7 @@ export const NAV_DEF: NavGroupDef[] = [
       { label: 'States', routerLink: '/administration/states', permission: 'Masters.View' },
       { label: 'Exchange Rates', routerLink: '/administration/exchange-rates', permission: 'Masters.View' },
       { label: 'Business Settings', routerLink: '/administration/settings', permission: 'Masters.View' },
+      { label: 'Print settings', routerLink: '/administration/print-settings', permission: 'PrintSettings.Manage' },
     ],
   },
   {

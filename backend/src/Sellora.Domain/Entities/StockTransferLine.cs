@@ -17,6 +17,12 @@ public class StockTransferLine : ICompanyOwned
 
     public Guid ProductId { get; set; }
 
+    /// <summary>Print snapshot (PD-D27): product display name at request time. Null on rows older than the snapshot until the post-deploy backfill; the print builder falls back to the live master.</summary>
+    public string? ProductName { get; set; }
+
+    /// <summary>Print snapshot (PD-D27, CGST Rule 55): HSN at request time (product, else its subcategory). Null when the product has no HSN.</summary>
+    public string? HsnCode { get; set; }
+
     // Request snapshot.
     public Guid ProductUnitId { get; set; }
     public Guid UnitId { get; set; }

@@ -10,6 +10,9 @@
       <h1>{{ c.consignmentNo }}</h1>
       <p>{{ place(c.source) }} → {{ place(c.destination) }}</p>
     </div>
+    @if (c.status !== 'Cancelled') {
+      <div class="header-actions"><ui-button variant="secondary" (onClick)="printOpen.set(true)" data-testid="print-btn">Print</ui-button></div>
+    }
   </div>
   <div class="status-row">
     <ui-badge [text]="c.status" [tone]="tone(c.status)" data-testid="consignment-status" />
@@ -112,6 +115,12 @@
       <span class="muted">Damaged or rejected goods ride back to the warehouse with the van.</span>
     </div>
   }
+  @if (printOpen() && c.status !== 'Cancelled') {
+    <app-print-dialog docType="consignment" [documentId]="c.id" (closed)="printOpen.set(false)" />
+  }
+  @if (printSendBackId(); as sid) {
+    <app-print-dialog docType="send-back" [documentId]="sid" (closed)="printSendBackId.set(null)" />
+  }
   @if (sendBackOpen() && consignment(); as c2) {
     <app-send-back-dialog [consignment]="c2" [receipts]="receipts()" (done)="onSentBack($event)" (cancelled)="sendBackOpen.set(false)" />
   }
@@ -130,6 +139,7 @@
           @if (sb.status === 'Planned' && sb.direction === 'sending') {
             <ui-button [attr.data-testid]="'cancel-send-back-' + sb.sequence" (onClick)="cancelSendBack(sb)">Take off the van</ui-button>
           }
+          <ui-button [attr.data-testid]="'print-send-back-' + sb.sequence" (onClick)="printSendBackId.set(sb.id)">Print</ui-button>
         </div>
       }
     </div>

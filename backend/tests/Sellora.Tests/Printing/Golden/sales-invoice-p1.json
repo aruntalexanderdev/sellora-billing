@@ -1,0 +1,107 @@
+{
+  "documentType": "sales-invoice",
+  "format": "A4",
+  "title": "Tax Invoice",
+  "copyLabels": [
+    "Original for Recipient"
+  ],
+  "copyNo": 1,
+  "isReprint": false,
+  "isCancelled": false,
+  "seller": {
+    "name": "Sellora Mart",
+    "addressLines": [
+      "1 Main St",
+      "Kochi, Karnataka"
+    ],
+    "gstin": "32AAACS1234A1Z9",
+    "phone": null,
+    "email": null,
+    "registrationType": "Regular",
+    "logoId": null
+  },
+  "party": {
+    "label": "Customer",
+    "name": "Kerala Stores",
+    "addressLines": [
+      "12 MG Road"
+    ],
+    "gstin": "32ABCDE1234F1Z5",
+    "placeOfSupply": "Karnataka"
+  },
+  "meta": {
+    "number": "INV-0001",
+    "date": "2026-09-18",
+    "branchName": "Main",
+    "references": [],
+    "fromLocation": null,
+    "toLocation": null,
+    "vehicle": null,
+    "createdBy": "Ravi Krishnan",
+    "details": []
+  },
+  "lines": [
+    {
+      "sn": 1,
+      "name": "Ponni Rice",
+      "hsn": null,
+      "enteredQty": 2,
+      "unitCode": "bag",
+      "rate": 650,
+      "listRate": 650,
+      "discount": 0,
+      "taxableValue": 1300,
+      "taxRate": 5.0,
+      "taxAmount": 65.0,
+      "lineTotal": 1365.0,
+      "group": null
+    }
+  ],
+  "taxSummary": [
+    {
+      "componentCode": "CGST",
+      "rate": 2.5,
+      "taxable": 1300,
+      "tax": 32.5
+    },
+    {
+      "componentCode": "SGST",
+      "rate": 2.5,
+      "taxable": 1300,
+      "tax": 32.5
+    }
+  ],
+  "totals": {
+    "taxable": 1300,
+    "tax": 65.0,
+    "billDiscount": 0,
+    "charges": 0,
+    "roundOff": null,
+    "net": 1365.0,
+    "paid": 0,
+    "due": 1365.0,
+    "youSaved": null,
+    "returned": 0
+  },
+  "currency": {
+    "code": "INR",
+    "symbol": "\u20B9",
+    "rate": 1,
+    "decimals": 2,
+    "baseCode": "INR"
+  },
+  "amountInWords": "Rupees One Thousand Three Hundred Sixty-Five Only",
+  "upi": null,
+  "bank": null,
+  "footer": null,
+  "terms": null,
+  "signatureLabel": null,
+  "columns": {
+    "hsn": true,
+    "mrp": false,
+    "discount": true,
+    "youSaved": false,
+    "value": true
+  },
+  "layout": "Invoice"
+}

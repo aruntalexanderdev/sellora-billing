@@ -202,3 +202,21 @@ describe('SettingsPage notification retention (NT-D31/NT-D49)', () => {
     expect(fixture.componentInstance.form.controls.notificationRetentionDays.disabled).toBe(true);
   });
 });
+
+describe('SettingsPage GST registration type (PD-D24, AC18)', () => {
+  it('loads Regular by default, offers Regular/Composition and posts the choice', () => {
+    const { fixture, el, update } = render(settings());
+    const select = el.querySelector('[data-testid="gst-registration-type"]') as HTMLSelectElement;
+    expect(select.value).toBe('Regular');
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(['Regular', 'Composition']);
+    fixture.componentInstance.form.controls.gstRegistrationType.setValue('Composition');
+    fixture.componentInstance.submit();
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ gstRegistrationType: 'Composition' }));
+  });
+
+  it('shows the stored Composition value and has no print settings fields (AC18)', () => {
+    const { el } = render(settings({ gstRegistrationType: 'Composition' }));
+    expect((el.querySelector('[data-testid="gst-registration-type"]') as HTMLSelectElement).value).toBe('Composition');
+    expect(el.textContent).not.toMatch(/footer|terms|signature|logo/i);
+  });
+});

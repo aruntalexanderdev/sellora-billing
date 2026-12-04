@@ -16,6 +16,7 @@ import { Component, input, output, signal } from '@angular/core';
 import { UpiQrDialog } from '../upi-qr-dialog/upi-qr-dialog';
 import type { SalesInvoiceDetail } from '../sales.models';
 import { ToastService } from '../../../shared/ui/toast/toast.service';
+import { PrintLauncher } from '../../print/print-launcher';
 import type { SaleCatalogProduct, SaleCatalogUnit } from '../sales.models';
 import { PREVIEW_DEBOUNCE_MS, TaxPreviewService } from '../../../shared/tax/tax-preview.service';
 import type { TaxDocumentPreview, TaxDocumentPreviewRequest, TaxPreviewLine, TaxRowView } from '../../../shared/tax/tax-preview.models';
@@ -88,7 +89,7 @@ afterEach(() => vi.useRealTimers());
 function setup(opts: {
   permissions?: string[]; lookup?: (code: string) => unknown; create?: () => unknown;
   locations?: StockLocation[]; accounts?: AccountOption[]; confirm?: boolean; query?: Record<string, string>;
-  preview?: (r: TaxDocumentPreviewRequest) => unknown; rate?: number;
+  preview?: (r: TaxDocumentPreviewRequest) => unknown; rate?: number; printOpen?: () => boolean;
 } = {}) {
   const permissions = opts.permissions ?? [];
   const toast = { show: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
@@ -96,6 +97,10 @@ function setup(opts: {
   const create = vi.fn<(...args: unknown[]) => unknown>(opts.create ?? (() => of({ id: 'inv-1', invoiceNo: 'INV-1' })));
   const catalog = vi.fn((..._args: unknown[]) => of([PEN, RICE]));
   const ask = vi.fn(() => Promise.resolve(opts.confirm ?? true));
+  const printOpen = vi.fn(opts.printOpen ?? (() => true));
+  const reservedTab = { closed: false } as unknown as Window;
+  const printReserve = vi.fn(() => reservedTab);
+  const printRelease = vi.fn();
   const preview = vi.fn<(r: TaxDocumentPreviewRequest) => unknown>(opts.preview ?? ((r) => of(previewFor(r, { rate: opts.rate }))));
   TestBed.configureTestingModule({
     imports: [Pos],
@@ -110,6 +115,7 @@ function setup(opts: {
       { provide: CashBankService, useValue: { options: () => of(opts.accounts ?? []) } },
       { provide: AuthService, useValue: { hasPermission: (c: string) => permissions.includes(c) } },
       { provide: ToastService, useValue: toast },
+      { provide: PrintLauncher, useValue: { open: printOpen, reserve: printReserve, release: printRelease } },
       { provide: TaxPreviewService, useValue: { preview } },
     ],
   });
@@ -129,7 +135,7 @@ function setup(opts: {
     vi.advanceTimersByTime(PREVIEW_DEBOUNCE_MS);
     fixture.detectChanges();
   };
-  return { fixture, component, el, toast, lookupBarcode, create, scan, catalog, ask, preview, settle, navigate };
+  return { fixture, component, el, toast, lookupBarcode, create, scan, catalog, ask, preview, settle, navigate, printOpen, printReserve, printRelease, reservedTab };
 }
 
 const sentLine = (create: { mock: { calls: unknown[][] } }) =>
@@ -712,6 +718,43 @@ describe('POS save errors (TP-4)', () => {
     component.submit();
     expect(navigate).toHaveBeenCalledWith(['/sales', 'inv-1'], { state: { warnings: ['Item 1: Add an HSN code.'] } });
   });
+
+  it('opens the print route (branch default format, autoprint) in a new tab after a successful save (AC19)', () => {
+    const { component, printOpen, printReserve, reservedTab, navigate } = setup();
+    component.addToCart(PEN);
+    settle();
+    component.submit();
+    // The tab is reserved inside the click (popup blockers allow it) and then pointed at the bill (review Major 2).
+    expect(printReserve).toHaveBeenCalledTimes(1);
+    expect(printOpen).toHaveBeenCalledWith('sales-invoice', 'inv-1', { autoprint: true }, reservedTab);
+    expect(navigate).toHaveBeenCalledWith(['/sales', 'inv-1'], undefined);
+  });
+
+  it('a blocked print window only warns and flags the sale detail; the saved sale is untouched (AC19)', () => {
+    const { component, toast, navigate } = setup({ printOpen: () => false });
+    component.addToCart(PEN);
+    settle();
+    component.submit();
+    expect(toast.warning).toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith(['/sales', 'inv-1'], { state: { printBlocked: true } });
+    expect(component.serverError()).toBeNull();
+  });
+
+  it('closes the reserved print tab when the save fails (review Major 2)', () => {
+    const { component, printRelease, reservedTab } = setup({ create: () => throwError(() => new HttpErrorResponse({ status: 500 })) });
+    component.addToCart(PEN);
+    settle();
+    component.submit();
+    expect(printRelease).toHaveBeenCalledWith(reservedTab);
+  });
+
+  it('a print launcher that throws never breaks the saved sale (AC19)', () => {
+    const { component, navigate } = setup({ printOpen: () => { throw new Error('boom'); } });
+    component.addToCart(PEN);
+    settle();
+    component.submit();
+    expect(navigate).toHaveBeenCalledWith(['/sales', 'inv-1'], { state: { printBlocked: true } });
+  });
 });
 
 describe('POS UPI flow (UPI-D4, D14, D16, D25)', () => {
@@ -787,26 +830,29 @@ describe('POS UPI flow (UPI-D4, D14, D16, D25)', () => {
     return { ...t, stub };
   };
 
-  it('a confirmed payment opens the sale and prints (UPI-D25)', () => {
-    const { component, stub, navigate, toast } = openQr();
+  it('a confirmed payment opens the sale and opens the print route (UPI-D25)', () => {
+    const { component, stub, navigate, toast, printOpen } = openQr();
     stub.confirmed.emit({ id: 'inv-1', invoiceNo: 'INV-1', dueAmount: 0 } as SalesInvoiceDetail);
     expect(component.qrSale()).toBeNull();
-    expect(navigate).toHaveBeenCalledWith(['/sales', 'inv-1'], { state: { print: true } });
+    expect(printOpen).toHaveBeenCalledWith('sales-invoice', 'inv-1', { autoprint: true }, null);
+    expect(navigate).toHaveBeenCalledWith(['/sales', 'inv-1'], undefined);
     expect(toast.show).toHaveBeenLastCalledWith('INV-1 paid by UPI · stock updated.');
   });
 
   it('closing the dialog without a payment keeps the sale due and does not print', () => {
-    const { component, stub, navigate, toast } = openQr();
+    const { component, stub, navigate, toast, printOpen } = openQr();
     stub.closed.emit(false);
+    expect(printOpen).not.toHaveBeenCalled();
     expect(component.qrSale()).toBeNull();
     expect(toast.show).toHaveBeenLastCalledWith('INV-1 saved as due. Receive the UPI payment from the sale when the customer pays.');
     expect(navigate).toHaveBeenCalledWith(['/sales', 'inv-1'], undefined);
   });
 
   it('a stale close (another cashier confirmed) follows the confirmed path, not the due message', () => {
-    const { stub, navigate, toast } = openQr();
+    const { stub, navigate, toast, printOpen } = openQr();
     stub.closed.emit(true);
-    expect(navigate).toHaveBeenCalledWith(['/sales', 'inv-1'], { state: { print: true } });
+    expect(printOpen).toHaveBeenCalledWith('sales-invoice', 'inv-1', { autoprint: true }, null);
+    expect(navigate).toHaveBeenCalledWith(['/sales', 'inv-1'], undefined);
     expect(toast.show).toHaveBeenLastCalledWith('INV-1 was already paid by UPI (confirmed on another device).');
     expect(toast.show).not.toHaveBeenCalledWith(expect.stringContaining('saved as due'));
   });

@@ -1,0 +1,68 @@
+{
+  "dateFrom": "2026-09-01",
+  "dateTo": "2026-09-30",
+  "branchId": "000000b0-0000-4000-8000-000000000001",
+  "currencyCode": "INR",
+  "rows": [
+    {
+      "section": "Output",
+      "category": "Exempt",
+      "regionStateId": "00000080-0000-4000-8000-000000000003",
+      "regionName": "Abu Dhabi",
+      "ratePercent": 5,
+      "taxableValue": 200,
+      "vatAmount": 10,
+      "documentCount": 1
+    },
+    {
+      "section": "Input",
+      "category": "StandardRated",
+      "regionStateId": "00000080-0000-4000-8000-000000000003",
+      "regionName": "Abu Dhabi",
+      "ratePercent": 18,
+      "taxableValue": 600,
+      "vatAmount": 108,
+      "documentCount": 1
+    }
+  ],
+  "sections": [
+    {
+      "section": "Output",
+      "taxableValue": 200,
+      "vatAmount": 10,
+      "documentCount": 1
+    },
+    {
+      "section": "OutputReturn",
+      "taxableValue": 0,
+      "vatAmount": 0,
+      "documentCount": 0
+    },
+    {
+      "section": "Input",
+      "taxableValue": 600,
+      "vatAmount": 108,
+      "documentCount": 1
+    },
+    {
+      "section": "InputReturn",
+      "taxableValue": 0,
+      "vatAmount": 0,
+      "documentCount": 0
+    }
+  ],
+  "outputVat": {
+    "taxableValue": 200,
+    "vatAmount": 10
+  },
+  "inputVat": {
+    "taxableValue": 600,
+    "vatAmount": 108
+  },
+  "limitations": [
+    {
+      "code": "NoPartyTaxRegistration",
+      "message": "Customers and suppliers carry no tax registration number yet, so supplies cannot be split into B2B and B2C."
+    }
+  ]
+}

@@ -16,6 +16,9 @@ using Sellora.Infrastructure.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// PD-D2/PD-D18: QuestPDF Community licence, environment fonts off, bundled Noto fonts registered once.
+Sellora.Infrastructure.Services.Printing.Pdf.PdfFonts.EnsureConfigured();
+
 const string FrontendCorsPolicy = "Frontend";
 
 // Add services to the container.
@@ -114,7 +117,7 @@ builder.Services.AddCors(options =>
 
         policy.WithOrigins(corsOrigins)
               .WithHeaders("Authorization", "Content-Type", "Idempotency-Key", "X-Branch-Id", "X-Correlation-Id", "X-Requested-With", "X-SignalR-User-Agent")
-              .WithExposedHeaders("X-Correlation-Id")
+              .WithExposedHeaders("X-Correlation-Id", "Content-Disposition")
               .AllowAnyMethod()
               .SetPreflightMaxAge(TimeSpan.FromMinutes(10));
     });
@@ -138,11 +141,14 @@ builder.Services.AddSingleton<Sellora.Domain.Abstractions.IPushSender>(sp => new
 builder.Services.AddHostedService<NotificationMaintenanceService>();
 
 builder.Services.AddScoped<IBranchService, BranchService>();
+builder.Services.AddScoped<Sellora.Domain.Printing.IPrintAccessCheck, Sellora.Api.Controllers.PrintAccessCheck>();
 builder.Services.AddScoped<IStockLocationUsage, StockLocationUsageService>();
 builder.Services.AddScoped<IWarehouseService, WarehouseService>();
 builder.Services.AddScoped<IVehicleService, VehicleService>();
 
 var app = builder.Build();
+if (!Sellora.Infrastructure.Services.Printing.Pdf.PdfFonts.FontsRegistered)
+    app.Logger.LogWarning("PDF fonts (Noto Sans / Noto Sans Malayalam) are not all embedded; PDFs fall back to the default font and Malayalam text will not render.");
 
 if (corsOrigins.Length == 0)
 {

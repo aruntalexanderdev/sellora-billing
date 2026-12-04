@@ -25,6 +25,9 @@ public class StockAdjustment : ICompanyOwned
     public Guid ProductId { get; set; }
     public Product Product { get; set; } = null!;
 
+    /// <summary>Print snapshot (PD-D27): product display name at posting time. Null on older rows until the post-deploy backfill.</summary>
+    public string? ProductName { get; set; }
+
     public AdjustmentType Type { get; set; }
     public AdjustmentDirection Direction { get; set; }
 

@@ -106,6 +106,12 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
             BranchId = branch.Id,
             StockLocationId = locationId,
             SupplierId = supplier.Id,
+            SupplierName = supplier.Name, // PD-D27: frozen supplier display data (GSTIN as stored, PD-D40)
+            SupplierGstin = supplier.Gstin,
+            SupplierCity = supplier.City,
+            SupplierStateName = supplier.StateId is not { } supplierStateId
+                ? null
+                : await db.States.AsNoTracking().Where(st => st.Id == supplierStateId).Select(st => st.Name).FirstOrDefaultAsync(ct),
             CurrencyId = supplier.CurrencyId,
             ExchangeRateToBase = rateToBase,
             PurchaseDate = input.PurchaseDate,
@@ -948,6 +954,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
             Id = lineId,
             PurchaseOrderId = purchase.Id,
             ProductId = prepared.Product.Id,
+            ProductName = prepared.Product.Name, // PD-D27: frozen display name
             ProductUnitId = prepared.Unit.Id,
             UnitId = prepared.Unit.UnitId,
             UnitCode = prepared.Unit.Unit.ShortCode,

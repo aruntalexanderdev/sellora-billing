@@ -1,0 +1,61 @@
+{
+  "dateFrom": null,
+  "dateTo": null,
+  "receivedFromCustomers": 1550,
+  "paidToSuppliers": 1450,
+  "expenses": 1299,
+  "customerRefunds": 100,
+  "supplierRefunds": 50,
+  "refunds": 50,
+  "reversalsIn": 0,
+  "reversalsOut": 500,
+  "transfersIn": 2000,
+  "transfersOut": 0,
+  "moneyIn": 1600,
+  "moneyOut": 3349,
+  "net": -1749,
+  "months": [
+    {
+      "period": "2026-08",
+      "moneyIn": 0,
+      "moneyOut": 400,
+      "net": -400,
+      "received": 0,
+      "paidToSuppliers": 400,
+      "expenses": 0,
+      "refunds": 0
+    },
+    {
+      "period": "2026-09",
+      "moneyIn": 1600,
+      "moneyOut": 1950,
+      "net": -350,
+      "received": 1550,
+      "paidToSuppliers": 1050,
+      "expenses": 300,
+      "refunds": 50
+    },
+    {
+      "period": "2026-10",
+      "moneyIn": 0,
+      "moneyOut": 999,
+      "net": -999,
+      "received": 0,
+      "paidToSuppliers": 0,
+      "expenses": 999,
+      "refunds": 0
+    }
+  ],
+  "baseCurrency": {
+    "code": "INR",
+    "symbol": "\u20B9",
+    "decimalPrecision": 2
+  },
+  "fundingBySource": [
+    {
+      "source": "OwnerCapital",
+      "amount": 5000
+    }
+  ],
+  "fundingTotal": 5000
+}

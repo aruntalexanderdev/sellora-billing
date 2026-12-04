@@ -1,0 +1,84 @@
+{
+  "dateFrom": "2026-09-01",
+  "dateTo": "2026-09-30",
+  "branchId": null,
+  "direction": "Sales",
+  "currencyCode": "INR",
+  "rows": [
+    {
+      "hsnCode": "1006",
+      "unitId": "00000060-0000-4000-8000-000000000001",
+      "unitCode": "kg",
+      "uqc": "KGS",
+      "decimalPlaces": 3,
+      "ratePercent": 5.0,
+      "baseQty": 16.25,
+      "taxableValue": 1550,
+      "cgst": 38.75,
+      "sgstUtgst": 38.75,
+      "igst": 0,
+      "cess": 0,
+      "legacyTax": 0,
+      "totalValue": 1627.5
+    },
+    {
+      "hsnCode": "9608",
+      "unitId": "00000060-0000-4000-8000-000000000003",
+      "unitCode": "pc",
+      "uqc": "pc",
+      "decimalPlaces": 0,
+      "ratePercent": 5,
+      "baseQty": 1,
+      "taxableValue": 50,
+      "cgst": 0,
+      "sgstUtgst": 0,
+      "igst": 0,
+      "cess": 0,
+      "legacyTax": 2.5,
+      "totalValue": 52.5
+    },
+    {
+      "hsnCode": "9608",
+      "unitId": "00000060-0000-4000-8000-000000000003",
+      "unitCode": "pc",
+      "uqc": "pc",
+      "decimalPlaces": 0,
+      "ratePercent": 18,
+      "baseQty": 20,
+      "taxableValue": 500,
+      "cgst": 0,
+      "sgstUtgst": 0,
+      "igst": 90,
+      "cess": 0,
+      "legacyTax": 0,
+      "totalValue": 590
+    },
+    {
+      "hsnCode": null,
+      "unitId": "00000060-0000-4000-8000-000000000003",
+      "unitCode": "pc",
+      "uqc": "pc",
+      "decimalPlaces": 0,
+      "ratePercent": 0,
+      "baseQty": 2,
+      "taxableValue": 100,
+      "cgst": 0,
+      "sgstUtgst": 0,
+      "igst": 0,
+      "cess": 0,
+      "legacyTax": 0,
+      "totalValue": 100
+    }
+  ],
+  "totals": {
+    "taxableValue": 2200,
+    "totalTax": 170.0,
+    "totalValue": 2370.0
+  },
+  "limitations": [
+    {
+      "code": "HsnNotRecorded",
+      "message": "Some lines predate HSN snapshots (or the product had none) and are listed under \u0022HSN not recorded\u0022."
+    }
+  ]
+}

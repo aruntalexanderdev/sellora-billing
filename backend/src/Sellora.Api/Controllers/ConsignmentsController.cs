@@ -23,7 +23,7 @@ namespace Sellora.Api.Controllers;
 [Route("api/v1/consignments")]
 public class ConsignmentsController(SelloraDbContext db, IEffectivePermissionService effectivePermissions, IConsignmentReceivingService receiving) : ControllerBase
 {
-    private static readonly string[] IncomingCodes = ["Shipments.View", "StockTransfers.Receive", "StockTransfers.View"];
+    private static readonly string[] IncomingCodes = ConsignmentAccess.IncomingCodes;
 
     [HttpGet]
     [CompanyScopeRead(Permission = "Shipments.View")]
@@ -369,19 +369,32 @@ public class ConsignmentsController(SelloraDbContext db, IEffectivePermissionSer
     private async Task<string?> UserNameAsync(Guid? userId, CancellationToken ct) => userId is not { } uid ? null
         : await db.Users.AsNoTracking().Where(u => u.Id == uid).Select(u => (u.FirstName + " " + u.LastName).Trim()).SingleOrDefaultAsync(ct);
 
-    private async Task<bool> CanReadAsync(Guid consignmentId, CancellationToken ct)
+    private Task<bool> CanReadAsync(Guid consignmentId, CancellationToken ct) => ConsignmentAccess.CanReadAsync(db, effectivePermissions, consignmentId, ct);
+
+    private Task<string?> DirectionAsync(Consignment c, Shipment s, CancellationToken ct) => ConsignmentAccess.DirectionAsync(db, effectivePermissions, c, s, ct);
+}
+
+/// <summary>
+/// FI-D32 consignment visibility, shared by the consignment reads and the print access check (PD-D43): a consignment is readable outgoing (Shipments.View, the shipment inside
+/// the Branch filter and its source visible) or incoming (its destination visible); a cancelled consignment or one of a cancelled shipment is not readable.
+/// </summary>
+internal static class ConsignmentAccess
+{
+    public static readonly string[] IncomingCodes = ["Shipments.View", "StockTransfers.Receive", "StockTransfers.View"];
+
+    public static async Task<bool> CanReadAsync(SelloraDbContext db, IEffectivePermissionService effectivePermissions, Guid consignmentId, CancellationToken ct)
     {
         var raw = await (from c in db.Consignments.AsNoTracking()
                          join s in db.Shipments.AsNoTracking().IgnoreQueryFilters([BranchQueryFilter.Name]) on c.ShipmentId equals s.Id
                          where c.Id == consignmentId && c.Status != ConsignmentStatus.Cancelled && s.Status != ShipmentStatus.Cancelled
                          select new { c, s }).SingleOrDefaultAsync(ct);
-        return raw is not null && await DirectionAsync(raw.c, raw.s, ct) is not null;
+        return raw is not null && await DirectionAsync(db, effectivePermissions, raw.c, raw.s, ct) is not null;
     }
 
     // Outgoing first (the richer view): needs Shipments.View, the shipment inside the Branch filter and its source visible; else incoming (destination visible).
-    private async Task<string?> DirectionAsync(Consignment c, Shipment s, CancellationToken ct)
+    public static async Task<string?> DirectionAsync(SelloraDbContext db, IEffectivePermissionService effectivePermissions, Consignment c, Shipment s, CancellationToken ct)
     {
-        if (await PickCodeAsync(["Shipments.View"], ct) is { } outCode)
+        if (await PickCodeAsync(effectivePermissions, ["Shipments.View"], ct) is { } outCode)
         {
             var visible = await db.Shipments.AsNoTracking().AnyAsync(x => x.Id == s.Id, ct)
                 && (await StockVisibility.LoadAsync(db, effectivePermissions, outCode, ct)).IsShipmentSourceVisible(s.SourceLocationId);
@@ -395,7 +408,7 @@ public class ConsignmentsController(SelloraDbContext db, IEffectivePermissionSer
     }
 
     // The first of the codes the caller holds at some branch (company-level or branch role), else null.
-    private async Task<string?> PickCodeAsync(IEnumerable<string> codes, CancellationToken ct)
+    private static async Task<string?> PickCodeAsync(IEffectivePermissionService effectivePermissions, IEnumerable<string> codes, CancellationToken ct)
     {
         var set = await effectivePermissions.GetCurrentAsync(ct);
         foreach (var code in codes)

@@ -3,7 +3,7 @@
     <h1>Expense report</h1>
     <p>Operating costs by category, date and payment method. Totals are in the base currency and never include cancelled expenses.</p>
   </div>
-  <button type="button" class="report-print-btn" (click)="print()">Print</button>
+  <app-report-print-actions reportKey="expenses" permission="Reports.Accounts" [query]="printQuery()" />
 </div>
 
 <ui-company-view-toggle permission="Reports.Accounts" (changed)="onCompanyViewChange()" />

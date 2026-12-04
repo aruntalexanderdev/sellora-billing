@@ -1,0 +1,28 @@
+{
+  "dateFrom": "2026-09-05",
+  "dateTo": "2026-09-09",
+  "items": [
+    {
+      "paymentMethod": "Cash",
+      "transactions": 3,
+      "received": 50,
+      "paid": 400,
+      "net": -350
+    },
+    {
+      "paymentMethod": "Upi",
+      "transactions": 2,
+      "received": 500,
+      "paid": 500,
+      "net": 0
+    }
+  ],
+  "totalReceived": 550,
+  "totalPaid": 900,
+  "totalNet": -350,
+  "baseCurrency": {
+    "code": "INR",
+    "symbol": "\u20B9",
+    "decimalPrecision": 2
+  }
+}

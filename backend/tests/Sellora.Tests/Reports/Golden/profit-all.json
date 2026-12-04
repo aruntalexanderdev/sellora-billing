@@ -1,0 +1,10 @@
+{
+  "dateFrom": "2026-09-01",
+  "dateTo": "2026-09-30",
+  "invoiceCount": 4,
+  "salesRevenue": 4060,
+  "costOfGoodsSold": 2430,
+  "grossProfit": 1630,
+  "grossMarginPercent": 40.15,
+  "branchId": null
+}

@@ -3,7 +3,7 @@
     <h1>Purchase report</h1>
     <p>Every purchase order with its financial breakdown and payment status.</p>
   </div>
-  <button type="button" class="report-print-btn" (click)="print()">Print</button>
+  <app-report-print-actions reportKey="purchases" permission="Reports.Purchase" [query]="printQuery()" />
 </div>
 
 <ui-company-view-toggle permission="Reports.Purchase" (changed)="onCompanyViewChange()" />

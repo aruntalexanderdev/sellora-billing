@@ -51,6 +51,7 @@
         </tbody>
       </table>
       @if (sb.notes) {<p class="sub">{{ sb.notes }}</p>}
+      <div class="actions"><ui-button data-testid="print-btn" (onClick)="printId.set(sb.id)">Print</ui-button></div>
       @if (canCount(sb)) {
         @if (counting()?.id === sb.id) {
           @if (counting()!.server; as e) {<div class="server-error" role="alert">{{ e }}</div>}
@@ -64,4 +65,7 @@
       }
     </section>
   }
+}
+@if (printId(); as pid) {
+  <app-print-dialog docType="send-back" [documentId]="pid" (closed)="printId.set(null)" />
 }

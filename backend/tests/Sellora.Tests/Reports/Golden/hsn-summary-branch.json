@@ -1,0 +1,31 @@
+{
+  "dateFrom": "2026-09-01",
+  "dateTo": "2026-09-30",
+  "branchId": "000000b0-0000-4000-8000-000000000001",
+  "direction": "Sales",
+  "currencyCode": "INR",
+  "rows": [
+    {
+      "hsnCode": "1006",
+      "unitId": "00000060-0000-4000-8000-000000000001",
+      "unitCode": "kg",
+      "uqc": "KGS",
+      "decimalPlaces": 3,
+      "ratePercent": 5.0,
+      "baseQty": 2,
+      "taxableValue": 200,
+      "cgst": 5,
+      "sgstUtgst": 5,
+      "igst": 0,
+      "cess": 0,
+      "legacyTax": 0,
+      "totalValue": 210
+    }
+  ],
+  "totals": {
+    "taxableValue": 200,
+    "totalTax": 10,
+    "totalValue": 210
+  },
+  "limitations": []
+}

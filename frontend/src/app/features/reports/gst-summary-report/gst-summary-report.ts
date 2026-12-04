@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ReportPrintActions } from '../../print/report-print-actions';
 import { injectBranchColumnVisible } from '../../../shared/scope/list-scope';
 import { downloadCsv, type CsvCell } from '../../../shared/export/csv';
 import type { GstGstinBlock, GstReportSection, GstSummary, GstSummaryRow, TaxReportAmounts } from '../reports.models';
@@ -36,17 +37,17 @@ const ZERO: TaxReportAmounts = { taxableValue: 0, cgst: 0, sgstUtgst: 0, igst: 0
 @Component({
   selector: 'app-gst-summary-report',
   standalone: true,
-  imports: [TaxReportFilters, TaxReportLimitations],
+  imports: [ReportPrintActions, TaxReportFilters, TaxReportLimitations],
   styleUrl: '../tax-report-common/tax-report.scss',
   template: `
-    <div class="page-head no-print">
+    <div class="page-head">
       <div>
         <h1>GST summary</h1>
         <p>Outward and inward supplies by seller GSTIN, place of supply and rate, net of returns. Amounts in {{ report()?.currencyCode ?? 'the base currency' }}.</p>
       </div>
       <div class="tr-actions">
         <button type="button" class="report-print-btn" data-testid="export-csv" [disabled]="!report()" (click)="exportCsv()">Export CSV</button>
-        <button type="button" class="report-print-btn" (click)="print()">Print</button>
+        <app-report-print-actions reportKey="gst-summary" permission="Reports.Tax" [query]="printQuery()" />
       </div>
     </div>
 
@@ -122,6 +123,7 @@ export class GstSummaryReport implements OnInit {
   readonly dateFrom = signal(currentMonthRange().from);
   readonly dateTo = signal(currentMonthRange().to);
   readonly branchId = signal<string | null>(null);
+  readonly printQuery = computed<Record<string, string | null | undefined>>(() => ({ dateFrom: this.dateFrom(), dateTo: this.dateTo(), branchId: this.branchId() }));
   readonly report = signal<GstSummary | null>(null);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
@@ -221,7 +223,4 @@ export class GstSummaryReport implements OnInit {
     );
   }
 
-  print(): void {
-    window.print();
-  }
 }
