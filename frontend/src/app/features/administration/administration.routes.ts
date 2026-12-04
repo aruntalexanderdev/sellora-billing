@@ -111,6 +111,13 @@ export const ADMINISTRATION_ROUTES: Routes = [
     data: { group: 'Administration', page: 'Edit exchange rate' },
   },
   {
+    path: 'print-settings',
+    loadComponent: () => import('../masters/print-settings/print-settings-page/print-settings-page').then((m) => m.PrintSettingsPage),
+    canActivate: [permissionGuard('PrintSettings.Manage')],
+    canDeactivate: [unsavedChangesGuard],
+    data: { group: 'Administration', page: 'Print settings' },
+  },
+  {
     path: 'settings',
     loadComponent: () => import('../masters/settings/settings-page/settings-page').then((m) => m.SettingsPage),
     canActivate: [permissionGuard('Masters.View')],

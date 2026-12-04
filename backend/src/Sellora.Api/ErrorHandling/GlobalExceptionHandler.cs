@@ -31,6 +31,11 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
                 };
                 break;
 
+            case Sellora.Domain.Printing.PrintForbiddenException forbidden:
+                logger.LogWarning("Print refused on {Path}: {Message}", httpContext.Request.Path, forbidden.Message);
+                problem = new ProblemDetails { Status = StatusCodes.Status403Forbidden, Title = forbidden.Message };
+                break;
+
             case ReferenceDataPlatformManagedException managed:
                 logger.LogWarning("Company write of platform-managed reference data refused on {Path}", httpContext.Request.Path);
                 problem = new ProblemDetails { Status = StatusCodes.Status403Forbidden, Title = managed.Message };

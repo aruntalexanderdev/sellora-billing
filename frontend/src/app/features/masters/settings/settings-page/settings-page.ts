@@ -10,7 +10,7 @@ import { SettingsService } from '../settings.service';
 import { CurrenciesService } from '../../../administration/currencies/currencies.service';
 import type { CurrencyItem } from '../../../administration/currencies/currencies.models';
 import type { ApiProblem } from '../../../../core/auth/auth.models';
-import type { ReceiptPostingMode, UpdateBusinessSettingsRequest } from '../settings.models';
+import type { GstRegistrationType, ReceiptPostingMode, UpdateBusinessSettingsRequest } from '../settings.models';
 import type { HasUnsavedChanges } from '../../../../core/unsaved-changes.guard';
 
 export const DEFAULT_NOTIFICATION_RETENTION_DAYS = 90;
@@ -44,6 +44,7 @@ export class SettingsPage implements OnInit, HasUnsavedChanges {
     countryId: [''],
     stateId: [''],
     gstin: [''],
+    gstRegistrationType: ['Regular' as GstRegistrationType],
     phone: [''],
     email: ['', Validators.email],
     invoicePrefix: ['', Validators.required],
@@ -65,6 +66,11 @@ export class SettingsPage implements OnInit, HasUnsavedChanges {
   /** Warn when a date is set (or being set) and products still lack an HSN. */
   readonly showHsnWarning = computed(() => (this.productsWithoutHsnCount() ?? 0) > 0 && (!!this.hsnDate() && !this.hsnCleared()));
   private readonly hsnDate = signal('');
+
+  readonly registrationTypes: { value: GstRegistrationType; label: string }[] = [
+    { value: 'Regular', label: 'Regular (issues Tax Invoices)' },
+    { value: 'Composition', label: 'Composition (issues Bills of Supply)' },
+  ];
 
   readonly postingModes: { value: ReceiptPostingMode; label: string }[] = [
     { value: 'Direct', label: 'Direct (the receiver posts)' },
@@ -98,6 +104,7 @@ export class SettingsPage implements OnInit, HasUnsavedChanges {
           countryId: s.countryId ?? '',
           stateId: s.stateId ?? '',
           gstin: s.gstin ?? '',
+          gstRegistrationType: s.gstRegistrationType ?? 'Regular',
           phone: s.phone ?? '',
           email: s.email ?? '',
           invoicePrefix: s.invoicePrefix,

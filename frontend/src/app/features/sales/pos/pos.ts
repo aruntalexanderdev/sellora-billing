@@ -15,6 +15,7 @@ import { UiBadge } from '../../../shared/ui/badge/badge';
 import { UiButton } from '../../../shared/ui/button/button';
 import { BASE_CURRENCY_DECIMALS, discountExceedsGross, discountFromPercent, discountWithinGross, hasTooManyDecimals, isValidPercent, roundMoney } from '../../../shared/money/money';
 import { ToastService } from '../../../shared/ui/toast/toast.service';
+import { PrintLauncher } from '../../print/print-launcher';
 import { SalesService } from '../sales.service';
 import { CustomersService } from '../customers/customers.service';
 import type { CustomerItem } from '../customers/customers.models';
@@ -98,6 +99,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
   private readonly customersService = inject(CustomersService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly printLauncher = inject(PrintLauncher);
   private readonly route = inject(ActivatedRoute);
   private readonly stockLocations = inject(StockLocationsService);
   private readonly auth = inject(AuthService);
@@ -480,12 +482,30 @@ export class Pos implements OnInit, HasUnsavedChanges {
     this.form.controls.utr.updateValueAndValidity();
   }
 
+  /**
+   * AC19: opens the print route in a new tab in the branch default format (the print page resolves it from options())
+   * and prints once rendered. The sale is already saved, so a failure here only shows a hint (the sale detail then
+   * offers a Print bill button); it never throws and never changes the saved sale.
+   */
+  private printBill(invoiceId: string, reserved: Window | null = null): { printBlocked?: true } {
+    let opened = false;
+    try {
+      opened = this.printLauncher.open('sales-invoice', invoiceId, { autoprint: true }, reserved);
+    } catch {
+      opened = false;
+    }
+    if (opened) return {};
+    this.toast.warning('The bill was not printed: the browser blocked the print window. Use Print bill on the sale.');
+    return { printBlocked: true };
+  }
+
   /** The QR was confirmed: the payment is on the sale, so print the bill with its UTR (UPI-D15). */
   onQrConfirmed(updated: SalesInvoiceDetail): void {
     const sale = this.qrSale();
     this.qrSale.set(null);
     this.toast.show(updated.dueAmount > 0 ? `UPI payment confirmed · ${updated.invoiceNo} has ${updated.dueAmount} still due.` : `${updated.invoiceNo} paid by UPI · stock updated.`);
-    this.router.navigate(['/sales', updated.id], { state: { print: true, ...(sale && sale.warnings.length > 0 ? { warnings: sale.warnings } : {}) } });
+    const state = { ...this.printBill(updated.id), ...(sale && sale.warnings.length > 0 ? { warnings: sale.warnings } : {}) };
+    this.router.navigate(['/sales', updated.id], Object.keys(state).length > 0 ? { state } : undefined);
   }
 
   /**
@@ -497,9 +517,9 @@ export class Pos implements OnInit, HasUnsavedChanges {
     const sale = this.qrSale();
     this.qrSale.set(null);
     if (!sale) return;
-    const state = { ...(stale ? { print: true } : {}), ...(sale.warnings.length > 0 ? { warnings: sale.warnings } : {}) };
     if (stale) this.toast.show(`${sale.invoice.invoiceNo} was already paid by UPI (confirmed on another device).`);
     else this.toast.show(`${sale.invoice.invoiceNo} saved as due. Receive the UPI payment from the sale when the customer pays.`);
+    const state = { ...(stale ? this.printBill(sale.invoice.id) : {}), ...(sale.warnings.length > 0 ? { warnings: sale.warnings } : {}) };
     this.router.navigate(['/sales', sale.invoice.id], Object.keys(state).length > 0 ? { state } : undefined);
   }
 
@@ -792,6 +812,9 @@ export class Pos implements OnInit, HasUnsavedChanges {
     this.saving.set(true);
     const v = this.form.getRawValue();
     const upiQr = this.isUpiQr();
+    // Review Major 2: open the bill tab inside this click (a tab opened after the HTTP reply is usually blocked).
+    // UPI QR bills print later, from the QR dialog.
+    const printTab = upiQr ? null : this.printLauncher.reserve();
     const body = {
         customerId: v.customerId,
         invoiceDate: v.invoiceDate,
@@ -834,10 +857,12 @@ export class Pos implements OnInit, HasUnsavedChanges {
           }
           this.toast.show(`${invoice.invoiceNo} completed · stock updated.`);
           // The detail screen shows the warnings once (GET returns none).
-          this.router.navigate(['/sales', invoice.id], warnings.length > 0 ? { state: { warnings } } : undefined);
+          const state = { ...this.printBill(invoice.id, printTab), ...(warnings.length > 0 ? { warnings } : {}) };
+          this.router.navigate(['/sales', invoice.id], Object.keys(state).length > 0 ? { state } : undefined);
         },
         error: (err: HttpErrorResponse) => {
           this.saving.set(false);
+          this.printLauncher.release(printTab);
           const { locationError, rest } = splitLocationError(withoutJsonPrefix(err.error as ApiProblem | undefined));
           if (locationError) this.locationError.set(locationError);
           const totalChanged = totalChangedMessage(rest);

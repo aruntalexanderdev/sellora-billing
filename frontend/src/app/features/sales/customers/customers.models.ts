@@ -9,6 +9,8 @@ export interface CustomerItem {
   countryName: string | null;
   stateId: string | null;
   stateName: string | null;
+  /** PD-D28: buyer GSTIN for B2B tax invoices. */
+  gstin?: string | null;
 }
 
 export interface UpsertCustomerRequest {
@@ -17,4 +19,6 @@ export interface UpsertCustomerRequest {
   address?: string | null;
   countryId: string | null;
   stateId: string | null;
+  /** Trimmed and upper-cased by the server; null/blank clears. */
+  gstin?: string | null;
 }

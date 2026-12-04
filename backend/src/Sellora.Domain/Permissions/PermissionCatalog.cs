@@ -29,6 +29,8 @@ public static class PermissionCatalog
     };
 
     public const string CompanyUsersAssignRoles = "Company.Users.AssignRoles";
+    /// <summary>Print documents (PD-D23): manage print settings and the logo. Company-only; granted to existing Masters.Edit holders.</summary>
+    public const string PrintSettingsManage = "PrintSettings.Manage";
     public const string BranchRolesView = "Branch.Roles.View";
     public const string BranchRolesManage = "Branch.Roles.Manage";
     public const string BranchUsersAssignRoles = "Branch.Users.AssignRoles";
@@ -109,6 +111,7 @@ public static class PermissionCatalog
         // Administration — Basic Masters / Settings
         new("Masters.View", "Administration", "View", "View units, taxes, currencies, exchange rates and business settings."),
         new("Masters.Edit", "Administration", "Edit", "Edit units, taxes, currencies, exchange rates and business settings."),
+        new(PrintSettingsManage, "Administration", "Manage", "Manage print settings, templates defaults and the company logo."),
         new("Notifications.Announce", "Administration", "Send announcements", "Send, schedule and recall announcements to branches and roles."),
 
         // Inventory

@@ -1,6 +1,9 @@
 /** Mirrors Domain ReceiptPostingMode (string enum). */
 export type ReceiptPostingMode = 'Direct' | 'SupervisorApproval';
 
+/** Mirrors Domain GstRegistrationType (string enum), BR13/PD-D24. */
+export type GstRegistrationType = 'Regular' | 'Composition';
+
 export interface BusinessSettings {
   id: string;
   businessName: string;
@@ -36,6 +39,8 @@ export interface BusinessSettings {
   productsWithoutHsnCount?: number | null;
   /** NT-D31: days notifications are kept (7-365); the UI treats a missing value as 90. */
   notificationRetentionDays?: number | null;
+  /** PD-D24: decides the invoice title (Tax Invoice vs Bill of Supply); the UI treats a missing value as Regular. */
+  gstRegistrationType?: GstRegistrationType | null;
 }
 
 export interface UpdateBusinessSettingsRequest {
@@ -67,4 +72,6 @@ export interface UpdateBusinessSettingsRequest {
   clearHsnRequiredFrom?: boolean;
   /** NT-D49: integer 7-365. */
   notificationRetentionDays: number;
+  /** PD-D24: omitted = unchanged. */
+  gstRegistrationType?: GstRegistrationType;
 }

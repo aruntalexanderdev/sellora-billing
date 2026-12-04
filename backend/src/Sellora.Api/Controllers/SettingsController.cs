@@ -37,6 +37,9 @@ public class SettingsController(SelloraDbContext db, IBranchService branchServic
         if (request.NotificationRetentionDays is { } retention && (retention < 7 || retention > 365))
             throw new DomainValidationException("notificationRetentionDays", "Retention must be between 7 and 365 days.");
 
+        if (request.GstRegistrationType is { } registration && !Enum.IsDefined(registration))
+            throw new DomainValidationException("gstRegistrationType", "Choose Regular or Composition.");
+
         var baseCurrency = await db.Currencies.SingleOrDefaultAsync(c => c.Id == request.BaseCurrencyId, ct);
         if (baseCurrency is null)
         {
@@ -123,6 +126,7 @@ public class SettingsController(SelloraDbContext db, IBranchService branchServic
         if (request.ReceiptSeparationOfDuties is { } separation) settings.ReceiptSeparationOfDuties = separation;
         // Notifications N4 (AC42): applies at read time immediately; omitted = unchanged.
         if (request.NotificationRetentionDays is { } retentionDays) settings.NotificationRetentionDays = retentionDays;
+        if (request.GstRegistrationType is { } gstRegistration) settings.GstRegistrationType = gstRegistration;
         if (request.TransferApprovalSeparationOfDuties is { } transferSeparation) settings.TransferApprovalSeparationOfDuties = transferSeparation;
         // FI-D48: requests at or above this estimated value need the requesting branch's approval first. Pending requests keep their submit-time routing.
         if (request.ClearTransferRequesterApprovalThreshold == true) settings.TransferRequesterApprovalThreshold = null;
@@ -174,5 +178,5 @@ public class SettingsController(SelloraDbContext db, IBranchService branchServic
         new(s.Id, s.BusinessName, s.AddressLine, s.City, s.State, s.Gstin, s.Phone, s.Email, s.InvoicePrefix, s.BaseCurrencyId, s.BaseCurrency.Code, s.BaseCurrency.Symbol, s.CompanyId, s.ReceiptPostingMode, s.ReceiptSeparationOfDuties,
             s.CountryId, geo.Country(s.CountryId), s.StateId, geo.State(s.StateId),
             s.SellingPricesIncludeTax, s.MaxBillDiscountPercent, s.HsnRequiredFrom, TransferApprovalSeparationOfDuties: s.TransferApprovalSeparationOfDuties,
-            TransferRequesterApprovalThreshold: s.TransferRequesterApprovalThreshold, NotificationRetentionDays: s.NotificationRetentionDays);
+            TransferRequesterApprovalThreshold: s.TransferRequesterApprovalThreshold, NotificationRetentionDays: s.NotificationRetentionDays, GstRegistrationType: s.GstRegistrationType);
 }

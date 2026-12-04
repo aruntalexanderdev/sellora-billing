@@ -20,4 +20,7 @@ public class Customer : ICompanyOwned
     /// <summary>Optional country (BR8). StateId, when set, must belong to it (composite FK).</summary>
     public Guid? CountryId { get; set; }
     public Guid? StateId { get; set; }
+
+    /// <summary>PD-D28: buyer GSTIN (15 characters) for B2B tax invoices. Format validation is the service's job.</summary>
+    public string? Gstin { get; set; }
 }

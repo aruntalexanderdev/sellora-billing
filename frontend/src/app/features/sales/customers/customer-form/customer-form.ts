@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { GSTIN_LENGTH, GSTIN_MESSAGE, gstinValidator, normalizeGstin } from '../../../../shared/tax/gstin';
 import { GeoSelect } from '../../../../shared/geo/geo-select';
 import type { GeoStoredLink } from '../../../../shared/geo/geo.models';
 import { AuthService } from '../../../../core/auth/auth.service';
@@ -20,6 +21,9 @@ import type { HasUnsavedChanges } from '../../../../core/unsaved-changes.guard';
   styleUrl: '../../../administration/users/user-form/user-form.scss',
 })
 export class CustomerForm implements OnInit, HasUnsavedChanges {
+  readonly gstinLength = GSTIN_LENGTH;
+  readonly gstinMessage = GSTIN_MESSAGE;
+
   private readonly fb = inject(FormBuilder);
   private readonly customersService = inject(CustomersService);
   private readonly toast = inject(ToastService);
@@ -35,6 +39,7 @@ export class CustomerForm implements OnInit, HasUnsavedChanges {
     name: ['', Validators.required],
     phone: [''],
     address: [''],
+    gstin: ['', gstinValidator],
     countryId: [''],
     stateId: [''],
   });
@@ -55,7 +60,7 @@ export class CustomerForm implements OnInit, HasUnsavedChanges {
       this.customersService.get(this.customerId!).subscribe({
         next: (c) => {
           this.setStored(c);
-          this.form.patchValue({ name: c.name, phone: c.phone ?? '', address: c.address ?? '', countryId: c.countryId ?? '', stateId: c.stateId ?? '' });
+          this.form.patchValue({ name: c.name, phone: c.phone ?? '', address: c.address ?? '', gstin: c.gstin ?? '', countryId: c.countryId ?? '', stateId: c.stateId ?? '' });
         },
       });
     }
@@ -80,7 +85,7 @@ export class CustomerForm implements OnInit, HasUnsavedChanges {
   /** Always posts the current links (null clears, D22). */
   private buildRequest() {
     const v = this.form.getRawValue();
-    return { ...v, countryId: v.countryId || null, stateId: v.countryId ? v.stateId || null : null };
+    return { ...v, gstin: normalizeGstin(v.gstin), countryId: v.countryId || null, stateId: v.countryId ? v.stateId || null : null };
   }
 
   submit(): void {

@@ -151,6 +151,8 @@ public static class DbSeeder
         await GrantNewPermissionToExistingHoldersAsync(db, "Sales.BillDiscount", "Sales.PriceOverride", ct);
         // TP-5a: the tax reports go to whoever may see the sales report (the migration does the same).
         await GrantNewPermissionToExistingHoldersAsync(db, "Reports.Tax", "Reports.Sales", ct);
+        // Print documents (PD-D23): print settings were part of company setup under Masters.Edit; the migration-era grant keeps those roles able to manage them.
+        await GrantNewPermissionToExistingHoldersAsync(db, PermissionCatalog.PrintSettingsManage, "Masters.Edit", ct);
     }
 
     // Recording payments used to be covered by an edit permission, so every role holding that permission keeps

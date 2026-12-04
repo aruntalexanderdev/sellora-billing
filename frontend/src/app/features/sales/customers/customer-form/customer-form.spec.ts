@@ -1,6 +1,7 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { GeoService } from '../../../../shared/geo/geo.service';
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
@@ -61,5 +62,35 @@ describe('CustomerForm country/state', () => {
     component.form.patchValue({ countryId: '' });
     component.submit();
     expect(service.update).toHaveBeenLastCalledWith('c1', expect.objectContaining({ countryId: null, stateId: null }));
+  });
+});
+
+describe('CustomerForm GSTIN (PD-D28)', () => {
+  it('posts the GSTIN upper-cased and trimmed; blank posts null', () => {
+    const { component, service } = mount(null);
+    component.form.patchValue({ name: 'Acme', gstin: ' 27abcde1234f1z5 ' });
+    expect(component.form.controls.gstin.valid).toBe(true);
+    component.submit();
+    expect(service.create).toHaveBeenLastCalledWith(expect.objectContaining({ gstin: '27ABCDE1234F1Z5' }));
+    component.form.patchValue({ gstin: '' });
+    component.submit();
+    expect(service.create).toHaveBeenLastCalledWith(expect.objectContaining({ gstin: null }));
+  });
+
+  it('rejects a malformed GSTIN client-side and does not call the API', () => {
+    const { component, service, fixture } = mount(null);
+    component.form.patchValue({ name: 'Acme', gstin: '27ABC' });
+    component.submit();
+    fixture.detectChanges();
+    expect(service.create).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('[data-testid="customer-gstin-error"]')?.textContent).toContain('15-character');
+  });
+
+  it('loads the stored GSTIN on edit and maps a server Gstin error onto the field', () => {
+    const { component, service } = mount('c1', customer({ gstin: '27ABCDE1234F1Z5' }));
+    expect(component.form.controls.gstin.value).toBe('27ABCDE1234F1Z5');
+    service.update.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400, error: { errors: { Gstin: ['Enter a valid 15-character GSTIN.'] } } })) as never);
+    component.submit();
+    expect(component.form.controls.gstin.errors).toEqual({ server: 'Enter a valid 15-character GSTIN.' });
   });
 });

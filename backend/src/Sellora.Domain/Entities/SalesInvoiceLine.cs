@@ -10,6 +10,9 @@ public class SalesInvoiceLine
     public Guid ProductId { get; set; }
     public Product Product { get; set; } = null!;
 
+    /// <summary>Snapshot of <see cref="Product.Name"/> at sale time (PD-D27/PD-D29).</summary>
+    public string? ProductName { get; set; }
+
     /// <summary>The product unit sold in at the till, e.g. "Loose kg".</summary>
     public Guid ProductUnitId { get; set; }
     public ProductUnit ProductUnit { get; set; } = null!;

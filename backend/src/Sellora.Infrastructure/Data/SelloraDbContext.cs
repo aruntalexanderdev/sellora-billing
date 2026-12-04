@@ -112,6 +112,11 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
     public DbSet<StockReservation> StockReservations => Set<StockReservation>();
     public DbSet<SellingPrice> SellingPrices => Set<SellingPrice>();
 
+    public DbSet<PrintSettings> PrintSettings => Set<PrintSettings>();
+    public DbSet<PrintDocumentTypeSettings> PrintDocumentTypeSettings => Set<PrintDocumentTypeSettings>();
+    public DbSet<PrintLogo> PrintLogos => Set<PrintLogo>();
+    public DbSet<PrintLog> PrintLogs => Set<PrintLog>();
+
     public DbSet<SalesInvoice> SalesInvoices => Set<SalesInvoice>();
     public DbSet<SalesInvoiceLine> SalesInvoiceLines => Set<SalesInvoiceLine>();
     public DbSet<SalesInvoiceLineTax> SalesInvoiceLineTaxes => Set<SalesInvoiceLineTax>();
