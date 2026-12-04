@@ -18,7 +18,7 @@ namespace Sellora.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/sales")]
-public partial class SalesController(SelloraDbContext db, ISalesService salesService, IEffectivePermissionService effectivePermissions, ITaxResolver? taxResolver = null, IUpiPaymentService? upiPayments = null) : ControllerBase
+public partial class SalesController(SelloraDbContext db, ISalesService salesService, IEffectivePermissionService effectivePermissions, ITaxResolver? taxResolver = null, IUpiPaymentService? upiPayments = null, TimeProvider? clock = null) : ControllerBase
 {
     private readonly ITaxResolver resolver = taxResolver ?? new TaxResolver(db);
 
@@ -127,7 +127,7 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
         try
         {
             var countryId = await resolver.ResolveDocumentCountryAsync(db.BranchContext.ActiveBranchId, "branchId", ct);
-            return await resolver.ResolveCurrentSalesPercentsAsync(countryId, DateOnly.FromDateTime(DateTime.UtcNow), productIds, ct);
+            return await resolver.ResolveCurrentSalesPercentsAsync(countryId, DateOnly.FromDateTime((clock ?? TimeProvider.System).GetUtcNow().UtcDateTime), productIds, ct);
         }
         catch (DomainValidationException)
         {
