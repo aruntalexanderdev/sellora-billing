@@ -122,7 +122,8 @@ public class ReportPrintP4bApiTests(PostgresFixture postgres)
     /// One fresh branch, hand-countable: five purchases of Pen (qty 1..5, paid 1..5), a two-piece purchase of another product (a different base unit, nothing paid), a seven-piece Pen purchase that is cancelled,
     /// five Pen sales (qty 1..5, paid 0,10,20,30,40) with two pieces of the last one returned, six expenses of 10 with the last one cancelled.
     /// </summary>
-    private sealed record Trade(Guid Branch)
+    /// <summary><paramref name="ExpenseCategory"/>: the expense report is company-wide and the world is shared, so the expense tests filter on their own category.</summary>
+    private sealed record Trade(Guid Branch, Guid ExpenseCategory)
     {
         public const decimal PurchasesPaid = 1m + 2m + 3m + 4m + 5m;
         public const decimal SalesPaid = 0m + 10m + 20m + 30m + 40m;
@@ -175,10 +176,14 @@ public class ReportPrintP4bApiTests(PostgresFixture postgres)
         Check(await w.SendAsync(HttpMethod.Post, "/api/v1/sales-returns",
             new CreateSaleReturnRequest(last.GetProperty("id").GetGuid(), Today, null, [new SaleReturnLineRequest(last.GetProperty("lines")[0].GetProperty("id").GetGuid(), null, 2m)]), branch), "sales return");
 
+        var category = (await CreatedAsync(await w.SendAsync(HttpMethod.Post, "/api/v1/expense-categories",
+            new UpsertExpenseCategoryRequest("RP4b " + Guid.NewGuid().ToString("N")[..10])), "expense category")).GetProperty("id").GetGuid();
         Guid lastExpense = default;
-        for (var i = 0; i < Trade.Expenses; i++) lastExpense = (await CreatedAsync(await w.ExpenseAsync(branch), "expense " + i)).GetProperty("id").GetGuid();
+        for (var i = 0; i < Trade.Expenses; i++)
+            lastExpense = (await CreatedAsync(await w.SendAsync(HttpMethod.Post, "/api/v1/expenses",
+                new CreateExpenseRequest(category, Today, w.CurrencyId, 10m, PaymentMethod.Cash, null, null, null, branch)), "expense " + i)).GetProperty("id").GetGuid();
         Check(await w.SendAsync(HttpMethod.Post, $"/api/v1/expenses/{lastExpense}/cancel", new CancelExpenseRequest("report test")), "cancel the expense");
-        return new Trade(branch);
+        return new Trade(branch, category);
     }
 
     // ---- AC41: print = the whole filter, equal to the screen's data (paged reports) ------------------------------------------------
@@ -235,7 +240,7 @@ public class ReportPrintP4bApiTests(PostgresFixture postgres)
         var w = await BranchApiWorld.GetAsync(postgres);
         var t = await TradeAsync(w);
 
-        foreach (var (extra, rows) in new[] { ("includeCancelled=true", Trade.Expenses), ("", Trade.Expenses - 1) })
+        foreach (var (extra, rows) in new[] { ($"categoryId={t.ExpenseCategory}&includeCancelled=true", Trade.Expenses), ($"categoryId={t.ExpenseCategory}", Trade.Expenses - 1) })
         {
             var (items, _, first) = await AllPagesAsync(w, RouteOf(ScreenPath("expenses"), null, extra), t.Branch);
             var report = await OkAsync(w, RouteOf(PrintPath("expenses"), null, extra), t.Branch);
