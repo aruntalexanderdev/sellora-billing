@@ -103,4 +103,22 @@ describe('browser template and PDF data parity', () => {
     expect(t).toContain('$1,050.00');
     expect(thermal(doc({ format: 'T80', currency: { ...usd, decimals: 0 } }))).toContain('$1,050');
   });
+
+  it('challan and voucher literals match the backend PDF data (P3)', () => {
+    const challan = doc({
+      documentType: 'stock-transfer', title: 'Delivery Challan – Stock Transfer', layout: 'Challan', party: { label: 'Consignee', name: 'Kochi Store', addressLines: [] },
+      meta: { ...doc().meta, details: [{ label: 'Vehicle', value: 'KL-07-AB-1234' }] },
+      columns: { hsn: true, mrp: false, discount: false, youSaved: false, value: false },
+    });
+    const text = a4(challan);
+    expect(text).toContain('Delivery Challan – Stock Transfer');
+    expect(text).toContain('Vehicle: KL-07-AB-1234');
+    expect(text).toContain('10 BAG');
+    expect(text).not.toContain('Total value');
+    expect(text).not.toContain('Taxable');
+    const voucher = a4(doc({ documentType: 'expense', title: 'Expense Voucher', layout: 'Voucher', party: null, amountInWords: 'One Thousand Fifty Dollars Only' }));
+    expect(voucher).toContain('Expense Voucher');
+    expect(voucher).toContain('Particulars');
+    expect(voucher).toContain('Amount in words: One Thousand Fifty Dollars Only');
+  });
 });

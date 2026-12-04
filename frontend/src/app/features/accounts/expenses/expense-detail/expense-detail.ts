@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { PrintDialog } from '../../../print/print-dialog';
 import { UiButton } from '../../../../shared/ui/button/button';
 import { UiBadge } from '../../../../shared/ui/badge/badge';
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
@@ -17,7 +18,7 @@ const FORMAT = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits:
 @Component({
   selector: 'app-expense-detail',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, DatePipe, UiButton, UiBadge, DocumentScope],
+  imports: [ReactiveFormsModule, RouterLink, DatePipe, UiButton, UiBadge, DocumentScope, PrintDialog],
   templateUrl: './expense-detail.html',
   styleUrl: '../../../purchases/purchase-detail/purchase-detail.scss',
 })
@@ -31,6 +32,7 @@ export class ExpenseDetail implements OnInit {
   readonly expense = signal<ExpenseDetailModel | null>(null);
   readonly categories = signal<ExpenseCategory[]>([]);
   readonly loading = signal(true);
+  readonly printOpen = signal(false);
   readonly editing = signal(false);
   readonly cancelling = signal(false);
   readonly saving = signal(false);

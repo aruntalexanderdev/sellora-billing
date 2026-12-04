@@ -75,10 +75,10 @@ public class PrintDocumentTests
     }
 
     [Fact]
-    public async Task Print_OtherDocumentTypes_AreNotPrintableYet()
+    public async Task Print_VoucherTypes_AreNotPrintableYet()
     {
         var f = await SeedAsync();
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => NewService(f.Db, "StockTransfers.View").PrintAsync(PrintDocumentType.StockTransfer, Guid.NewGuid(), Browser(), f.UserId));
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => NewService(f.Db, "FinancialTransactions.View").PrintAsync(PrintDocumentType.ReceiptVoucher, Guid.NewGuid(), Browser(), f.UserId));
         Assert.Contains("not printable yet", ex.Message);
     }
 

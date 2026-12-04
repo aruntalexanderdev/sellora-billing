@@ -1,6 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { PrintDialog } from '../../../print/print-dialog';
+import { UiButton } from '../../../../shared/ui/button/button';
 import { UiBadge } from '../../../../shared/ui/badge/badge';
 import { formatChainQuantity, formatQuantity } from '../../../../shared/units/unit-conversion';
 import { DocumentScope, type DocumentScopeItem } from '../../../../shared/scope/document-scope';
@@ -15,7 +17,7 @@ const money = (n: number, maxDecimals = 2) =>
 @Component({
   selector: 'app-stock-adjustment-detail',
   standalone: true,
-  imports: [RouterLink, UiBadge, DatePipe, DocumentScope],
+  imports: [RouterLink, UiBadge, DatePipe, DocumentScope, PrintDialog, UiButton],
   templateUrl: './stock-adjustment-detail.html',
   styleUrl: './stock-adjustment-detail.scss',
 })
@@ -25,6 +27,7 @@ export class StockAdjustmentDetail implements OnInit {
 
   readonly adjustment = signal<StockAdjustmentDetailModel | null>(null);
   readonly loading = signal(true);
+  readonly printOpen = signal(false);
   readonly loadError = signal<string | null>(null);
   readonly scopeItems = computed<DocumentScopeItem[]>(() => {
     const a = this.adjustment();

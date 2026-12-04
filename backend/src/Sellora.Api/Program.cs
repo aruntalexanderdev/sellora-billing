@@ -141,6 +141,7 @@ builder.Services.AddSingleton<Sellora.Domain.Abstractions.IPushSender>(sp => new
 builder.Services.AddHostedService<NotificationMaintenanceService>();
 
 builder.Services.AddScoped<IBranchService, BranchService>();
+builder.Services.AddScoped<Sellora.Domain.Printing.IPrintAccessCheck, Sellora.Api.Controllers.PrintAccessCheck>();
 builder.Services.AddScoped<IStockLocationUsage, StockLocationUsageService>();
 builder.Services.AddScoped<IWarehouseService, WarehouseService>();
 builder.Services.AddScoped<IVehicleService, VehicleService>();

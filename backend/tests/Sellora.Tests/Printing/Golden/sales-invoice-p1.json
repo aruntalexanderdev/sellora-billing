@@ -37,7 +37,8 @@
     "fromLocation": null,
     "toLocation": null,
     "vehicle": null,
-    "createdBy": "Ravi Krishnan"
+    "createdBy": "Ravi Krishnan",
+    "details": []
   },
   "lines": [
     {
@@ -52,7 +53,8 @@
       "taxableValue": 1300,
       "taxRate": 5.0,
       "taxAmount": 65.0,
-      "lineTotal": 1365.0
+      "lineTotal": 1365.0,
+      "group": null
     }
   ],
   "taxSummary": [
@@ -98,6 +100,8 @@
     "hsn": true,
     "mrp": false,
     "discount": true,
-    "youSaved": false
-  }
+    "youSaved": false,
+    "value": true
+  },
+  "layout": "Invoice"
 }

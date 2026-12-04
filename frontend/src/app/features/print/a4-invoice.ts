@@ -44,59 +44,106 @@ import type { PrintDocumentDto } from './print.models';
             <div><span class="label">Date:</span> {{ dmy(doc().meta.date) }}</div>
             <div><span class="label">Branch:</span> {{ doc().meta.branchName }}</div>
             @for (r of doc().meta.references; track $index) { <div class="ref">{{ refLine(r) }}</div> }
+            @if (doc().meta.fromLocation) { <div><span class="label">From:</span> {{ doc().meta.fromLocation }}</div> }
+            @if (doc().meta.toLocation) { <div><span class="label">To:</span> {{ doc().meta.toLocation }}</div> }
+            @for (d of details(); track $index) { <div class="detail"><span class="label">{{ d.label }}:</span> {{ d.value }}</div> }
             @if (fx(); as x) { <div class="fx">{{ x }}</div> }
             <div><span class="label">Created by:</span> {{ doc().meta.createdBy }}</div>
           </div>
         </div>
-        <table class="inv-lines">
-          <thead>
-            <tr>
-              <th>#</th><th class="left">Item</th>
-              @if (doc().columns.hsn) { <th class="col-hsn">HSN</th> }
-              <th>Qty</th><th>Rate</th>
-              @if (doc().columns.discount) { <th class="col-disc">Disc</th> }
-              <th>Taxable</th><th>Tax %</th><th>Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (ln of doc().lines; track ln.sn) {
-              <tr>
-                <td>{{ ln.sn }}</td><td class="left">{{ ln.name }}</td>
-                @if (doc().columns.hsn) { <td class="col-hsn">{{ ln.hsn }}</td> }
-                <td>{{ qty(ln.enteredQty, ln.unitCode) }}</td><td>{{ m(ln.rate) }}</td>
-                @if (doc().columns.discount) { <td class="col-disc">{{ m(ln.discount) }}</td> }
-                <td>{{ m(ln.taxableValue) }}</td><td>{{ ln.taxRate }}</td><td>{{ m(ln.lineTotal) }}</td>
-              </tr>
+        @switch (layout()) {
+          @case ('Challan') {
+            <table class="inv-lines challan-lines">
+              <thead>
+                <tr>
+                  <th>#</th><th class="left">Item</th>
+                  @if (doc().columns.hsn) { <th class="col-hsn">HSN</th> }
+                  <th>Qty</th>
+                  @if (showValue()) { <th>Rate</th><th>Value</th> }
+                </tr>
+              </thead>
+              <tbody>
+                @for (ln of doc().lines; track ln.sn; let i = $index) {
+                  @if (ln.group && ln.group !== doc().lines[i - 1]?.group) {
+                    <tr class="group-row"><td class="left" [attr.colspan]="challanCols()">{{ ln.group }}</td></tr>
+                  }
+                  <tr>
+                    <td>{{ ln.sn }}</td><td class="left">{{ ln.name }}</td>
+                    @if (doc().columns.hsn) { <td class="col-hsn">{{ ln.hsn }}</td> }
+                    <td>{{ qty(ln.enteredQty, ln.unitCode) }}</td>
+                    @if (showValue()) { <td>{{ m(ln.rate) }}</td><td>{{ m(ln.lineTotal) }}</td> }
+                  </tr>
+                }
+              </tbody>
+            </table>
+            @if (showValue()) {
+              <div class="inv-summary challan-total"><span></span><div class="totals"><div class="row net strong"><span>Total value</span><span>{{ m(doc().totals.net) }}</span></div></div></div>
             }
-          </tbody>
-        </table>
-        <div class="inv-summary">
-          <table class="tax-summary">
-            <thead><tr><th class="left">Tax</th><th>Rate %</th><th>Taxable</th><th>Tax</th></tr></thead>
-            <tbody>
-              @for (t of doc().taxSummary; track $index) {
-                <tr><td class="left">{{ t.componentCode }}</td><td>{{ t.rate }}</td><td>{{ m(t.taxable) }}</td><td>{{ m(t.tax) }}</td></tr>
-              }
-            </tbody>
-          </table>
-          <div class="totals">
-            <div class="row"><span>Taxable</span><span>{{ m(doc().totals.taxable) }}</span></div>
-            <div class="row"><span>Tax</span><span>{{ m(doc().totals.tax) }}</span></div>
-            @if (doc().totals.billDiscount) { <div class="row"><span>Discount</span><span>-{{ m(doc().totals.billDiscount) }}</span></div> }
-            @if (doc().totals.charges) { <div class="row"><span>Charges</span><span>{{ m(doc().totals.charges) }}</span></div> }
-            @if (doc().totals.roundOff) { <div class="row"><span>Round off</span><span>{{ m(doc().totals.roundOff) }}</span></div> }
-            <div class="row net strong"><span>Net</span><span>{{ m(doc().totals.net) }}</span></div>
-            @if (doc().totals.returned) {
-              <div class="row"><span>Returned</span><span>{{ m(doc().totals.returned!) }}</span></div>
-            }
-            @if (paidDue()) {
-              <div class="row"><span>Paid</span><span>{{ m(doc().totals.paid) }}</span></div>
-              <div class="row"><span>Due</span><span>{{ m(doc().totals.due) }}</span></div>
-            }
-            @if (doc().columns.youSaved && doc().totals.youSaved) { <div class="row"><span>You saved</span><span>{{ m(doc().totals.youSaved) }}</span></div> }
-          </div>
-        </div>
-        <div class="words"><span class="label">Amount in words:</span> {{ doc().amountInWords }}</div>
+          }
+          @case ('Voucher') {
+            <table class="inv-lines voucher-lines">
+              <thead><tr><th class="left">Particulars</th><th>Amount</th></tr></thead>
+              <tbody>
+                @for (ln of doc().lines; track ln.sn) {
+                  <tr><td class="left">{{ ln.name }}</td><td>{{ m(ln.lineTotal) }}</td></tr>
+                }
+              </tbody>
+            </table>
+            <div class="inv-summary challan-total"><span></span><div class="totals"><div class="row net strong"><span>Total</span><span>{{ m(doc().totals.net) }}</span></div></div></div>
+            <div class="words"><span class="label">Amount in words:</span> {{ doc().amountInWords }}</div>
+          }
+          @default {
+            <table class="inv-lines">
+              <thead>
+                <tr>
+                  <th>#</th><th class="left">Item</th>
+                  @if (doc().columns.hsn) { <th class="col-hsn">HSN</th> }
+                  <th>Qty</th><th>Rate</th>
+                  @if (doc().columns.discount) { <th class="col-disc">Disc</th> }
+                  <th>Taxable</th><th>Tax %</th><th>Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (ln of doc().lines; track ln.sn) {
+                  <tr>
+                    <td>{{ ln.sn }}</td><td class="left">{{ ln.name }}</td>
+                    @if (doc().columns.hsn) { <td class="col-hsn">{{ ln.hsn }}</td> }
+                    <td>{{ qty(ln.enteredQty, ln.unitCode) }}</td><td>{{ m(ln.rate) }}</td>
+                    @if (doc().columns.discount) { <td class="col-disc">{{ m(ln.discount) }}</td> }
+                    <td>{{ m(ln.taxableValue) }}</td><td>{{ ln.taxRate }}</td><td>{{ m(ln.lineTotal) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+            <div class="inv-summary">
+              <table class="tax-summary">
+                <thead><tr><th class="left">Tax</th><th>Rate %</th><th>Taxable</th><th>Tax</th></tr></thead>
+                <tbody>
+                  @for (t of doc().taxSummary; track $index) {
+                    <tr><td class="left">{{ t.componentCode }}</td><td>{{ t.rate }}</td><td>{{ m(t.taxable) }}</td><td>{{ m(t.tax) }}</td></tr>
+                  }
+                </tbody>
+              </table>
+              <div class="totals">
+                <div class="row"><span>Taxable</span><span>{{ m(doc().totals.taxable) }}</span></div>
+                <div class="row"><span>Tax</span><span>{{ m(doc().totals.tax) }}</span></div>
+                @if (doc().totals.billDiscount) { <div class="row"><span>Discount</span><span>-{{ m(doc().totals.billDiscount) }}</span></div> }
+                @if (doc().totals.charges) { <div class="row"><span>Charges</span><span>{{ m(doc().totals.charges) }}</span></div> }
+                @if (doc().totals.roundOff) { <div class="row"><span>Round off</span><span>{{ m(doc().totals.roundOff) }}</span></div> }
+                <div class="row net strong"><span>Net</span><span>{{ m(doc().totals.net) }}</span></div>
+                @if (doc().totals.returned) {
+                  <div class="row"><span>Returned</span><span>{{ m(doc().totals.returned!) }}</span></div>
+                }
+                @if (paidDue()) {
+                  <div class="row"><span>Paid</span><span>{{ m(doc().totals.paid) }}</span></div>
+                  <div class="row"><span>Due</span><span>{{ m(doc().totals.due) }}</span></div>
+                }
+                @if (doc().columns.youSaved && doc().totals.youSaved) { <div class="row"><span>You saved</span><span>{{ m(doc().totals.youSaved) }}</span></div> }
+              </div>
+            </div>
+            <div class="words"><span class="label">Amount in words:</span> {{ doc().amountInWords }}</div>
+          }
+        }
         @if (doc().bank; as b) {
           <div class="bank">
             <div class="label">Bank details</div>
@@ -139,6 +186,7 @@ import type { PrintDocumentDto } from './print.models';
     .inv-lines th, .inv-lines td, .tax-summary th, .tax-summary td { border: 1px solid #000; padding: 1mm 1.5mm; text-align: right; vertical-align: top; }
     .inv-lines thead { display: table-header-group; }
     .inv-lines tr { break-inside: avoid; }
+    .inv-lines .group-row td { background: #eee; font-weight: 700; }
     .inv-lines td.left { overflow-wrap: anywhere; }
     .inv-summary { display: grid; grid-template-columns: 1.4fr 1fr; gap: 6mm; margin-top: 4mm; break-inside: avoid; }
     .inv-page .row { display: flex; justify-content: space-between; padding: .5mm 0; }
@@ -166,6 +214,10 @@ export class A4Invoice {
     inject(DestroyRef).onDestroy(() => remove.fn?.());
   }
 
+  protected readonly layout = computed(() => this.doc().layout ?? 'Invoice');
+  protected readonly details = computed(() => this.doc().meta.details ?? []);
+  protected readonly showValue = computed(() => this.doc().columns.value !== false);
+  protected readonly challanCols = computed(() => 3 + (this.doc().columns.hsn ? 1 : 0) + (this.showValue() ? 2 : 0));
   protected readonly fx = computed(() => exchangeRateLine(this.doc().currency));
   protected readonly paidDue = computed(() => showPaidDue(this.doc().totals));
   protected refLine = referenceLine;

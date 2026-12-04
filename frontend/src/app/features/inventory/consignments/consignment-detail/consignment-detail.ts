@@ -6,6 +6,7 @@ import { ContextService } from '../../../../core/context/context.service';
 import { toProblem } from '../../../../core/http/api-errors';
 import { IdempotentSubmission } from '../../../../core/idempotency';
 import { loadErrorText } from '../../../../shared/scope/problem-text';
+import { PrintDialog } from '../../../print/print-dialog';
 import { UiBadge } from '../../../../shared/ui/badge/badge';
 import { UiButton } from '../../../../shared/ui/button/button';
 import { ConfirmDialogService } from '../../../../shared/ui/confirm-dialog/confirm-dialog.service';
@@ -31,7 +32,7 @@ import { ReceiptRejectDialog } from '../receipt-reject-dialog/receipt-reject-dia
 @Component({
   selector: 'app-consignment-detail',
   standalone: true,
-  imports: [RouterLink, DatePipe, UiBadge, UiButton, ReceiptDialog, ReceiptRejectDialog, DispositionDialog, SendBackDialog],
+  imports: [RouterLink, DatePipe, UiBadge, UiButton, ReceiptDialog, ReceiptRejectDialog, DispositionDialog, SendBackDialog, PrintDialog],
   templateUrl: './consignment-detail.html',
   styleUrl: './consignment-detail.scss',
 })
@@ -54,6 +55,8 @@ export class ConsignmentDetailPage implements OnInit {
   readonly consignment = signal<ConsignmentDetail | null>(null);
   readonly receipts = signal<ConsignmentReceipt[]>([]);
   readonly loading = signal(true);
+  readonly printOpen = signal(false);
+  readonly printSendBackId = signal<string | null>(null);
   readonly loadError = signal<string | null>(null);
   readonly dispositions = signal<ConsignmentDisposition[]>([]);
   readonly receiptOpen = signal(false);

@@ -39,6 +39,7 @@
   }
 
   <div class="action-bar" data-testid="actions">
+    <ui-button variant="secondary" data-testid="print-btn" (onClick)="printOpen.set(true)">Print</ui-button>
     @if (caps().edit) {
       <ui-button data-testid="act-edit" (onClick)="open({ kind: 'header' })">Edit header</ui-button>
     }
@@ -49,6 +50,10 @@
       <ui-button variant="destructive" data-testid="act-cancel" (onClick)="open({ kind: 'cancelShipment' })">Cancel shipment</ui-button>
     }
   </div>
+
+  @if (printOpen()) {
+    <app-print-dialog docType="shipment" [documentId]="s.id" (closed)="printOpen.set(false)" />
+  }
 
   @if (isPanel('cancelShipment')) {
     <app-reason-prompt title="Cancel this shipment" confirmLabel="Cancel shipment" [destructive]="true" [busy]="busy()" [error]="actionError()" (confirmed)="cancelShipment($event)" (cancelled)="closePanel()" />

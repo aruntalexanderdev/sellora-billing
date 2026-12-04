@@ -469,10 +469,15 @@ public class PrintP2Tests
     [InlineData(PrintDocumentType.Purchase, true)]
     [InlineData(PrintDocumentType.SalesReturn, true)]
     [InlineData(PrintDocumentType.PurchaseReturn, true)]
-    [InlineData(PrintDocumentType.StockTransfer, false)]
-    [InlineData(PrintDocumentType.Shipment, false)]
-    [InlineData(PrintDocumentType.Expense, false)]
-    public void IsPrintableNow_AllowsP1AndP2Types(PrintDocumentType type, bool expected) => Assert.Equal(expected, PrintFormats.IsPrintableNow(type));
+    [InlineData(PrintDocumentType.StockTransfer, true)]
+    [InlineData(PrintDocumentType.Shipment, true)]
+    [InlineData(PrintDocumentType.Consignment, true)]
+    [InlineData(PrintDocumentType.SendBack, true)]
+    [InlineData(PrintDocumentType.StockAdjustment, true)]
+    [InlineData(PrintDocumentType.Expense, true)]
+    [InlineData(PrintDocumentType.ReceiptVoucher, false)]
+    [InlineData(PrintDocumentType.PaymentVoucher, false)]
+    public void IsPrintableNow_AllowsP1ToP3Types(PrintDocumentType type, bool expected) => Assert.Equal(expected, PrintFormats.IsPrintableNow(type));
 
     [Fact]
     public void P2Formats_PurchaseTypesAreSheetOnly_SalesReturnAlsoThermal()

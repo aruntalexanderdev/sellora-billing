@@ -71,6 +71,13 @@ export interface PrintMeta {
   toLocation?: string | null;
   vehicle?: string | null;
   createdBy: string;
+  /** P3 (PD-D42): extra "label: value" rows (vehicle, driver, seal, location ...); defaults to []. */
+  details?: PrintDetail[];
+}
+
+export interface PrintDetail {
+  label: string;
+  value: string;
 }
 
 export interface PrintLine {
@@ -86,6 +93,8 @@ export interface PrintLine {
   taxRate: number;
   taxAmount: number;
   lineTotal: number;
+  /** P3: challan group header ("CN-1 -> Kochi"); a header row renders whenever it changes. */
+  group?: string | null;
 }
 
 export interface PrintTaxSummaryRow {
@@ -129,7 +138,12 @@ export interface PrintColumns {
   mrp: boolean;
   discount: boolean;
   youSaved: boolean;
+  /** P3: Rate/Value columns on challans; default true when absent. */
+  value?: boolean;
 }
+
+/** P3 (PD-D42): Invoice (default) | Challan | Voucher. */
+export type PrintLayout = 'Invoice' | 'Challan' | 'Voucher';
 
 export interface PrintDocumentDto {
   documentType: PrintDocType | string;
@@ -153,6 +167,7 @@ export interface PrintDocumentDto {
   terms?: string | null;
   signatureLabel?: string | null;
   columns: PrintColumns;
+  layout?: PrintLayout;
 }
 
 /** Mirrors PrintBankDto. */

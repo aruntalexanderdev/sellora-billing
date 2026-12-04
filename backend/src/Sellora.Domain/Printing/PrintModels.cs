@@ -6,7 +6,11 @@ public sealed record PrintDocumentDto(
     string DocumentType, PrintFormat Format, string Title, IReadOnlyList<string> CopyLabels, int CopyNo, bool IsReprint, bool IsCancelled,
     PrintSellerDto Seller, PrintPartyDto? Party, PrintMetaDto Meta, IReadOnlyList<PrintLineDto> Lines, IReadOnlyList<PrintTaxSummaryDto> TaxSummary,
     PrintTotalsDto Totals, PrintCurrencyDto Currency, string AmountInWords, PrintUpiDto? Upi, PrintBankDto? Bank, string? Footer, string? Terms,
-    string? SignatureLabel, PrintColumnsDto Columns);
+    string? SignatureLabel, PrintColumnsDto Columns)
+{
+    /// <summary>PD-D42: Invoice for P1/P2 documents (the default), Challan / Voucher for the P3 types.</summary>
+    public PrintLayout Layout { get; init; } = PrintLayout.Invoice;
+}
 
 public sealed record PrintSellerDto(string Name, IReadOnlyList<string> AddressLines, string? Gstin, string? Phone, string? Email, string RegistrationType, Guid? LogoId);
 
@@ -16,12 +20,26 @@ public sealed record PrintPartyDto(string Label, string Name, IReadOnlyList<stri
 /// <summary>A document the print refers to (supplier invoice, original invoice, purchase); serialised date is yyyy-MM-dd or null (PD-D39).</summary>
 public sealed record PrintReferenceDto(string Type, string Number, DateOnly? Date);
 
-public sealed record PrintMetaDto(string Number, DateOnly Date, string BranchName, IReadOnlyList<PrintReferenceDto> References, string? FromLocation, string? ToLocation, string? Vehicle, string CreatedBy);
+/// <summary>
+/// <paramref name="FromLocation"/> / <paramref name="ToLocation"/> render as "From:" / "To:". <paramref name="Vehicle"/> is not rendered by the templates: vehicle, driver, seal
+/// and the like travel in <see cref="Details"/> (PD-D42, default empty).
+/// </summary>
+public sealed record PrintMetaDto(string Number, DateOnly Date, string BranchName, IReadOnlyList<PrintReferenceDto> References, string? FromLocation, string? ToLocation, string? Vehicle, string CreatedBy)
+{
+    public IReadOnlyList<PrintDetailDto> Details { get; init; } = [];
+}
+
+/// <summary>One "label: value" row of the meta block (P3, PD-D42).</summary>
+public sealed record PrintDetailDto(string Label, string Value);
 
 /// <summary>Quantity is the entered quantity with the saved unit code (BR1); base quantities never appear.</summary>
 public sealed record PrintLineDto(
     int Sn, string Name, string? Hsn, decimal EnteredQty, string UnitCode, decimal Rate, decimal? ListRate, decimal Discount,
-    decimal TaxableValue, decimal TaxRate, decimal TaxAmount, decimal LineTotal);
+    decimal TaxableValue, decimal TaxRate, decimal TaxAmount, decimal LineTotal)
+{
+    /// <summary>P3 (PD-D42): challan group header ("CN-1 → Kochi"); a header row renders whenever it changes. Null on invoices.</summary>
+    public string? Group { get; init; }
+}
 
 public sealed record PrintTaxSummaryDto(string ComponentCode, decimal Rate, decimal Taxable, decimal Tax);
 
@@ -36,7 +54,11 @@ public sealed record PrintUpiDto(string Vpa, string PayeeName, decimal Amount);
 public sealed record PrintBankDto(string? BankName, string? AccountName, string? AccountNumber, string? Ifsc, string? Branch);
 
 /// <summary>Which optional columns the template shows. <c>Mrp</c> is always false: no MRP field exists (OP-005).</summary>
-public sealed record PrintColumnsDto(bool Hsn, bool Mrp, bool Discount, bool YouSaved);
+public sealed record PrintColumnsDto(bool Hsn, bool Mrp, bool Discount, bool YouSaved)
+{
+    /// <summary>P3 (PD-D42): Rate / Value columns and the value total on challans; true by default.</summary>
+    public bool Value { get; init; } = true;
+}
 
 public sealed record PrintOptionsDto(IReadOnlyList<PrintFormat> AllowedFormats, PrintFormat DefaultFormat, int Copies, int NextCopyNo);
 
@@ -74,8 +96,24 @@ public interface IPrintSettingsResolver
 /// <summary>What a builder needs from the generic flow: the copy number this output carries and the resolved settings.</summary>
 public sealed record PrintBuildContext(PrintFormat Format, int CopyNo, IReadOnlyList<string> CopyLabels, EffectivePrintSettings Settings);
 
-/// <summary>Branch and number of a printable document, enough to authorise and log before the model is built.</summary>
-public sealed record PrintDocumentHead(Guid BranchId, string Number);
+/// <summary>
+/// Branch and number of a printable document, enough to authorise and log before the model is built (PD-D43). <paramref name="BranchId"/> is the document's own branch (null =
+/// company-level). <paramref name="AccessBranchIds"/> are the branches at which the caller's view permission opens it (default: the own branch; a transfer lists its creating,
+/// source and destination branch). <paramref name="CompanyLevelOnly"/>: only a company-level permission holder sees it (a shipment with no source branch).
+/// </summary>
+public sealed record PrintDocumentHead(Guid? BranchId, string Number, IReadOnlyList<Guid>? AccessBranchIds = null, bool CompanyLevelOnly = false)
+{
+    public IReadOnlyList<Guid> AccessBranches => AccessBranchIds ?? (BranchId is { } own ? [own] : []);
+}
+
+/// <summary>
+/// Visibility of the document types whose reads are location-based rather than branch-filtered (PD-D43): consignments and send-backs. Implemented in the API layer on the same
+/// rules as the consignment and send-back read endpoints. False = hidden (404), whatever the reason.
+/// </summary>
+public interface IPrintAccessCheck
+{
+    Task<bool> CanViewAsync(PrintDocumentType type, Guid documentId, CancellationToken ct = default);
+}
 
 /// <summary>One per document type. Reads go through the existing branch query filters, so a document outside the caller's branches is simply not found.</summary>
 public interface IPrintDocumentBuilder

@@ -111,6 +111,7 @@ public class StockAdjustmentService(SelloraDbContext db, IEffectivePermissionSer
             StockLocationId = locationId,
             ProductId = product.Id,
             Product = product,
+            ProductName = product.Name, // print snapshot (PD-D27)
             Type = input.Type,
             Direction = input.Direction,
             EnteredQuantity = input.Quantity,

@@ -195,6 +195,37 @@ One additive migration `AddPrintDocuments` in P1; P2 adds `AddPrintSnapshotsP2` 
 
 **P2 open questions** — resolved 2026-12-04: OQ-P2-1 derived display rate (PD-D35); OQ-P2-2 supplier GSTIN snapshotted as is, validation later via `/db-change` (PD-D40); OQ-P2-3 GRN title fixed (PD-D33).
 
+## P3 design
+> **Approved by owner 2026-12-04** (all recommendations: OQ1 request vs challan, OQ2 manifest, OQ3/OQ5 as recommended, OQ4 HSN snapshot). Stock transfer, shipment, consignment, send-back, stock adjustment, expense. Vouchers stay deferred (OP-002/PD-D30). Formats A4/A5 only (PD-D9); slugs and view-permission map exist (`PrintFormats.cs`, `PrintService.cs`); gate `PrintFormats.IsPrintableNow` gains the 6 types.
+> **P3 status: implemented + reviewed 2026-12-04.** Unit 2971 / frontend 1780 green; 11 Postgres integration tests (`PrintDocumentsP3ApiTests`) compile, first run in CI. Review: approve with fixes. Fixed: Major source-cost leak on return-manifest send-back rows (origin branch cost visibility now required, else no values); shipment print now applies the read API's source-location visibility. Accepted for later (minor): lean existence check in `SendBackReads.CanReadAsync`; consignment prints log/resolve settings under the source branch even for destination readers; cross-branch reference numbers shown as the read DTOs do; Shipment copy-label toggle has no labels.
+
+**Database** — migration `AddPrintSnapshotsP3` (additive, nullable): `StockTransferLines.ProductName` (150) + `HsnCode` (8) (CGST Rule 55); `StockAdjustments.ProductName` (150). Written where request lines are built (`StockTransferService`) and at adjustment creation (`StockAdjustmentService`); HSN = product → category fallback as the tax resolver. Consignment/send-back lines get **no** columns: name + HSN via `ConsignmentLine.StockTransferLineId` (PD-D47). Locations, vehicles, branches, expense categories read live (masters, PD-D29). Batched schema-guarded backfill + VACUUM scripts and schema-safe warn/blocking validation as PD-D32.
+
+**Backend** — DTO (PD-D42, all defaulted so P1/P2 output unchanged): `PrintDocumentDto.Layout` Invoice|Challan|Voucher; `PrintColumnsDto.Value`; `PrintMetaDto.Details[] {label,value}`; `PrintLineDto.Group?`; `PrintSellerContext.Branch` nullable (company header for company-level docs). Access (PD-D43): `PrintDocumentHead (BranchId?, Number, AccessBranchIds[], CompanyLevelOnly)`; transfer visible from branch/source/destination; null-branch shipment company-level only; null-branch expense as its query filter; consignment/send-back via `IPrintAccessCheck` (Domain interface, Api impl reusing ConsignmentsController/SendBacksController visibility) — hidden = 404, no log. Copy labels via `PrintDefaults.CopyLabelsFor(type)`: Rule 55 for challan types (PD-D46).
+
+| | StockTransfer | Shipment | Consignment | SendBack | StockAdjustment | Expense |
+|---|---|---|---|---|---|---|
+| Title | legacy direct-dispatched: "Delivery Challan – Stock Transfer"; else "Stock Transfer Request" (no value, no labels) | "Shipment Manifest" | "Delivery Challan – Stock Transfer" | "Delivery Challan – Goods Return" | "Stock Adjustment Note" | "Expense Voucher" |
+| Party / from-to | consignee = destination; source → dest | none; source → dest or "Multiple (n)"; legs' vehicles | consignee = destination; leg vehicle, driver, seal | consignee = shipment source; dest → source; return-leg vehicle | location in Details | none |
+| References | – | return of ShipmentNo | shipment no., request no(s). | consignment no. + dispatch date, return shipment no. | – | Reference; payment method in Details |
+| Lines | approved ?? requested qty + UnitCode; legacy DispatchedQty + DispatchUnitCode; never base snapshot (FI-D38a) | active consignment lines grouped "CN → destination" + send-back lines | EnteredQty/UnitCode, active lines | EnteredQty + consignment UnitCode, bucket in name | EnteredQuantity/UnitCode, direction in Details | one row category + notes |
+| Value | legacy only: Σ dispatched batch cost | as consignment | Σ dispatch batches; none before dispatch ("Not yet dispatched" detail) | base qty × consignment line avg dispatch cost | always: increase entered cost; decrease Σ movement × batch UnitCost | Amount in its currency |
+| Cancelled | Status=Cancelled | CancelledAt | not printable (read API 404) | CancelledAt | never | Status=Cancelled |
+
+Challan value only when `ChallanShowValue` **and** caller may see source cost (FI-D28) (PD-D45). No quantity totals; value total only when values shown; no tax block; amount in words only on expense; footer + signature on all; UPI/bank/terms off (PD-D36). Timestamp-only document dates printed in IST (PD-D44).
+
+**Templates** — reuse A4/A5 browser + PDF templates with a `layout` switch (challan: #, Item, HSN?, Qty, Rate/Value when `columns.value`; voucher: Particulars, Amount; Details rows, group headers). Thermal untouched. Parity spec extended.
+
+**Frontend** — Print + `<app-print-dialog>` on stock-transfer, shipment, consignment (plus each send-back row), stock-adjustment and expense detail; send-backs page row action.
+
+**P3 acceptance criteria**
+- AC35: Given a consignment of 2 BOX + 5 PCS, When printed A4/A5, Then "Delivery Challan – Stock Transfer", consignor/consignee, from/to, vehicle/driver/seal, saved qty + unit, snapshot name + HSN, no quantity total, Rule 55 labels.
+- AC36: Given ChallanShowValue off or a destination-only reader, Then no Rate/Value columns or value total; source reader with it on → value = dispatch batch cost.
+- AC37: Given a product renamed after transfer creation, Then the challan shows the saved name; pre-P3 rows show the backfilled name.
+- AC38: Given a shipment with 2 consignments, Then lines grouped per consignment/destination; cancelled shipment/send-back/expense/transfer → CANCELLED watermark.
+- AC39: Given a decrease adjustment drawing 2 batches, Then value = Σ batch cost, "Stock Adjustment Note"; expense → "Expense Voucher" in its currency with amount in words.
+- AC40: Given no view access or a hidden consignment/send-back, Then 403/404 and no log row; T80 → 400 on `format`.
+
 ## Decisions
 - PD-D1: Formats are thermal 80 mm and 112 mm (58 mm out of scope), A4 and A5 for full documents; reports A4 portrait/landscape.
 - PD-D2: PDF is generated server-side with QuestPDF (.NET).
@@ -238,6 +269,12 @@ One additive migration `AddPrintDocuments` in P1; P2 adds `AddPrintSnapshotsP2` 
 - PD-D39 (P2, owner-approved 2026-12-04): DTO additions `PrintPartyDto.Label`, `PrintReferenceDto.Date`, `PrintMetaDto.References[]`, `PrintCurrencyDto.Decimals`/`BaseCode`.
 - PD-D40 (owner 2026-12-04): Supplier GSTIN is snapshotted as stored (free text ≤ 20); format validation is a separate later `/db-change`.
 - **PD-D41** (owner, 2026-12-04): Paid/Due after returns: printed totals carry `Returned` (value returned against the document so far, document currency for PD-D34 purchases) as its own row when > 0, so Net = Returned + Paid + Due. Applies to sales invoice (P1) and purchase (P2); returns themselves print no Returned row.
+- **PD-D42** (owner, P3): DTO additions `Layout`, `Columns.Value`, `Meta.Details[]`, `Line.Group`, nullable seller branch; all defaulted.
+- **PD-D43** (owner, P3): access head with `AccessBranchIds`/`CompanyLevelOnly`; `IPrintAccessCheck` (Api) for consignment and send-back visibility.
+- **PD-D44** (owner, P3): dates of timestamp-only documents print in IST (`Asia/Kolkata`) until a company timezone exists.
+- **PD-D45** (owner, P3): challan value = dispatch FIFO batch cost (base currency), shown only with `ChallanShowValue` and source-cost visibility (FI-D28); never a live average cost.
+- **PD-D46** (owner, P3): CGST Rule 55 copy labels for challan types; default copies stay 1.
+- **PD-D47** (owner, P3): consignment/send-back lines take name + HSN from `StockTransferLines`; transfer requests print "Stock Transfer Request", shipments "Shipment Manifest", cancelled consignments are not printable.
 
 ## Deployment notes
 - **Migration:** `20261204030606_AddPrintDocuments` — additive only (4 print tables, `BusinessSettings.GstRegistrationType` default Regular, `Customer.Gstin`, sales snapshot columns). No backfill inside the migration (PD-D32).

@@ -4907,6 +4907,10 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ProductName")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
                     b.Property<Guid>("ProductUnitId")
                         .HasColumnType("uuid");
 
@@ -5514,11 +5518,19 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<decimal?>("DispatchedQty")
                         .HasColumnType("numeric(18,3)");
 
+                    b.Property<string>("HsnCode")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
                     b.Property<int>("LineNo")
                         .HasColumnType("integer");
 
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("ProductName")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
 
                     b.Property<Guid>("ProductUnitId")
                         .HasColumnType("uuid");
