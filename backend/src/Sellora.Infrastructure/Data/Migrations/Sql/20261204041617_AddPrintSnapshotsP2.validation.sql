@@ -1,0 +1,5 @@
+-- print-documents P2 validation (run by the release engineer after applying AddPrintSnapshotsP2). NOT executed by the migration. Every query must return 0 rows. The two NULL checks hold only AFTER the post-deploy script 2026.12.04.003__print-documents-p2-snapshot-backfill.sql; see also backend/db/validation/V__print-documents-p2-snapshot.sql.
+SELECT 'missing-or-not-nullable' AS chk, x.t, x.c FROM (VALUES ('PurchaseOrders','SupplierName'),('PurchaseOrders','SupplierGstin'),('PurchaseOrders','SupplierCity'),('PurchaseOrders','SupplierStateName'),('PurchaseOrderLines','ProductName')) AS x(t, c) WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns k WHERE k.table_schema = current_schema() AND k.table_name = x.t AND k.column_name = x.c AND k.is_nullable = 'YES');
+SELECT "Id" FROM "PurchaseOrders" WHERE "SupplierName" IS NULL;
+SELECT "Id" FROM "PurchaseOrderLines" WHERE "ProductName" IS NULL;
+-- Also compare before/after: SELECT count(*) FROM "PurchaseOrders", "PurchaseOrderLines" (unchanged by this migration).

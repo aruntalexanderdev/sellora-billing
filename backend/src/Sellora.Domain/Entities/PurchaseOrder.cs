@@ -26,6 +26,12 @@ public class PurchaseOrder : ICompanyOwned
     public Guid SupplierId { get; set; }
     public Supplier Supplier { get; set; } = null!;
 
+    /// <summary>Supplier display snapshot at save time (PD-D27); NULL on rows not yet backfilled. GSTIN stored as is (PD-D40).</summary>
+    public string? SupplierName { get; set; }
+    public string? SupplierGstin { get; set; }
+    public string? SupplierCity { get; set; }
+    public string? SupplierStateName { get; set; }
+
     public DateOnly PurchaseDate { get; set; }
     public string? SupplierInvoiceNumber { get; set; }
     public string? Notes { get; set; }

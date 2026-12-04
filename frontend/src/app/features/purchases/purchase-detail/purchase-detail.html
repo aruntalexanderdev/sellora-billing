@@ -5,7 +5,7 @@
       <p>{{ p.supplierName }} · {{ p.purchaseDate }}</p>
     </div>
     <div class="header-actions">
-      <ui-button variant="secondary" (onClick)="print()">Print</ui-button>
+      <ui-button variant="secondary" (onClick)="printOpen.set(true)" data-testid="print-btn">Print</ui-button>
       @if (canPay() && !paying() && !editing()) {
         <ui-button variant="primary" (onClick)="openPay()">Pay</ui-button>
       }
@@ -459,4 +459,8 @@
   </div>
 } @else if (!loading()) {
   <div class="not-found" [attr.role]="loadError() ? 'alert' : null">{{ loadError() ?? 'Purchase not found.' }}</div>
+}
+
+@if (printOpen() && purchase(); as d) {
+  <app-print-dialog docType="purchase" [documentId]="d.id" (closed)="printOpen.set(false)" />
 }

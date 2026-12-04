@@ -56,8 +56,9 @@ public static class PrintFormats
 
     public static string ToSlug(PrintDocumentType type) => Slugs.First(kv => kv.Value == type).Key;
 
-    /// <summary>The document types P1 can print.</summary>
-    public static bool IsPrintableNow(PrintDocumentType type) => type == PrintDocumentType.SalesInvoice;
+    /// <summary>The document types printable so far: P1 sales invoice, P2 purchase, sales return and purchase return.</summary>
+    public static bool IsPrintableNow(PrintDocumentType type) =>
+        type is PrintDocumentType.SalesInvoice or PrintDocumentType.Purchase or PrintDocumentType.SalesReturn or PrintDocumentType.PurchaseReturn;
 
     public static bool IsThermal(PrintFormat format) => format is PrintFormat.T80 or PrintFormat.T112;
 }

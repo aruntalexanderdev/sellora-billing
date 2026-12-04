@@ -3085,6 +3085,14 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<decimal>("Subtotal")
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<string>("SupplierCity")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("SupplierGstin")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<Guid>("SupplierId")
                         .HasColumnType("uuid");
 
@@ -3092,8 +3100,16 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
 
+                    b.Property<string>("SupplierName")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
                     b.Property<Guid?>("SupplierStateId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("SupplierStateName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<decimal>("TaxTotal")
                         .HasColumnType("numeric(18,2)");
@@ -3206,6 +3222,10 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("ProductName")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
 
                     b.Property<Guid>("ProductUnitId")
                         .HasColumnType("uuid");

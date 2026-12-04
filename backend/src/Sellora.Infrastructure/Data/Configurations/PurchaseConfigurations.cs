@@ -39,6 +39,11 @@ public class PurchaseOrderConfiguration : IEntityTypeConfiguration<PurchaseOrder
         builder.HasKey(p => p.Id);
         builder.Property(p => p.PurchaseNo).HasMaxLength(30).IsRequired();
         builder.Property(p => p.SupplierInvoiceNumber).HasMaxLength(60);
+        // PD-D27 supplier display snapshot (nullable; backfilled post-deploy)
+        builder.Property(p => p.SupplierName).HasMaxLength(150);
+        builder.Property(p => p.SupplierGstin).HasMaxLength(20);
+        builder.Property(p => p.SupplierCity).HasMaxLength(80);
+        builder.Property(p => p.SupplierStateName).HasMaxLength(100);
         builder.Property(p => p.Notes).HasMaxLength(500);
         builder.Property(p => p.PaymentMethod).HasConversion<string>().HasMaxLength(20);
         builder.Property(p => p.Status).HasConversion<string>().HasMaxLength(20);
@@ -230,6 +235,7 @@ public class PurchaseOrderLineConfiguration : IEntityTypeConfiguration<PurchaseO
 
         builder.Property(l => l.Qty).HasColumnType("numeric(18,3)");
         builder.Property(l => l.ConversionFactorToBase).HasColumnType("numeric(28,10)");
+        builder.Property(l => l.ProductName).HasMaxLength(150); // PD-D27: snapshot of Products.Name
         builder.Property(l => l.UnitCode).HasMaxLength(10).IsRequired();
         builder.Property(l => l.BaseQty).HasColumnType("numeric(18,3)");
         builder.Property(l => l.TaxRatePercent).HasColumnType("numeric(6,3)");

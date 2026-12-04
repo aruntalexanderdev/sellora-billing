@@ -13,10 +13,10 @@ const doc = (o: Partial<PrintDocumentDto> = {}): PrintDocumentDto => ({
   documentType: 'sales-invoice', format: 'T80', title: 'Tax Invoice', copyLabels: [], copyNo: 1, isReprint: false, isCancelled: false,
   seller: { name: 'Sellora Mart', addressLines: [], registrationType: 'Regular', logoId: null },
   party: null,
-  meta: { number: 'INV-1', date: '2026-12-04', branchName: 'Main', createdBy: 'alexa' },
+  meta: { number: 'INV-1', date: '2026-12-04', branchName: 'Main', references: [], createdBy: 'alexa' },
   lines: [], taxSummary: [],
   totals: { taxable: 0, tax: 0, billDiscount: 0, charges: 0, net: 0, paid: 0, due: 0 },
-  currency: { code: 'INR', symbol: '₹', rate: 1 }, amountInWords: '',
+  currency: { code: 'INR', symbol: '₹', rate: 1, decimals: 2, baseCode: 'INR' }, amountInWords: '',
   columns: { hsn: false, mrp: false, discount: false, youSaved: false }, ...o,
 });
 const OPTIONS: PrintOptions = { allowedFormats: ['T80', 'A4', 'A5'], defaultFormat: 'T80', copies: 1, nextCopyNo: 1 };

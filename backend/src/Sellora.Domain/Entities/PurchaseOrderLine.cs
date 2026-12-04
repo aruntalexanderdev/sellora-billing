@@ -10,6 +10,9 @@ public class PurchaseOrderLine
     public Guid ProductId { get; set; }
     public Product Product { get; set; } = null!;
 
+    /// <summary>Snapshot of <see cref="Product.Name"/> at purchase time (PD-D27).</summary>
+    public string? ProductName { get; set; }
+
     /// <summary>The product unit purchased in, e.g. "10 kg bag". The FK is (ProductId, ProductUnitId) -> ProductUnits (ProductId, Id).</summary>
     public Guid ProductUnitId { get; set; }
     public ProductUnit ProductUnit { get; set; } = null!;

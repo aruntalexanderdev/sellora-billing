@@ -73,7 +73,7 @@ internal sealed class InvoiceA4A5Template(PdfData d)
                 {
                     if (doc.Party is { } party)
                     {
-                        p.Item().Text("Bill to").SemiBold();
+                        p.Item().Text(party.Label).SemiBold();
                         p.Item().Text(party.Name).Bold();
                         foreach (var line in party.AddressLines) p.Item().Text(line);
                         if (party.Gstin is { } pg) p.Item().Text($"GSTIN: {pg}");
@@ -82,9 +82,11 @@ internal sealed class InvoiceA4A5Template(PdfData d)
                 });
                 r.ConstantItem(IsA5 ? 130 : 170).Column(m =>
                 {
-                    m.Item().Text($"Invoice no: {doc.Meta.Number}").Bold();
+                    m.Item().Text($"No: {doc.Meta.Number}").Bold();
                     m.Item().Text($"Date: {doc.Meta.Date:dd-MM-yyyy}");
                     m.Item().Text($"Branch: {doc.Meta.BranchName}");
+                    foreach (var reference in doc.Meta.References) m.Item().Text(PdfData.ReferenceLine(reference));
+                    if (d.ExchangeRateLine() is { } fx) m.Item().Text(fx);
                     m.Item().Text($"By: {doc.Meta.CreatedBy}");
                 });
             });
@@ -179,8 +181,12 @@ internal sealed class InvoiceA4A5Template(PdfData d)
                             r2.RelativeItem().Text("Total").Bold();
                             r2.AutoItem().Text($"{d.Symbol} {d.Money(tot.Net)}").Bold();
                         });
-                        if (tot.Paid > 0) Pair(t, "Paid", tot.Paid);
-                        if (tot.Due > 0) Pair(t, "Due", tot.Due);
+                        if (tot.Returned > 0) Pair(t, "Returned", tot.Returned);
+                        if (d.ShowPaidDue)
+                        {
+                            Pair(t, "Paid", tot.Paid);
+                            Pair(t, "Due", tot.Due);
+                        }
                         if (tot.YouSaved is { } saved) t.Item().Text($"You saved {d.Symbol} {d.Money(saved)}").Bold();
                         if (d.Qr is not null)
                         {

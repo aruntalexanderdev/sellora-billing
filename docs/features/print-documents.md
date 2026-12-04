@@ -111,7 +111,7 @@ Printing today is a screen printout. `sales-detail.ts:448` and `purchase-detail.
 ## Database design
 > **Approved by owner 2026-12-04** (OP-001). Owner also chose snapshot columns over the BR1 deviation (OP-006, PD-D27). Proxy outcomes on DOQ1–6: OP-002…OP-008 in `docs/decisions/owner-proxy-log.md` (DOQ4b escalated).
 
-One additive migration `AddPrintDocuments` in P1; P2–P4 need no schema. No change to transaction tables. Entities `Sellora.Domain/Entities/Print*.cs`, config `Data/Configurations/PrintConfigurations.cs`; all `ICompanyOwned` (company FK + filter). Branch access is checked in the service.
+One additive migration `AddPrintDocuments` in P1; P2 adds `AddPrintSnapshotsP2` (PD-D27, see "P2 design"). No change to transaction tables. Entities `Sellora.Domain/Entities/Print*.cs`, config `Data/Configurations/PrintConfigurations.cs`; all `ICompanyOwned` (company FK + filter). Branch access is checked in the service.
 
 **Enums (string + CHECK):** `PrintDocumentType` SalesInvoice, SalesReturn, Purchase, PurchaseReturn, StockTransfer, Shipment, Consignment, SendBack, StockAdjustment, Expense, ReceiptVoucher, PaymentVoucher (vouchers pending DOQ1). `PrintFormat` T80, T112, A4, A5, A4Portrait, A4Landscape. `PrintOutput` Browser, Pdf. `GstRegistrationType` Regular, Composition. Allowed formats per type = code constant `Sellora.Domain/Printing/PrintFormats.cs` (PD-D9).
 
@@ -162,6 +162,39 @@ One additive migration `AddPrintDocuments` in P1; P2–P4 need no schema. No cha
 
 **Risks:** QuestPDF native Skia (linux-x64, osx-arm64 fine) — pin version, `License = Community`, PDF smoke test on the Azure Linux build; Malayalam shaping must be tested (AC14), fonts ≈1 MB; 150-line A4 < 1 s with AsNoTracking projection; advisory lock needs a Postgres integration test.
 
+## P2 design
+> **Approved by owner 2026-12-04.** Purchase (GRN), SalesReturn (credit note), PurchaseReturn (debit note). Allowed formats, slugs, view-permission map and branch filters already exist from P1; the gate is `PrintFormats.IsPrintableNow`.
+> **P2 status: implemented + reviewed 2026-12-04** (on `feature/print-documents-p2`). Review: approve with fixes; Major (V__ files not schema-safe, P1 too) and parity minors (rate grouping, dd-MM-yyyy document date) fixed. Unit 2932 / frontend 1763 green; 7 Postgres integration tests compile, first run in CI. Paid/Due after returns resolved by owner: Returned row (PD-D41).
+
+**Database** — migration `AddPrintSnapshotsP2` (additive, nullable): `PurchaseOrders.SupplierName` (150), `SupplierGstin` (20), `SupplierCity` (80), `SupplierStateName` (100); `PurchaseOrderLines.ProductName` (150). Written at `PurchaseService` header creation and `BuildLine`. Returns get **no** columns: they print from the original document's immutable snapshots (PD-D38). Batched post-deploy backfill + VACUUM scripts and warn/blocking validation as in PD-D32. Pre-release profiling: foreign-currency purchases with NULL `OriginalRate` lines.
+
+**Backend** — DTO additions (PD-D39): `PrintPartyDto.Label`, `PrintReferenceDto.Date`, `PrintMetaDto.References[]` (replaces unused `Reference`), `PrintCurrencyDto.Decimals` + `BaseCode`. Shared `PrintBuilderCommon` (seller header, tax summary, bank) with a P1 byte-identical regression test. Builders:
+
+| | Purchase | SalesReturn | PurchaseReturn |
+|---|---|---|---|
+| Title | Goods Received Note | Credit Note | Debit Note |
+| Party label | Supplier (snapshot) | Customer (invoice snapshot; none for walk-in) | Supplier (original purchase snapshot) |
+| References | Supplier invoice no. | Original invoice no. + date | Against purchase no. + date, supplier invoice no. |
+| Currency | document currency, Original* values (PD-D34) | base | original purchase's currency (PD-D34) |
+| Rate | `OriginalRate` | PD-D35 | PD-D35 |
+| Cancelled | Status = Cancelled | never | never |
+
+**Templates** — reuse A4/A5 + thermal (browser and PDF): party label, references with date (also fixes P1 PDF/thermal parity, BR2/BR11), exchange-rate line when currency ≠ base, money at `currency.decimals`, Paid/Due hidden when 0 in both outputs.
+
+**Frontend** — Print button + `<app-print-dialog>` on purchase detail (remove `window.print()` + `@media print`, AC26), sales-return detail, purchase-return detail.
+
+**P2 acceptance criteria**
+- AC27: Given a saved purchase from supplier X, When the supplier is renamed, Then the GRN shows the saved name; pre-P2 purchases show the backfilled name.
+- AC28: Given a purchase line 3 BOX at 120.00, When printed A4/A5, Then "3 BOX", 120.00, saved HSN, tax %, taxable value and tax show, with party label "Supplier" and the supplier invoice no. as reference.
+- AC29: Given a USD purchase at 83.10, When printed or PDF, Then amounts, symbol and amount in words are in USD, "1 USD = 83.10 INR" shows, and browser and PDF totals match.
+- AC30: Given a cancelled purchase, When printed, Then CANCELLED watermark; returns never show it.
+- AC31: Given a sales return against INV-1 (01-12-2026), When printed A4/A5/T80/T112, Then title "Credit Note", "Original invoice: INV-1 (01-12-2026)", customer from the invoice snapshot; walk-in → no customer block.
+- AC32: Given a purchase return, When printed, Then "Debit Note" with original purchase no. + date and supplier invoice no., in the purchase currency; T80 → 400 on `format`.
+- AC33: Given no `Purchase.View`/`Sales.View` at the document's branch, When printing any P2 type, Then 403/404 and no log row; a reprint is copy 2 with DUPLICATE / REPRINT.
+- AC34: Given purchase, sales-return and purchase-return detail, When Print is clicked, Then the dialog offers allowed formats only; purchase detail has no `window.print()`.
+
+**P2 open questions** — resolved 2026-12-04: OQ-P2-1 derived display rate (PD-D35); OQ-P2-2 supplier GSTIN snapshotted as is, validation later via `/db-change` (PD-D40); OQ-P2-3 GRN title fixed (PD-D33).
+
 ## Decisions
 - PD-D1: Formats are thermal 80 mm and 112 mm (58 mm out of scope), A4 and A5 for full documents; reports A4 portrait/landscape.
 - PD-D2: PDF is generated server-side with QuestPDF (.NET).
@@ -195,6 +228,16 @@ One additive migration `AddPrintDocuments` in P1; P2–P4 need no schema. No cha
 - PD-D30: Proxy outcomes applied pending owner review: `ShowMrp` dropped (OP-005), vouchers deferred out of P3 (OP-002), GST registration company-level (OP-003), `PrintSettings.Manage` company-only (OP-004), UPI QR = due amount (OP-007), send-back no. `<ConsignmentNo>-SB<Sequence>` (OP-008).
 - PD-D31 (lead, contract refinement): `POST /api/print/{docType}/{id}` takes `{format, copies?, preview?}`. `preview: true` builds the DTO without writing a log row (copyNo/isReprint shown as the *next* print would be), so switching format on the print page is not a reprint. The page logs (preview=false) only when the user clicks Print or autoprint runs; PDF always logs.
 - PD-D32 (owner 2026-12-04, review Major 1): The migration only adds columns. Snapshot backfill for existing invoices runs as a separate idempotent, batched post-deploy script (short transactions, ~5,000 rows per batch), followed by VACUUM ANALYZE. Until filled, old invoices print from current masters (legacy fallback in the builder).
+
+- PD-D33 (P2, owner-approved 2026-12-04): Purchase prints as "Goods Received Note"; RCM self-invoices are out of scope.
+- PD-D34 (P2, owner-approved 2026-12-04): Purchases and purchase returns print in the document currency from saved Original* values; if any line lacks Original* (pre-TP-3), the whole document prints in base currency at rate 1.
+- PD-D35 (P2, owner-approved 2026-12-04): Return line rate = original line's saved rate when the same ProductUnit; otherwise taxable ÷ qty rounded to currency decimals (display only).
+- PD-D36 (P2, owner-approved 2026-12-04): UPI, bank and terms print on sales invoices only; footer and signature on all types.
+- PD-D37 (P2, owner-approved 2026-12-04): Copy labels default off for Purchase, SalesReturn, PurchaseReturn (configurable, PD-D15).
+- PD-D38 (P2, owner-approved 2026-12-04): Return prints take party, HSN, tax % and name from the original document's snapshots; no return snapshot columns.
+- PD-D39 (P2, owner-approved 2026-12-04): DTO additions `PrintPartyDto.Label`, `PrintReferenceDto.Date`, `PrintMetaDto.References[]`, `PrintCurrencyDto.Decimals`/`BaseCode`.
+- PD-D40 (owner 2026-12-04): Supplier GSTIN is snapshotted as stored (free text ≤ 20); format validation is a separate later `/db-change`.
+- **PD-D41** (owner, 2026-12-04): Paid/Due after returns: printed totals carry `Returned` (value returned against the document so far, document currency for PD-D34 purchases) as its own row when > 0, so Net = Returned + Paid + Due. Applies to sales invoice (P1) and purchase (P2); returns themselves print no Returned row.
 
 ## Deployment notes
 - **Migration:** `20261204030606_AddPrintDocuments` — additive only (4 print tables, `BusinessSettings.GstRegistrationType` default Regular, `Customer.Gstin`, sales snapshot columns). No backfill inside the migration (PD-D32).

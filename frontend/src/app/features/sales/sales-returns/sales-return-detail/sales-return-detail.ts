@@ -1,3 +1,5 @@
+import { UiButton } from '../../../../shared/ui/button/button';
+import { PrintDialog } from '../../../print/print-dialog';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DocumentScope, type DocumentScopeItem } from '../../../../shared/scope/document-scope';
@@ -15,7 +17,7 @@ const INR = (n: number) => '₹' + n.toLocaleString('en-IN', { minimumFractionDi
 @Component({
   selector: 'app-sales-return-detail',
   standalone: true,
-  imports: [RouterLink, DocumentScope],
+  imports: [RouterLink, UiButton, PrintDialog, DocumentScope],
   templateUrl: './sales-return-detail.html',
   styleUrl: '../../../purchases/purchase-detail/purchase-detail.scss',
 })
@@ -25,6 +27,7 @@ export class SalesReturnDetail implements OnInit {
 
   readonly INR = INR;
   readonly formatQuantity = formatQuantity;
+  readonly printOpen = signal(false);
   readonly ret = signal<SalesReturnDetailModel | null>(null);
   readonly loading = signal(true);
   readonly loadError = signal<string | null>(null);

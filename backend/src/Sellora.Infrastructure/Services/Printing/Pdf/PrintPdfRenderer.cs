@@ -38,15 +38,31 @@ public sealed class PrintPdfRenderer : IPrintPdfRenderer
 
 internal sealed record PdfData(PrintDocumentDto Doc, byte[]? Logo, byte[]? Qr)
 {
-    /// <summary>Two decimals with Indian digit grouping (12,34,567.50); independent of the host culture.</summary>
+    /// <summary>Money at the document currency's decimals (PD-D39) with Indian digit grouping (12,34,567.50); independent of the host culture.</summary>
     public string Money(decimal v)
     {
-        var text = Math.Abs(v).ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+        var decimals = Math.Clamp(Doc.Currency.Decimals, 0, 6);
+        var text = Math.Abs(v).ToString("F" + decimals, System.Globalization.CultureInfo.InvariantCulture);
         var dot = text.IndexOf('.');
-        var whole = text[..dot];
+        var whole = dot < 0 ? text : text[..dot];
         var grouped = whole.Length <= 3 ? whole : IndianGroups(whole[..^3]) + "," + whole[^3..];
-        return (v < 0 ? "-" : "") + grouped + text[dot..];
+        return (v < 0 ? "-" : "") + grouped + (dot < 0 ? "" : text[dot..]);
     }
+
+    /// <summary>"Type: number (dd-MM-yyyy)"; the date part is omitted when null (same as the browser templates).</summary>
+    public static string ReferenceLine(PrintReferenceDto r) => $"{r.Type}: {r.Number}{(r.Date is { } date ? $" ({date:dd-MM-yyyy})" : "")}";
+
+    /// <summary>"Exchange rate: 1 USD = 83.10 INR" when the document currency differs from base, else null: at least 2 and at most 6 decimals.</summary>
+    public string? ExchangeRateLine()
+    {
+        var c = Doc.Currency;
+        if (string.Equals(c.Code, c.BaseCode, StringComparison.Ordinal)) return null;
+        var rate = c.Rate.ToString("0.00####", System.Globalization.CultureInfo.InvariantCulture);
+        return $"Exchange rate: 1 {c.Code} = {rate} {c.BaseCode}";
+    }
+
+    /// <summary>Paid and Due rows are hidden when both are zero.</summary>
+    public bool ShowPaidDue => Doc.Totals.Paid != 0 || Doc.Totals.Due != 0;
 
     private static string IndianGroups(string digits)
     {
