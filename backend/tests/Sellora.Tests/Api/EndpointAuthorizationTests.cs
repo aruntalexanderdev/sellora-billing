@@ -51,6 +51,8 @@ public class EndpointAuthorizationTests
         "NotificationsController.MarkRead", "NotificationsController.MarkSelectedRead", "NotificationsController.ReadAll",
         // Notifications N5: a push subscription always belongs to the caller (BR24); no permission, own rows only.
         "PushController.VapidPublicKey", "PushController.Upsert", "PushController.Delete",
+        // Print documents (PD-D22/PD-D23): the view permission depends on the document type, so PrintService checks it per type and branch (403 / 404, no log row); the logo read is company-filtered.
+        "PrintController.Options", "PrintController.Print", "PrintController.Pdf", "PrintController.Logs", "PrintController.Logo",
     ];
 
     /// <summary>The Phase 7 role routes that rely on service-level scope checks instead of a named policy (kept in sync with <see cref="SignedInOnly"/> by <see cref="RoleEndpoints_AreExactlyTheServiceCheckedRoutes"/>).</summary>

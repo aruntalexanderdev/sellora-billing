@@ -16,6 +16,9 @@ using Sellora.Infrastructure.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// PD-D2/PD-D18: QuestPDF Community licence, environment fonts off, bundled Noto fonts registered once.
+Sellora.Infrastructure.Services.Printing.Pdf.PdfFonts.EnsureConfigured();
+
 const string FrontendCorsPolicy = "Frontend";
 
 // Add services to the container.
@@ -114,7 +117,7 @@ builder.Services.AddCors(options =>
 
         policy.WithOrigins(corsOrigins)
               .WithHeaders("Authorization", "Content-Type", "Idempotency-Key", "X-Branch-Id", "X-Correlation-Id", "X-Requested-With", "X-SignalR-User-Agent")
-              .WithExposedHeaders("X-Correlation-Id")
+              .WithExposedHeaders("X-Correlation-Id", "Content-Disposition")
               .AllowAnyMethod()
               .SetPreflightMaxAge(TimeSpan.FromMinutes(10));
     });

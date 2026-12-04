@@ -78,6 +78,14 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
             BranchId = branch.Id,
             StockLocationId = locationId,
             CustomerId = customer.Id,
+            // PD-D27/PD-D29: the party as it is today, frozen on the invoice; prints read these, never the live customer.
+            CustomerName = customer.Name,
+            CustomerPhone = customer.Phone,
+            CustomerAddress = customer.Address,
+            CustomerGstin = customer.Gstin,
+            CustomerStateName = customer.IsWalkIn || customer.StateId is not { } customerStateId
+                ? null
+                : await db.States.AsNoTracking().Where(st => st.Id == customerStateId).Select(st => st.Name).FirstOrDefaultAsync(ct),
             InvoiceDate = input.InvoiceDate,
             PaymentMethod = input.PaymentMethod,
             Status = SalesStatus.Completed,
@@ -789,6 +797,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
             Id = lineId,
             SalesInvoiceId = invoice.Id,
             ProductId = prepared.Product.Id,
+            ProductName = prepared.Product.Name, // PD-D29: frozen display name
             ProductUnitId = prepared.Unit.Id,
             UnitId = prepared.Unit.UnitId,
             UnitCode = prepared.Unit.Unit.ShortCode,

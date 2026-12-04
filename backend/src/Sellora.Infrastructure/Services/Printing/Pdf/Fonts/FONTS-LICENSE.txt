@@ -1,0 +1,1 @@
+Noto Sans and Noto Sans Malayalam, Copyright 2022 The Noto Project Authors (https://github.com/notofonts), licensed under the SIL Open Font License 1.1 (https://openfontlicense.org). Source: https://github.com/notofonts/notofonts.github.io/tree/main/fonts
