@@ -96,7 +96,7 @@ public class PlatformDataResetApiTests(PostgresFixture postgres)
         Assert.False(report!.Applied);
         Assert.Equal(database, report.Database);
         Assert.Equal(["customers", "suppliers"], report.KeptMasters);
-        Assert.Equal(61, report.Tables.Count);   // 42 + the nine tax profile tables + the two FI-D58 send-back tables + the four notification tables + the two announcement tables + the two UPI tables
+        Assert.Equal(65, report.Tables.Count);   // 42 + the nine tax profile tables + the two FI-D58 send-back tables + the four notification tables + the two announcement tables + the two UPI tables + the four print tables
         Assert.DoesNotContain(report.Tables, t => t.Table is "Customers" or "Suppliers");
         Assert.Equal(units, report.Tables.Single(t => t.Table == "Units").RowsBefore);
         Assert.Equal(products, report.Tables.Single(t => t.Table == "Products").RowsBefore);
@@ -156,7 +156,7 @@ public class PlatformDataResetApiTests(PostgresFixture postgres)
         var report = (await response.Content.ReadFromJsonAsync<DataResetReportDto>(ApiHost.Json))!;
         Assert.True(report.Applied);
         Assert.Equal(database, report.Database);
-        Assert.Equal(61, report.Tables.Count);   // 42 + the nine tax profile tables + the two FI-D58 send-back tables + the four notification tables + the two announcement tables + the two UPI tables
+        Assert.Equal(65, report.Tables.Count);   // 42 + the nine tax profile tables + the two FI-D58 send-back tables + the four notification tables + the two announcement tables + the two UPI tables + the four print tables
         Assert.All(report.Tables, t => Assert.NotNull(t.RowsBefore));
         Assert.All(report.Tables.Where(t => t.Table != "FinancialAccounts"), t => Assert.Equal(0L, t.RowsAfter));
         Assert.Equal(companies, report.Tables.Single(t => t.Table == "FinancialAccounts").RowsAfter);
