@@ -244,8 +244,8 @@ public class PrintDocumentsP3ApiTests(PostgresFixture postgres)
         var first = await BackfillScript.RunAsync(w.Host.Database, batchSize: 1, text: BackfillSql());
         Assert.Contains(first.Notices, n => n.Contains("StockTransferLines done: 1 rows set"));
         Assert.Equal(1L, await ScalarAsync(connection, $"""SELECT count(*) FROM "StockTransferLines" l JOIN "Products" p ON p."Id" = l."ProductId" WHERE l."Id" = '{withProductHsn}' AND l."ProductName" = p."Name" AND l."HsnCode" = '4901'"""));
-        // 2) product HSN blank (whitespace counts as missing) -> the subcategory's; 3) neither -> NULL stays NULL
-        await ExecAsync(connection, $"""UPDATE "Products" SET "HsnCode" = '  ' WHERE "Id" = '{w.ProductId}'""");
+        // 2) product without HSN -> the subcategory's; 3) neither -> NULL stays NULL. (A blank HSN cannot exist: CK_Products_HsnCode_Format.)
+        await ExecAsync(connection, $"""UPDATE "Products" SET "HsnCode" = NULL WHERE "Id" = '{w.ProductId}'""");
         await ExecAsync(connection, $"""UPDATE "StockTransferLines" SET "ProductName" = NULL WHERE "Id" = '{withSubcategoryHsn}'""");
         var second = await BackfillScript.RunAsync(w.Host.Database, text: BackfillSql());
         Assert.Contains(second.Notices, n => n.Contains("StockTransferLines done: 1 rows set"));
