@@ -106,6 +106,47 @@ describe('Sidebar', () => {
     expect(navigated).toHaveBeenCalledTimes(1);
   });
 
+  it('navigating to a page re-opens its group even if the user had collapsed it', async () => {
+    const { fixture, el } = await mount('/sales/new');
+    toggle(el, 'Sales & Billing').click();
+    fixture.detectChanges();
+    expect(toggle(el, 'Sales & Billing').getAttribute('aria-expanded')).toBe('false');
+
+    await TestBed.inject(Router).navigateByUrl('/sales');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(toggle(el, 'Sales & Billing').getAttribute('aria-expanded')).toBe('true');
+    expect(JSON.parse(localStorage.getItem('sellora.navGroupsOpen')!)).toEqual({});
+  });
+
+  it('ignores a malformed stored open state', async () => {
+    localStorage.setItem('sellora.navGroupsOpen', JSON.stringify({ sales: 'yes', inventory: true }));
+    TestBed.configureTestingModule({ imports: [Sidebar], providers: [provideRouter([{ path: '**', component: Dummy }])] });
+    await TestBed.inject(Router).navigateByUrl('/dashboard');
+    const fixture = TestBed.createComponent(Sidebar);
+    fixture.componentRef.setInput('navGroups', GROUPS);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(toggle(el, 'Sales & Billing').getAttribute('aria-expanded')).toBe('false');
+    expect(toggle(el, 'Inventory').getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('Ctrl+K is left alone while a dialog is open', async () => {
+    const { cmp } = await mount();
+    const opened = vi.fn();
+    cmp.openRequested.subscribe(opened);
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    document.body.appendChild(dialog);
+    try {
+      const event = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true });
+      document.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    } finally {
+      dialog.remove();
+    }
+  });
+
   it('Ctrl+K asks the shell to open a collapsed sidebar', async () => {
     const { fixture, cmp } = await mount();
     fixture.componentRef.setInput('open', false);
