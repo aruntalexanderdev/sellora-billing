@@ -21,6 +21,12 @@ DECLARE
   v_total bigint;
   v_left  bigint;
 BEGIN
+  -- Schema guard: a no-op on a database without the AddPrintDocuments columns (an older schema, such as the migrator integration test's tax-era world). The EF migration always runs first in a release.
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'SalesInvoices' AND column_name = 'CustomerName')
+     OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'SalesInvoiceLines' AND column_name = 'ProductName') THEN
+    RAISE NOTICE 'print-documents-snapshot-backfill: snapshot columns not present (AddPrintDocuments not applied); nothing to do';
+    RETURN;
+  END IF;
   IF v_batch < 1 THEN
     RAISE EXCEPTION 'sellora.backfill_batch_size must be at least 1, got %', v_batch;
   END IF;
