@@ -39,6 +39,9 @@ public class PurchasePayment
 
     public PaymentMethod PaymentMethod { get; set; }
 
+    /// <summary>Supplier payment reference (card / bank transfer payments only); not unique.</summary>
+    public string? Reference { get; set; }
+
     public Guid CreatedByUserId { get; set; }
     public User CreatedByUser { get; set; } = null!;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;

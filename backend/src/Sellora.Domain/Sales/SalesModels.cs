@@ -19,7 +19,12 @@ public sealed record AddSalePaymentInput(
     PaymentMethod PaymentMethod,
     decimal ExpectedDue,
     Guid? AccountId = null,
-    string? Utr = null
+    string? Utr = null,
+    // ---- Card and bank transfer payments. Reference: card approval code / RRN. Each is ignored by a method that does not use it (UPI-D22).
+    string? Reference = null,
+    string? CardLast4 = null,
+    CardNetwork? CardNetwork = null,
+    DateOnly? ReceivedOn = null
 );
 
 public sealed record CreateSaleInput(
@@ -38,7 +43,12 @@ public sealed record CreateSaleInput(
     decimal BillCharges = 0m,
     decimal? ExpectedGrandTotal = null,
     // ---- UPI QR payments: the 12-digit UTR of a UPI payment recorded with the sale (static-QR case, UPI-D14).
-    string? Utr = null
+    string? Utr = null,
+    // ---- Card and bank transfer payments (ignored when PaidAmount is 0). Utr also carries a bank transfer UTR; Reference is the card approval code / RRN.
+    string? Reference = null,
+    string? CardLast4 = null,
+    CardNetwork? CardNetwork = null,
+    DateOnly? ReceivedOn = null
 );
 
 /// <summary>A soft finding of the save (field <c>lines[i].hsnCode</c>). Only the create response carries them; not stored.</summary>

@@ -137,7 +137,7 @@ public class PurchasesController(SelloraDbContext db, IPurchaseService purchaseS
             request.PaymentMethod, request.PaidAmount,
             request.Lines.Select(l => new PurchaseLineInput(l.ProductId!.Value, l.ProductUnitId!.Value, l.Qty, l.Rate, l.OtherCharges, l.Discount, l.SupplierBatchNumber)).ToList(),
             request.AccountId, key, request.StockLocationId,
-            request.RatesIncludeTax, request.BillDiscountPercent, request.BillDiscountAmount, request.BillCharges);
+            request.RatesIncludeTax, request.BillDiscountPercent, request.BillDiscountAmount, request.BillCharges, request.Reference);
 
         try
         {
@@ -187,7 +187,7 @@ public class PurchasesController(SelloraDbContext db, IPurchaseService purchaseS
         {
             var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")!);
             var purchase = await purchaseService.AddPaymentAsync(
-                id, new AddPurchasePaymentInput(request.Amount, request.PaymentMethod, request.ExpectedDue, request.AccountId), userId, ct);
+                id, new AddPurchasePaymentInput(request.Amount, request.PaymentMethod, request.ExpectedDue, request.AccountId, request.Reference), userId, ct);
             if (purchase is null) return NotFound();
 
             return await Get(id, null, ct);
@@ -333,5 +333,5 @@ public class PurchasesController(SelloraDbContext db, IPurchaseService purchaseS
     internal static PurchasePaymentDto ToPaymentDto(PurchasePayment pay, HashSet<Guid> reversed) => new(
         pay.Id, pay.Kind, pay.PaymentDate, pay.Amount, pay.ExchangeRateToBase, pay.BaseAmount, pay.PaymentMethod,
         $"{pay.CreatedByUser.FirstName} {pay.CreatedByUser.LastName}", pay.CreatedAt,
-        reversed.Contains(pay.Id), pay.Reason, pay.PurchaseReturn?.ReturnNo);
+        reversed.Contains(pay.Id), pay.Reason, pay.PurchaseReturn?.ReturnNo, pay.Reference);
 }

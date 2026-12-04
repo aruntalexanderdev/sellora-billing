@@ -4,8 +4,10 @@ using Sellora.Infrastructure.Data;
 
 namespace Sellora.Infrastructure.Services;
 
-/// <summary>What a UPI-related payment entry carries beyond the common fields (UPI QR payments).</summary>
-internal sealed record PaymentExtras(string? Reference = null, PaymentProvider? Provider = null, string? UpiVpa = null, string? UpiPayeeName = null);
+/// <summary>What a UPI, card or bank transfer payment entry carries beyond the common fields (UPI QR payments).</summary>
+internal sealed record PaymentExtras(
+    string? Reference = null, PaymentProvider? Provider = null, string? UpiVpa = null, string? UpiPayeeName = null,
+    string? CardLast4 = null, CardNetwork? CardNetwork = null, DateOnly? ReceivedOn = null);
 
 /// <summary>
 /// The one place money is recorded against a sales invoice, shared by <see cref="SalesService"/> and <see cref="UpiPaymentService"/>:
@@ -47,6 +49,9 @@ internal static class SalesPaymentLedger
             Provider = extras?.Provider,
             UpiVpa = extras?.UpiVpa,
             UpiPayeeName = extras?.UpiPayeeName,
+            CardLast4 = extras?.CardLast4,
+            CardNetwork = extras?.CardNetwork,
+            ReceivedOn = extras?.ReceivedOn,
             CreatedByUserId = userId,
         };
         invoice.Payments.Add(payment);
@@ -55,7 +60,7 @@ internal static class SalesPaymentLedger
         // Sales are billed in the base currency, so the money moved is in the base currency too.
         var baseCurrencyId = (await db.GetCurrentCompanySettingsAsync(ct)).BaseCurrencyId;
         var transaction = FinancialTransaction.ForSalesPayment(payment, baseCurrencyId, accountId);
-        // The UTR (or refund reference) is also copied to the money transaction so statements and reconciliation can find it.
+        // The UTR, card approval code (or refund reference) is also copied to the money transaction so statements and reconciliation can find it.
         if (extras?.Reference is { } reference) transaction.SourceReference = reference;
         db.FinancialTransactions.Add(transaction);
         return payment;

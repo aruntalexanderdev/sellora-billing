@@ -483,7 +483,7 @@ public class UpiQrPaymentTests
         var sale = await SaleAsync(f, 0m, PaymentMethod.Cash);
 
         await FailsAsync(() => f.Sales.AddPaymentAsync(sale.Id, new AddSalePaymentInput(100.005m, PaymentMethod.Cash, 1365m), f.UserId), "Amount");
-        await FailsAsync(() => f.Sales.AddPaymentAsync(sale.Id, new AddSalePaymentInput(100.001m, PaymentMethod.Card, 1365m), f.UserId), "Amount");
+        await FailsAsync(() => f.Sales.AddPaymentAsync(sale.Id, new AddSalePaymentInput(100.001m, PaymentMethod.Card, 1365m, f.Bank.Id, Reference: "A1B2C3"), f.UserId), "Amount");
         await FailsAsync(() => f.Sales.AddPaymentAsync(sale.Id, new AddSalePaymentInput(100.123m, PaymentMethod.Upi, 1365m, f.Bank.Id, Utr), f.UserId), "Amount");
         await FailsAsync(() => SaleAsync(f, 10.001m, PaymentMethod.Cash), "PaidAmount");
         Assert.Empty(await f.Db.SalesPayments.ToListAsync());

@@ -32,6 +32,7 @@ import { accountOptionLabel, CashBankService, defaultAccountId, shortfallMessage
 import type { AccountOption } from '../../accounts/cash-bank/cash-bank.models';
 
 import type { HasUnsavedChanges } from '../../../core/unsaved-changes.guard';
+import { PAYMENT_REFERENCE_MAX, isCardOrTransfer } from '../../../shared/payments/payment-references';
 import { IdempotentSubmission } from '../../../core/idempotency';
 
 type LineGroup = FormGroup<{
@@ -124,6 +125,8 @@ export class PurchaseForm implements OnInit, HasUnsavedChanges {
     paymentMethod: ['Cash' as PaymentMethod, Validators.required],
     accountId: [''],
     paidAmount: [0, [Validators.required, Validators.min(0)]],
+    // CB-D9: optional supplier-payment reference (card slip / UTR note), only for Card and BankTransfer; not unique.
+    reference: ['', Validators.maxLength(PAYMENT_REFERENCE_MAX)],
     notes: [''],
     // ---- TP-3: tax basis and bill-level discount / charges
     ratesIncludeTax: [false],
@@ -149,6 +152,10 @@ export class PurchaseForm implements OnInit, HasUnsavedChanges {
   }
 
   private readonly linesValue = toSignal(this.lines.valueChanges, { initialValue: this.lines.value });
+  private readonly methodValue = toSignal(this.form.controls.paymentMethod.valueChanges, { initialValue: this.form.controls.paymentMethod.value });
+  /** The reference field exists for Card and BankTransfer only (CB-D9). */
+  readonly showReference = computed(() => isCardOrTransfer(this.methodValue()));
+  readonly referenceMax = PAYMENT_REFERENCE_MAX;
   private readonly paidAmountValue = toSignal(this.form.controls.paidAmount.valueChanges, {
     initialValue: this.form.controls.paidAmount.value,
   });
@@ -479,6 +486,7 @@ export class PurchaseForm implements OnInit, HasUnsavedChanges {
         paymentMethod: v.paymentMethod,
         paidAmount: v.paidAmount,
         accountId: v.accountId || null,
+        reference: isCardOrTransfer(v.paymentMethod) ? v.reference.trim() || null : null,
         stockLocationId: this.locationId(),
         ratesIncludeTax: v.ratesIncludeTax,
         ...billDiscountFields(this.billDiscountMode(), v.billDiscountPercent, v.billDiscountAmount),

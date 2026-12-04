@@ -166,6 +166,6 @@ One additive migration `AddUpiQrPayments` (after `20261202095606_AddPushSubscrip
 - UPI-D25 (owner, 2026-12-03): after a POS QR confirmation the app opens the sale detail and prints automatically (bill shows the UTR).
 - UPI-D26 (owner, 2026-12-03): the POS QR is always for the full due; partial UPI payments are made from sale detail.
 - UPI-D27 (owner, 2026-12-03): a UPI refund (sale refund, return refund, payment reversal paid as UPI) must go through a Bank account, like UPI payments (UPI-D14).
-- UPI-D28 (lead, review): `CK_PaymentReferenceClaims_Released` ties `ReleasedAt` to `ReleasedBySalesPaymentId`; changed in place in the unreleased migration. Account PUT replaces `upiVpa`/`upiPayeeName` (omitted = cleared): release note, and frontend/backend ship together.
+- UPI-D28 (lead, review): `CK_PaymentReferenceClaims_Released` ties `ReleasedAt` to `ReleasedBySalesPaymentId`; shipped as its own migration `AddPaymentReferenceClaimReleasedCheck` (the model snapshot is not hand-edited). Account PUT replaces `upiVpa`/`upiPayeeName` (omitted = cleared): release note, and frontend/backend ship together.
 
 ## Deployment notes

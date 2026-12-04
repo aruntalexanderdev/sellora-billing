@@ -811,3 +811,220 @@ describe('POS UPI flow (UPI-D4, D14, D16, D25)', () => {
     expect(toast.show).not.toHaveBeenCalledWith(expect.stringContaining('saved as due'));
   });
 });
+
+describe('POS card and bank transfer payments (CB-D1..D11)', () => {
+  const BANK: AccountOption = { id: 'bank', name: 'SBI', kind: 'Bank', branchId: null, hasUpiVpa: false };
+  const BANK2: AccountOption = { id: 'bank2', name: 'HDFC', kind: 'Bank', branchId: null, hasUpiVpa: true };
+  const CASH: AccountOption = { id: 'cash', name: 'Till', kind: 'Cash', branchId: null };
+  const testId = (el: HTMLElement, id: string) => el.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  const textOf = (el: HTMLElement, id: string) => (testId(el, id)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+  const start = (method: 'Card' | 'BankTransfer' | 'Upi', opts: Parameters<typeof setup>[0] = {}) => {
+    const t = setup({ accounts: [CASH, BANK, BANK2], ...opts });
+    t.component.addToCart(PEN);
+    t.component.form.controls.paymentMethod.setValue(method);
+    t.fixture.detectChanges();
+    return t;
+  };
+  const submit = (t: ReturnType<typeof start>) => {
+    settle();
+    t.component.submit();
+    t.fixture.detectChanges();
+  };
+  const sent = (create: { mock: { calls: unknown[][] } }) => create.mock.calls[0][0] as Record<string, unknown>;
+  /** Types into an input the way a user does, which also marks the OnPush view for checking. */
+  const type = (t: ReturnType<typeof start>, id: string, value: string) => {
+    const input = testId(t.el, id) as HTMLInputElement;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    t.fixture.detectChanges();
+  };
+
+  it('Card: offers Bank accounts only, preselects one and shows approval code, last 4 and network (no UTR field)', () => {
+    const { component, el } = start('Card');
+    expect(component.payAccountOptions().map((a) => a.id)).toEqual(['bank', 'bank2']);
+    expect(component.form.controls.accountId.value).toBe('bank');
+    expect(Array.from(el.querySelectorAll<HTMLSelectElement>('[data-testid="pos-account"] option')).map((o) => o.value)).toEqual(['bank', 'bank2']);
+    expect(testId(el, 'pos-card-reference')).not.toBeNull();
+    expect(testId(el, 'pos-card-last4')).not.toBeNull();
+    expect(Array.from(el.querySelectorAll<HTMLOptionElement>('[data-testid="pos-card-network"] option')).map((o) => o.textContent?.trim()))
+      .toEqual(['Not recorded', 'Visa', 'Mastercard', 'RuPay', 'Amex', 'Diners', 'Other']);
+    expect(testId(el, 'pos-bank-utr')).toBeNull();
+    expect(testId(el, 'pos-utr')).toBeNull();
+    expect(testId(el, 'pos-received-on')).toBeNull();
+  });
+
+  it('Card: blocks the sale without an approval code once money is taken, and allows it with nothing paid', () => {
+    const t = start('Card');
+    t.component.form.patchValue({ paidAmount: 10 });
+    submit(t);
+    expect(t.create).not.toHaveBeenCalled();
+    expect(textOf(t.el, 'pos-card-reference-error')).toContain('approval code');
+
+    t.component.form.patchValue({ paidAmount: 0 });
+    submit(t);
+    expect(sent(t.create)).toMatchObject({ paymentMethod: 'Card', paidAmount: 0 });
+    expect(sent(t.create)['reference']).toBeUndefined();
+  });
+
+  it.each([['A1 B2C3'], ['A1-B2C3']])('Card: rejects %s with the separator message and does not strip it', (ref) => {
+    const t = start('Card');
+    t.component.form.patchValue({ paidAmount: 10, reference: ref });
+    t.component.form.controls.reference.markAsTouched();
+    submit(t);
+    expect(t.create).not.toHaveBeenCalled();
+    expect(textOf(t.el, 'pos-card-reference-error')).toContain('no spaces, hyphens');
+    expect(t.component.form.controls.reference.value).toBe(ref);
+  });
+
+  it('Card: rejects a code that is too short and a last 4 that is not 4 digits', () => {
+    const t = start('Card');
+    t.component.form.patchValue({ paidAmount: 10, reference: 'A1B', cardLast4: '12345' });
+    t.component.form.markAllAsTouched();
+    submit(t);
+    expect(t.create).not.toHaveBeenCalled();
+    expect(textOf(t.el, 'pos-card-reference-error')).toContain('4 to 12');
+    expect(textOf(t.el, 'pos-card-last4-error')).toContain('last 4 digits');
+  });
+
+  it('Card: upper-cases on blur and sends reference, last 4, network and the Bank account (no utr)', () => {
+    const t = start('Card');
+    t.component.form.patchValue({ paidAmount: 10, reference: 'a1b2c3', cardLast4: '4242', cardNetwork: 'Visa' });
+    const input = testId(t.el, 'pos-card-reference') as HTMLInputElement;
+    input.dispatchEvent(new Event('blur'));
+    expect(t.component.form.controls.reference.value).toBe('A1B2C3');
+    submit(t);
+    expect(sent(t.create)).toMatchObject({ paymentMethod: 'Card', paidAmount: 10, accountId: 'bank', utr: null, reference: 'A1B2C3', cardLast4: '4242', cardNetwork: 'Visa' });
+    expect(sent(t.create)['receivedOn']).toBeUndefined();
+  });
+
+  it('Card: last 4 and network are optional (sent as null)', () => {
+    const t = start('Card');
+    t.component.form.patchValue({ paidAmount: 10, reference: 'AB12' });
+    submit(t);
+    expect(sent(t.create)).toMatchObject({ reference: 'AB12', cardLast4: null, cardNetwork: null });
+  });
+
+  it('BankTransfer: offers Bank accounts only and shows the UTR and received-on fields (no card fields)', () => {
+    const { component, el } = start('BankTransfer');
+    expect(component.payAccountOptions().map((a) => a.id)).toEqual(['bank', 'bank2']);
+    expect(testId(el, 'pos-bank-utr')).not.toBeNull();
+    expect(testId(el, 'pos-received-on')).not.toBeNull();
+    expect(testId(el, 'pos-card-reference')).toBeNull();
+    expect(testId(el, 'pos-utr')).toBeNull();
+  });
+
+  it('BankTransfer: requires the UTR once money is taken, rejects separators and short values', () => {
+    const t = start('BankTransfer');
+    t.component.form.patchValue({ paidAmount: 10 });
+    t.component.form.markAllAsTouched();
+    submit(t);
+    expect(t.create).not.toHaveBeenCalled();
+    expect(textOf(t.el, 'pos-bank-utr-error')).toContain('Enter the UTR');
+
+    type(t, 'pos-bank-utr', 'NEFT-778899');
+    expect(textOf(t.el, 'pos-bank-utr-error')).toContain('no spaces, hyphens');
+
+    type(t, 'pos-bank-utr', '12345');
+    expect(textOf(t.el, 'pos-bank-utr-error')).toContain('6 to 22');
+  });
+
+  it('BankTransfer: sends the upper-cased UTR in `utr` and the received-on date; no reference', () => {
+    const t = start('BankTransfer');
+    const invoiceDate = t.component.form.controls.invoiceDate.value;
+    t.component.form.patchValue({ paidAmount: 10, utr: 'sbin123456789012', receivedOn: invoiceDate });
+    submit(t);
+    expect(sent(t.create)).toMatchObject({ paymentMethod: 'BankTransfer', paidAmount: 10, accountId: 'bank', utr: 'SBIN123456789012', receivedOn: invoiceDate });
+    expect(sent(t.create)['reference']).toBeUndefined();
+  });
+
+  it('BankTransfer: a received-on date in the future or before the invoice date blocks the sale', () => {
+    const t = start('BankTransfer');
+    t.component.form.patchValue({ paidAmount: 10, utr: 'SBIN123456' });
+    type(t, 'pos-received-on', '2999-01-01');
+    submit(t);
+    expect(t.create).not.toHaveBeenCalled();
+    expect(textOf(t.el, 'pos-received-on-error')).toContain('future');
+
+    type(t, 'pos-received-on', '2000-01-01');
+    submit(t);
+    expect(t.create).not.toHaveBeenCalled();
+    expect(textOf(t.el, 'pos-received-on-error')).toContain('before the invoice date');
+  });
+
+  it('BankTransfer: moving the invoice date after the received-on date re-checks received-on', () => {
+    const t = start('BankTransfer');
+    t.component.form.patchValue({ invoiceDate: '2026-01-10', receivedOn: '2026-01-10' });
+    expect(t.component.form.controls.receivedOn.valid).toBe(true);
+    t.component.form.controls.invoiceDate.setValue('2026-01-11');
+    expect(t.component.form.controls.receivedOn.valid).toBe(false);
+  });
+
+  it('Upi: with no Bank account it explains that UPI money goes into a bank account', () => {
+    const t = start('Upi', { accounts: [CASH] });
+    expect(testId(t.el, 'pos-no-bank')?.textContent).toContain('UPI payments are received into a bank account');
+    expect(testId(t.el, 'pos-account')).toBeNull();
+  });
+
+  it.each(['Card', 'BankTransfer'] as const)('%s: with no Bank account it explains instead of showing an empty picker, and money cannot be taken', (method) => {
+    const t = start(method, { accounts: [CASH] });
+    expect(testId(t.el, 'pos-no-bank')?.textContent).toContain('bank account');
+    expect(testId(t.el, 'pos-account')).toBeNull();
+    t.component.form.patchValue({ paidAmount: 10, reference: 'AB12', utr: 'SBIN123456' });
+    submit(t);
+    expect(t.create).not.toHaveBeenCalled();
+  });
+
+  it('Cash sends none of the card / bank transfer fields and shows none of them', () => {
+    const t = setup({ accounts: [CASH, BANK], permissions: ['Sales.Receive'] });
+    t.component.addToCart(PEN);
+    t.component.form.patchValue({ paidAmount: 10, reference: 'AB12', cardLast4: '4242' });
+    t.fixture.detectChanges();
+    expect(testId(t.el, 'pos-card-reference')).toBeNull();
+    expect(testId(t.el, 'pos-bank-utr')).toBeNull();
+    submit(t as never);
+    const body = sent(t.create);
+    expect(body).toMatchObject({ paymentMethod: 'Cash', utr: null });
+    expect(body['reference']).toBeUndefined();
+    expect(body['receivedOn']).toBeUndefined();
+  });
+
+  it('switching the method clears the other method fields', () => {
+    const t = start('Card');
+    t.component.form.patchValue({ reference: 'AB12', cardLast4: '4242', cardNetwork: 'Visa' });
+    t.component.form.controls.paymentMethod.setValue('BankTransfer');
+    expect(t.component.form.getRawValue()).toMatchObject({ reference: '', cardLast4: '', cardNetwork: '', utr: '' });
+  });
+
+  it('maps 400 field errors onto the Reference, Utr, CardLast4, CardNetwork, ReceivedOn, AccountId and PaidAmount controls', () => {
+    const problem = (errors: Record<string, string[]>) => () =>
+      throwError(() => new HttpErrorResponse({ status: 400, error: { status: 400, title: 'Validation', errors } }));
+    const t = start('Card', {
+      create: problem({
+        Reference: ['Approval code is wrong.'], Utr: ['This UTR is already used.'], CardLast4: ['Last 4 is wrong.'], '$.cardNetwork': ['Unknown network.'],
+        ReceivedOn: ['Date is wrong.'], AccountId: ['Use a bank account.'], PaidAmount: ['Too much.'],
+      }),
+    });
+    t.component.form.patchValue({ paidAmount: 10, reference: 'AB12' });
+    submit(t);
+    const f = t.component.form.controls;
+    expect(f.reference.errors?.['server']).toBe('Approval code is wrong.');
+    expect(f.utr.errors?.['server']).toBe('This UTR is already used.');
+    expect(f.cardLast4.errors?.['server']).toBe('Last 4 is wrong.');
+    expect(f.cardNetwork.errors?.['server']).toBe('Unknown network.');
+    expect(f.receivedOn.errors?.['server']).toBe('Date is wrong.');
+    expect(f.accountId.errors?.['server']).toBe('Use a bank account.');
+    expect(f.paidAmount.errors?.['server']).toBe('Too much.');
+    expect(t.component.serverError()).toBe('Fix the highlighted fields and try again.');
+    expect(textOf(t.el, 'pos-card-reference-error')).toBe('Approval code is wrong.');
+  });
+
+  it('shows a duplicate UTR on the bank transfer UTR field', () => {
+    const t = start('BankTransfer', {
+      create: () => throwError(() => new HttpErrorResponse({ status: 400, error: { status: 400, title: 'Validation', errors: { Utr: ['This bank transfer UTR is already used by another payment.'] } } })),
+    });
+    t.component.form.patchValue({ paidAmount: 10, utr: 'SBIN123456' });
+    submit(t);
+    expect(textOf(t.el, 'pos-bank-utr-error')).toContain('already used');
+  });
+});

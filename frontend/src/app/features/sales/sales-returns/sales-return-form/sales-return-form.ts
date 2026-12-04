@@ -1,3 +1,4 @@
+import { BANK_REFUND_ACCOUNT_MESSAGE, NO_BANK_ACCOUNT_MESSAGE, isBankOnlyMethod, isCardOrTransfer } from '../../../../shared/payments/payment-references';
 import { MAX_DECIMALS_MESSAGE, UPI_REFUND_ACCOUNT_MESSAGE, defaultRefundAccountId, maxTwoDecimalsValidator, refundAccounts, serverFieldError } from '../../../../shared/upi/upi-rules';
 import { IdempotentSubmission } from '../../../../core/idempotency';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -99,6 +100,11 @@ export class SalesReturnForm implements OnInit, HasUnsavedChanges {
   /** UPI-D27: a UPI refund goes through a Bank account (no cash accounts, no "Not tracked"). */
   readonly refundAccountOptions = computed(() => refundAccounts(this.refundMethod(), this.accountOptions()));
   readonly upiRefundAccountMessage = UPI_REFUND_ACCOUNT_MESSAGE;
+  /** UPI, card and bank transfer refunds are paid from a Bank account (UPI-D27, CB rule 10). */
+  readonly bankOnlyRefund = computed(() => isBankOnlyMethod(this.refundMethod()));
+  readonly refundAccountMessage = computed(() => (this.isUpiRefund() ? UPI_REFUND_ACCOUNT_MESSAGE : BANK_REFUND_ACCOUNT_MESSAGE));
+  readonly refundNoBank = computed(() => isCardOrTransfer(this.refundMethod()) && this.refundAccountOptions().length === 0);
+  readonly noBankAccountMessage = NO_BANK_ACCOUNT_MESSAGE;
 
   private defaultRefundAccount(method: PaymentMethod): string {
     return defaultRefundAccountId(method, this.accountOptions(), (m) => defaultAccountId(this.accountOptions(), m as PaymentMethod));
@@ -107,7 +113,7 @@ export class SalesReturnForm implements OnInit, HasUnsavedChanges {
   /** The account is mandatory only for a UPI refund. */
   private syncRefundRules(method: PaymentMethod): void {
     const account = this.refundForm.controls.accountId;
-    account.setValidators(method === 'Upi' ? [Validators.required] : []);
+    account.setValidators(isBankOnlyMethod(method) ? [Validators.required] : []);
     account.updateValueAndValidity({ emitEvent: false });
   }
 
@@ -221,7 +227,7 @@ export class SalesReturnForm implements OnInit, HasUnsavedChanges {
       this.refundForm.markAllAsTouched();
       this.error.set(
         this.refundForm.controls.amount.errors?.['maxDecimals'] ? MAX_DECIMALS_MESSAGE
-          : this.refundForm.controls.accountId.errors ? UPI_REFUND_ACCOUNT_MESSAGE : 'Check the refund details.',
+          : this.refundForm.controls.accountId.errors ? this.refundAccountMessage() : 'Check the refund details.',
       );
       return;
     }

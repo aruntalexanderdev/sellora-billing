@@ -186,7 +186,8 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         purchase.Warnings = warnings;
         if (input.PaidAmount > 0)
         {
-            RecordPayment(purchase, input.PaidAmount, input.PaymentMethod, input.PurchaseDate, createdByUserId, input.AccountId, transactionCurrency.DecimalPrecision, basePrecision);
+            RecordPayment(purchase, input.PaidAmount, input.PaymentMethod, input.PurchaseDate, createdByUserId, input.AccountId, transactionCurrency.DecimalPrecision, basePrecision,
+                SupplierPaymentReference(input.PaymentMethod, input.Reference));
         }
 
         db.PurchaseOrders.Add(purchase);
@@ -264,7 +265,8 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
 
         var basePrecision = (await db.GetCurrentCompanySettingsAsync(ct)).BaseCurrencyDecimalPrecision;
 
-        RecordPayment(purchase, amount, input.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow), paidByUserId, input.AccountId, precision, basePrecision);
+        RecordPayment(purchase, amount, input.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow), paidByUserId, input.AccountId, precision, basePrecision,
+            SupplierPaymentReference(input.PaymentMethod, input.Reference));
         await NotifyPurchaseAsync(purchase.PaymentStatus == PaymentStatus.Paid ? NotificationTypes.PurchasePaymentPaid : NotificationTypes.PurchasePaymentPartial,
             purchase, ["Purchase.View", "Purchase.Pay"], PaymentInfo(purchase, currency.Code, amount), false, ct);
 
@@ -290,8 +292,13 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
             : await db.PurchaseOrders.SingleOrDefaultAsync(p => p.Id == purchaseOrderId, ct);
 
     // A payment is recorded through here. See RecordEntry for the ledger mechanics.
-    private void RecordPayment(PurchaseOrder purchase, decimal amount, PaymentMethod method, DateOnly paymentDate, Guid userId, Guid? accountId, int transactionPrecision, int basePrecision) =>
-        RecordEntry(purchase, PaymentEntryKind.Payment, amount, method, paymentDate, userId, accountId, null, null, null, transactionPrecision, basePrecision);
+    private void RecordPayment(PurchaseOrder purchase, decimal amount, PaymentMethod method, DateOnly paymentDate, Guid userId, Guid? accountId, int transactionPrecision, int basePrecision,
+        string? reference = null) =>
+        RecordEntry(purchase, PaymentEntryKind.Payment, amount, method, paymentDate, userId, accountId, null, null, null, transactionPrecision, basePrecision, reference: reference);
+
+    // CB-D9: a supplier payment by card or bank transfer may carry a free-text reference (trimmed, up to 50, not unique); any other method ignores it.
+    private static string? SupplierPaymentReference(PaymentMethod method, string? reference) =>
+        method is PaymentMethod.Card or PaymentMethod.BankTransfer ? PaymentReferences.NormalizeRefundReference(reference) : null;
 
     // The one place money is recorded against a purchase. It appends a ledger row and moves the purchase's running
     // totals; an existing entry is never touched, and every entry writes its own financial transaction. The amount
@@ -302,7 +309,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
     private void RecordEntry(
         PurchaseOrder purchase, PaymentEntryKind kind, decimal amount, PaymentMethod method, DateOnly date, Guid userId,
         Guid? accountId, string? reason, Guid? reversesPaymentId, Guid? purchaseReturnId, int transactionPrecision, int basePrecision,
-        decimal? reversedBaseAmount = null)
+        decimal? reversedBaseAmount = null, string? reference = null)
     {
         var basePaidBefore = purchase.PaidAmount;
         var rounded = purchase.ExchangeRateToBase == 1m ? amount : Math.Round(amount, transactionPrecision, MidpointRounding.AwayFromZero);
@@ -335,11 +342,14 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
             ExchangeRateToBase = purchase.ExchangeRateToBase,
             BaseAmount = baseAmount,
             PaymentMethod = method,
+            Reference = reference,
             CreatedByUserId = userId,
         };
         purchase.Payments.Add(payment);
         db.PurchasePayments.Add(payment);
-        db.FinancialTransactions.Add(FinancialTransaction.ForPurchasePayment(payment, purchase.CurrencyId, accountId));
+        var money = FinancialTransaction.ForPurchasePayment(payment, purchase.CurrencyId, accountId);
+        if (reference is not null) money.SourceReference = reference; // so the cash/bank statement shows it
+        db.FinancialTransactions.Add(money);
     }
 
     // Converts the running paid total (transaction currency) to the base currency at the purchase's captured rate.

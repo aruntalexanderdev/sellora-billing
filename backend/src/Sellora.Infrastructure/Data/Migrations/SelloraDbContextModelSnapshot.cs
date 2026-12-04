@@ -3112,6 +3112,10 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("Reference")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.Property<Guid?>("ReversesPaymentId")
                         .HasColumnType("uuid");
 
@@ -3129,6 +3133,8 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.ToTable("PurchasePayments", t =>
                         {
                             t.HasCheckConstraint("CK_PurchasePayments_Amount_Positive", "\"Amount\" > 0");
+
+                            t.HasCheckConstraint("CK_PurchasePayments_Reference", "\"Reference\" IS NULL OR (\"Kind\" = 'Payment' AND \"PaymentMethod\" IN ('Card','BankTransfer'))");
 
                             t.HasCheckConstraint("CK_PurchasePayments_ReversalLink", "(\"Kind\" = 'Reversal') = (\"ReversesPaymentId\" IS NOT NULL)");
                         });
@@ -3932,6 +3938,15 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<decimal>("BaseAmount")
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<string>("CardLast4")
+                        .HasMaxLength(4)
+                        .HasColumnType("character(4)")
+                        .IsFixedLength();
+
+                    b.Property<string>("CardNetwork")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -3963,6 +3978,9 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<string>("Reason")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<DateOnly?>("ReceivedOn")
+                        .HasColumnType("date");
 
                     b.Property<string>("Reference")
                         .HasMaxLength(50)
@@ -4001,6 +4019,18 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.ToTable("SalesPayments", t =>
                         {
                             t.HasCheckConstraint("CK_SalesPayments_Amount_Positive", "\"Amount\" > 0");
+
+                            t.HasCheckConstraint("CK_SalesPayments_BankTransferUtr", "\"PaymentMethod\" <> 'BankTransfer' OR \"Kind\" <> 'Payment' OR \"Reference\" IS NULL OR \"Reference\" ~ '^[A-Z0-9]{6,22}$'");
+
+                            t.HasCheckConstraint("CK_SalesPayments_CardDetails", "(\"CardLast4\" IS NULL AND \"CardNetwork\" IS NULL) OR (\"PaymentMethod\" = 'Card' AND \"Kind\" = 'Payment')");
+
+                            t.HasCheckConstraint("CK_SalesPayments_CardLast4", "\"CardLast4\" IS NULL OR \"CardLast4\" ~ '^[0-9]{4}$'");
+
+                            t.HasCheckConstraint("CK_SalesPayments_CardNetwork", "\"CardNetwork\" IS NULL OR \"CardNetwork\" IN ('Visa','Mastercard','RuPay','Amex','Diners','Other')");
+
+                            t.HasCheckConstraint("CK_SalesPayments_CardReference", "\"PaymentMethod\" <> 'Card' OR \"Kind\" <> 'Payment' OR \"Reference\" IS NULL OR \"Reference\" ~ '^[A-Z0-9]{4,12}$'");
+
+                            t.HasCheckConstraint("CK_SalesPayments_ReceivedOn", "\"ReceivedOn\" IS NULL OR (\"PaymentMethod\" = 'BankTransfer' AND \"Kind\" = 'Payment')");
 
                             t.HasCheckConstraint("CK_SalesPayments_ReversalLink", "(\"Kind\" = 'Reversal') = (\"ReversesPaymentId\" IS NOT NULL)");
 

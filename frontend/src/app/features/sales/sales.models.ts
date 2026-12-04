@@ -1,6 +1,8 @@
 import type { BranchFields, LocationFields } from '../../shared/scope/scope.models';
+import type { CardNetwork } from '../../shared/payments/payment-references';
 import type { PlaceOfSupply, TaxRegime, TaxRowView } from '../../shared/tax/tax-preview.models';
 
+export type { CardNetwork };
 export type SalesStatus = 'Completed' | 'Cancelled';
 export type PaymentStatus = 'Due' | 'PartiallyPaid' | 'Paid';
 export type PaymentMethod = 'Cash' | 'Upi' | 'Card' | 'Credit' | 'BankTransfer';
@@ -150,6 +152,11 @@ export interface SalesPayment {
   /** Payee VPA / name shown on the QR, as snapshotted when the payment was confirmed. */
   upiVpa?: string | null;
   upiPayeeName?: string | null;
+  /** Card / bank transfer payments (null on other methods and older rows): `reference` is then the approval code / RRN or the UTR. */
+  cardLast4?: string | null;
+  cardNetwork?: CardNetwork | null;
+  /** Bank transfer only, information only (CB-D10). yyyy-mm-dd. */
+  receivedOn?: string | null;
 }
 
 export type PaymentProvider = 'Manual';
@@ -266,6 +273,11 @@ export interface CreateSaleRequest {
   expectedGrandTotal?: number | null;
   /** 12-digit UTR of a UPI payment recorded with the sale (static-QR path, UPI-D14); required for Upi with paidAmount > 0. */
   utr?: string | null;
+  /** Card: approval code / RRN (required, 4-12 letters/digits), optional last 4 and network; BankTransfer: optional receivedOn (the UTR travels in `utr`). */
+  reference?: string | null;
+  cardLast4?: string | null;
+  cardNetwork?: CardNetwork | null;
+  receivedOn?: string | null;
 }
 
 export interface AddSalePaymentRequest {
@@ -273,8 +285,13 @@ export interface AddSalePaymentRequest {
   paymentMethod: PaymentMethod;
   expectedDue: number;
   accountId?: string | null;
-  /** Required for method Upi (12 digits). */
+  /** Required for method Upi (12 digits) and BankTransfer (6-22 letters/digits). */
   utr?: string | null;
+  /** Card: approval code / RRN (required), optional last 4 and network; BankTransfer: optional receivedOn. */
+  reference?: string | null;
+  cardLast4?: string | null;
+  cardNetwork?: CardNetwork | null;
+  receivedOn?: string | null;
 }
 
 export interface RefundDetails {

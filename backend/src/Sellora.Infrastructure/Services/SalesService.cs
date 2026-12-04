@@ -44,17 +44,11 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
 
         var branch = await BranchRules.ResolveWorkingBranchAsync(db, ct);
         PaymentReferences.EnsureAmountDecimals(input.PaidAmount, "PaidAmount");
-        // UPI-D14: a UPI payment needs a Bank-kind account and a valid, unused UTR (the claim is taken below, under the advisory lock).
-        string? utr = null;
-        if (input.PaymentMethod == PaymentMethod.Upi && input.PaidAmount > 0)
-        {
-            await FinancialAccountRules.LoadUpiAccountAsync(db, input.AccountId, branch.Id, requireVpa: false, ct);
-            utr = PaymentReferences.NormalizeUtr(input.Utr);
-        }
-        else
-        {
-            await FinancialAccountRules.EnsureUsableAsync(db, input.PaidAmount > 0 ? input.AccountId : null, branch.Id, ct);
-        }
+        // UPI-D14 / CB-D2 / CB-D4: UPI, card and bank transfer payments need a Bank-kind account and their proof; a UTR is claimed below, under the advisory lock.
+        // A sale with nothing paid ignores the account and every payment extra.
+        var details = input.PaidAmount > 0
+            ? await ValidateReceivedPaymentAsync(input.PaymentMethod, input.AccountId, branch.Id, input.Utr, input.Reference, input.CardLast4, input.CardNetwork, input.ReceivedOn, input.InvoiceDate, ct)
+            : new ReceivedPayment(null, null);
 
         // TP-4 (BR19a): a whole-bill discount needs Sales.BillDiscount at the working branch. The controller answers 403 first; this is the same check for
         // every other caller. Without a permission service it fails closed, like the other permission checks of this service.
@@ -190,22 +184,21 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         invoice.PartyTaxStatus = PartyTaxStatus.Unspecified;
         invoice.Warnings = warnings;
 
-        // Cash tendered above the total is change handed back, not money received against the invoice. UPI has no change (UPI QR payments).
-        if (input.PaymentMethod == PaymentMethod.Upi && input.PaidAmount > invoice.GrandTotal)
+        // Cash tendered above the total is change handed back, not money received against the invoice. UPI, card and bank transfer have no change.
+        if (FinancialAccountRules.RequiresBankAccount(input.PaymentMethod) && input.PaidAmount > invoice.GrandTotal)
         {
-            throw new DomainValidationException("PaidAmount", "A UPI payment cannot be more than the invoice total.");
+            throw new DomainValidationException("PaidAmount", $"A {FinancialAccountRules.MethodLabel(input.PaymentMethod)} payment cannot be more than the invoice total.");
         }
         var received = Math.Min(input.PaidAmount, invoice.GrandTotal);
         if (received > 0)
         {
-            var payment = await RecordPaymentAsync(invoice, received, input.PaymentMethod, input.InvoiceDate, createdByUserId, input.AccountId,
-                utr is null ? null : new PaymentExtras(utr, PaymentProvider.Manual), ct);
-            if (utr is not null) await PaymentReferences.ClaimAsync(db, payment, PaymentMethod.Upi, utr, ct);
+            var payment = await RecordPaymentAsync(invoice, received, input.PaymentMethod, input.InvoiceDate, createdByUserId, input.AccountId, details.Extras, ct);
+            if (details.ClaimedUtr is not null) await PaymentReferences.ClaimAsync(db, payment, input.PaymentMethod, details.ClaimedUtr, ct);
         }
 
         db.SalesInvoices.Add(invoice);
         Idempotency.Record(db, createdByUserId, Idempotency.Sale, input.IdempotencyKey, invoice.Id);
-        await PaymentReferences.SaveAsync(db, ct);
+        await PaymentReferences.SaveAsync(db, ct, input.PaymentMethod);
         if (transaction is not null) await transaction.CommitAsync(ct);
 
         return invoice;
@@ -231,17 +224,9 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         }
 
         BranchRules.EnsureCanAccessDocument(db, invoice.BranchId);
-        // UPI-D14: a UPI payment needs a Bank-kind account and a valid, unused UTR (claimed below under the advisory lock).
-        string? utr = null;
-        if (input.PaymentMethod == PaymentMethod.Upi)
-        {
-            await FinancialAccountRules.LoadUpiAccountAsync(db, input.AccountId, invoice.BranchId, requireVpa: false, ct);
-            utr = PaymentReferences.NormalizeUtr(input.Utr);
-        }
-        else
-        {
-            await FinancialAccountRules.EnsureUsableAsync(db, input.AccountId, invoice.BranchId, ct);
-        }
+        // UPI-D14 / CB-D2 / CB-D4: UPI, card and bank transfer payments need a Bank-kind account and their proof; a UTR is claimed below under the advisory lock.
+        var details = await ValidateReceivedPaymentAsync(input.PaymentMethod, input.AccountId, invoice.BranchId, input.Utr, input.Reference, input.CardLast4,
+            input.CardNetwork, input.ReceivedOn, invoice.InvoiceDate, ct);
 
         var due = invoice.DueAmount;
         if (due <= 0)
@@ -262,13 +247,53 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
             throw new DomainValidationException("Amount", $"Payment cannot exceed the outstanding due of {due:F2}.");
         }
 
-        var payment = await RecordPaymentAsync(invoice, input.Amount, input.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow), receivedByUserId, input.AccountId,
-            utr is null ? null : new PaymentExtras(utr, PaymentProvider.Manual), ct);
-        if (utr is not null) await PaymentReferences.ClaimAsync(db, payment, PaymentMethod.Upi, utr, ct);
+        var payment = await RecordPaymentAsync(invoice, input.Amount, input.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow), receivedByUserId, input.AccountId, details.Extras, ct);
+        if (details.ClaimedUtr is not null) await PaymentReferences.ClaimAsync(db, payment, input.PaymentMethod, details.ClaimedUtr, ct);
 
-        await PaymentReferences.SaveAsync(db, ct);
+        await PaymentReferences.SaveAsync(db, ct, input.PaymentMethod);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return invoice;
+    }
+
+    /// <summary>What a received payment carries beyond the common fields, and the UTR to claim (UPI, bank transfer) once the amount checks pass.</summary>
+    private sealed record ReceivedPayment(PaymentExtras? Extras, string? ClaimedUtr);
+
+    // Validation order (CB contract): AccountId, then Reference / Utr, then CardLast4, CardNetwork, ReceivedOn. Fields a method does not use are ignored (UPI-D22).
+    private async Task<ReceivedPayment> ValidateReceivedPaymentAsync(
+        PaymentMethod method, Guid? accountId, Guid? branchId, string? utr, string? reference, string? cardLast4, CardNetwork? cardNetwork,
+        DateOnly? receivedOn, DateOnly invoiceDate, CancellationToken ct)
+    {
+        switch (method)
+        {
+            case PaymentMethod.Upi:
+            {
+                await FinancialAccountRules.LoadBankAccountAsync(db, method, accountId, branchId, requireVpa: false, ct);
+                var value = PaymentReferences.NormalizeUtr(utr);
+                return new ReceivedPayment(new PaymentExtras(value, PaymentProvider.Manual), value);
+            }
+            case PaymentMethod.BankTransfer:
+            {
+                await FinancialAccountRules.LoadBankAccountAsync(db, method, accountId, branchId, requireVpa: false, ct);
+                var value = PaymentReferences.NormalizeBankUtr(utr);
+                var received = PaymentReferences.NormalizeReceivedOn(receivedOn, invoiceDate);
+                return new ReceivedPayment(new PaymentExtras(value, PaymentProvider.Manual, ReceivedOn: received), value);
+            }
+            case PaymentMethod.Card:
+            {
+                await FinancialAccountRules.LoadBankAccountAsync(db, method, accountId, branchId, requireVpa: false, ct);
+                var value = PaymentReferences.NormalizeCardReference(reference);
+                var last4 = PaymentReferences.NormalizeCardLast4(cardLast4);
+                if (cardNetwork is { } network && !Enum.IsDefined(network))
+                {
+                    throw new DomainValidationException("CardNetwork", "Select a valid card network.");
+                }
+                // Card references are not unique (CB-D6): nothing is claimed.
+                return new ReceivedPayment(new PaymentExtras(value, PaymentProvider.Manual, CardLast4: last4, CardNetwork: cardNetwork), null);
+            }
+            default:
+                await FinancialAccountRules.EnsureUsableAsync(db, accountId, branchId, ct);
+                return new ReceivedPayment(null, null);
+        }
     }
 
     // FOR UPDATE serialises concurrent money operations on the same invoice, so the due or refundable amount they

@@ -1,3 +1,4 @@
+import type { CardNetwork } from '../../../shared/payments/payment-references';
 import type { PaymentMethod } from '../../purchases/purchases.models';
 import type { PaymentStatus } from '../../purchases/purchases.models';
 import type { ExpenseStatus } from '../expenses/expenses.models';
@@ -28,8 +29,12 @@ export interface PaymentReportRow {
   documentPaymentStatus: PaymentStatus;
   accountName: string | null;
   reason: string | null;
-  /** Sales payments only: the UTR of a UPI payment or a refund's reference (null on older rows). */
+  /** The UTR of a UPI / bank transfer payment, a card approval code, or a refund / supplier-payment reference (null on older rows). */
   reference?: string | null;
+  /** Sales payments only: card last 4 / network and the bank transfer received-on date (null otherwise). */
+  cardLast4?: string | null;
+  cardNetwork?: CardNetwork | null;
+  receivedOn?: string | null;
 }
 
 export interface PaymentReport {

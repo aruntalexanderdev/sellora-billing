@@ -197,3 +197,60 @@ describe('SalesReturnForm UPI refund (UPI-D27)', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="return-refund-account-error"]')?.textContent).toContain('A UPI refund must use a bank account.');
   });
 });
+
+describe('SalesReturnForm card and bank transfer refund (CB rule 10)', () => {
+  const ACCOUNTS: AccountOption[] = [
+    { id: 'cash', name: 'Till', kind: 'Cash' },
+    { id: 'bank', name: 'SBI', kind: 'Bank', hasUpiVpa: false },
+    { id: 'bank-qr', name: 'HDFC', kind: 'Bank', hasUpiVpa: true },
+  ];
+  const ids = (c: SalesReturnForm) => c.refundAccountOptions().map((a) => a.id);
+  const startRefund = (method: string, accounts = ACCOUNTS) => {
+    const t = setup(LINE, accounts, method);
+    t.c.setQty('l1', '1');
+    t.c.toggleRefund(true);
+    t.fixture.detectChanges();
+    return t;
+  };
+  const select = (fixture: { nativeElement: unknown }) => (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('[data-testid="return-refund-account"]')!;
+
+  it.each(['Card', 'BankTransfer'])('a %s refund offers Bank accounts only (no "Not tracked") and preselects a Bank account', (method) => {
+    const { c, fixture } = startRefund(method);
+    expect(ids(c)).toEqual(['bank', 'bank-qr']);
+    expect(c.refundForm.controls.accountId.value).toBe('bank');
+    expect(Array.from(select(fixture).options).map((o) => o.value)).toEqual(['bank', 'bank-qr']);
+  });
+
+  it.each(['Card', 'BankTransfer'])('a %s refund requires the account and does not submit without one', (method) => {
+    const { c, fixture, createReturn } = startRefund(method);
+    c.refundForm.controls.accountId.setValue('');
+    expect(c.refundForm.controls.accountId.errors).toEqual({ required: true });
+    c.submit();
+    fixture.detectChanges();
+    expect(createReturn).not.toHaveBeenCalled();
+    expect(c.error()).toBe(c.refundAccountMessage());
+    expect(c.error()).toContain('bank account');
+  });
+
+  it('with no Bank account it explains instead of an empty picker', () => {
+    const { c, fixture, createReturn } = startRefund('Card', [ACCOUNTS[0]]);
+    expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="return-refund-no-bank"]')?.textContent).toContain('bank account');
+    c.submit();
+    expect(createReturn).not.toHaveBeenCalled();
+  });
+
+  it('switching to Cash restores every account and drops the requirement', () => {
+    const { c } = startRefund('BankTransfer');
+    c.refundForm.controls.paymentMethod.setValue('Cash');
+    expect(ids(c)).toEqual(['cash', 'bank', 'bank-qr']);
+    c.refundForm.controls.accountId.setValue('');
+    expect(c.refundForm.controls.accountId.hasError('required')).toBe(false);
+  });
+
+  it('sends the Bank account and the optional reference', () => {
+    const { c, createReturn } = startRefund('BankTransfer');
+    c.refundForm.patchValue({ reference: ' NEFT778 ' });
+    c.submit();
+    expect(createReturn.mock.calls[0][0]).toMatchObject({ refund: { paymentMethod: 'BankTransfer', accountId: 'bank', reference: 'NEFT778' } });
+  });
+});

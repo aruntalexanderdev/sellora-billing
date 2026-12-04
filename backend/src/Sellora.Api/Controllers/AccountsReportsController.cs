@@ -38,7 +38,8 @@ public class AccountsReportsController(SelloraDbContext db, IEffectivePermission
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim().ToLower();
-            query = query.Where(p => p.PurchaseOrder.PurchaseNo.ToLower().Contains(s) || p.PurchaseOrder.Supplier.Name.ToLower().Contains(s));
+            query = query.Where(p => p.PurchaseOrder.PurchaseNo.ToLower().Contains(s) || p.PurchaseOrder.Supplier.Name.ToLower().Contains(s)
+                || (p.Reference != null && p.Reference.ToLower().Contains(s))); // CB-D9: the supplier payment reference
         }
         if (paymentMethod is not null) query = query.Where(p => p.PaymentMethod == paymentMethod);
         if (kind is not null) query = query.Where(p => p.Kind == kind);
@@ -59,7 +60,7 @@ public class AccountsReportsController(SelloraDbContext db, IEffectivePermission
                     || p.PurchaseOrder.OriginalPaidAmount >= p.PurchaseOrder.OriginalGrandTotal - p.PurchaseOrder.OriginalReturnedAmount ? PaymentStatus.Paid
                     : p.PurchaseOrder.OriginalPaidAmount <= 0 ? PaymentStatus.Due : PaymentStatus.PartiallyPaid,
                 db.FinancialTransactions.Where(t => t.PurchasePaymentId == p.Id).Select(t => t.Account!.Name).FirstOrDefault(),
-                p.Reason))
+                p.Reason, p.Reference))
             .ToListAsync(ct);
 
         return Ok(ToPaymentReport(items, total, page, pageSize, sums.ToDictionary(x => x.Kind, x => x.Base), await BaseCurrencyAsync(ct)));
@@ -80,7 +81,7 @@ public class AccountsReportsController(SelloraDbContext db, IEffectivePermission
         {
             var s = search.Trim().ToLower();
             query = query.Where(p => p.SalesInvoice.InvoiceNo.ToLower().Contains(s) || p.SalesInvoice.Customer.Name.ToLower().Contains(s)
-                || (p.Reference != null && p.Reference.ToLower().Contains(s))); // UPI-D11: the UTR / refund reference
+                || (p.Reference != null && p.Reference.ToLower().Contains(s))); // UPI-D11 / CB: the UTR, card approval code or refund reference
         }
         if (paymentMethod is not null) query = query.Where(p => p.PaymentMethod == paymentMethod);
         if (kind is not null) query = query.Where(p => p.Kind == kind);
@@ -101,7 +102,7 @@ public class AccountsReportsController(SelloraDbContext db, IEffectivePermission
                     || p.SalesInvoice.PaidAmount >= p.SalesInvoice.GrandTotal - p.SalesInvoice.ReturnedAmount ? PaymentStatus.Paid
                     : p.SalesInvoice.PaidAmount <= 0 ? PaymentStatus.Due : PaymentStatus.PartiallyPaid,
                 db.FinancialTransactions.Where(t => t.SalesPaymentId == p.Id).Select(t => t.Account!.Name).FirstOrDefault(),
-                p.Reason, p.Reference))
+                p.Reason, p.Reference, p.CardLast4, p.CardNetwork, p.ReceivedOn))
             .ToListAsync(ct);
 
         return Ok(ToPaymentReport(items, total, page, pageSize, sums.ToDictionary(x => x.Kind, x => x.Base), baseCurrency));
