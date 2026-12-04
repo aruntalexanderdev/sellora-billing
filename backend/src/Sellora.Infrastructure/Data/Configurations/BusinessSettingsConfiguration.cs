@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Sellora.Domain.Entities;
+using Sellora.Domain.Printing;
 
 namespace Sellora.Infrastructure.Data.Configurations;
 
@@ -25,10 +26,12 @@ public class BusinessSettingsConfiguration : IEntityTypeConfiguration<BusinessSe
         builder.Property(s => s.TransferRequesterApprovalThreshold).HasColumnType("numeric(18,2)"); // FI-D48: null = off
         builder.Property(s => s.NotificationRetentionDays).HasDefaultValue(90); // Notifications N4 (NT-D31/D49)
         builder.Property(s => s.HsnRequiredFrom).HasColumnType("date");
+        builder.Property(s => s.GstRegistrationType).HasConversion<string>().HasMaxLength(20).HasDefaultValue(GstRegistrationType.Regular); // PD-D24
         builder.ToTable(t =>
         {
             t.HasCheckConstraint("CK_BusinessSettings_ReceiptPostingMode_Valid", "\"ReceiptPostingMode\" IN ('Direct', 'SupervisorApproval')");
             t.HasCheckConstraint("CK_BusinessSettings_MaxBillDiscountPercent_Range", "\"MaxBillDiscountPercent\" IS NULL OR (\"MaxBillDiscountPercent\" >= 0 AND \"MaxBillDiscountPercent\" <= 100)");
+            t.HasCheckConstraint("CK_BusinessSettings_GstRegistrationType_Valid", "\"GstRegistrationType\" IN ('Regular', 'Composition')");
             t.HasCheckConstraint("CK_BusinessSettings_NotificationRetentionDays", "\"NotificationRetentionDays\" BETWEEN 7 AND 365");
         });
 

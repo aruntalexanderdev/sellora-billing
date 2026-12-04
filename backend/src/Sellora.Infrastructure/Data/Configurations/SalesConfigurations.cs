@@ -12,6 +12,12 @@ public class SalesInvoiceConfiguration : IEntityTypeConfiguration<SalesInvoice>
         builder.Property(i => i.InvoiceNo).HasMaxLength(30).IsRequired();
         builder.Property(i => i.PaymentMethod).HasConversion<string>().HasMaxLength(20);
         builder.Property(i => i.Status).HasConversion<string>().HasMaxLength(20);
+        // PD-D29 party snapshot (lengths follow Customers.Name/Phone/Address, States.Name, GSTIN 15).
+        builder.Property(i => i.CustomerName).HasMaxLength(150);
+        builder.Property(i => i.CustomerPhone).HasMaxLength(20);
+        builder.Property(i => i.CustomerAddress).HasMaxLength(250);
+        builder.Property(i => i.CustomerStateName).HasMaxLength(100);
+        builder.Property(i => i.CustomerGstin).HasMaxLength(15);
 
         foreach (var money in new[] { nameof(SalesInvoice.PaidAmount), nameof(SalesInvoice.ReturnedAmount), nameof(SalesInvoice.Subtotal), nameof(SalesInvoice.TaxTotal), nameof(SalesInvoice.DiscountTotal), nameof(SalesInvoice.GrandTotal) })
         {
@@ -194,6 +200,7 @@ public class SalesInvoiceLineConfiguration : IEntityTypeConfiguration<SalesInvoi
         builder.Property(l => l.Qty).HasColumnType("numeric(18,3)");
         builder.Property(l => l.ConversionFactorToBase).HasColumnType("numeric(28,10)");
         builder.Property(l => l.UnitCode).HasMaxLength(10).IsRequired();
+        builder.Property(l => l.ProductName).HasMaxLength(150); // PD-D29: snapshot of Products.Name
         builder.Property(l => l.ListUnitPrice).HasColumnType("numeric(18,4)");
         builder.Property(l => l.PriceOverridden).HasDefaultValue(false);
         builder.Property(l => l.BaseQty).HasColumnType("numeric(18,3)");

@@ -362,6 +362,13 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("GstRegistrationType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Regular");
+
                     b.Property<string>("Gstin")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
@@ -426,6 +433,8 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.ToTable("BusinessSettings", t =>
                         {
+                            t.HasCheckConstraint("CK_BusinessSettings_GstRegistrationType_Valid", "\"GstRegistrationType\" IN ('Regular', 'Composition')");
+
                             t.HasCheckConstraint("CK_BusinessSettings_MaxBillDiscountPercent_Range", "\"MaxBillDiscountPercent\" IS NULL OR (\"MaxBillDiscountPercent\" >= 0 AND \"MaxBillDiscountPercent\" <= 100)");
 
                             t.HasCheckConstraint("CK_BusinessSettings_NotificationRetentionDays", "\"NotificationRetentionDays\" BETWEEN 7 AND 365");
@@ -1359,6 +1368,10 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.Property<Guid?>("CountryId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Gstin")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
@@ -2336,6 +2349,277 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.ToTable("PlatformAuditEvents", t =>
                         {
                             t.HasCheckConstraint("CK_PlatformAuditEvents_Id_NotEmpty", "\"Id\" <> '00000000-0000-0000-0000-000000000000'");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PrintDocumentTypeSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<short?>("Copies")
+                        .HasColumnType("smallint");
+
+                    b.Property<bool?>("CopyLabelsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("DefaultFormat")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<Guid>("PrintSettingsId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex(new[] { "PrintSettingsId", "DocumentType" }, "IX_PrintDocumentTypeSettings_PrintSettingsId_DocumentType")
+                        .IsUnique();
+
+                    b.ToTable("PrintDocumentTypeSettings", t =>
+                        {
+                            t.HasCheckConstraint("CK_PrintDocumentTypeSettings_Copies_Range", "\"Copies\" IS NULL OR \"Copies\" BETWEEN 1 AND 3");
+
+                            t.HasCheckConstraint("CK_PrintDocumentTypeSettings_DefaultFormat_Valid", "\"DefaultFormat\" IS NULL OR \"DefaultFormat\" IN ('T80', 'T112', 'A4', 'A5', 'A4Portrait', 'A4Landscape')");
+
+                            t.HasCheckConstraint("CK_PrintDocumentTypeSettings_DocumentType_Valid", "\"DocumentType\" IN ('SalesInvoice', 'SalesReturn', 'Purchase', 'PurchaseReturn', 'StockTransfer', 'Shipment', 'Consignment', 'SendBack', 'StockAdjustment', 'Expense', 'ReceiptVoucher', 'PaymentVoucher')");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PrintLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<short>("Copies")
+                        .HasColumnType("smallint");
+
+                    b.Property<int>("CopyNo")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DocumentNumber")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("Format")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<string>("Output")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<DateTimeOffset>("PrintedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("PrintedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "BranchId");
+
+                    b.HasIndex(new[] { "CompanyId", "DocumentType", "DocumentId", "CopyNo" }, "IX_PrintLogs_CompanyId_DocumentType_DocumentId_CopyNo")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "CompanyId", "PrintedAt" }, "IX_PrintLogs_CompanyId_PrintedAt");
+
+                    b.HasIndex(new[] { "PrintedByUserId" }, "IX_PrintLogs_PrintedByUserId");
+
+                    b.ToTable("PrintLogs", t =>
+                        {
+                            t.HasCheckConstraint("CK_PrintLogs_Copies_Positive", "\"Copies\" >= 1");
+
+                            t.HasCheckConstraint("CK_PrintLogs_CopyNo_Positive", "\"CopyNo\" >= 1");
+
+                            t.HasCheckConstraint("CK_PrintLogs_DocumentType_Valid", "\"DocumentType\" IN ('SalesInvoice', 'SalesReturn', 'Purchase', 'PurchaseReturn', 'StockTransfer', 'Shipment', 'Consignment', 'SendBack', 'StockAdjustment', 'Expense', 'ReceiptVoucher', 'PaymentVoucher')");
+
+                            t.HasCheckConstraint("CK_PrintLogs_Format_Valid", "\"Format\" IN ('T80', 'T112', 'A4', 'A5', 'A4Portrait', 'A4Landscape')");
+
+                            t.HasCheckConstraint("CK_PrintLogs_Output_Valid", "\"Output\" IN ('Browser', 'Pdf')");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PrintLogo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("SizeBytes")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UploadedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UploadedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "CompanyId" }, "IX_PrintLogos_CompanyId");
+
+                    b.HasIndex(new[] { "UploadedByUserId" }, "IX_PrintLogos_UploadedByUserId");
+
+                    b.ToTable("PrintLogos", t =>
+                        {
+                            t.HasCheckConstraint("CK_PrintLogos_ContentType_Valid", "\"ContentType\" IN ('image/png', 'image/jpeg')");
+
+                            t.HasCheckConstraint("CK_PrintLogos_SizeBytes_Range", "\"SizeBytes\" BETWEEN 1 AND 524288");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PrintSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BankAccountName")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("BankAccountNumber")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("BankBranchName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("BankIfsc")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("BankName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool?>("ChallanShowValue")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FooterText")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("HeaderLines")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("LogoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool?>("ShowBankDetails")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("ShowDiscount")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("ShowHsn")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("ShowLogo")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("ShowSignature")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("ShowTerms")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("ShowUpiQr")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("ShowYouSaved")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("SignatureLabel")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("TermsText")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("UpiFinancialAccountId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "UpiFinancialAccountId");
+
+                    b.HasIndex(new[] { "CompanyId" }, "IX_PrintSettings_CompanyId")
+                        .IsUnique()
+                        .HasFilter("\"BranchId\" IS NULL");
+
+                    b.HasIndex(new[] { "CompanyId", "BranchId" }, "IX_PrintSettings_CompanyId_BranchId")
+                        .IsUnique()
+                        .HasFilter("\"BranchId\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "LogoId" }, "IX_PrintSettings_LogoId");
+
+                    b.HasIndex(new[] { "UpdatedByUserId" }, "IX_PrintSettings_UpdatedByUserId");
+
+                    b.ToTable("PrintSettings", t =>
+                        {
+                            t.HasCheckConstraint("CK_PrintSettings_Id_NotEmpty", "\"Id\" <> '00000000-0000-0000-0000-000000000000'");
                         });
                 });
 
@@ -3595,8 +3879,28 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<Guid>("CreatedByUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CustomerAddress")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<string>("CustomerGstin")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
                     b.Property<Guid>("CustomerId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("CustomerName")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("CustomerPhone")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("CustomerStateName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<decimal>("DiscountTotal")
                         .HasColumnType("numeric(18,2)");
@@ -3744,6 +4048,10 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("ProductName")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
 
                     b.Property<Guid>("ProductUnitId")
                         .HasColumnType("uuid");
@@ -7281,6 +7589,97 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.PrintDocumentTypeSettings", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.PrintSettings", "PrintSettings")
+                        .WithMany("DocumentTypes")
+                        .HasForeignKey("PrintSettingsId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_PrintDocumentTypeSettings_PrintSettings_PrintSettingsId");
+
+                    b.Navigation("PrintSettings");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PrintLog", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("PrintedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PrintLogs_Users_PrintedByUserId");
+
+                    b.HasOne("Sellora.Domain.Entities.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "BranchId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_PrintLogs_Branches_CompanyId_BranchId");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PrintLogo", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UploadedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_PrintLogos_Users_UploadedByUserId");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PrintSettings", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.PrintLogo", null)
+                        .WithMany()
+                        .HasForeignKey("LogoId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_PrintSettings_PrintLogos_LogoId");
+
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_PrintSettings_Users_UpdatedByUserId");
+
+                    b.HasOne("Sellora.Domain.Entities.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "BranchId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_PrintSettings_Branches_CompanyId_BranchId");
+
+                    b.HasOne("Sellora.Domain.Entities.FinancialAccount", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "UpiFinancialAccountId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_PrintSettings_FinancialAccounts_CompanyId_UpiFinancialAccountId");
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.Product", b =>
                 {
                     b.HasOne("Sellora.Domain.Entities.Unit", "BaseUnit")
@@ -9193,6 +9592,11 @@ namespace Sellora.Infrastructure.Data.Migrations
             modelBuilder.Entity("Sellora.Domain.Entities.Permission", b =>
                 {
                     b.Navigation("RolePermissions");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PrintSettings", b =>
+                {
+                    b.Navigation("DocumentTypes");
                 });
 
             modelBuilder.Entity("Sellora.Domain.Entities.Product", b =>

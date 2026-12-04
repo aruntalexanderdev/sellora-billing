@@ -25,6 +25,13 @@ public class SalesInvoice : ICompanyOwned
     public Guid CustomerId { get; set; }
     public Customer Customer { get; set; } = null!;
 
+    // ---- Party snapshot (PD-D27/PD-D29): copied from the customer at save time; prints never read the live master. NULL only transiently (additive migration, backfilled). ----
+    public string? CustomerName { get; set; }
+    public string? CustomerPhone { get; set; }
+    public string? CustomerAddress { get; set; }
+    public string? CustomerStateName { get; set; }
+    public string? CustomerGstin { get; set; }
+
     public DateOnly InvoiceDate { get; set; }
 
     /// <summary>The method of the most recent payment (each payment also records its own).</summary>

@@ -1,6 +1,6 @@
 # Print documents (thermal, A4/A5, PDF, reports)
 
-status: design-approved
+status: db-done
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -193,6 +193,7 @@ One additive migration `AddPrintDocuments` in P1; P2–P4 need no schema. No cha
 - PD-D28 (owner 2026-12-04): Add `Customer.Gstin` (nullable, 15-char GSTIN format) in P1, edited on the customer form, so B2B tax invoices carry the buyer GSTIN (CGST Rule 46).
 - PD-D29 (owner 2026-12-04): P1 snapshots — `SalesInvoice`: CustomerName, CustomerPhone, CustomerAddress, CustomerStateName, CustomerGstin; `SalesInvoiceLine`: ProductName. HSN, unit code, rates are already snapshotted. Seller header is not snapshotted (reads branch/company at print time). Existing rows backfilled from current masters.
 - PD-D30: Proxy outcomes applied pending owner review: `ShowMrp` dropped (OP-005), vouchers deferred out of P3 (OP-002), GST registration company-level (OP-003), `PrintSettings.Manage` company-only (OP-004), UPI QR = due amount (OP-007), send-back no. `<ConsignmentNo>-SB<Sequence>` (OP-008).
+- PD-D31 (lead, contract refinement): `POST /api/print/{docType}/{id}` takes `{format, copies?, preview?}`. `preview: true` builds the DTO without writing a log row (copyNo/isReprint shown as the *next* print would be), so switching format on the print page is not a reprint. The page logs (preview=false) only when the user clicks Print or autoprint runs; PDF always logs.
 
 ## Deployment notes
 - QuestPDF Community licence is free under US$1M annual gross revenue; record as a compliance note for the deployment owner, not a blocker.

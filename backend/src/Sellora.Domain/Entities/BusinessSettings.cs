@@ -1,4 +1,5 @@
 using Sellora.Domain.Abstractions;
+using Sellora.Domain.Printing;
 
 namespace Sellora.Domain.Entities;
 
@@ -55,4 +56,7 @@ public class BusinessSettings : ICompanyOwned
 
     /// <summary>Notifications N4 (NT-D31, NT-D49): days a read/closed notification stays visible before cleanup. 7-365, default 90.</summary>
     public int NotificationRetentionDays { get; set; } = 90;
+
+    /// <summary>PD-D24 (BR13): Regular sellers issue tax invoices, Composition sellers bills of supply. Existing companies default to Regular.</summary>
+    public GstRegistrationType GstRegistrationType { get; set; } = GstRegistrationType.Regular;
 }
