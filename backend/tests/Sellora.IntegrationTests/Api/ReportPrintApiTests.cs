@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Sellora.Api.Contracts;
+using Sellora.Domain.Entities;
 using Sellora.Domain.Printing;
 using Sellora.IntegrationTests.Infrastructure;
 using static Sellora.IntegrationTests.Api.BranchApiWorld;
@@ -295,7 +297,11 @@ public class ReportPrintApiTests(PostgresFixture postgres)
     {
         var r = await RestrictedUserWorld.GetWorldAsync(postgres); var w = r.World;
         var (mine, _) = await w.NewBranchAsync();
-        var user = await r.CreateAtAsync(mine);
+        // The report permissions are held by a BRANCH-scoped role only (company role = harmless Sales.View), so ?scope=company has no
+        // company-level grant: branch-eligible reports answer 403 company_scope_denied, company-only ones (profit, accounts) 403 on policy.
+        var user = await r.CreateAsync("rpc", await RoleAsync(w, ["Sales.View"]), CompanyAccessScope.AssignedBranches, [mine], mine);
+        Check(await w.SendAsync(HttpMethod.Post, $"/api/v1/users/{user.Id}/roles",
+            new AssignRoleRequest(await RoleAsync(w, ["Reports.Sales", "Reports.Stock", "Reports.Tax", "Inventory.View"], RoleScope.Branch, mine), null)), "assign branch role");
 
         foreach (var key in Keys)
         {
@@ -307,5 +313,12 @@ public class ReportPrintApiTests(PostgresFixture postgres)
             Assert.Equal(expected, (await w.SendAsync(HttpMethod.Get, print, branch: mine, client: user.Client)).StatusCode);
             Assert.Equal(expected, (await w.SendAsync(HttpMethod.Get, pdf, branch: mine, client: user.Client)).StatusCode);
         }
+    }
+
+    private static async Task<Guid> RoleAsync(BranchApiWorld w, string[] codes, RoleScope? scope = null, Guid? branch = null)
+    {
+        var response = await w.SendAsync(HttpMethod.Post, "/api/v1/roles", new CreateRoleRequest("RPC " + Guid.NewGuid().ToString("N")[..10], null, codes, scope, branch));
+        Check(response, "create role");
+        return (await JsonAsync(response)).GetProperty("id").GetGuid();
     }
 }
