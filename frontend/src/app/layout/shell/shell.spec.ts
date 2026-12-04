@@ -178,6 +178,27 @@ describe('Shell sidebar', () => {
     expect(navLinks(el)).toContain('Roles & Permissions');
   });
 
+  it('keeps the desktop sidebar open after a menu link is chosen, but closes the mobile drawer', async () => {
+    const { fixture, el } = await mount(me({ permissions: [] }));
+    const grid = () => el.querySelector('.shell-grid')!;
+    const clickDashboard = () => {
+      el.querySelector<HTMLAnchorElement>('.sb-item')!.click();
+      fixture.detectChanges();
+    };
+    const width = window.innerWidth;
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+      clickDashboard();
+      expect(grid().classList).not.toContain('sidebar-collapsed');
+
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 600 });
+      clickDashboard();
+      expect(grid().classList).toContain('sidebar-collapsed');
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+    }
+  });
+
   it('any-of entry is hidden when neither code is held', async () => {
     const { el } = await mount(me({ permissions: ['Users.View'] }));
     expect(navLinks(el)).not.toContain('Roles & Permissions');
