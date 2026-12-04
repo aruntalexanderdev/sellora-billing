@@ -3,6 +3,7 @@
     <h1>Current stock report</h1>
     <p>Available quantity, cost and selling value for every product, as of right now.</p>
   </div>
+  <app-report-print-actions reportKey="current-stock" permission="Reports.Stock" [query]="printQuery()" />
 </div>
 
 <ui-company-view-toggle permission="Reports.Stock" (changed)="onCompanyViewChange()" />

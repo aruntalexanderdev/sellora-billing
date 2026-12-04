@@ -1,0 +1,30 @@
+{
+  "items": [
+    {
+      "partyId": "00000030-0000-4000-8000-000000000001",
+      "partyName": "Walk-in Customer",
+      "documentCount": 1,
+      "total": 525,
+      "returned": 0,
+      "net": 525,
+      "paid": 525,
+      "outstanding": 0,
+      "creditBalance": 0,
+      "unpaidCount": 0,
+      "partialCount": 0,
+      "paidCount": 1
+    }
+  ],
+  "total": 3,
+  "page": 2,
+  "pageSize": 2,
+  "totalNet": 4265,
+  "totalPaid": 3075,
+  "totalOutstanding": 1390,
+  "totalCredit": 500,
+  "baseCurrency": {
+    "code": "INR",
+    "symbol": "\u20B9",
+    "decimalPrecision": 2
+  }
+}

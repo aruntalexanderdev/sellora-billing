@@ -10,6 +10,7 @@ import { ReportsService } from '../reports.service';
 import type { CurrentStockReportRow, StockStatus } from '../reports.models';
 import { CategoryFilter } from '../../../shared/product-categories/category-filter';
 import type { CategorySelection } from '../../../shared/product-categories/product-categories.models';
+import { ReportPrintActions } from '../../print/report-print-actions';
 import { UiCompanyViewToggle } from '../../../shared/ui/company-view-toggle/company-view-toggle';
 
 const BASE_COLS: DataTableColumn[] = [
@@ -29,7 +30,7 @@ const PAGE_SIZE = 20;
 @Component({
   selector: 'app-current-stock-report',
   standalone: true,
-  imports: [UiCompanyViewToggle, UiDataTable, ScopeFilters, LoadError, CategoryFilter],
+  imports: [ReportPrintActions, UiCompanyViewToggle, UiDataTable, ScopeFilters, LoadError, CategoryFilter],
   templateUrl: './current-stock-report.html',
   styleUrl: '../report-list.scss',
 })
@@ -51,6 +52,13 @@ export class CurrentStockReport implements OnInit {
   readonly items = signal<CurrentStockReportRow[]>([]);
   readonly total = signal(0);
 
+  readonly printQuery = computed<Record<string, string | null | undefined>>(() => ({
+    search: this.search(),
+    categoryId: this.categoryId(),
+    subcategoryId: this.subcategoryId(),
+    status: this.status() === ALL ? undefined : this.status(),
+    stockLocationId: this.stockLocationId(),
+  }));
   readonly hasMore = computed(() => this.page() * PAGE_SIZE < this.total());
 
   readonly filters = computed<DataTableFilter[]>(() => [
