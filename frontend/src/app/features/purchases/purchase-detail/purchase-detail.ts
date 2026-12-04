@@ -18,6 +18,9 @@ import { LEGACY_TAX_CODE, placeOfSupplyLabel, taxByComponent, taxColumns, taxInC
 import { LineTaxBreakdown } from '../../../shared/tax/line-tax-breakdown/line-tax-breakdown';
 import type { TaxRowView } from '../../../shared/tax/tax-preview.models';
 import { accountOptionLabel, CashBankService, defaultAccountId, shortfallMessage } from '../../accounts/cash-bank/cash-bank.service';
+import { PAYMENT_REFERENCE_MAX, isCardOrTransfer } from '../../../shared/payments/payment-references';
+import { serverFieldError } from '../../../shared/upi/upi-rules';
+import { toProblem } from '../../../core/http/api-errors';
 import type { AccountOption } from '../../accounts/cash-bank/cash-bank.models';
 
 
@@ -139,7 +142,13 @@ export class PurchaseDetail implements OnInit {
     amount: [null as number | null, [Validators.required, this.positiveAmount, this.withinDue]],
     paymentMethod: ['Cash' as PaymentMethod, Validators.required],
     accountId: [''],
+    // CB-D9: optional supplier-payment reference, only for Card and BankTransfer; not unique.
+    reference: ['', Validators.maxLength(PAYMENT_REFERENCE_MAX)],
   });
+  private readonly payMethod = toSignal(this.payForm.controls.paymentMethod.valueChanges, { initialValue: this.payForm.controls.paymentMethod.value });
+  /** The reference field exists for Card and BankTransfer only. */
+  readonly showPayReference = computed(() => isCardOrTransfer(this.payMethod()));
+  readonly referenceMax = PAYMENT_REFERENCE_MAX;
   private readonly payAmount = toSignal(this.payForm.controls.amount.valueChanges, { initialValue: null as number | null });
 
   readonly payStep = computed(() => String(1 / 10 ** (this.purchase()?.currencyDecimalPrecision ?? 2)));
@@ -330,7 +339,7 @@ export class PurchaseDetail implements OnInit {
         this.payForm.patchValue({ accountId: defaultAccountId(o, this.payForm.controls.paymentMethod.value) });
       },
     });
-    this.payForm.reset({ amount: null, paymentMethod: method, accountId: defaultAccountId(this.accountOptions(), method) });
+    this.payForm.reset({ amount: null, paymentMethod: method, accountId: defaultAccountId(this.accountOptions(), method), reference: '' });
     this.editing.set(false);
     this.paying.set(true);
   }
@@ -355,7 +364,10 @@ export class PurchaseDetail implements OnInit {
     const v = this.payForm.getRawValue();
     this.paySaving.set(true);
     this.purchasesService
-      .addPayment(p.id, { amount: v.amount!, paymentMethod: v.paymentMethod, expectedDue: p.originalDueAmount, accountId: v.accountId || null })
+      .addPayment(p.id, {
+        amount: v.amount!, paymentMethod: v.paymentMethod, expectedDue: p.originalDueAmount, accountId: v.accountId || null,
+        reference: isCardOrTransfer(v.paymentMethod) ? v.reference.trim() || null : null,
+      })
       .subscribe({
         next: (updated) => {
           this.paySaving.set(false);
@@ -369,6 +381,12 @@ export class PurchaseDetail implements OnInit {
         },
         error: (err) => {
           this.paySaving.set(false);
+          const referenceError = serverFieldError(toProblem(err)?.errors, 'reference');
+          if (referenceError) {
+            this.payForm.controls.reference.setErrors({ server: referenceError });
+            this.payForm.controls.reference.markAsTouched();
+            return;
+          }
           this.payError.set(problemText(err, 'Could not record this payment.'));
         },
       });

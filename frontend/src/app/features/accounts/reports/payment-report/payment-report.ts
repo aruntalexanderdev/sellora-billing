@@ -4,6 +4,7 @@ import { UiDataTable } from '../../../../shared/ui/data-table/data-table';
 import type { DataTableColumn, DataTableFilter, DataTableRow, DataTableState } from '../../../../shared/ui/data-table/data-table.types';
 import { AccountsReportsService } from '../accounts-reports.service';
 import { ReportDateFilter } from '../report-date-filter/report-date-filter';
+import { paymentReferenceText, receivedOnText } from '../../../../shared/payments/payment-references';
 import type { PaymentEntryKind, PaymentMethod, PaymentReport as PaymentReportModel, PaymentReportRow } from '../accounts-reports.models';
 import { UiCompanyViewToggle } from '../../../../shared/ui/company-view-toggle/company-view-toggle';
 
@@ -43,7 +44,7 @@ export class PaymentReport implements OnInit {
     { label: this.purchase ? 'Purchase' : 'Sale', align: 'left' },
     { label: 'Method', align: 'left' },
     { label: 'Account', align: 'left' },
-    ...(this.purchase ? [] : [{ label: 'Reference / UTR', align: 'left' } as DataTableColumn]),
+    { label: this.purchase ? 'Reference' : 'Reference / UTR', align: 'left' } as DataTableColumn,
     { label: 'Amount', align: 'right' },
     { label: this.purchase ? 'Purchase status' : 'Sale status', align: 'left' },
   ]);
@@ -71,7 +72,7 @@ export class PaymentReport implements OnInit {
           { kind: 'link', text: r.documentNo, onClick: () => this.router.navigate([this.purchase ? '/purchases' : '/sales', r.documentId]) },
           { kind: 'text', text: r.paymentMethod, color: 'var(--color-text-muted)' },
           { kind: 'text', text: r.accountName ?? 'Not tracked', color: 'var(--color-text-muted)' },
-          ...(this.purchase ? [] : [{ kind: 'text', text: r.reference ?? '', color: 'var(--color-text-muted)' } as const]),
+          { kind: 'text', text: this.purchase ? (r.reference ?? '') : saleReferenceCell(r), color: 'var(--color-text-muted)' } as const,
           {
             kind: 'text',
             text: `${sign}${money(r.baseAmount)}`,
@@ -145,4 +146,9 @@ export class PaymentReport implements OnInit {
         error: () => this.state.set('error'),
       });
   }
+}
+
+/** Sales payment report cell (CB-D7): card details / UTR formatted, plus the received-on date of a bank transfer. */
+export function saleReferenceCell(r: PaymentReportRow): string {
+  return [paymentReferenceText(r), receivedOnText(r)].filter((t) => t !== '').join(' · ');
 }

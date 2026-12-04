@@ -808,7 +808,7 @@ public class SalesTaxTests
             RequestServices = services,
         };
         var perms = new FakeEffectivePermissions(permissions);
-        return new SalesController(f.W.Db, new SalesService(f.W.Db, perms, f.W.Resolver), perms) { ControllerContext = new ControllerContext { HttpContext = http } };
+        return new SalesController(f.W.Db, new SalesService(f.W.Db, perms, f.W.Resolver), perms, clock: f.W.Clock) { ControllerContext = new ControllerContext { HttpContext = http } };
     }
 
     private static CreateSaleRequest Request(Fx f, (Product Product, ProductUnit Unit) p, decimal qty = 1, decimal price = 100m, Guid? customerId = null,
@@ -980,7 +980,7 @@ public class SalesTaxTests
         foreach (var x in new[] { five, eighteen, cess }) await SetListPriceAsync(f, x.Unit, 10m);
 
         var items = Ok(await Controller(f, "Sales.Create").Catalog(null, null, default));
-        var detail = Ok(await new ProductsController(f.W.Db, new ProductService(f.W.Db), f.W.Resolver).Get(five.Product.Id, default));
+        var detail = Ok(await new ProductsController(f.W.Db, new ProductService(f.W.Db), f.W.Resolver, f.W.Clock).Get(five.Product.Id, default));
 
         Assert.Equal(5m, items.Single(i => i.ProductId == five.Product.Id).TaxRatePercent);
         Assert.Equal(18m, items.Single(i => i.ProductId == eighteen.Product.Id).TaxRatePercent);

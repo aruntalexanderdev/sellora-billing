@@ -115,6 +115,8 @@ export interface PurchasePayment {
   isReversed: boolean;
   reason: string | null;
   returnNo: string | null;
+  /** Card / bank transfer supplier payments: the optional reference (null on other methods and older rows). */
+  reference?: string | null;
 }
 
 export interface PurchaseReturnSummary {
@@ -235,6 +237,8 @@ export interface CreatePurchaseRequest {
   billDiscountPercent?: number | null;
   billDiscountAmount?: number | null;
   billCharges?: number;
+  /** Optional reference of the initial payment (at most 50); only kept for Card / BankTransfer. */
+  reference?: string | null;
 }
 
 export interface UpdatePurchaseHeaderRequest {
@@ -247,6 +251,8 @@ export interface AddPurchasePaymentRequest {
   paymentMethod: PaymentMethod;
   expectedDue: number;
   accountId?: string | null;
+  /** Optional reference (at most 50); only kept for Card / BankTransfer. */
+  reference?: string | null;
 }
 
 export interface PurchaseRefundDetails {

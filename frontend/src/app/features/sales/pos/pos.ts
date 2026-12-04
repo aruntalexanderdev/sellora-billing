@@ -20,7 +20,13 @@ import { CustomersService } from '../customers/customers.service';
 import type { CustomerItem } from '../customers/customers.models';
 import type { SaleCatalogProduct, SaleCatalogUnit, SalesInvoiceDetail } from '../sales.models';
 import { UpiQrDialog } from '../upi-qr-dialog/upi-qr-dialog';
-import { MAX_DECIMALS_MESSAGE, UTR_MESSAGE, defaultUpiAccountId, maxTwoDecimalsValidator, normalizeUtr, utrValidator, upiAccounts } from '../../../shared/upi/upi-rules';
+import { withoutJsonPrefix } from '../../../shared/payments/payment-problem';
+import {
+  CARD_LAST4_MESSAGE, CARD_NETWORKS, NO_BANK_ACCOUNT_MESSAGE, UPI_NO_BANK_ACCOUNT_MESSAGE, PAYMENT_REFERENCE_MAX, bankUtrValidator, cardLast4Validator,
+  cardReferenceValidator, defaultBankOnlyAccountId, isBankOnlyMethod, localToday, normalizeAlnumReference, receivedOnMessage, receivedOnValidator, referenceErrorMessage,
+  type CardNetwork,
+} from '../../../shared/payments/payment-references';
+import { MAX_DECIMALS_MESSAGE, UTR_MESSAGE, maxTwoDecimalsValidator, normalizeUtr, utrValidator, upiAccounts } from '../../../shared/upi/upi-rules';
 import { defaultSaleUnit, isPriced, needsPriceOverride } from './pos-units';
 import { convert, formatQuantity } from '../../../shared/units/unit-conversion';
 import { quantityStep, quantityValidators } from '../../../shared/forms/quantity-input';
@@ -124,11 +130,42 @@ export class Pos implements OnInit, HasUnsavedChanges {
   readonly utrMessage = UTR_MESSAGE;
   readonly maxDecimalsMessage = MAX_DECIMALS_MESSAGE;
 
-  private utrRule(control: AbstractControl): ValidationErrors | null {
+  readonly cardNetworks = CARD_NETWORKS;
+  readonly cardLast4Message = CARD_LAST4_MESSAGE;
+  readonly noBankAccountMessage = computed(() => (this.isUpi() ? UPI_NO_BANK_ACCOUNT_MESSAGE : NO_BANK_ACCOUNT_MESSAGE));
+  readonly referenceMax = PAYMENT_REFERENCE_MAX;
+  readonly referenceError = referenceErrorMessage;
+  readonly receivedOnError = receivedOnMessage;
+  readonly today = localToday();
+
+  private invoiceDateValue(): string {
+    return this.form.controls.invoiceDate.value;
+  }
+
+  /** Money is taken now with this method (the paid amount is above zero). */
+  private takingNow(control: AbstractControl, method: PaymentMethod): boolean {
     const group = control.parent;
-    const takingUpiNow = group?.get('paymentMethod')?.value === 'Upi' && Number(group?.get('paidAmount')?.value ?? 0) > 0 && this.upiMode() === 'manual';
-    if (takingUpiNow && normalizeUtr(control.value as string) === '') return { required: true };
-    return utrValidator(control);
+    return group?.get('paymentMethod')?.value === method && Number(group?.get('paidAmount')?.value ?? 0) > 0;
+  }
+
+  /** UPI: 12 digits, required when taken manually (UPI-D14). Bank transfer: 6-22 letters/digits, required when money is taken (CB-D4). */
+  private utrRule(control: AbstractControl): ValidationErrors | null {
+    const empty = normalizeUtr(control.value as string) === '';
+    if (this.takingNow(control, 'BankTransfer')) return empty ? { required: true } : bankUtrValidator(control);
+    if (this.takingNow(control, 'Upi') && this.upiMode() === 'manual' && empty) return { required: true };
+    return control.parent?.get('paymentMethod')?.value === 'BankTransfer' ? bankUtrValidator(control) : utrValidator(control);
+  }
+
+  /** Card approval code / RRN: required when card money is taken (CB-D2), 4-12 letters/digits, no separators (CB-D11). */
+  private cardReferenceRule(control: AbstractControl): ValidationErrors | null {
+    if (this.takingNow(control, 'Card') && normalizeAlnumReference(control.value as string) === '') return { required: true };
+    return cardReferenceValidator(control);
+  }
+
+  /** Card / bank transfer money needs a Bank account (CB-D2, CB-D4). */
+  private bankAccountRule(control: AbstractControl): ValidationErrors | null {
+    const takingCardOrTransfer = this.takingNow(control, 'Card') || this.takingNow(control, 'BankTransfer');
+    return takingCardOrTransfer && ((control.value as string) ?? '') === '' ? { required: true } : null;
   }
   readonly customers = signal<CustomerItem[]>([]);
   readonly catalog = signal<SaleCatalogProduct[]>([]);
@@ -146,10 +183,15 @@ export class Pos implements OnInit, HasUnsavedChanges {
     customerId: ['', Validators.required],
     invoiceDate: [today()],
     paymentMethod: ['Cash' as PaymentMethod, Validators.required],
-    accountId: [''],
+    accountId: ['', (c: AbstractControl) => this.bankAccountRule(c)],
     paidAmount: [0, [Validators.required, Validators.min(0), maxTwoDecimalsValidator]],
     // UPI-D14: the UTR of a UPI payment recorded with the sale (the static-QR path); mandatory when UPI money is taken now.
     utr: ['', (c: AbstractControl) => this.utrRule(c)],
+    // CB-D2: card approval code / RRN, optional last 4 and network. CB-D10: bank transfer received-on (information only).
+    reference: ['', (c: AbstractControl) => this.cardReferenceRule(c)],
+    cardLast4: ['', cardLast4Validator],
+    cardNetwork: ['' as CardNetwork | ''],
+    receivedOn: ['', receivedOnValidator(() => this.invoiceDateValue(), localToday)],
     // ---- TP-4: whole-bill discount (percent or amount; needs Sales.BillDiscount) and charges
     billDiscountPercent: [null as number | null, [Validators.min(0), Validators.max(100)]],
     billDiscountAmount: [null as number | null, [Validators.min(0)]],
@@ -415,7 +457,13 @@ export class Pos implements OnInit, HasUnsavedChanges {
   /** 'qr': bill first, then the QR; 'manual': UPI money recorded now with its UTR (static printed QR / no VPA). */
   readonly upiMode = signal<'qr' | 'manual'>('qr');
   /** UPI money lands in a Bank account, so UPI hides cash accounts (and "Not tracked"). */
-  readonly payAccountOptions = computed(() => (this.isUpi() ? upiAccounts(this.accountOptions()) : this.accountOptions()));
+  readonly isCard = computed(() => this.method() === 'Card');
+  readonly isTransfer = computed(() => this.method() === 'BankTransfer');
+  /** UPI, card and bank transfer money lands in a Bank account (UPI-D14, CB-D2, CB-D4): no cash accounts, no "Not tracked". */
+  readonly bankOnly = computed(() => isBankOnlyMethod(this.method()));
+  readonly payAccountOptions = computed(() => (this.bankOnly() ? upiAccounts(this.accountOptions()) : this.accountOptions()));
+  /** UPI / card / bank transfer with no Bank account to receive into: explain instead of showing an empty picker. */
+  readonly noBankAccount = computed(() => (this.isUpi() || this.isCard() || this.isTransfer()) && this.payAccountOptions().length === 0);
   readonly selectedAccount = computed(() => this.accountOptions().find((a) => a.id === this.accountIdValue()) ?? null);
   /** The QR can be offered: UPI, the right permission and a chosen bank account with a VPA (AC18). */
   readonly canUseQr = computed(() => this.isUpi() && this.canReceive() && this.selectedAccount()?.hasUpiVpa === true);
@@ -468,10 +516,12 @@ export class Pos implements OnInit, HasUnsavedChanges {
       },
     });
     this.form.controls.paymentMethod.valueChanges.subscribe((m) => {
-      this.form.patchValue({ accountId: this.defaultAccount(this.accountOptions(), m), utr: '' });
-      this.form.controls.utr.updateValueAndValidity();
+      this.form.patchValue({ accountId: this.defaultAccount(this.accountOptions(), m), utr: '', reference: '', cardLast4: '', cardNetwork: '', receivedOn: '' });
+      this.revalidatePaymentFields();
     });
-    this.form.controls.paidAmount.valueChanges.subscribe(() => this.form.controls.utr.updateValueAndValidity({ emitEvent: false }));
+    this.form.controls.paidAmount.valueChanges.subscribe(() => this.revalidatePaymentFields());
+    // Received-on may not be before the invoice date: re-check it when the invoice date moves.
+    this.form.controls.invoiceDate.valueChanges.subscribe(() => this.revalidatePaymentFields());
     this.customersService.list().subscribe({
       next: (res) => {
         const active = res.items.filter((c) => c.isActive);
@@ -691,8 +741,21 @@ export class Pos implements OnInit, HasUnsavedChanges {
     }
   }
 
+  /** The payment fields' rules depend on the method and on whether money is taken now. */
+  private revalidatePaymentFields(): void {
+    const f = this.form.controls;
+    for (const c of [f.utr, f.reference, f.accountId, f.cardLast4, f.receivedOn]) c.updateValueAndValidity({ emitEvent: false });
+  }
+
+  /** Folds an entered reference to upper-case on blur (what the server stores); separators are left for the validator to reject. */
+  upperCase(control: AbstractControl): void {
+    const v = (control.value as string | null) ?? '';
+    const next = v.trim().toUpperCase();
+    if (next !== v) control.setValue(next);
+  }
+
   private defaultAccount(options: AccountOption[], method: PaymentMethod): string {
-    return method === 'Upi' ? defaultUpiAccountId(options) : defaultAccountId(options, method);
+    return defaultBankOnlyAccountId(method, options) ?? defaultAccountId(options, method);
   }
 
   removeLine(index: number): void {
@@ -736,7 +799,12 @@ export class Pos implements OnInit, HasUnsavedChanges {
         // UPI QR: the bill is saved as due first (UPI-D4); the payment is added when the cashier confirms the UTR.
         paidAmount: upiQr ? 0 : v.paidAmount,
         accountId: v.accountId || null,
-        utr: this.upiManual() && v.paidAmount > 0 ? normalizeUtr(v.utr) : null,
+        // UTRs travel in `utr` (CB-D8): UPI (manual) and bank transfer; the card approval code travels in `reference`.
+        utr: v.paidAmount > 0 && (this.upiManual() || v.paymentMethod === 'BankTransfer') ? (v.paymentMethod === 'BankTransfer' ? normalizeAlnumReference(v.utr) : normalizeUtr(v.utr)) : null,
+        ...(v.paymentMethod === 'Card' && v.paidAmount > 0
+          ? { reference: normalizeAlnumReference(v.reference), cardLast4: v.cardLast4.trim() || null, cardNetwork: v.cardNetwork || null }
+          : {}),
+        ...(v.paymentMethod === 'BankTransfer' && v.paidAmount > 0 ? { receivedOn: v.receivedOn || null } : {}),
         stockLocationId: this.committedLocation,
         ...(this.canBillDiscount()
           ? billDiscountFields(this.billDiscountMode(), v.billDiscountPercent, v.billDiscountAmount)
@@ -770,7 +838,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
         },
         error: (err: HttpErrorResponse) => {
           this.saving.set(false);
-          const { locationError, rest } = splitLocationError(err.error as ApiProblem | undefined);
+          const { locationError, rest } = splitLocationError(withoutJsonPrefix(err.error as ApiProblem | undefined));
           if (locationError) this.locationError.set(locationError);
           const totalChanged = totalChangedMessage(rest);
           if (totalChanged) {

@@ -122,10 +122,13 @@ public class PurchasePaymentConfiguration : IEntityTypeConfiguration<PurchasePay
 
         builder.Property(p => p.Kind).HasConversion<string>().HasMaxLength(10).HasDefaultValue(PaymentEntryKind.Payment);
         builder.Property(p => p.Reason).HasMaxLength(200);
+        builder.Property(p => p.Reference).HasMaxLength(50);
 
         builder.ToTable(t =>
         {
             t.HasCheckConstraint("CK_PurchasePayments_Amount_Positive", "\"Amount\" > 0");
+            // CB-D9: a supplier payment reference only on Card / BankTransfer payments.
+            t.HasCheckConstraint("CK_PurchasePayments_Reference", "\"Reference\" IS NULL OR (\"Kind\" = 'Payment' AND \"PaymentMethod\" IN ('Card','BankTransfer'))");
             // Only a reversal names the payment it undoes.
             t.HasCheckConstraint("CK_PurchasePayments_ReversalLink", "(\"Kind\" = 'Reversal') = (\"ReversesPaymentId\" IS NOT NULL)");
         });
