@@ -14,7 +14,7 @@ namespace Sellora.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/products")]
-public class ProductsController(SelloraDbContext db, IProductService productService, ITaxResolver taxResolver) : ControllerBase
+public class ProductsController(SelloraDbContext db, IProductService productService, ITaxResolver taxResolver, TimeProvider? time = null) : ControllerBase
 {
     [HttpGet]
     [Authorize(Policy = "Inventory.View")]
@@ -46,7 +46,7 @@ public class ProductsController(SelloraDbContext db, IProductService productServ
             .ToListAsync(ct);
 
         // F7: the tax label is the resolved sales profile's name (one batched call for the page), not the legacy mirror.
-        var taxes = await SalesTaxLookup.ForCompanyAsync(db, taxResolver, items.Select(i => i.Id).ToList(), ct);
+        var taxes = await SalesTaxLookup.ForCompanyAsync(db, taxResolver, items.Select(i => i.Id).ToList(), time, ct);
 
         // One query per history source for the whole page (not per row).
         var history = await ProductUnitUsage.GetProductHistoryAsync(db, items.Select(i => i.Id).ToList(), ct);
@@ -213,7 +213,7 @@ public class ProductsController(SelloraDbContext db, IProductService productServ
         if (resolution is null) return detail;
 
         // T31a: the rate shown is the sales profile's version valid today, not the mirror tax (which stays for rollback).
-        var current = (await taxResolver.ResolveCurrentSalesProfilesAsync(country, DateOnly.FromDateTime(DateTime.UtcNow), [product.Id], ct)).GetValueOrDefault(product.Id);
+        var current = (await taxResolver.ResolveCurrentSalesProfilesAsync(country, SalesTaxLookup.Today(time), [product.Id], ct)).GetValueOrDefault(product.Id);
 
         return detail with
         {

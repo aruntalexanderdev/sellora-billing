@@ -14,14 +14,17 @@ namespace Sellora.Api.Controllers;
 internal static class SalesTaxLookup
 {
     public static async Task<IReadOnlyDictionary<Guid, CurrentSalesTax>> ForCompanyAsync(
-        SelloraDbContext db, ITaxResolver resolver, IReadOnlyCollection<Guid> productIds, CancellationToken ct)
+        SelloraDbContext db, ITaxResolver resolver, IReadOnlyCollection<Guid> productIds, TimeProvider? time, CancellationToken ct)
     {
         if (productIds.Count == 0) return new Dictionary<Guid, CurrentSalesTax>();
         var countryId = await db.BusinessSettings.AsNoTracking().Select(s => s.CountryId).FirstOrDefaultAsync(ct);
         return countryId is { } country
-            ? await resolver.ResolveCurrentSalesProfilesAsync(country, DateOnly.FromDateTime(DateTime.UtcNow), productIds, ct)
+            ? await resolver.ResolveCurrentSalesProfilesAsync(country, Today(time), productIds, ct)
             : new Dictionary<Guid, CurrentSalesTax>();
     }
+
+    /// <summary>"Today" for tax-version lookups, from the injected clock (tests pin it; production uses <see cref="TimeProvider.System"/>).</summary>
+    public static DateOnly Today(TimeProvider? time) => DateOnly.FromDateTime((time ?? TimeProvider.System).GetUtcNow().UtcDateTime);
 
     public static string Label(IReadOnlyDictionary<Guid, CurrentSalesTax> lookup, Guid productId) =>
         lookup.TryGetValue(productId, out var tax) ? tax.ProfileName : string.Empty;
