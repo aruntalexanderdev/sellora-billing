@@ -108,3 +108,42 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Owner review note: Rule 55 expects consecutive challan serials — confirm a derived number is acceptable.
 - Status: pending-owner-review
 
+### OP-009 — Cash-bank print: unreconciled count of a hidden account  (2026-12-04, feature/print-documents-p4b, P4b)
+- Verdict: DECIDE    Category: UX / display inside an approved spec (P4 design: cash-bank hidden figures "—", FI-D12; AC43)
+- Question: For a shared account the user may not see, print the unreconciled count as "—" or as 0 (the screen's placeholder)?
+- Choice: (a) "—" (as built).
+- Reasoning: store-user: "0 unreconciled" on a filed printout reads as fully reconciled; "—" beside the hidden balances reads as hidden, which is true; developer: the screen's 0 is a `?? 0` fallback, not a count; the dash keys off the same FI-D12 hiding, no extra exposure; risk: low, reversible: yes
+- Rejected: (b) 0 → prints a placeholder as a real figure.
+- Affected files/commits: backend/src/Sellora.Api/Reports/ReportPrintMappers.cs (cash-bank mapper), PR #85
+- Owner review note: should the screen also show "—" for this count? A small separate task; it would intentionally change the screen JSON golden.
+- Status: pending-owner-review
+
+### OP-010 — Profit print: no row cap  (2026-12-04, feature/print-documents-p4b, P4b)
+- Verdict: DECIDE    Category: implementation choice inside an approved spec (PD-D51; profit is "summary only")
+- Question: Apply Printing:ReportMaxRows to the profit print, which prints no rows?
+- Choice: (a) no cap (as built).
+- Reasoning: store-user: a one-page month-end summary refused for "too many invoices" is pointless; developer: PD-D51 prevents huge PDFs, absent here; sums now run in SQL so memory does not grow with volume; risk: low, reversible: yes
+- Rejected: (b) cap on invoice count → turns a rendering limit into a data limit.
+- Affected files/commits: backend/src/Sellora.Api/Reports/TradeReportQueries.cs (profit SQL sums), ReportPrintRunner.cs, PR #85
+- Owner review note: the profit sums moved to SQL touch money figures; confirm the profit golden and the Postgres profit test are green in CI before merging.
+- Status: pending-owner-review
+
+### OP-011 — Cash-flow print: month rows don't add up to the totals  (2026-12-04, feature/print-documents-p4b, P4b)
+- Verdict: DECIDE    Category: report layout / copy
+- Question: Month rows exclude transfers, funding and manual reversals, so they don't sum to the summary: total them, or note it?
+- Choice: (a) no month total row, plus a note explaining the exclusion (as built).
+- Reasoning: store-user: two different totals on one page look like a bug; developer: print mirrors the screen query, no figures change; risk: low, reversible: yes
+- Rejected: (b) month total row → conflicting totals; (c) include all types in month rows → changes the screen's money figures, outside a print phase.
+- Affected files/commits: backend/src/Sellora.Api/Reports/ReportPrintMappers.cs (cash-flow mapper), PR #85
+- Owner review note: whether the cash-flow month rows should include transfers/funding is a screen business question; raise as its own task if wanted.
+- Status: pending-owner-review
+
+### OP-012 — Cancelled documents in purchase (and sales) report totals  (2026-12-04, feature/print-documents-p4b, P4b)
+- Verdict: DEFER    Category: money / report business rule (existing screen behaviour)
+- Question: Purchase totals include cancelled purchases, as the screen does (sales likewise since P4a). Change it in P4b?
+- Choice: safe default: keep the screen behaviour and the explanatory note on the print; no change in P4b.
+- Reasoning: store-user: inflated totals can mislead input-tax reconciliation, so the note is the minimum safeguard; developer: changing it breaks the screen goldens (AC45) and widens a print-only phase; risk: medium, reversible: yes
+- Rejected: fix inside P4b → changes a money report under a print feature without owner approval.
+- Affected files/commits: purchases and sales print mapper notes (PR #84, #85)
+- Owner review note: decide whether sales and purchase report totals should exclude cancelled documents, as the tax reports already do; if yes, one S/M task for both.
+- Status: pending-owner-review
