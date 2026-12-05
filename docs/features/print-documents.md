@@ -1,6 +1,6 @@
 # Print documents (thermal, A4/A5, PDF, reports)
 
-status: reviewed
+status: done
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -270,7 +270,7 @@ Challan value only when `ChallanShowValue` **and** caller may see source cost (F
 - 11 reports: purchases, stock-movement, hsn-summary, vat-summary, purchase-payments, sales-payments, supplier-outstanding, expenses, cash-flow, cash-bank, payment-methods; 22 actions, all in `IsolationCases`. Screen JSON unchanged (19 new golden tests, captured before the move).
 - Unit 3,058 passed; frontend 1,829 passed. `ReportPrintP4bApiTests` (22 cases, Postgres) compile only; first run in CI.
 - Carry-overs resolved: row reports check the cap with a count first; grouped reports are aggregated in SQL and capped on the grouped result before mapping/rendering. Profit is a fixed summary (no rows), so no cap; its revenue/COGS/returns are now summed in SQL (results unchanged, Postgres-tested).
-- Owner-proxy verdicts OP-009..OP-012 (pending owner review; owner-away 2026-12-04): cash-bank hidden account prints "—" for figures and the unreconciled count (screen shows 0 for the count); cash-flow month rows are not totalled, with a note that they exclude transfers/funding; purchases totals include cancelled purchases as on the screen (noted on the print).
+- Owner-proxy verdicts OP-009..OP-012, accepted by the owner 2026-12-04: cash-bank hidden account prints "—" for figures and the unreconciled count (screen shows 0 for the count); cash-flow month rows are not totalled, with a note that they exclude transfers/funding; purchases totals include cancelled purchases as on the screen (noted on the print).
 
 ## Decisions
 - PD-D1: Formats are thermal 80 mm and 112 mm (58 mm out of scope), A4 and A5 for full documents; reports A4 portrait/landscape.
