@@ -16,6 +16,13 @@ namespace Sellora.IntegrationTests.Migrations;
 public class AddCompanyFeaturesAndSearchIndexesMigrationTests(PostgresFixture postgres)
 {
     private const string BeforeFeatures = "20261204050610_AddPrintSnapshotsP3";
+    private static readonly string[] ExpectedDateIndexes =
+    [
+        "IX_SalesInvoices_CompanyId_InvoiceDate_Search", "IX_SalesReturns_CompanyId_ReturnDate_Search", "IX_PurchaseOrders_CompanyId_PurchaseDate_Search",
+        "IX_PurchaseReturns_CompanyId_ReturnDate_Search", "IX_StockTransfers_CompanyId_CreatedAt_Search", "IX_Shipments_CompanyId_CreatedAt_Search",
+        "IX_Consignments_CompanyId_CreatedAt_Search",
+    ];
+
     private const string AddCompanyFeatures = "20261207042136_AddCompanyFeatures";
     private const string EnablePgTrgm = "20261207042157_EnablePgTrgmExtension";
 
@@ -119,6 +126,8 @@ public class AddCompanyFeaturesAndSearchIndexesMigrationTests(PostgresFixture po
         Assert.Equal(ExitCode.Succeeded, await first.RunAsync(CancellationToken.None));
         Assert.Equal(13, first.Outcomes.Count(o => o.Name.Contains("__search-trgm-") && o.Status == "Succeeded"));
         Assert.Contains(first.Outcomes, o => o.Name == "V__search-trigram-indexes.sql" && o.Status == "Passed");
+        Assert.Equal(7, first.Outcomes.Count(o => o.Name.Contains("__search-company-date-") && o.Status == "Succeeded"));
+        Assert.Contains(first.Outcomes, o => o.Name == "V__search-company-date-indexes.sql" && o.Status == "Passed");
         Assert.Contains(first.Outcomes, o => o.Name == "V__company-features.sql" && o.Status == "Passed");
 
         var indexes = await QueryAsync(database,
@@ -136,9 +145,34 @@ public class AddCompanyFeaturesAndSearchIndexesMigrationTests(PostgresFixture po
             Assert.Contains("gin_trgm_ops", i.Def);
         });
 
+        var dateIndexes = await QueryAsync(database,
+            """
+            SELECT c.relname, i.indisvalid, am.amname, pg_get_indexdef(i.indexrelid)
+            FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_am am ON am.oid = c.relam
+            WHERE c.relname LIKE 'IX\_%\_CompanyId\_%\_Search' ORDER BY c.relname
+            """,
+            r => (Name: r.GetString(0), Valid: r.GetBoolean(1), Method: r.GetString(2), Def: r.GetString(3)));
+        Assert.Equal(ExpectedDateIndexes.Order(StringComparer.Ordinal), dateIndexes.Select(i => i.Name).Order(StringComparer.Ordinal));
+        Assert.All(dateIndexes, i =>
+        {
+            Assert.True(i.Valid);
+            Assert.Equal("btree", i.Method);
+            Assert.Contains("DESC, \"Id\"", i.Def);
+        });
+
         var second = new MigrationRunner(Options(), new StringWriter());
         Assert.Equal(ExitCode.Succeeded, await second.RunAsync(CancellationToken.None));
         Assert.All(second.Outcomes.Where(o => o.Kind is ScriptKind.Data or ScriptKind.Repeatable), o => Assert.Equal("Skipped", o.Status));
+    }
+
+    [Fact]
+    public async Task DateIndexValidationScript_ReportsMissingIndexes()
+    {
+        await using var database = await postgres.CreateDatabaseAsync(migrate: true); // EF only: no company-date index exists yet
+        var sql = File.ReadAllText(Path.Combine(RepoDbRoot(), "validation", "V__search-company-date-indexes.sql")).Trim().TrimEnd(';');
+
+        var missing = await QueryAsync(database, sql, r => r.GetString(0));
+        Assert.Equal(7, missing.Count(m => m.StartsWith("expected company-date search index missing")));
     }
 
     [Fact]
