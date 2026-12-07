@@ -10,11 +10,7 @@ import { availableBalance, type FinancialAccount } from '../cash-bank.models';
 import { IdempotentSubmission } from '../../../../core/idempotency';
 import type { ApiProblem } from '../../../../core/auth/auth.models';
 import type { HasUnsavedChanges } from '../../../../core/unsaved-changes.guard';
-
-const todayIso = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+import { localDate } from '../../../../shared/dates/local-date';
 
 const money = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -42,7 +38,7 @@ export class TransferForm implements OnInit, HasUnsavedChanges {
     fromAccountId: ['', Validators.required],
     toAccountId: ['', Validators.required],
     amount: [null as number | null, [Validators.required, Validators.min(0.01)]],
-    transferDate: [todayIso(), Validators.required],
+    transferDate: [localDate(), Validators.required],
     notes: [''],
   });
   private readonly value = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });

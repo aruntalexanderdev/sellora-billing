@@ -65,7 +65,7 @@ public class BranchesController(SelloraDbContext db, IBranchService branchServic
         {
             var branch = await branchService.CreateAsync(new CreateBranchInput(
                 request.Code, request.Name, request.AddressLine, request.City, request.State, request.Phone, request.Email,
-                request.Gstin, request.InvoicePrefix, request.CountryId, request.StateId), CurrentUserId(), ct);
+                request.Gstin, request.InvoicePrefix, request.CountryId, request.StateId, request.TimeZoneId), CurrentUserId(), ct);
             var dto = ToDto(branch, (await db.GetCurrentCompanySettingsAsync(ct)).InvoicePrefix, await GeoOf(branch, ct));
             return CreatedAtAction(nameof(Get), new { id = branch.Id }, dto);
         }
@@ -86,7 +86,7 @@ public class BranchesController(SelloraDbContext db, IBranchService branchServic
         {
             var branch = await branchService.UpdateAsync(id, new UpdateBranchInput(
                 request.Name, request.AddressLine, request.City, request.State, request.Phone, request.Email,
-                request.Gstin, request.InvoicePrefix, request.CountryId, request.StateId), CurrentUserId(), ct);
+                request.Gstin, request.InvoicePrefix, request.CountryId, request.StateId, request.TimeZoneId), CurrentUserId(), ct);
             if (branch is null) return NotFound();
 
             return Ok(ToDto(branch, (await db.GetCurrentCompanySettingsAsync(ct)).InvoicePrefix, await GeoOf(branch, ct)));
@@ -123,5 +123,5 @@ public class BranchesController(SelloraDbContext db, IBranchService branchServic
     private static BranchDto ToDto(Branch b, string companyPrefix, GeoNames geo) => new(
         b.Id, b.Code, b.Name, b.AddressLine, b.City, b.State, b.Phone, b.Email, b.Gstin, b.InvoicePrefix,
         DocumentNumberFormat.InvoicePrefix(b, companyPrefix), b.IsDefault, b.IsActive,
-        b.CountryId, geo.Country(b.CountryId), b.StateId, geo.State(b.StateId));
+        b.CountryId, geo.Country(b.CountryId), b.StateId, geo.State(b.StateId), b.TimeZoneId);
 }

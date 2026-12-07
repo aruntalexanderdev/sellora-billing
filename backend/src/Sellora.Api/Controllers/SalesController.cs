@@ -127,7 +127,7 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
         try
         {
             var countryId = await resolver.ResolveDocumentCountryAsync(db.BranchContext.ActiveBranchId, "branchId", ct);
-            return await resolver.ResolveCurrentSalesPercentsAsync(countryId, DateOnly.FromDateTime((clock ?? TimeProvider.System).GetUtcNow().UtcDateTime), productIds, ct);
+            return await resolver.ResolveCurrentSalesPercentsAsync(countryId, await TaxDates.TodayAsync(db, countryId, clock, ct), productIds, ct);
         }
         catch (DomainValidationException)
         {

@@ -34,6 +34,7 @@ import type { AccountOption } from '../../accounts/cash-bank/cash-bank.models';
 import type { HasUnsavedChanges } from '../../../core/unsaved-changes.guard';
 import { PAYMENT_REFERENCE_MAX, isCardOrTransfer } from '../../../shared/payments/payment-references';
 import { IdempotentSubmission } from '../../../core/idempotency';
+import { localDate } from '../../../shared/dates/local-date';
 
 type LineGroup = FormGroup<{
   productId: FormControl<string>;
@@ -120,7 +121,7 @@ export class PurchaseForm implements OnInit, HasUnsavedChanges {
 
   readonly form = this.fb.nonNullable.group({
     supplierId: ['', Validators.required],
-    purchaseDate: [today(), Validators.required],
+    purchaseDate: [localDate(), Validators.required],
     supplierInvoiceNumber: [''],
     paymentMethod: ['Cash' as PaymentMethod, Validators.required],
     accountId: [''],
@@ -526,6 +527,3 @@ export class PurchaseForm implements OnInit, HasUnsavedChanges {
   }
 }
 
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
-}

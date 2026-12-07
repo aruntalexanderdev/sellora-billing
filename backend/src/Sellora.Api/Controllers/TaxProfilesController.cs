@@ -27,11 +27,11 @@ public class TaxProfilesController(SelloraDbContext db, ITaxProfileService servi
         var profiles = await query.ToListAsync(ct);
         var countries = await db.Countries.AsNoTracking().ToDictionaryAsync(c => c.Id, ct);
         var assigned = await AssignedProfileIdsAsync(ct);
-        var today = Today(time);
 
         var items = new List<TaxProfileDto>();
         foreach (var p in profiles.OrderBy(p => countries[p.CountryId].Code, StringComparer.Ordinal).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
         {
+            var today = TaxDates.Today(time, countries[p.CountryId].Code); // #80: the profile country's date
             var current = p.Versions.FirstOrDefault(v => IsCurrent(v, today));
             items.Add(ToDto(p, countries[p.CountryId], assigned.Contains(p.Id), p.Versions.Count, current is null ? null : await ToVersionDtoAsync(p, current, today, ct)));
         }
@@ -89,7 +89,7 @@ public class TaxProfilesController(SelloraDbContext db, ITaxProfileService servi
             var version = await service.AddVersionAsync(id, ToInput(request), CurrentUserId(), ct);
             if (version is null) return NotFound();
             var profile = await db.TaxProfiles.AsNoTracking().SingleAsync(p => p.Id == id, ct);
-            return Ok(await ToVersionDtoAsync(profile, version, Today(time), ct));
+            return Ok(await ToVersionDtoAsync(profile, version, await TaxDates.TodayAsync(db, profile.CountryId, time, ct), ct));
         }
         catch (DomainValidationException ex)
         {
@@ -130,7 +130,6 @@ public class TaxProfilesController(SelloraDbContext db, ITaxProfileService servi
 
     // ------------------------------------------------------------------ mapping
 
-    private static DateOnly Today(TimeProvider time) => DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
 
     private static bool IsCurrent(TaxProfileVersion v, DateOnly today) => v.EffectiveFrom <= today && (v.EffectiveTo is null || v.EffectiveTo >= today);
 
@@ -167,7 +166,7 @@ public class TaxProfilesController(SelloraDbContext db, ITaxProfileService servi
 
         var country = await db.Countries.AsNoTracking().SingleAsync(c => c.Id == p.CountryId, ct);
         var assigned = await db.TaxAssignments.AsNoTracking().AnyAsync(a => a.SalesTaxProfileId == id || a.PurchaseTaxProfileId == id, ct);
-        var today = Today(time);
+        var today = TaxDates.Today(time, country.Code);
 
         var versions = new List<TaxVersionDto>();
         foreach (var v in p.Versions.OrderByDescending(v => v.EffectiveFrom)) versions.Add(await ToVersionDtoAsync(p, v, today, ct));

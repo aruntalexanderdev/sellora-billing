@@ -1,3 +1,4 @@
+using Sellora.Domain.Time;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
@@ -127,6 +128,8 @@ public class SettingsController(SelloraDbContext db, IBranchService branchServic
         // Notifications N4 (AC42): applies at read time immediately; omitted = unchanged.
         if (request.NotificationRetentionDays is { } retentionDays) settings.NotificationRetentionDays = retentionDays;
         if (request.GstRegistrationType is { } gstRegistration) settings.GstRegistrationType = gstRegistration;
+        // #80: the business time zone. Omitted = unchanged; blank = automatic (from the country); an IANA id must resolve (400 timeZoneId).
+        if (request.TimeZoneId is not null) settings.TimeZoneId = BusinessTime.NormalizeTimeZoneId(request.TimeZoneId);
         if (request.TransferApprovalSeparationOfDuties is { } transferSeparation) settings.TransferApprovalSeparationOfDuties = transferSeparation;
         // FI-D48: requests at or above this estimated value need the requesting branch's approval first. Pending requests keep their submit-time routing.
         if (request.ClearTransferRequesterApprovalThreshold == true) settings.TransferRequesterApprovalThreshold = null;
@@ -171,7 +174,8 @@ public class SettingsController(SelloraDbContext db, IBranchService branchServic
     {
         var geo = await GeoNames.LoadAsync(db, [s.CountryId], [s.StateId], ct);
         int? missingHsn = s.CountryId is { } country ? await HsnRules.CountProductsWithoutHsnAsync(db, country, ct) : null;
-        return ToDto(s, geo) with { ProductsWithoutHsnCount = missingHsn };
+        var zone = await new BusinessClock(db).GetTimeZoneAsync(null, ct); // a fresh clock: the saved values, not a cached zone
+        return ToDto(s, geo) with { ProductsWithoutHsnCount = missingHsn, TimeZoneId = s.TimeZoneId, EffectiveTimeZoneId = zone.Id };
     }
 
     private static BusinessSettingsDto ToDto(Domain.Entities.BusinessSettings s, GeoNames geo) =>

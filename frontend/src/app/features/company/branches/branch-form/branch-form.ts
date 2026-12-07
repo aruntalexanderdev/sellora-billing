@@ -10,6 +10,7 @@ import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import { blankToNull } from '../../company-admin';
 import type { Branch, CreateBranchRequest } from '../branches.models';
 import { BranchesService } from '../branches.service';
+import { AUTOMATIC_TIME_ZONE, timeZoneOptions } from '../../../../shared/dates/time-zones';
 
 /** Mirrors BranchService: code 1-6 letters/digits; prefix up to 10 letters/digits/hyphens, not starting or ending with '-'. */
 export const BRANCH_CODE_PATTERN = /^[A-Za-z0-9]{1,6}$/;
@@ -43,6 +44,7 @@ export class BranchForm implements OnInit, HasUnsavedChanges {
     email: ['', [Validators.email, Validators.maxLength(200)]],
     gstin: ['', Validators.maxLength(20)],
     invoicePrefix: ['', Validators.pattern(INVOICE_PREFIX_PATTERN)],
+    timeZoneId: [AUTOMATIC_TIME_ZONE],
   });
 
   readonly loading = signal(false);
@@ -52,6 +54,10 @@ export class BranchForm implements OnInit, HasUnsavedChanges {
   readonly storedCountry = signal<GeoStoredLink | null>(null);
   readonly storedState = signal<GeoStoredLink | null>(null);
   readonly legacyState = signal<string | null>(null);
+  /** #80: zone choices; a stored zone outside the list stays selectable. */
+  readonly storedTimeZone = signal<string | null>(null);
+  readonly timeZones = computed(() => timeZoneOptions(this.storedTimeZone()));
+  readonly automaticTimeZone = AUTOMATIC_TIME_ZONE;
   readonly serverError = signal<string | null>(null);
   private saved = false;
 
@@ -80,9 +86,10 @@ export class BranchForm implements OnInit, HasUnsavedChanges {
     this.storedCountry.set(b.countryId ? { id: b.countryId, name: b.countryName ?? '' } : null);
     this.storedState.set(b.stateId ? { id: b.stateId, name: b.stateName ?? '' } : null);
     this.legacyState.set(b.stateId ? null : b.state);
+    this.storedTimeZone.set(b.timeZoneId ?? null);
     this.form.patchValue({
       code: b.code, name: b.name, addressLine: b.addressLine ?? '', city: b.city ?? '', countryId: b.countryId ?? '', stateId: b.stateId ?? '', phone: b.phone ?? '',
-      email: b.email ?? '', gstin: b.gstin ?? '', invoicePrefix: b.invoicePrefix ?? '',
+      email: b.email ?? '', gstin: b.gstin ?? '', invoicePrefix: b.invoicePrefix ?? '', timeZoneId: b.timeZoneId ?? AUTOMATIC_TIME_ZONE,
     });
     // The default branch always uses the company prefix (Settings); the server rejects an own prefix.
     if (b.isDefault) this.form.controls.invoicePrefix.disable();
@@ -102,6 +109,7 @@ export class BranchForm implements OnInit, HasUnsavedChanges {
       invoicePrefix: this.isDefault() ? null : blankToNull(v.invoicePrefix),
       countryId: blankToNull(v.countryId),
       stateId: v.countryId ? blankToNull(v.stateId) : null,
+      timeZoneId: v.timeZoneId,
     };
   }
 

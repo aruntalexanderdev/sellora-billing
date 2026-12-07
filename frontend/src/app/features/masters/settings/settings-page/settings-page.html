@@ -52,6 +52,20 @@
 
       <div class="grid-2">
         <div>
+          <label class="field-label" for="timeZoneId">Business time zone</label>
+          <select id="timeZoneId" formControlName="timeZoneId" class="field-input" data-testid="time-zone">
+            <option [value]="automaticTimeZone">{{ automaticTimeZoneLabel() }}</option>
+            @for (z of timeZones(); track z.id) { <option [value]="z.id">{{ z.label }}</option> }
+          </select>
+          <div class="field-hint">Decides when the business day starts: today's date, date defaults and day filters. Branches can override it.</div>
+          @if (form.controls.timeZoneId.errors?.['server']) {
+            <div class="field-error">{{ form.controls.timeZoneId.errors?.['server'] }}</div>
+          }
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div>
           <label class="field-label">Phone</label>
           <input type="text" formControlName="phone" class="field-input" />
         </div>

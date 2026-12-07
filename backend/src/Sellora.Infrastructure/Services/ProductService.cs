@@ -621,11 +621,12 @@ public class ProductService(SelloraDbContext db, INotificationPublisher? notific
             : await db.TaxAssignments.SingleOrDefaultAsync(a => a.Scope == TaxScope.Product && a.ProductId == productId && a.CountryId == countryId, ct);
 
         Guid salesProfileId;
+        var taxToday = await TaxDates.TodayAsync(db, countryId, null, ct);
         if (input.SalesTaxProfileId is { } sales)
         {
-            await TaxAssignmentRules.EnsureAssignableAsync(db, sales, countryId, current?.SalesTaxProfileId, "salesTaxProfileId", TaxRules.Today(TimeProvider.System), ct);
+            await TaxAssignmentRules.EnsureAssignableAsync(db, sales, countryId, current?.SalesTaxProfileId, "salesTaxProfileId", taxToday, ct);
             var purchase = input.PurchaseTaxProfileId is { } p && p != sales ? p : (Guid?)null;
-            if (purchase is { } purchaseId) await TaxAssignmentRules.EnsureAssignableAsync(db, purchaseId, countryId, current?.PurchaseTaxProfileId, "purchaseTaxProfileId", TaxRules.Today(TimeProvider.System), ct);
+            if (purchase is { } purchaseId) await TaxAssignmentRules.EnsureAssignableAsync(db, purchaseId, countryId, current?.PurchaseTaxProfileId, "purchaseTaxProfileId", taxToday, ct);
 
             if (current is null)
             {

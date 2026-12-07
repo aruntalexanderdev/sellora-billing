@@ -264,7 +264,7 @@ public class PrintP3Tests
         Assert.True(doc.Columns.Value);
         Assert.Equal(125m, doc.Totals.Net);
         Assert.Contains(doc.Meta.Details, d => d is { Label: "Seal", Value: "SEAL-77" });
-        Assert.Equal(PrintBuilderCommon.IstDate(s.DispatchedAt!.Value), doc.Meta.Date);
+        Assert.Equal(Sellora.Domain.Time.BusinessTime.ToDate(s.DispatchedAt!.Value, Sellora.Domain.Time.BusinessTime.DefaultTimeZone), doc.Meta.Date);
     }
 
     // ---- stock transfer: request vs legacy challan (OQ1) ----
@@ -335,7 +335,7 @@ public class PrintP3Tests
             await db.SaveChangesAsync();
         }
         Assert.Equal(new DateOnly(2026, 12, 5), (await PrintAsync(w, PrintDocumentType.StockTransfer, t.Id)).Meta.Date);
-        Assert.Equal(new DateOnly(2026, 12, 4), PrintBuilderCommon.IstDate(new DateTimeOffset(2026, 12, 4, 18, 29, 0, TimeSpan.Zero)));
+        Assert.Equal(new DateOnly(2026, 12, 4), Sellora.Domain.Time.BusinessTime.ToDate(new DateTimeOffset(2026, 12, 4, 18, 29, 0, TimeSpan.Zero), Sellora.Domain.Time.BusinessTime.DefaultTimeZone));
     }
 
     // ---- send-back ----

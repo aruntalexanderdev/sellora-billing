@@ -28,6 +28,8 @@ public class IgnoreQueryFiltersBypassTests
         "SalesController.Upi.cs",
         // Notifications N1: the deep-link check reads the target document of another branch than the working one; access to it is checked explicitly (IBranchContext.CanAccess).
         "NotificationService.cs",
+        // #80: the business clock reads the time zone of a document's branch, which may be outside the caller's working branches.
+        "BusinessClock.cs",
     ];
 
     // Phase 5: auth/middleware read assignments/branches before a company context exists; they bypass "Company" with explicit CompanyId predicates.

@@ -12,11 +12,7 @@ import { CashBankService } from '../cash-bank.service';
 import { FUNDING_SOURCES, type FinancialAccount, type FundingRequest, type FundingSource } from '../cash-bank.models';
 import type { ApiProblem } from '../../../../core/auth/auth.models';
 import type { HasUnsavedChanges } from '../../../../core/unsaved-changes.guard';
-
-const todayIso = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+import { localDate } from '../../../../shared/dates/local-date';
 
 /** Which optional fields a source shows, and which of them are mandatory (the server re-validates). */
 export interface SourceFields {
@@ -64,7 +60,7 @@ export class FundForm implements OnInit, HasUnsavedChanges {
   readonly form = this.fb.nonNullable.group({
     source: ['OwnerCapital' as FundingSource, Validators.required],
     amount: [null as number | null, [Validators.required, Validators.min(0.01)]],
-    fundingDate: [todayIso(), Validators.required],
+    fundingDate: [localDate(), Validators.required],
     counterparty: [''],
     sourceReference: [''],
     customerId: [''],
@@ -74,7 +70,7 @@ export class FundForm implements OnInit, HasUnsavedChanges {
   private readonly value = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
   readonly fields = computed(() => sourceFields(this.value().source ?? 'OwnerCapital'));
   readonly hint = computed(() => this.sources.find((s) => s.value === this.value().source)?.hint ?? '');
-  readonly today = todayIso();
+  readonly today = localDate();
 
   readonly saving = signal(false);
   readonly serverError = signal<string | null>(null);

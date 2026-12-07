@@ -12,8 +12,10 @@ namespace Sellora.Infrastructure.Services;
 /// snapshotted on the adjustment and never recomputed. Stock state (QOH, batches, movements) is base units only.
 /// Lock order: product KEY SHARE → location KEY SHARE → StockItems upsert + FOR UPDATE → ADJ document number.
 /// </summary>
-public class StockAdjustmentService(SelloraDbContext db, IEffectivePermissionService? permissions = null) : IStockAdjustmentService
+public class StockAdjustmentService(SelloraDbContext db, IEffectivePermissionService? permissions = null, IBusinessClock? businessClock = null) : IStockAdjustmentService
 {
+    private readonly IBusinessClock clock = businessClock ?? new BusinessClock(db);
+
     private static readonly Dictionary<AdjustmentType, AdjustmentDirection?> RequiredDirection = new()
     {
         [AdjustmentType.Damage] = AdjustmentDirection.Decrease,
@@ -155,7 +157,7 @@ public class StockAdjustmentService(SelloraDbContext db, IEffectivePermissionSer
                 Id = batchId.Value,
                 StockAdjustmentId = adjustment.Id,
                 ProductId = product.Id,
-                ReceivedDate = DateOnly.FromDateTime(adjustment.CreatedAt.UtcDateTime),
+                ReceivedDate = Sellora.Domain.Time.BusinessTime.ToDate(adjustment.CreatedAt, await clock.GetTimeZoneAsync(adjustment.BranchId, ct)), // #80: the branch's business date
                 PurchasedBaseQty = baseQty,
                 UnitCost = unitCost,
             };

@@ -200,7 +200,7 @@ public class TaxAssignmentService(SelloraDbContext db, TimeProvider? time = null
 
     /// <summary>BR10 and BR6: the profile exists, belongs to the country and is active (an inactive profile already on the row may stay).</summary>
     private async Task EnsureAssignableAsync(Guid profileId, Guid countryId, Guid? currentProfileId, string field, CancellationToken ct) =>
-        await TaxAssignmentRules.EnsureAssignableAsync(db, profileId, countryId, currentProfileId, field, TaxRules.Today(Clock), ct);
+        await TaxAssignmentRules.EnsureAssignableAsync(db, profileId, countryId, currentProfileId, field, await TaxDates.TodayAsync(db, countryId, Clock, ct), ct);
 
     private static Expression<Func<Product, bool>>? ScopeFilter(TaxScope scope, Guid? categoryId, Guid? subcategoryId, Guid? productId) => scope switch
     {
