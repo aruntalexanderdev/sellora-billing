@@ -2,6 +2,7 @@ import { Component, DestroyRef, computed, inject, signal, viewChild } from '@ang
 import { Router, RouterOutlet } from '@angular/router';
 import { Sidebar } from '../sidebar/sidebar';
 import { Header } from '../header/header';
+import { SearchPalette } from '../header/search-palette';
 import { UiToastHost } from '../../shared/ui/toast/toast-host';
 import { UiConfirmDialogHost } from '../../shared/ui/confirm-dialog/confirm-dialog-host';
 import { AuthService } from '../../core/auth/auth.service';
@@ -34,7 +35,7 @@ function readInitialSidebarOpen(): boolean {
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [RouterOutlet, Sidebar, Header, UiToastHost, UiConfirmDialogHost],
+  imports: [RouterOutlet, Sidebar, Header, SearchPalette, UiToastHost, UiConfirmDialogHost],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
 })

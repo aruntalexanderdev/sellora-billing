@@ -72,6 +72,11 @@ export class ContextService {
     const m = this.me();
     return m?.companyPermissions ? new Set(m.companyPermissions) : EMPTY;
   });
+  /** BR15: codes of the optional features enabled for the company (from /auth/me). */
+  readonly enabledFeatures = computed<ReadonlySet<string>>(() => {
+    const m = this.me();
+    return m?.enabledFeatures ? new Set(m.enabledFeatures) : EMPTY;
+  });
   /** FI-D11: the explicit, per-session "Company view" toggle. Off by default; reset on every context change. */
   readonly companyView = this._companyView.asReadonly();
   readonly governance = computed(() => this.me()?.governance ?? null);
@@ -90,6 +95,10 @@ export class ContextService {
 
   hasPermission(code: string): boolean {
     return this.permissions().has(code);
+  }
+
+  isFeatureEnabled(code: string): boolean {
+    return this.enabledFeatures().has(code);
   }
 
   /** True when `code` is held company-level, i.e. the Company view may be offered on that page. */

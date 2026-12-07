@@ -1,12 +1,13 @@
 import { Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { HeaderSearch } from './header-search';
 import { NotificationBell } from '../../features/notifications/notification-bell/notification-bell';
 import type { AllowedBranch, CompanyOption } from '../../core/auth/auth.models';
 
 @Component({
   selector: 'app-header',
   standalone: true,
-  imports: [RouterLink, NotificationBell],
+  imports: [RouterLink, NotificationBell, HeaderSearch],
   templateUrl: './header.html',
   styleUrl: './header.scss',
 })

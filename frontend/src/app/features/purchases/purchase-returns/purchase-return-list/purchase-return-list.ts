@@ -10,6 +10,7 @@ import { problemMessage, toProblem } from '../../../../core/http/api-errors';
 import { LoadError } from '../../../../shared/scope/load-error';
 import { ScopeFilters } from '../../../../shared/scope/scope-filters';
 import { injectBranchColumnVisible, scopeCells, scopeColumns } from '../../../../shared/scope/list-scope';
+import { useRouteSearch } from '../../../../shared/scope/route-search';
 const HEAD_COLS: DataTableColumn[] = [
   { label: 'Return', align: 'left' },
   { label: 'Date', align: 'left' },
@@ -35,6 +36,10 @@ export class PurchaseReturnList implements OnInit {
 
   readonly cols = computed<DataTableColumn[]>(() => [...HEAD_COLS, ...scopeColumns(this.showBranch(), this.showLocation())]);
   readonly search = signal('');
+  private readonly routeSearch = useRouteSearch(this.search, () => {
+    this.page.set(1);
+    this.load();
+  });
   readonly page = signal(1);
   readonly state = signal<DataTableState>('loading');
   readonly items = signal<PurchaseReturnListItem[]>([]);

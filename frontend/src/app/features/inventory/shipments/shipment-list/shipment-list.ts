@@ -13,6 +13,7 @@ import { modeLabel, referenceLabel, shipmentStatusLabel, shipmentStatusTone, TRA
 import { SHIPMENT_STATUSES, TRANSPORT_MODES } from '../shipments.models';
 import type { ShipmentListItem, ShipmentStatus, TransportMode } from '../shipments.models';
 import { ShipmentsService } from '../shipments.service';
+import { useRouteSearch } from '../../../../shared/scope/route-search';
 
 const COLS: DataTableColumn[] = [
   { label: 'Shipment', align: 'left' },
@@ -48,6 +49,10 @@ export class ShipmentList implements OnInit {
   readonly mode = signal<TransportMode | null>(null);
   readonly sourceLocationId = signal<string | null>(null);
   readonly search = signal('');
+  private readonly routeSearch = useRouteSearch(this.search, () => {
+    this.page.set(1);
+    this.load();
+  });
   readonly page = signal(1);
   readonly state = signal<DataTableState>('loading');
   readonly items = signal<ShipmentListItem[]>([]);

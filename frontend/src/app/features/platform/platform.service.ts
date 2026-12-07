@@ -7,8 +7,8 @@ import type {
   UpdateCountryRequest, UpdateStateRequest,
 } from '../../shared/geo/geo.models';
 import type {
-  CreatePlatformCompanyRequest, CreatedPlatformCompany, CurrencyItem, DataResetOptions, DataResetReport, DataResetStatus, DbReleaseRetryResponse, DbReleaseRunDetailDto, DbReleasesOverviewDto, DbScriptDetailDto, PlatformCompany, PlatformCurrencyOption,
-  RetryDbReleaseRequest, SetPlatformCompanyStatusRequest, UnitItem, UpsertCurrencyRequest, UpsertUnitRequest,
+  CompanyFeature, CreatePlatformCompanyRequest, CreatedPlatformCompany, CurrencyItem, DataResetOptions, DataResetReport, DataResetStatus, DbReleaseRetryResponse, DbReleaseRunDetailDto, DbReleasesOverviewDto, DbScriptDetailDto, PlatformCompany, PlatformCurrencyOption,
+  RetryDbReleaseRequest, SetCompanyFeatureRequest, SetPlatformCompanyStatusRequest, UnitItem, UpsertCurrencyRequest, UpsertUnitRequest,
 } from './platform.models';
 
 const BASE_URL = `${environment.apiBaseUrl}/platform`;
@@ -28,6 +28,14 @@ export class PlatformService implements GeographyApi, GeoLookup {
 
   setCompanyStatus(id: string, request: SetPlatformCompanyStatusRequest): Observable<void> {
     return this.http.post<void>(`${BASE_URL}/companies/${id}/status`, request);
+  }
+
+  companyFeatures(id: string): Observable<CompanyFeature[]> {
+    return this.http.get<CompanyFeature[]>(`${BASE_URL}/companies/${id}/features`);
+  }
+
+  setCompanyFeature(id: string, code: string, request: SetCompanyFeatureRequest): Observable<void> {
+    return this.http.put<void>(`${BASE_URL}/companies/${id}/features/${encodeURIComponent(code)}`, request);
   }
 
   activeCurrencies(): Observable<PlatformCurrencyOption[]> {

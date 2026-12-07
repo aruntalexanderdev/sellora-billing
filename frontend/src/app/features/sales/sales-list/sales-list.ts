@@ -10,6 +10,7 @@ import { ScopeFilters } from '../../../shared/scope/scope-filters';
 import { injectBranchColumnVisible, scopeCells, scopeColumns } from '../../../shared/scope/list-scope';
 import { SalesService } from '../sales.service';
 import type { SalesInvoiceListItem } from '../sales.models';
+import { useRouteSearch } from '../../../shared/scope/route-search';
 
 const HEAD_COLS: DataTableColumn[] = [
   { label: 'Invoice', align: 'left' },
@@ -39,6 +40,10 @@ export class SalesList implements OnInit {
 
   readonly cols = computed<DataTableColumn[]>(() => [...HEAD_COLS, ...scopeColumns(this.showBranch(), this.showLocation()), ...TAIL_COLS]);
   readonly search = signal('');
+  private readonly routeSearch = useRouteSearch(this.search, () => {
+    this.page.set(1);
+    this.load();
+  });
   readonly page = signal(1);
   readonly state = signal<DataTableState>('loading');
   readonly items = signal<SalesInvoiceListItem[]>([]);

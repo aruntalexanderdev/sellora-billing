@@ -12,6 +12,7 @@ import type { CategorySelection } from '../../../../shared/product-categories/pr
 import { ProductsService } from '../products.service';
 import type { ProductListItem } from '../products.models';
 import { problemText } from '../../../../shared/scope/problem-text';
+import { useRouteSearch } from '../../../../shared/scope/route-search';
 
 const COLS: DataTableColumn[] = [
   { label: 'Product', align: 'left' },
@@ -41,6 +42,10 @@ export class ProductList implements OnInit {
 
   readonly cols = COLS;
   readonly search = signal('');
+  private readonly routeSearch = useRouteSearch(this.search, () => {
+    this.page.set(1);
+    this.load();
+  });
   readonly categoryId = signal<string | null>(null);
   readonly subcategoryId = signal<string | null>(null);
   readonly page = signal(1);

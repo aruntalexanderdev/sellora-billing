@@ -52,6 +52,8 @@ export interface AuthenticatedUser {
 export interface MeResponse extends AuthenticatedUser {
   /** FI-D11: codes held company-level; gates the "Company view" (`scope=company`). Absent on older servers. */
   companyPermissions?: string[];
+  /** BR15: optional per-company features switched on by a platform admin (e.g. 'GlobalSearch'). Absent on older servers = none. */
+  enabledFeatures?: string[];
   companies: CompanyOption[];
   governance: GovernanceHint | null;
 }
