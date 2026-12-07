@@ -51,6 +51,7 @@ public static class PlatformAuditActions
     public const string StateDeactivated = "state.deactivate";
     public const string DbReleaseRetryRequested = "platform.db_release_retry_requested";
     public const string DbReleaseRetryFailed = "platform.db_release_retry_failed";
+    public const string CompanyFeatureChanged = "platform.company_feature_changed";
 }
 
 /// <summary>Values of <see cref="PlatformAuditEvent.TargetType"/>.</summary>

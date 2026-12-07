@@ -164,8 +164,11 @@ public class AuthController(IAuthService authService, SelloraDbContext db, IEffe
             governance = new GovernanceHintDto(member.Id, member.Title.ToString(), codes);
         }
 
+        // GS-D15: enabled optional features of the current company (30 s cached) - the SPA hides their UI when absent.
+        var enabledFeatures = (await HttpContext.RequestServices.GetRequiredService<ICompanyFeatureService>().GetEnabledAsync(currentCompanyId, ct)).ToArray();
+
         return Ok(new MeResponse(summary.Id, summary.FirstName, summary.LastName, summary.Username, summary.Email,
             summary.RoleName, summary.Permissions, summary.CompanyId, summary.CompanyName,
-            scope, primaryId, allowedBranches, companies, governance, summary.Roles, permissionsAnyBranch, companyPermissions));
+            scope, primaryId, allowedBranches, companies, governance, summary.Roles, permissionsAnyBranch, companyPermissions, enabledFeatures));
     }
 }

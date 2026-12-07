@@ -10,6 +10,7 @@ import { endpointLabel } from '../../stock-transfers/stock-transfer-rules';
 import { consignmentStatusTone, modeLabel, shipmentStatusLabel } from '../../shipments/shipment-rules';
 import type { ConsignmentDirection, ConsignmentListItem } from '../../shipments/shipments.models';
 import { ConsignmentsService } from '../consignments.service';
+import { useRouteSearch } from '../../../../shared/scope/route-search';
 
 export const CONSIGNMENT_PAGE_SIZE = 20;
 
@@ -51,6 +52,10 @@ export class ConsignmentList implements OnInit {
   readonly canOutgoing = computed(() => this.auth.hasPermission('Shipments.View'));
   readonly direction = signal<ConsignmentDirection>(this.auth.hasPermission('Shipments.View') ? 'outgoing' : 'incoming');
   readonly search = signal('');
+  private readonly routeSearch = useRouteSearch(this.search, () => {
+    this.page.set(1);
+    this.load();
+  });
   readonly page = signal(1);
   readonly state = signal<DataTableState>('loading');
   readonly errorMessage = signal<string | null>(null);

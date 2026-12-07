@@ -1,6 +1,7 @@
 <button type="button" class="hd-menu-btn" (click)="menuToggle.emit()" aria-label="Toggle navigation menu">
   <span></span><span></span><span></span>
 </button>
+<app-header-search />
 <div class="hd-spacer"></div>
 @if (showCompanySelect()) {
   <select class="hd-select" aria-label="Company" title="Switch company" (change)="onCompany($event)">

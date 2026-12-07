@@ -1,0 +1,111 @@
+@if (state.isOpen()) {
+  <div class="gs-backdrop" data-testid="gs-backdrop" (click)="onBackdrop()"></div>
+  <div #panel class="gs-panel" role="dialog" aria-modal="true" aria-label="Search" (keydown)="onPanelKeydown($event)">
+    <div class="gs-inputrow">
+      <span class="gs-icon" aria-hidden="true">&#128269;</span>
+      <input
+        #input
+        type="text"
+        class="gs-input"
+        data-testid="gs-input"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-controls="gs-listbox"
+        aria-label="Search invoices, products, customers and screens"
+        [attr.aria-expanded]="options().length > 0"
+        [attr.aria-activedescendant]="activeId()"
+        [maxLength]="maxLength"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="Search invoices, products, customers…"
+        [value]="query()"
+        (input)="onInput($any($event.target).value)"
+        (keydown)="onKeydown($event)"
+      />
+      <button type="button" class="gs-close" aria-label="Close search" (click)="close()">Esc</button>
+    </div>
+
+    <div class="gs-body">
+      @if (errorText(); as text) {
+        <div class="gs-notice gs-error" role="alert" data-testid="gs-error">
+          {{ text }}
+          @if (status() === 'scopeDenied') {
+            <button type="button" class="gs-link" data-testid="gs-branch-retry" (click)="retryBranchOnly()">Search this branch only</button>
+          }
+          @if (status() === 'error') {
+            <button type="button" class="gs-link" (click)="retry()">Retry</button>
+          }
+        </div>
+      }
+
+      @if (status() === 'loading') {
+        <div class="gs-notice" data-testid="gs-loading">Searching…</div>
+      }
+
+      <div id="gs-listbox" role="listbox" aria-label="Search results" class="gs-list">
+        @for (section of sections(); track section.key) {
+          <div role="group" class="gs-group" [attr.aria-labelledby]="'gs-h-' + section.key">
+            <div class="gs-heading" [id]="'gs-h-' + section.key">
+              {{ section.label }}
+              @if (section.key === 'recent') {
+                <button type="button" class="gs-link" data-testid="gs-clear-recent" (click)="clearRecent()">Clear</button>
+              }
+            </div>
+            @if (section.notice) {
+              <div class="gs-notice gs-partial" data-testid="gs-partial">{{ section.notice }}</div>
+            }
+            @for (row of section.rows; track row.index) {
+              <div
+                role="option"
+                class="gs-option"
+                [class.gs-active]="row.index === activeIndex()"
+                [class.gs-seeall]="row.kind === 'seeall'"
+                [id]="optionId(row.index)"
+                [attr.aria-selected]="row.index === activeIndex()"
+                (mousedown)="$event.preventDefault()"
+                (mousemove)="activeIndex.set(row.index)"
+                (click)="activate(row)"
+              >
+                @switch (row.kind) {
+                  @case ('item') {
+                    <span class="gs-main">
+                      <span class="gs-title">{{ row.item.title }}</span>
+                      @if (row.item.subtitle) {
+                        <span class="gs-sub">{{ row.item.subtitle }}</span>
+                      }
+                    </span>
+                    <span class="gs-meta">
+                      @if (row.item.date) {
+                        <span>{{ row.item.date }}</span>
+                      }
+                      @if (amount(row.item); as a) {
+                        <span>{{ a }}</span>
+                      }
+                      @if (row.item.badge) {
+                        <span class="gs-badge">{{ row.item.badge }}</span>
+                      }
+                    </span>
+                  }
+                  @default {
+                    <span class="gs-main"><span class="gs-title">{{ row.label }}</span></span>
+                  }
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
+
+      @if (showEmpty()) {
+        <div class="gs-notice" data-testid="gs-empty">No results for "{{ trimmed() }}".</div>
+      }
+      @if (!trimmed() && !showRecentClear()) {
+        <div class="gs-notice gs-hint">Type at least 2 characters to search. Press Enter on a barcode to open the product.</div>
+      } @else if (isShort() && trimmed()) {
+        <div class="gs-notice gs-hint" data-testid="gs-min-hint">Type at least 2 characters to search.</div>
+      }
+    </div>
+
+    <div class="gs-live" role="status" aria-live="polite">{{ liveText() }}</div>
+  </div>
+}

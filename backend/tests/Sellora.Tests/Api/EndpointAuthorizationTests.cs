@@ -53,6 +53,8 @@ public class EndpointAuthorizationTests
         "PushController.VapidPublicKey", "PushController.Upsert", "PushController.Delete",
         // Print documents (PD-D22/PD-D23): the view permission depends on the document type, so PrintService checks it per type and branch (403 / 404, no log row); the logo read is company-filtered.
         "PrintController.Options", "PrintController.Print", "PrintController.Pdf", "PrintController.Logs", "PrintController.Logo",
+        // Global search (GS-D20): a policy would narrow the branch scope to one code; the action loads the EffectivePermissionSet once and each type needs its own *.View (SearchControllerTests).
+        "SearchController.Search",
     ];
 
     /// <summary>The Phase 7 role routes that rely on service-level scope checks instead of a named policy (kept in sync with <see cref="SignedInOnly"/> by <see cref="RoleEndpoints_AreExactlyTheServiceCheckedRoutes"/>).</summary>
@@ -106,6 +108,29 @@ public class EndpointAuthorizationTests
 
     private static IEnumerable<(Type Controller, MethodInfo Action, string Verb)> Protected() =>
         Actions().Where(x => !Public.Contains(x.Controller.Name) && !x.Action.GetCustomAttributes<AllowAnonymousAttribute>().Any());
+
+    [Fact]
+    public void SearchEndpoint_IsSignedInOnly_BehindTheFeatureSwitchAndTheRateLimiter()
+    {
+        // AC22: unauthenticated = 401 (plain [Authorize]); a caller without company context gets the existing middleware codes
+        // (401 company_context_invalid / 403 branch_required, GlobalSearchApiTests). No named policy: it would Narrow the branch scope (GS-D20).
+        var controller = typeof(Sellora.Api.Search.SearchController);
+        var action = controller.GetMethod("Search")!;
+        Assert.Equal([""], Policies(controller, action));
+        Assert.Equal("GlobalSearch", controller.GetCustomAttribute<Sellora.Api.Authorization.RequireCompanyFeatureAttribute>()!.FeatureCode);
+        Assert.Equal("search", controller.GetCustomAttribute<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()!.PolicyName);
+        Assert.Empty(action.GetCustomAttributes<AllowAnonymousAttribute>());
+    }
+
+    [Theory]
+    [InlineData("Features")]
+    [InlineData("SetFeature")]
+    public void PlatformFeatureEndpoints_AreOnThePlatformAdminController(string action)
+    {
+        var controller = typeof(PlatformCompaniesController);
+        Assert.Contains(Sellora.Api.Authorization.PlatformPolicies.Admin, Policies(controller, controller.GetMethod(action)!));
+        Assert.True(IsPlatformEndpoint(controller, controller.GetMethod(action)!));
+    }
 
     [Fact]
     public void EveryEndpointOutsideAuth_RequiresSignIn()
@@ -461,13 +486,13 @@ public class EndpointAuthorizationTests
         || action.GetCustomAttributes<Sellora.Api.Authorization.PlatformEndpointAttribute>(true).Any();
 
     [Fact]
-    public void PlatformEndpoints_AreExactlyTheTwentyEightPlatformRoutes_EachRequiringOnlyPlatformAdmin()
+    public void PlatformEndpoints_AreExactlyTheThirtyPlatformRoutes_EachRequiringOnlyPlatformAdmin()
     {
         var platform = Actions().Where(x => IsPlatformEndpoint(x.Controller, x.Action)).ToList();
 
         Assert.Equal(
             [
-                "GET PlatformCompaniesController.Currencies", "GET PlatformCompaniesController.List",
+                "GET PlatformCompaniesController.Currencies", "GET PlatformCompaniesController.Features", "GET PlatformCompaniesController.List", // global-search GS-D12: per-company feature switches
                 "GET PlatformDataResetController.Preview", "GET PlatformDataResetController.Status", // platform data reset (Platform:DataResetEnabled)
                 "GET PlatformDbReleasesController.Overview", "GET PlatformDbReleasesController.Run", "GET PlatformDbReleasesController.Script", // db-release-automation step 3
                 "GET PlatformGeographyController.Countries", "GET PlatformGeographyController.CountryLookup", "GET PlatformGeographyController.StateLookup", "GET PlatformGeographyController.States", // country-state-masters D8/D10
@@ -479,6 +504,7 @@ public class EndpointAuthorizationTests
                 "POST PlatformGeographyController.SetCountryActive", "POST PlatformGeographyController.SetStateActive",
                 "POST PlatformReferenceDataController.CreateCurrency",
                 "POST PlatformReferenceDataController.CreateUnit", "POST PlatformReferenceDataController.SetCurrencyActive", "POST PlatformReferenceDataController.SetUnitActive",
+                "PUT PlatformCompaniesController.SetFeature",
                 "PUT PlatformGeographyController.UpdateCountry", "PUT PlatformGeographyController.UpdateState",
                 "PUT PlatformReferenceDataController.UpdateCurrency", "PUT PlatformReferenceDataController.UpdateUnit",
             ],

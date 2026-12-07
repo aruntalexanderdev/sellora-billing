@@ -20,6 +20,7 @@ namespace Sellora.Infrastructure.Data.Migrations
                 .HasAnnotation("ProductVersion", "10.0.12")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("Sellora.Domain.Entities.Announcement", b =>
@@ -483,6 +484,45 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.ToTable("Companies", t =>
                         {
                             t.HasCheckConstraint("CK_Companies_Id_NotEmpty", "\"Id\" <> '00000000-0000-0000-0000-000000000000'");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.CompanyFeature", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FeatureCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("IsEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "CompanyId", "FeatureCode" }, "IX_CompanyFeatures_CompanyId_FeatureCode")
+                        .IsUnique();
+
+                    b.ToTable("CompanyFeatures", t =>
+                        {
+                            t.HasCheckConstraint("CK_CompanyFeatures_FeatureCode_NotEmpty", "btrim(\"FeatureCode\") <> ''");
                         });
                 });
 
@@ -6890,6 +6930,15 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasConstraintName("FK_BusinessSettings_States_CountryId_StateId");
 
                     b.Navigation("BaseCurrency");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.CompanyFeature", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Sellora.Domain.Entities.CompanyGovernanceMember", b =>

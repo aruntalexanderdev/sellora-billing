@@ -9,6 +9,7 @@ import { ConfirmDialogService } from '../../../../shared/ui/confirm-dialog/confi
 import { AuthService } from '../../../../core/auth/auth.service';
 import { CustomersService } from '../customers.service';
 import type { CustomerItem } from '../customers.models';
+import { useRouteSearch } from '../../../../shared/scope/route-search';
 
 const COLS: DataTableColumn[] = [
   { label: 'Customer', align: 'left' },
@@ -36,6 +37,10 @@ export class CustomerList implements OnInit {
 
   readonly cols = COLS;
   readonly search = signal('');
+  private readonly routeSearch = useRouteSearch(this.search, () => {
+    this.page.set(1);
+    this.load();
+  });
   readonly page = signal(1);
   readonly state = signal<DataTableState>('loading');
   readonly items = signal<CustomerItem[]>([]);

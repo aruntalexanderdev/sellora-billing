@@ -170,6 +170,7 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
 
     [HttpGet]
     [Authorize(Policy = "Sales.View")]
+    [CompanyScopeRead]
     public async Task<ActionResult<PagedResult<SalesInvoiceListItemDto>>> List(
         [FromQuery] string? search, [FromQuery] Guid? customerId, [FromQuery] PaymentStatus? paymentStatus, [FromQuery] SalesStatus? status,
         [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo,
@@ -228,6 +229,7 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
 
     [HttpGet("{id:guid}")]
     [Authorize(Policy = "Sales.View")]
+    [CompanyScopeRead]
     public async Task<ActionResult<SalesInvoiceDetailDto>> Get(Guid id, CancellationToken ct)
     {
         var invoice = await db.SalesInvoices
