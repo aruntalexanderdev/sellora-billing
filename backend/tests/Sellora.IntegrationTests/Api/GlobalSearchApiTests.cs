@@ -170,8 +170,11 @@ public class GlobalSearchApiTests(PostgresFixture postgres)
             new UpsertProductClassificationRequest("ZS" + tag, "Zqcat Juices " + tag, 0)), "subcategory"));
         var subcategoryId = subcategory.GetProperty("id").GetGuid();
 
+        // Searches run as an Inventory.View user (own rate-limit bucket: the limit is per membership, BR13).
+        var inventory = await s.W.Host.LimitedClientAsync(s.W.Admin, "Inventory.View");
+
         // Name (contains): the category first, then the subcategory, which carries its category in parentId.
-        var (status, body, raw) = await GetAsync(s, Url("Zqcat", SearchTypes.Categories));
+        var (status, body, raw) = await GetAsync(s, Url("Zqcat", SearchTypes.Categories), inventory);
         Assert.Equal(HttpStatusCode.OK, status);
         var items = Group(body, SearchTypes.Categories).GetProperty("items").EnumerateArray().ToList();
         var cat = items.Single(i => i.GetProperty("id").GetGuid() == categoryId);
@@ -182,7 +185,7 @@ public class GlobalSearchApiTests(PostgresFixture postgres)
         Assert.True(items.IndexOf(cat) < items.IndexOf(sub), raw);
 
         // Code: exact (as typed or upper/lower case).
-        var (_, byCode, _) = await GetAsync(s, Url("zs" + tag.ToLowerInvariant(), SearchTypes.Categories));
+        var (_, byCode, _) = await GetAsync(s, Url("zs" + tag.ToLowerInvariant(), SearchTypes.Categories), inventory);
         Assert.Equal([subcategoryId], ItemIds(byCode, SearchTypes.Categories));
 
         // BR2 hard wall: without Inventory.View there is no categories group and an explicit request is refused.
@@ -192,9 +195,32 @@ public class GlobalSearchApiTests(PostgresFixture postgres)
         var (denied, _, _) = await GetAsync(s, Url("Zqcat", SearchTypes.Categories), sales);
         Assert.Equal(HttpStatusCode.Forbidden, denied);
 
-        var inventory = await s.W.Host.LimitedClientAsync(s.W.Admin, "Inventory.View");
         var (_, allowed, _) = await GetAsync(s, Url("Zqcat"), inventory);
         Assert.Contains(categoryId, ItemIds(allowed, SearchTypes.Categories));
+    }
+
+    [Fact]
+    public async Task Categories_MoreThanFive_ShowFiveWithHasMore_AndPercentMatchesLiterally()
+    {
+        var s = await WorldAsync();
+        var tag = Guid.NewGuid().ToString("N")[..5].ToUpperInvariant();
+        for (var i = 1; i <= 6; i++)
+            await CheckedAsync(await s.W.SendAsync(HttpMethod.Post, "/api/v1/product-categories",
+                new UpsertProductClassificationRequest($"ZF{tag}{i}", $"Zqfill {tag} {i}", i)), "category " + i);
+        await CheckedAsync(await s.W.SendAsync(HttpMethod.Post, "/api/v1/product-categories",
+            new UpsertProductClassificationRequest($"ZP{tag}", $"Zqpct {tag} 50% off", 0)), "percent category");
+
+        var inventory = await s.W.Host.LimitedClientAsync(s.W.Admin, "Inventory.View"); // own rate-limit bucket (BR13)
+        var (_, many, raw) = await GetAsync(s, Url("Zqfill " + tag, SearchTypes.Categories), inventory);
+        var group = Group(many, SearchTypes.Categories);
+        Assert.Equal(5, group.GetProperty("items").GetArrayLength());
+        Assert.True(group.GetProperty("hasMore").GetBoolean(), raw);
+
+        // "%" is literal: "Zqfill%" would match the six fill rows if it were a wildcard.
+        var (_, literal, _) = await GetAsync(s, Url("50%", SearchTypes.Categories), inventory);
+        Assert.Equal([$"Zqpct {tag} 50% off"], ItemTitles(literal, SearchTypes.Categories).Where(t => t.Contains(tag)).ToArray());
+        var (_, wildcard, _) = await GetAsync(s, Url($"Zqfill%{tag}", SearchTypes.Categories), inventory);
+        Assert.DoesNotContain(GroupTypes(wildcard), t => t == SearchTypes.Categories);
     }
 
     // ---- AC3 / AC4: branch and company scope -----------------------------------------------------------------------------------
