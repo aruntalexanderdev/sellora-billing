@@ -11,8 +11,9 @@ const FORMAT_LABELS: Record<string, string> = { T80: 'Thermal 80 mm', T112: 'The
 
 /**
  * Print / reprint chooser for a saved document (AC20): only the formats allowed for the document type, the branch
- * default preselected. Print opens the shell-less print route in a new tab (it logs and prints there); Download PDF
- * fetches the server PDF. No screen printing (AC26).
+ * default preselected. Print opens the shell-less print route in a new tab (it logs and prints there); Preview opens the
+ * same route without autoprint (PD-D31 preview: no log row until the user prints from it); Download PDF fetches the
+ * server PDF. No screen printing (AC26).
  */
 @Component({
   selector: 'app-print-dialog',
@@ -39,6 +40,7 @@ const FORMAT_LABELS: Record<string, string> = { T80: 'Thermal 80 mm', T112: 'The
       }
       <div modal-footer>
         <ui-button variant="secondary" (onClick)="closed.emit()">Close</ui-button>
+        <ui-button variant="secondary" data-testid="print-preview" [disabled]="!options()" (onClick)="preview()">Preview</ui-button>
         <ui-button variant="secondary" [disabled]="!options() || busy()" (onClick)="download()">Download PDF</ui-button>
         <ui-button variant="primary" [disabled]="!options()" (onClick)="print()">Print</ui-button>
       </div>
@@ -86,6 +88,14 @@ export class PrintDialog implements OnInit {
     const opened = this.launcher.open(this.docType(), this.documentId(), { format: this.format(), copies: this.validCopies(), autoprint: true });
     if (opened) this.closed.emit();
     else this.error.set('The browser blocked the print window. Allow pop-ups for this site and try again.');
+  }
+
+  /** Same page as Print, without autoprint: the user checks the layout and data, then prints or downloads from there. */
+  preview(): void {
+    this.error.set(null);
+    const opened = this.launcher.open(this.docType(), this.documentId(), { format: this.format(), copies: this.validCopies() });
+    if (opened) this.closed.emit();
+    else this.error.set('The browser blocked the preview window. Allow pop-ups for this site and try again.');
   }
 
   download(): void {

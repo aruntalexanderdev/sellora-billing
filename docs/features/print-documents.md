@@ -329,6 +329,7 @@ Challan value only when `ChallanShowValue` **and** caller may see source cost (F
 - **PD-D53** (owner, P4): confirms PD-D26 — report prints write no `PrintLogs` row; one structured audit log line instead.
 - **PD-D54** (owner, P4): Safari browser print without "Page X of Y" accepted; PDF is the canonical output.
 - **PD-D55** (owner, P4): P4a = framework + sales, current-stock, gst-summary, customer-outstanding, profit; P4b = the other 11 reports.
+- **PD-D56** (owner, 2026-12-07): Preview. A Preview button in the document print dialog and on every report screen opens the same print page without autoprint (PD-D31 preview, no PrintLogs row until Print). The user checks the data and layout, switches format/orientation, then prints or downloads there. Frontend only.
 
 ## Deployment notes
 - **Migration:** `20261204030606_AddPrintDocuments` — additive only (4 print tables, `BusinessSettings.GstRegistrationType` default Regular, `Customer.Gstin`, sales snapshot columns). No backfill inside the migration (PD-D32).

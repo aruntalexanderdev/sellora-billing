@@ -11,7 +11,7 @@ const LABELS: Record<ReportOrientation, string> = { A4Portrait: 'A4 portrait', A
 /**
  * Print / PDF actions of a report screen. `query` = the screen's current filters (empty values are dropped);
  * `scope=company` is added when the Company view is on for `permission`. Print opens the shell-less report page
- * in a new tab with autoprint; PDF downloads the server-rendered file.
+ * in a new tab with autoprint; Preview opens the same page without autoprint; PDF downloads the server-rendered file.
  */
 @Component({
   selector: 'app-report-print-actions',
@@ -24,6 +24,7 @@ const LABELS: Record<ReportOrientation, string> = { A4Portrait: 'A4 portrait', A
           @for (o of orientations; track o) { <option [value]="o" [selected]="o === orientation()">{{ label(o) }}</option> }
         </select>
       </label>
+      <button type="button" class="report-print-btn" data-testid="rpa-preview" (click)="preview()">Preview</button>
       <button type="button" class="report-print-btn" data-testid="rpa-print" (click)="print()">Print</button>
       <button type="button" class="report-print-btn" data-testid="rpa-pdf" [disabled]="busy()" (click)="pdf()">PDF</button>
       @if (error()) { <span class="rpa-error" role="alert" data-testid="rpa-error">{{ error() }}</span> }
@@ -66,6 +67,16 @@ export class ReportPrintActions {
     if (autoprint) queryParams['autoprint'] = '1';
     const tree = this.router.createUrlTree(['/print', 'report', this.reportKey()], { queryParams });
     return this.location.prepareExternalUrl(this.router.serializeUrl(tree));
+  }
+
+  /** The print page without autoprint: the user sees exactly what prints (rows, totals, filters) before printing. */
+  protected preview(): void {
+    this.error.set(null);
+    try {
+      if (!window.open(this.url(false), '_blank')) this.error.set('The browser blocked the preview tab. Allow pop-ups and try again.');
+    } catch {
+      this.error.set('Could not open the preview.');
+    }
   }
 
   protected print(): void {
