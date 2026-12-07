@@ -7,9 +7,13 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ContextService } from '../../core/context/context.service';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { notif } from './notification-fixtures';
+import { HUB_FACTORY, type RealtimeHub } from './notifications-realtime.service';
 import type { NotificationCountDto, NotificationDto, NotificationTargetDto } from './notifications.models';
 import { NotificationsService } from './notifications.service';
 import { NotificationsStore, POLL_INTERVAL_MS, formatBadge, groupNotifications } from './notifications.store';
+
+/** No real SignalR connection: its retries would log after the test environment is torn down. */
+const inertHub: RealtimeHub = { on: () => {}, onreconnected: () => {}, onclose: () => {}, start: () => Promise.resolve(), stop: () => Promise.resolve() };
 
 const flush = () => new Promise<void>((r) => setTimeout(r, 0));
 const page = (items: NotificationDto[]) => of({ items, total: items.length, page: 1, pageSize: 50 });
@@ -28,6 +32,7 @@ function setup(opts: { count?: { unread: number; unreadActions: number; latest?:
   TestBed.configureTestingModule({
     providers: [
       { provide: NotificationsService, useValue: api },
+      { provide: HUB_FACTORY, useValue: () => inertHub },
       { provide: Router, useValue: router },
       { provide: ContextService, useValue: context },
       { provide: AuthService, useValue: { isAuthenticated: () => true, currentUser: () => ({ id: 'u1' }) } },
@@ -212,6 +217,7 @@ describe('NotificationsStore identity change (sign-out / other user / company sw
     TestBed.configureTestingModule({
       providers: [
         { provide: NotificationsService, useValue: api },
+        { provide: HUB_FACTORY, useValue: () => inertHub },
         { provide: Router, useValue: { navigateByUrl: vi.fn() } },
         { provide: ContextService, useValue: { hasPermission: () => false, workingBranchId: () => 'b-a' } },
         { provide: AuthService, useValue: { isAuthenticated: () => user() !== null, currentUser: user } },

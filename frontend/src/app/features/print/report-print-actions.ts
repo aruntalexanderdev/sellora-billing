@@ -2,6 +2,8 @@ import { Location } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { ContextService } from '../../core/context/context.service';
+import { HelpLink } from '../../shared/ui/help-link/help-link';
+import { HELP_TARGETS } from '../manuals/manuals.catalog';
 import { saveBlob } from './print.service';
 import { REPORT_ORIENTATIONS, defaultOrientation, type ReportOrientation } from './report-print.models';
 import { ReportPrintService, reportErrorText, type ReportQuery } from './report-print.service';
@@ -16,6 +18,7 @@ const LABELS: Record<ReportOrientation, string> = { A4Portrait: 'A4 portrait', A
 @Component({
   selector: 'app-report-print-actions',
   standalone: true,
+  imports: [HelpLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="rpa">
@@ -27,6 +30,7 @@ const LABELS: Record<ReportOrientation, string> = { A4Portrait: 'A4 portrait', A
       <button type="button" class="report-print-btn" data-testid="rpa-preview" (click)="preview()">Preview</button>
       <button type="button" class="report-print-btn" data-testid="rpa-print" (click)="print()">Print</button>
       <button type="button" class="report-print-btn" data-testid="rpa-pdf" [disabled]="busy()" (click)="pdf()">PDF</button>
+      <app-help-link [target]="help" label="Print help" />
       @if (error()) { <span class="rpa-error" role="alert" data-testid="rpa-error">{{ error() }}</span> }
     </div>
   `,
@@ -48,6 +52,7 @@ export class ReportPrintActions {
   readonly permission = input<string | null>(null);
 
   protected readonly orientations = REPORT_ORIENTATIONS;
+  protected readonly help = HELP_TARGETS.reportPrint;
   protected readonly picked = signal<ReportOrientation | null>(null);
   protected readonly orientation = computed(() => this.picked() ?? defaultOrientation(this.reportKey()));
   protected readonly busy = signal(false);

@@ -3,6 +3,7 @@
     "rewrite": "/index.html",
     "exclude": [
       "/assets/*",
+      "/manuals/*",
       "/icons/*",
       "/favicon.ico",
       "/manifest.webmanifest",
