@@ -4,6 +4,7 @@ import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
+import { NotificationsRealtimeService } from '../../features/notifications/notifications-realtime.service';
 import { NotificationsService } from '../../features/notifications/notifications.service';
 import { environment } from '../../../environments/environment';
 import { ContextService, HARD_NAVIGATE } from '../../core/context/context.service';
@@ -30,6 +31,8 @@ async function mount(meResponse: ReturnType<typeof me>) {
       provideHttpClientTesting(),
       { provide: HARD_NAVIGATE, useValue: hardNavigate },
       { provide: NotificationsService, useValue: { unreadCount: () => of({ unread: 0, unreadActions: 0 }), list: () => of({ items: [], total: 0, page: 1, pageSize: 50 }) } },
+      // No real SignalR hub: its background retries would log after the test environment is torn down (Vitest unhandled errors).
+      { provide: NotificationsRealtimeService, useValue: { start: vi.fn(), stop: vi.fn(), ensureConnected: vi.fn(), active: false, connected: false } },
     ],
   });
   const http = TestBed.inject(HttpTestingController);
