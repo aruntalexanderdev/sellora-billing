@@ -10,8 +10,9 @@ using Sellora.Infrastructure.Data;
 namespace Sellora.Infrastructure.Services;
 
 public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeRateService, IEffectivePermissionService? permissions = null, ITaxResolver? taxResolver = null,
-    INotificationPublisher? notifications = null) : IPurchaseService
+    INotificationPublisher? notifications = null, IBusinessClock? businessClock = null) : IPurchaseService
 {
+    private readonly IBusinessClock clock = businessClock ?? new BusinessClock(db);
     private readonly ITaxResolver resolver = taxResolver ?? new TaxResolver(db);
 
     // Notifications (BR7, NT-D36, NT-D52): purchase items go to Purchase.View holders at the purchase's branch. Payloads carry document / payment amounts
@@ -271,7 +272,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
 
         var basePrecision = (await db.GetCurrentCompanySettingsAsync(ct)).BaseCurrencyDecimalPrecision;
 
-        RecordPayment(purchase, amount, input.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow), paidByUserId, input.AccountId, precision, basePrecision,
+        RecordPayment(purchase, amount, input.PaymentMethod, await clock.TodayAsync(purchase.BranchId, ct), paidByUserId, input.AccountId, precision, basePrecision,
             SupplierPaymentReference(input.PaymentMethod, input.Reference));
         await NotifyPurchaseAsync(purchase.PaymentStatus == PaymentStatus.Paid ? NotificationTypes.PurchasePaymentPaid : NotificationTypes.PurchasePaymentPartial,
             purchase, ["Purchase.View", "Purchase.Pay"], PaymentInfo(purchase, currency.Code, amount), false, ct);
@@ -407,7 +408,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         }
 
         ValidateRefund(purchase, currency, input.Amount, input.ExpectedRefundable);
-        RecordEntry(purchase, PaymentEntryKind.Refund, input.Amount, input.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow),
+        RecordEntry(purchase, PaymentEntryKind.Refund, input.Amount, input.PaymentMethod, await clock.TodayAsync(purchase.BranchId, ct),
             userId, input.AccountId, input.Reason, null, input.PurchaseReturnId, currency.DecimalPrecision, basePrecision);
         await NotifyPurchaseAsync(NotificationTypes.PurchaseRefund, purchase, ["Purchase.View", "Purchase.Refund"], PaymentInfo(purchase, currency.Code, input.Amount, input.Reason), false, ct);
 
@@ -469,7 +470,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
 
         // The reversal goes back through the same account the payment came out of.
         var accountId = await db.FinancialTransactions.Where(t => t.PurchasePaymentId == payment.Id).Select(t => t.AccountId).SingleOrDefaultAsync(ct);
-        RecordEntry(purchase, PaymentEntryKind.Reversal, payment.Amount, payment.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow),
+        RecordEntry(purchase, PaymentEntryKind.Reversal, payment.Amount, payment.PaymentMethod, await clock.TodayAsync(purchase.BranchId, ct),
             userId, accountId, input.Reason, payment.Id, null, currency.DecimalPrecision, basePrecision, reversedBaseAmount: payment.BaseAmount);
         await NotifyPurchaseAsync(NotificationTypes.PurchasePaymentReversed, purchase, ["Purchase.View", "Purchase.Pay"], PaymentInfo(purchase, currency.Code, payment.Amount, input.Reason), true, ct);
 
@@ -490,7 +491,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         {
             throw new DomainValidationException("Lines", "Each item can only be listed once.");
         }
-        if (input.ReturnDate > DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1)))
+        if (input.ReturnDate > (await clock.TodayAsync(null, ct)).AddDays(1)) // one day of grace, as before; based on the business date (#80)
         {
             throw new DomainValidationException("ReturnDate", "Return date cannot be in the future.");
         }

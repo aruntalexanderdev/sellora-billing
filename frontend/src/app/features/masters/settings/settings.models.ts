@@ -41,6 +41,10 @@ export interface BusinessSettings {
   notificationRetentionDays?: number | null;
   /** PD-D24: decides the invoice title (Tax Invoice vs Bill of Supply); the UI treats a missing value as Regular. */
   gstRegistrationType?: GstRegistrationType | null;
+  /** #80: stored business time zone (IANA id); null = automatic from the country. */
+  timeZoneId?: string | null;
+  /** #80: the zone in effect (stored, else the country's, else Asia/Kolkata). */
+  effectiveTimeZoneId?: string | null;
 }
 
 export interface UpdateBusinessSettingsRequest {
@@ -74,4 +78,6 @@ export interface UpdateBusinessSettingsRequest {
   notificationRetentionDays: number;
   /** PD-D24: omitted = unchanged. */
   gstRegistrationType?: GstRegistrationType;
+  /** #80: '' = automatic (from the country), an IANA id = override; omitted = unchanged. */
+  timeZoneId?: string;
 }

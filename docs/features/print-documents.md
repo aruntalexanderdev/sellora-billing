@@ -1,6 +1,6 @@
 # Print documents (thermal, A4/A5, PDF, reports)
 
-status: reviewed
+status: done
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -270,7 +270,7 @@ Challan value only when `ChallanShowValue` **and** caller may see source cost (F
 - 11 reports: purchases, stock-movement, hsn-summary, vat-summary, purchase-payments, sales-payments, supplier-outstanding, expenses, cash-flow, cash-bank, payment-methods; 22 actions, all in `IsolationCases`. Screen JSON unchanged (19 new golden tests, captured before the move).
 - Unit 3,058 passed; frontend 1,829 passed. `ReportPrintP4bApiTests` (22 cases, Postgres) compile only; first run in CI.
 - Carry-overs resolved: row reports check the cap with a count first; grouped reports are aggregated in SQL and capped on the grouped result before mapping/rendering. Profit is a fixed summary (no rows), so no cap; its revenue/COGS/returns are now summed in SQL (results unchanged, Postgres-tested).
-- Owner-proxy verdicts OP-009..OP-012 (pending owner review; owner-away 2026-12-04): cash-bank hidden account prints "—" for figures and the unreconciled count (screen shows 0 for the count); cash-flow month rows are not totalled, with a note that they exclude transfers/funding; purchases totals include cancelled purchases as on the screen (noted on the print).
+- Owner-proxy verdicts OP-009..OP-012, accepted by the owner 2026-12-04: cash-bank hidden account prints "—" for figures and the unreconciled count (screen shows 0 for the count); cash-flow month rows are not totalled, with a note that they exclude transfers/funding; purchases totals include cancelled purchases as on the screen (noted on the print).
 
 ## Decisions
 - PD-D1: Formats are thermal 80 mm and 112 mm (58 mm out of scope), A4 and A5 for full documents; reports A4 portrait/landscape.
@@ -329,6 +329,7 @@ Challan value only when `ChallanShowValue` **and** caller may see source cost (F
 - **PD-D53** (owner, P4): confirms PD-D26 — report prints write no `PrintLogs` row; one structured audit log line instead.
 - **PD-D54** (owner, P4): Safari browser print without "Page X of Y" accepted; PDF is the canonical output.
 - **PD-D55** (owner, P4): P4a = framework + sales, current-stock, gst-summary, customer-outstanding, profit; P4b = the other 11 reports.
+- **PD-D56** (owner, 2026-12-07): Preview. A Preview button in the document print dialog and on every report screen opens the same print page without autoprint (PD-D31 preview, no PrintLogs row until Print). The user checks the data and layout, switches format/orientation, then prints or downloads there. Frontend only.
 
 ## Deployment notes
 - **Migration:** `20261204030606_AddPrintDocuments` — additive only (4 print tables, `BusinessSettings.GstRegistrationType` default Regular, `Customer.Gstin`, sales snapshot columns). No backfill inside the migration (PD-D32).

@@ -19,14 +19,10 @@ import { estimateReturnTax } from '../../../purchases/purchase-tax';
 import type { PaymentMethod, SaleReturnUnit, SalesInvoiceDetail, SalesInvoiceLine } from '../../sales.models';
 import type { ApiProblem } from '../../../../core/auth/auth.models';
 import type { HasUnsavedChanges } from '../../../../core/unsaved-changes.guard';
+import { localDate } from '../../../../shared/dates/local-date';
 
 const INR = (n: number) => '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const cents = (n: number) => Math.round(n * 100);
-const todayIso = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
-
 @Component({
   selector: 'app-sales-return-form',
   standalone: true,
@@ -76,7 +72,7 @@ export class SalesReturnForm implements OnInit, HasUnsavedChanges {
   }
 
   readonly form = this.fb.nonNullable.group({
-    returnDate: [todayIso(), Validators.required],
+    returnDate: [localDate(), Validators.required],
     reason: [''],
   });
 

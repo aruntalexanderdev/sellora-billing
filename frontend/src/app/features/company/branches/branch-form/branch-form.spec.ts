@@ -35,9 +35,18 @@ describe('BranchForm', () => {
     c.name.setValue(' North ');
     component.submit();
     expect(service.create).toHaveBeenCalledWith({
-      code: 'NTH', name: 'North', addressLine: null, city: null, phone: null, email: null, gstin: null, invoicePrefix: null, countryId: null, stateId: null,
+      code: 'NTH', name: 'North', addressLine: null, city: null, phone: null, email: null, gstin: null, invoicePrefix: null, countryId: null, stateId: null, timeZoneId: '',
     });
     expect(router.navigateByUrl).toHaveBeenCalledWith('/company/branches');
+  });
+
+  it('#80: posts a chosen time zone override; blank means automatic', () => {
+    const { component, service, c } = setup();
+    c.code.setValue('DXB');
+    c.name.setValue('Dubai');
+    c.timeZoneId.setValue('Asia/Dubai');
+    component.submit();
+    expect(service.create).toHaveBeenCalledWith(expect.objectContaining({ timeZoneId: 'Asia/Dubai' }));
   });
 
   it('validates code and invoice prefix client-side', () => {

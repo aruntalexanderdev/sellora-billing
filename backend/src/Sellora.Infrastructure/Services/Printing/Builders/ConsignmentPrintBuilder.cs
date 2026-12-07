@@ -65,7 +65,7 @@ public sealed class ConsignmentPrintBuilder(SelloraDbContext db, IEffectivePermi
         details.AddRange(ChallanPrintSupport.TransportDetails(shipment));
 
         var destination = locations[c.DestinationLocationId];
-        var meta = new PrintMetaDto(c.ConsignmentNo, PrintBuilderCommon.IstDate(c.DispatchedAt ?? c.CreatedAt), ctx.BranchName, references,
+        var meta = new PrintMetaDto(c.ConsignmentNo, ctx.LocalDate(c.DispatchedAt ?? c.CreatedAt), ctx.BranchName, references,
             PrintBuilderCommon.LocationLabel(locations[shipment.SourceLocationId]), PrintBuilderCommon.LocationLabel(destination), null,
             await ChallanPrintSupport.UserNameAsync(db, c.CreatedByUserId, ct)) { Details = details };
         var party = await PrintBuilderCommon.BuildLocationPartyAsync(db, "Consignee", destination, ct);

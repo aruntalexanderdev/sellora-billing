@@ -296,6 +296,10 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<Guid?>("StateId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("TimeZoneId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -415,6 +419,10 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.Property<Guid?>("StateId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("TimeZoneId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<bool>("TransferApprovalSeparationOfDuties")
                         .HasColumnType("boolean");

@@ -10,6 +10,9 @@ internal sealed record ReportPrintFrame(
     string Key, string Title, PrintFormat Orientation, ReportPrintHeader Header, IReadOnlyList<ReportPrintFilter> Filters, ReportPrintPeriod Period,
     string GeneratedBy, DateTimeOffset GeneratedAt, string GeneratedAtText, ReportPrintCurrency Currency)
 {
+    /// <summary>#80: the business zone of the header branch (else the company) for printed timestamps.</summary>
+    public TimeZoneInfo TimeZone { get; init; } = Sellora.Domain.Time.BusinessTime.DefaultTimeZone;
+
     public ReportPrintDto ToDto(IReadOnlyList<ReportPrintSummary> summary, IReadOnlyList<ReportPrintTable> tables, IReadOnlyList<string> notes) =>
         new(Key, Title, Orientation, Header, Filters, Period, GeneratedBy, GeneratedAt, GeneratedAtText, Currency, summary, tables, notes, tables.Sum(t => t.Rows.Count));
 }
@@ -215,7 +218,7 @@ internal static class ReportPrintMappers
         };
         var table = new ReportPrintTable(null, columns, rows.Select(r => new ReportPrintRow(new Dictionary<string, object?>
         {
-            ["occurredAt"] = PrintBuilderCommon.IstDateTime(r.OccurredAt).ToString("yyyy-MM-dd'T'HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+            ["occurredAt"] = PrintBuilderCommon.LocalDateTime(r.OccurredAt, f.TimeZone).ToString("yyyy-MM-dd'T'HH:mm", System.Globalization.CultureInfo.InvariantCulture),
             ["product"] = r.ProductName, ["sku"] = r.Sku, ["location"] = r.StockLocationName, ["type"] = r.Type.ToString(), ["reason"] = r.ReasonCode?.ToString(),
             ["reference"] = r.ReferenceNo, ["user"] = r.UserName, ["quantity"] = r.QuantityBaseUnits, ["unit"] = r.BaseUnitLabel,
             ["entered"] = r.EnteredQuantity is { } q ? $"{(r.EnteredDecimalPlaces is { } edp ? QtyText(q, edp) : q.ToString("G29", System.Globalization.CultureInfo.InvariantCulture))} {r.EnteredUnitCode}".TrimEnd() : null,

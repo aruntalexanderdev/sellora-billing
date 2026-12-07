@@ -30,6 +30,8 @@ public class IgnoreQueryFiltersBypassTests
         "NotificationService.cs",
         // Global search (GS-D19): a consignment is visible to its destination branch although the shipment's source branch filter would hide the header (as ConsignmentsController.List); names only the Branch filter.
         "StockSearchProviders.cs",
+        // #80: the business clock reads the time zone of a document's branch, which may be outside the caller's working branches.
+        "BusinessClock.cs",
     ];
 
     // Phase 5: auth/middleware read assignments/branches before a company context exists; they bypass "Company" with explicit CompanyId predicates.

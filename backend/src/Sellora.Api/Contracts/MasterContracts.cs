@@ -37,7 +37,9 @@ public record BusinessSettingsDto(
     bool TransferApprovalSeparationOfDuties = true,
     decimal? TransferRequesterApprovalThreshold = null, // FI-D48: null = two-level approval off
     int NotificationRetentionDays = 90, // Notifications N4 (NT-D31/D49): days a notification stays visible, 7-365
-    Sellora.Domain.Printing.GstRegistrationType GstRegistrationType = Sellora.Domain.Printing.GstRegistrationType.Regular // BR13/PD-D24: Regular or Composition
+    Sellora.Domain.Printing.GstRegistrationType GstRegistrationType = Sellora.Domain.Printing.GstRegistrationType.Regular, // BR13/PD-D24: Regular or Composition
+    string? TimeZoneId = null, // #80: stored business time zone (IANA id); null = automatic from the country
+    string? EffectiveTimeZoneId = null // #80: the zone in effect (stored, else the country's, else Asia/Kolkata)
 );
 
 /// <summary>The settings PUT is a full replace for the nullable fields marked below: an omitted <c>maxBillDiscountPercent</c> clears the cap and an omitted
@@ -67,7 +69,8 @@ public record UpdateBusinessSettingsRequest(
     [Range(typeof(decimal), "0", "9999999999999999.99", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] decimal? TransferRequesterApprovalThreshold = null,
     bool? ClearTransferRequesterApprovalThreshold = null,
     int? NotificationRetentionDays = null, // Notifications N4 (NT-D49): 7-365; omitted/null = unchanged (an old client must not reset it)
-    Sellora.Domain.Printing.GstRegistrationType? GstRegistrationType = null // BR13/PD-D24: omitted = unchanged
+    Sellora.Domain.Printing.GstRegistrationType? GstRegistrationType = null, // BR13/PD-D24: omitted = unchanged
+    [MaxLength(64)] string? TimeZoneId = null // #80: omitted/null = unchanged (old clients), blank = automatic, IANA id = override
 );
 
 public record SetActiveRequest(bool IsActive);

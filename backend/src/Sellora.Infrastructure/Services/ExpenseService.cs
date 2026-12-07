@@ -6,8 +6,10 @@ using Sellora.Infrastructure.Data;
 
 namespace Sellora.Infrastructure.Services;
 
-public class ExpenseService(SelloraDbContext db, IExchangeRateService exchangeRateService) : IExpenseService
+public class ExpenseService(SelloraDbContext db, IExchangeRateService exchangeRateService, IBusinessClock? businessClock = null) : IExpenseService
 {
+    private readonly IBusinessClock clock = businessClock ?? new BusinessClock(db);
+
     public async Task<Expense> CreateAsync(CreateExpenseInput input, Guid createdByUserId, CancellationToken ct = default)
     {
         var category = await db.ExpenseCategories.SingleOrDefaultAsync(c => c.Id == input.CategoryId, ct)
@@ -30,7 +32,7 @@ public class ExpenseService(SelloraDbContext db, IExchangeRateService exchangeRa
         {
             throw new DomainValidationException("Amount", "Amount must be greater than zero.");
         }
-        if (input.ExpenseDate > DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1)))
+        if (input.ExpenseDate > (await clock.TodayAsync(input.BranchId, ct)).AddDays(1)) // one day of grace, as before; based on the business date (#80)
         {
             throw new DomainValidationException("ExpenseDate", "Expense date cannot be in the future.");
         }

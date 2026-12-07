@@ -7,8 +7,10 @@ using Sellora.Infrastructure.Data;
 
 namespace Sellora.Infrastructure.Services;
 
-public class FinancialAccountService(SelloraDbContext db) : IFinancialAccountService
+public class FinancialAccountService(SelloraDbContext db, IBusinessClock? businessClock = null) : IFinancialAccountService
 {
+    private readonly IBusinessClock clock = businessClock ?? new BusinessClock(db);
+
     public async Task<FinancialAccount> CreateAsync(CreateAccountInput input, Guid userId, CancellationToken ct = default)
     {
         var name = input.Name.Trim();
@@ -25,7 +27,7 @@ public class FinancialAccountService(SelloraDbContext db) : IFinancialAccountSer
         {
             throw new DomainValidationException("OpeningBalance", "Opening balance cannot be negative.");
         }
-        EnsureNotFuture(input.OpeningDate, "OpeningDate");
+        await EnsureNotFutureAsync(input.OpeningDate, "OpeningDate", ct);
         var overdraft = ValidOverdraft(input.OverdraftLimit, input.Kind);
         var (upiVpa, upiPayeeName) = await ValidUpiAsync(input.Kind, input.UpiVpa, input.UpiPayeeName, null, ct);
 
@@ -137,7 +139,7 @@ public class FinancialAccountService(SelloraDbContext db) : IFinancialAccountSer
         {
             throw new DomainValidationException("Amount", "Amount must be greater than zero.");
         }
-        EnsureNotFuture(input.TransferDate, "TransferDate");
+        await EnsureNotFutureAsync(input.TransferDate, "TransferDate", ct);
         EnsureUsableAsSource(from, "fromAccountId");
 
         var fromBefore = await BalanceAsync(from.Id, ct);
@@ -206,7 +208,7 @@ public class FinancialAccountService(SelloraDbContext db) : IFinancialAccountSer
         PaymentReferences.EnsureAmountDecimals(input.Amount, "amount", basePrecision);
         var amount = input.Amount;
         if (amount <= 0) throw new DomainValidationException("amount", "Amount must be greater than zero.");
-        EnsureNotFuture(input.FundingDate, "fundingDate");
+        await EnsureNotFutureAsync(input.FundingDate, "fundingDate", ct);
 
         if (input.CustomerId is { } customerId
             && !await db.Customers.AnyAsync(c => c.Id == customerId && c.IsActive, ct))
@@ -291,7 +293,7 @@ public class FinancialAccountService(SelloraDbContext db) : IFinancialAccountSer
             throw new DomainValidationException("id", "This transaction has already been reversed.");
         }
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = await clock.TodayAsync(null, ct);
         var group = groupMode ? Guid.NewGuid() : (Guid?)null;
         var reversals = new List<FinancialTransaction>();
         var audit = new List<object>();
@@ -427,9 +429,10 @@ public class FinancialAccountService(SelloraDbContext db) : IFinancialAccountSer
         }
     }
 
-    private static void EnsureNotFuture(DateOnly date, string field)
+    /// <summary>A date may not be after tomorrow (one day of grace, as before); #80: tomorrow of the company's business date, not of the UTC date.</summary>
+    private async Task EnsureNotFutureAsync(DateOnly date, string field, CancellationToken ct)
     {
-        if (date > DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1)))
+        if (date > (await clock.TodayAsync(null, ct)).AddDays(1))
         {
             throw new DomainValidationException(field, "Date cannot be in the future.");
         }

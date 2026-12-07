@@ -1,4 +1,5 @@
 import type { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
+import { localDate } from '../dates/local-date';
 
 // Pure card / bank transfer helpers (docs/features/card-bank-transfer-payments.md). They mirror the backend rules so the
 // screens can warn early; the server stays authoritative. References with spaces, hyphens or other separators are
@@ -69,8 +70,7 @@ export function cardLast4Validator(control: AbstractControl): ValidationErrors |
 
 /** The browser's local calendar date as yyyy-mm-dd (not the UTC date, which is yesterday for part of an Indian morning). */
 export function localToday(now: Date = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return localDate(now);
 }
 
 export type ReceivedOnProblem = 'future' | 'beforeInvoice' | null;

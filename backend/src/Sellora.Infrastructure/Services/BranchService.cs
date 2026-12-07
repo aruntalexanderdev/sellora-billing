@@ -60,6 +60,7 @@ public sealed partial class BranchService(SelloraDbContext db, IStockLocationUsa
             City = Clean(input.City),
             CountryId = input.CountryId,
             StateId = input.StateId,
+            TimeZoneId = Sellora.Domain.Time.BusinessTime.NormalizeTimeZoneId(input.TimeZoneId), // #80
             Phone = Clean(input.Phone),
             Email = Clean(input.Email),
             Gstin = gstin,
@@ -128,6 +129,7 @@ public sealed partial class BranchService(SelloraDbContext db, IStockLocationUsa
         branch.City = Clean(input.City);
         branch.CountryId = input.CountryId; // D17: null clears; legacy State text is frozen (never written)
         branch.StateId = input.StateId;
+        if (input.TimeZoneId is not null) branch.TimeZoneId = Sellora.Domain.Time.BusinessTime.NormalizeTimeZoneId(input.TimeZoneId); // #80: omitted = unchanged, blank = automatic
         branch.Phone = Clean(input.Phone);
         branch.Email = Clean(input.Email);
         branch.Gstin = gstin;

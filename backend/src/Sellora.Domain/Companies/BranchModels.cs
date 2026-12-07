@@ -12,7 +12,8 @@ public sealed record CreateBranchInput(
     string? Gstin,
     string? InvoicePrefix,
     Guid? CountryId = null,
-    Guid? StateId = null
+    Guid? StateId = null,
+    string? TimeZoneId = null // #80: null/blank = automatic
 );
 
 /// <summary>Editable branch fields (the code and the default flag cannot change).</summary>
@@ -26,5 +27,6 @@ public sealed record UpdateBranchInput(
     string? Gstin,
     string? InvoicePrefix,
     Guid? CountryId = null,
-    Guid? StateId = null
+    Guid? StateId = null,
+    string? TimeZoneId = null // #80: null = unchanged, blank = automatic
 );

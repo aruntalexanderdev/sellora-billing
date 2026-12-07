@@ -57,6 +57,7 @@ public static class DependencyInjection
         services.AddScoped<IShipmentService, ShipmentService>();
         services.AddScoped<IConsignmentReceivingService, ConsignmentReceivingService>();
         services.AddScoped<IPricingService, PricingService>();
+        services.AddScoped<IBusinessClock, BusinessClock>(); // #80: business dates in the store's time zone
         services.AddScoped<ISalesService, SalesService>();
         services.AddScoped<Sellora.Domain.Printing.IPrintSettingsResolver, Sellora.Infrastructure.Services.Printing.PrintSettingsResolver>();
         services.AddScoped<Sellora.Domain.Printing.IPrintDocumentBuilder, Sellora.Infrastructure.Services.Printing.Builders.SalesInvoicePrintBuilder>();

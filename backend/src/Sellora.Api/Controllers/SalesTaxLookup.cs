@@ -19,7 +19,7 @@ internal static class SalesTaxLookup
         if (productIds.Count == 0) return new Dictionary<Guid, CurrentSalesTax>();
         var countryId = await db.BusinessSettings.AsNoTracking().Select(s => s.CountryId).FirstOrDefaultAsync(ct);
         return countryId is { } country
-            ? await resolver.ResolveCurrentSalesProfilesAsync(country, DateOnly.FromDateTime(DateTime.UtcNow), productIds, ct)
+            ? await resolver.ResolveCurrentSalesProfilesAsync(country, await TaxDates.TodayAsync(db, country, null, ct), productIds, ct)
             : new Dictionary<Guid, CurrentSalesTax>();
     }
 

@@ -53,6 +53,7 @@ export const routes: Routes = [
       { path: 'sales', loadChildren: () => import('./features/sales/sales.routes').then((m) => m.SALES_ROUTES) },
       { path: 'accounts', loadChildren: () => import('./features/accounts/accounts.routes').then((m) => m.ACCOUNTS_ROUTES) },
       { path: 'reports', loadChildren: () => import('./features/reports/reports.routes').then((m) => m.REPORTS_ROUTES) },
+      { path: 'manuals', loadChildren: () => import('./features/manuals/manuals.routes').then((m) => m.MANUALS_ROUTES) },
     ],
   },
 ];

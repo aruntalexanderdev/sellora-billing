@@ -143,15 +143,16 @@ public class StockAdjustmentsControllerTests
     }
 
     [Fact]
-    public async Task List_DateRange_InclusiveUtcDayBounds()
+    public async Task List_DateRange_InclusiveLocalBusinessDayBounds()
     {
+        // #80: the bounds are the company's local days (no country: IST), not UTC days. ADJ-0003 (Sep 2 23:59 UTC) is Sep 3 05:29 IST.
         var f = await SeedHistoryAsync();
         var sep2 = new DateOnly(2026, 9, 2);
 
-        Assert.Equal(new[] { "ADJ-0003", "ADJ-0002" }, Ok(await ListAsync(f, dateFrom: sep2, dateTo: sep2)).Items.Select(i => i.AdjustmentNo));
+        Assert.Equal(new[] { "ADJ-0002" }, Ok(await ListAsync(f, dateFrom: sep2, dateTo: sep2)).Items.Select(i => i.AdjustmentNo));
         Assert.Equal(new[] { "ADJ-0004", "ADJ-0003", "ADJ-0002" }, Ok(await ListAsync(f, dateFrom: sep2)).Items.Select(i => i.AdjustmentNo));
         Assert.Equal(new[] { "ADJ-0001" }, Ok(await ListAsync(f, dateTo: new DateOnly(2026, 9, 1))).Items.Select(i => i.AdjustmentNo));
-        Assert.Equal(new[] { "ADJ-0004" }, Ok(await ListAsync(f, dateFrom: new DateOnly(2026, 9, 3), dateTo: new DateOnly(2026, 9, 3))).Items.Select(i => i.AdjustmentNo));
+        Assert.Equal(new[] { "ADJ-0004", "ADJ-0003" }, Ok(await ListAsync(f, dateFrom: new DateOnly(2026, 9, 3), dateTo: new DateOnly(2026, 9, 3))).Items.Select(i => i.AdjustmentNo));
     }
 
     [Fact]

@@ -13,6 +13,7 @@ public class BusinessSettingsConfiguration : IEntityTypeConfiguration<BusinessSe
         builder.Property(s => s.BusinessName).HasMaxLength(150).IsRequired();
         builder.Property(s => s.InvoicePrefix).HasMaxLength(10).IsRequired();
         builder.Property(s => s.AddressLine).HasMaxLength(300);
+        builder.Property(s => s.TimeZoneId).HasMaxLength(64); // #80: IANA id, null = automatic from the country
         builder.Property(s => s.City).HasMaxLength(80);
         builder.Property(s => s.State).HasMaxLength(80);
         builder.Property(s => s.Gstin).HasMaxLength(20);

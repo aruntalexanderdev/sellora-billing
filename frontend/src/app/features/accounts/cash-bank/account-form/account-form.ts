@@ -9,11 +9,7 @@ import type { AccountKind } from '../cash-bank.models';
 import { UPI_PAYEE_MAX, UPI_VPA_MAX, validateUpiFields, type UpiFieldErrors } from '../../../../shared/upi/upi-rules';
 import type { ApiProblem } from '../../../../core/auth/auth.models';
 import type { HasUnsavedChanges } from '../../../../core/unsaved-changes.guard';
-
-const todayIso = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+import { localDate } from '../../../../shared/dates/local-date';
 
 @Component({
   selector: 'app-account-form',
@@ -40,7 +36,7 @@ export class AccountForm implements OnInit, HasUnsavedChanges {
     kind: ['Cash' as AccountKind, Validators.required],
     reference: [''],
     openingBalance: [0, [Validators.required, Validators.min(0)]],
-    openingDate: [todayIso(), Validators.required],
+    openingDate: [localDate(), Validators.required],
     overdraftLimit: [0, [Validators.required, Validators.min(0)]],
     // UPI QR payments: Bank only, both or neither (rules mirrored from the server in shared/upi/upi-rules.ts).
     upiVpa: ['', [(c: AbstractControl) => this.upiError('upiVpa', c)]],
