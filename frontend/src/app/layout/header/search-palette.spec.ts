@@ -7,6 +7,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ContextService } from '../../core/context/context.service';
 import { readRecentSearches } from '../../features/search/recent-searches';
 import type { SearchResponse } from '../../features/search/search.models';
+import { SettingsService } from '../../features/masters/settings/settings.service';
 import { SearchService } from '../../features/search/search.service';
 import { HeaderSearch } from './header-search';
 import { GlobalSearchState } from './global-search.state';
@@ -23,13 +24,14 @@ const response = (over: Partial<SearchResponse> = {}): SearchResponse => ({
   ...over,
 });
 
-function setup(opts: { enabled?: boolean; permissions?: string[] } = {}) {
+function setup(opts: { enabled?: boolean; permissions?: string[]; baseCurrency?: string } = {}) {
   const enabled = signal(opts.enabled ?? true);
   const perms = new Set(opts.permissions ?? ['Sales.View', 'Inventory.View']);
   const search = vi.fn();
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
+      { provide: SettingsService, useValue: { get: () => of({ baseCurrencyCode: opts.baseCurrency ?? 'AED' }) } },
       { provide: SearchService, useValue: { search } },
       {
         provide: ContextService,
@@ -238,6 +240,95 @@ describe('SearchPalette', () => {
     expect(state.isOpen()).toBe(false);
     expect(stop).not.toHaveBeenCalled();
     expect(e.defaultPrevented).toBe(false);
+  });
+
+  describe('amount currency', () => {
+    const withAmount = (currencyCode?: string | null) => response({ groups: [{ type: 'invoices', items: [{ ...item('i1', 'INV-1'), amount: 1234.5, currencyCode }], hasMore: false, failed: false }] });
+    const run = (r: SearchResponse, base?: string) => {
+      const ctx = setup({ baseCurrency: base });
+      ctx.search.mockReturnValue(of(r));
+      const input = open(ctx.fixture, ctx.state);
+      type(ctx.fixture, input, 'inv');
+      vi.advanceTimersByTime(300);
+      ctx.fixture.detectChanges();
+      return text(ctx.fixture);
+    };
+    it('uses the item currencyCode', () => {
+      const t = run(withAmount('USD'));
+      expect(t).toContain('$1,234.50');
+      expect(t).not.toContain('₹');
+    });
+    it('falls back to the company base currency when currencyCode is null', () => {
+      const t = run(withAmount(null), 'AED');
+      expect(t).toMatch(/AED\s?1,234\.50/);
+      expect(t).not.toContain('₹');
+    });
+  });
+
+  describe('error mapping', () => {
+    const fail = (status: number, code?: string, companyView = false) => {
+      const ctx = setup();
+      ctx.search.mockReturnValue(throwError(() => new HttpErrorResponse({ status, error: code ? { code } : null })));
+      const input = open(ctx.fixture, ctx.state);
+      type(ctx.fixture, input, 'inv');
+      vi.advanceTimersByTime(300);
+      ctx.fixture.detectChanges();
+      void companyView;
+      return ctx;
+    };
+    it('403 company_scope_denied explains and offers a branch-only retry', () => {
+      const ctx = fail(403, 'company_scope_denied');
+      expect(text(ctx.fixture)).toContain('Company view needs company-level permission');
+      ctx.search.mockReturnValue(of(response()));
+      ((ctx.fixture.nativeElement as HTMLElement).querySelector('[data-testid="gs-branch-retry"]') as HTMLElement).click();
+      vi.advanceTimersByTime(10);
+      expect(ctx.search).toHaveBeenLastCalledWith('inv', undefined, false);
+    });
+    it('403 search_types_denied', () => {
+      expect(text(fail(403, 'search_types_denied').fixture)).toContain("You don't have access to these record types");
+    });
+    it('400 invalid text', () => {
+      expect(text(fail(400).fixture)).toContain('Search text is too long or invalid');
+    });
+    it('429 and network errors keep their messages', () => {
+      expect(text(fail(429).fixture)).toContain('Too many searches');
+      TestBed.resetTestingModule();
+      expect(text(fail(0).fixture)).toContain('Search is unavailable');
+    });
+  });
+
+  describe('focus trap', () => {
+    const tab = (fixture: ComponentFixture<SearchPalette>, shiftKey: boolean) => {
+      const panel = (fixture.nativeElement as HTMLElement).querySelector('.gs-panel') as HTMLElement;
+      const ev = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
+      (document.activeElement ?? panel).dispatchEvent(ev);
+      return ev;
+    };
+    it('wraps Tab and Shift+Tab inside the dialog', () => {
+      const { fixture, state } = setup();
+      document.body.appendChild(fixture.nativeElement);
+      const input = open(fixture, state);
+      const close = (fixture.nativeElement as HTMLElement).querySelector('.gs-close') as HTMLElement;
+      close.focus();
+      expect(tab(fixture, false).defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(input);
+      expect(tab(fixture, true).defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(close);
+      fixture.nativeElement.remove();
+    });
+    it('restores focus to the trigger on close', () => {
+      const trigger = document.createElement('button');
+      document.body.appendChild(trigger);
+      trigger.focus();
+      const { fixture, state } = setup();
+      document.body.appendChild(fixture.nativeElement);
+      open(fixture, state);
+      fixture.componentInstance.close();
+      vi.advanceTimersByTime(10);
+      expect(document.activeElement).toBe(trigger);
+      trigger.remove();
+      fixture.nativeElement.remove();
+    });
   });
 });
 

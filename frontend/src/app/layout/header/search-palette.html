@@ -1,6 +1,6 @@
 @if (state.isOpen()) {
   <div class="gs-backdrop" data-testid="gs-backdrop" (click)="onBackdrop()"></div>
-  <div class="gs-panel" role="dialog" aria-modal="true" aria-label="Search">
+  <div #panel class="gs-panel" role="dialog" aria-modal="true" aria-label="Search" (keydown)="onPanelKeydown($event)">
     <div class="gs-inputrow">
       <span class="gs-icon" aria-hidden="true">&#128269;</span>
       <input
@@ -29,6 +29,9 @@
       @if (errorText(); as text) {
         <div class="gs-notice gs-error" role="alert" data-testid="gs-error">
           {{ text }}
+          @if (status() === 'scopeDenied') {
+            <button type="button" class="gs-link" data-testid="gs-branch-retry" (click)="retryBranchOnly()">Search this branch only</button>
+          }
           @if (status() === 'error') {
             <button type="button" class="gs-link" (click)="retry()">Retry</button>
           }

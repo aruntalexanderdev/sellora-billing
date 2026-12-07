@@ -5,6 +5,8 @@ import { Router } from '@angular/router';
 import { Subject, catchError, map, of, switchMap, timer } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { ContextService } from '../../core/context/context.service';
+import { formatMoney } from '../../features/notifications/notification-renderer';
+import { SettingsService } from '../../features/masters/settings/settings.service';
 import { addRecentSearch, clearRecentSearches, readRecentSearches } from '../../features/search/recent-searches';
 import { productTarget, resultTarget, seeAllTarget, type SearchTarget } from '../../features/search/search-routes';
 import {
@@ -21,7 +23,7 @@ import { SearchService } from '../../features/search/search.service';
 import { NAV_DEF, filterNav, navLeaves } from '../shell/nav-def';
 import { GlobalSearchState } from './global-search.state';
 
-type Status = 'idle' | 'loading' | 'ready' | 'error' | 'rateLimited' | 'disabled';
+type Status = 'idle' | 'loading' | 'ready' | 'error' | 'rateLimited' | 'disabled' | 'scopeDenied' | 'typesDenied' | 'invalid';
 
 type Row =
   | { index: number; kind: 'recent'; label: string; term: string }
@@ -41,11 +43,13 @@ interface Section {
 interface Trigger {
   q: string;
   immediate: boolean;
+  /** Ask without `scope=company` (retry after company_scope_denied). */
+  branchOnly?: boolean;
 }
 
 const SCREEN_LIMIT = 5;
 const ORDER = Object.keys(SEARCH_GROUP_LABELS);
-const INR = (n: number) => '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
  * Global search command palette (GS-D2/D3/D4): grouped results, keyboard navigation across groups, barcode jump, "Go to screen"
@@ -65,8 +69,13 @@ export class SearchPalette {
   private readonly auth = inject(AuthService);
   private readonly context = inject(ContextService);
   private readonly router = inject(Router);
+  private readonly settings = inject(SettingsService);
   private readonly destroyRef = inject(DestroyRef);
 
+  private readonly panelRef = viewChild<ElementRef<HTMLElement>>('panel');
+  /** Company base currency, for items the server returns without a currencyCode. */
+  private readonly baseCurrency = signal<string | null>(null);
+  private baseCurrencyRequested = false;
   private readonly inputRef = viewChild<ElementRef<HTMLInputElement>>('input');
   private readonly trigger$ = new Subject<Trigger>();
   private restoreFocus: HTMLElement | null = null;
@@ -140,6 +149,12 @@ export class SearchPalette {
         return 'Too many searches. Please wait a moment and try again.';
       case 'disabled':
         return 'Search is not enabled for this company.';
+      case 'scopeDenied':
+        return 'Company view needs company-level permission for these results.';
+      case 'typesDenied':
+        return "You don't have access to these record types.";
+      case 'invalid':
+        return 'Search text is too long or invalid.';
       case 'error':
         return 'Search is unavailable right now. Check your connection and try again.';
       default:
@@ -166,7 +181,7 @@ export class SearchPalette {
           if (short) return of<{ status: Status; q: string; res: SearchResponse | null }>({ status: 'idle', q: t.q, res: null });
           this.status.set('loading');
           return timer(t.immediate ? 0 : SEARCH_DEBOUNCE_MS).pipe(
-            switchMap(() => this.service.search(t.q)),
+            switchMap(() => (t.branchOnly ? this.service.search(t.q, undefined, false) : this.service.search(t.q))),
             map((res) => ({ status: 'ready' as Status, q: t.q, res })),
             catchError((err: unknown) => of({ status: this.statusOf(err), q: t.q, res: null })),
           );
@@ -189,6 +204,7 @@ export class SearchPalette {
         untracked(() => {
           this.restoreFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
           this.recentVersion.update((v) => v + 1);
+          this.loadBaseCurrency();
           setTimeout(() => this.inputRef()?.nativeElement.focus());
         });
       }
@@ -219,7 +235,7 @@ export class SearchPalette {
 
   onInput(value: string): void {
     this.query.set(value);
-    this.status.update((s) => (s === 'rateLimited' || s === 'disabled' ? 'idle' : s));
+    this.status.update((s) => (s === 'rateLimited' || s === 'disabled' || s === 'scopeDenied' || s === 'typesDenied' || s === 'invalid' ? 'idle' : s));
     this.trigger$.next({ q: value.trim(), immediate: false });
   }
 
@@ -303,6 +319,33 @@ export class SearchPalette {
     this.recentVersion.update((v) => v + 1);
   }
 
+  /** After company_scope_denied: repeat the search for the active branch only. */
+  retryBranchOnly(): void {
+    this.trigger$.next({ q: this.trimmed(), immediate: true, branchOnly: true });
+  }
+
+  /** aria-modal focus trap: Tab / Shift+Tab wrap inside the dialog (desktop panel and the full-screen mobile overlay alike). */
+  onPanelKeydown(e: KeyboardEvent): void {
+    if (e.key !== 'Tab') return;
+    const panel = this.panelRef()?.nativeElement;
+    if (!panel) return;
+    const items = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !el.hasAttribute('disabled'));
+    if (!items.length) {
+      e.preventDefault();
+      return;
+    }
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || !panel.contains(active))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (active === last || !panel.contains(active))) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
   retry(): void {
     this.trigger$.next({ q: this.trimmed(), immediate: true });
   }
@@ -332,7 +375,19 @@ export class SearchPalette {
   }
 
   amount(item: SearchItem): string | null {
-    return item.amount === null ? null : INR(item.amount);
+    if (item.amount === null) return null;
+    const code = item.currencyCode || this.baseCurrency();
+    // No known currency yet (settings still loading / unavailable): show the bare number rather than a guessed symbol.
+    return code ? formatMoney(item.amount, code) : item.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  private loadBaseCurrency(): void {
+    if (this.baseCurrencyRequested) return;
+    this.baseCurrencyRequested = true;
+    this.settings.get().subscribe({
+      next: (s) => this.baseCurrency.set(s.baseCurrencyCode || null),
+      error: () => (this.baseCurrencyRequested = false),
+    });
   }
 
   private groupRows(g: SearchGroup): DraftRow[] {
@@ -374,6 +429,9 @@ export class SearchPalette {
       if (err.status === 429) return 'rateLimited';
       const code = (err.error as { code?: string } | null)?.code;
       if (err.status === 403 && code === 'feature_disabled') return 'disabled';
+      if (err.status === 403 && code === 'company_scope_denied') return 'scopeDenied';
+      if (err.status === 403 && code === 'search_types_denied') return 'typesDenied';
+      if (err.status === 400) return 'invalid';
     }
     return 'error';
   }

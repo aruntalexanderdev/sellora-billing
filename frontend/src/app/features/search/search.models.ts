@@ -20,6 +20,8 @@ export interface SearchItem {
   badge: string | null;
   date: string | null;
   amount: number | null;
+  /** ISO 4217 code of `amount`; null/absent = the company base currency. */
+  currencyCode?: string | null;
 }
 
 /** Mirrors SearchGroupDto; `type` is one of {@link SearchType} (kept a string so a newer server never breaks the palette). */

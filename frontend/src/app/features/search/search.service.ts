@@ -20,8 +20,9 @@ export class SearchService {
   private readonly http = inject(HttpClient);
   private readonly context = inject(ContextService);
 
-  search(q: string, types?: SearchType[]): Observable<SearchResponse> {
-    const params = new HttpParams({ fromObject: searchParams(q, this.context.companyView(), types) });
+  /** `companyView` overrides the header's Company view (pass false to retry without `scope=company`). */
+  search(q: string, types?: SearchType[], companyView: boolean = this.context.companyView()): Observable<SearchResponse> {
+    const params = new HttpParams({ fromObject: searchParams(q, companyView, types) });
     return this.http.get<SearchResponse>(BASE_URL, { params });
   }
 }

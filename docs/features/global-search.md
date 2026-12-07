@@ -217,6 +217,10 @@ GS-D26 (owner, 2026-12-07): Design approved with defaults. OQ16 → customer/sup
 
 GS-D27 (lead, 2026-12-07, step 3): Spike S1 → fallback taken (GS-D18): the 13 trigram indexes are DbMigrator scripts `backend/db/scripts/2026.12.07.001…013__search-trgm-*.sql` (`transaction: none`, one CONCURRENTLY index each), preceded by `2026.12.07.000__search-pg-trgm-extension.sql` (CREATE EXTENSION IF NOT EXISTS) so they never depend on EF order. EF migrations: `20261207042136_AddCompanyFeatures`, `20261207042157_EnablePgTrgmExtension` (replaces the name `AddSearchTrigramIndexes`; indexes are not in the EF model). Consequence: a DB built only by EF migrate has no trigram indexes; perf tests (AC21) must run the DbMigrator scripts first.
 
+GS-D28 (owner, 2026-12-07, step 6): Perf finding (p95 725 ms at 10 concurrent, 369 ms single user, 4-vCPU test box; common terms in company scope seq-scan) → add `(CompanyId, <Date> DESC)` indexes on the document tables as extra concurrent DbMigrator scripts (additive design change), plus query-level fixes (exact tier on the unique number B-tree, sales-returns OR split); re-measure against p95 < 300 ms.
+GS-D29 (owner, 2026-12-07, step 6): Spike S2 passed for same-spelling Malayalam/Arabic text (recall 100%, `_Trgm` used). Letter folding (chillu forms, Arabic alef/hamza, ta marbuta, alef maksura, tashkeel, tatweel, stored-NFD data) is a known gap, deferred to a separate approved follow-up (`sellora_fold()` + expression indexes + C# folding).
+GS-D30 (owner, 2026-12-07): Production PostgreSQL uses LC_CTYPE en_US.utf8 (the trigram indexes need a non-C ctype for non-Latin text; under `C` they don't help).
+
 ## Deployment notes
 - Release order: EF migrations (`AddCompanyFeatures`, `EnablePgTrgmExtension`) → DbMigrator scripts `2026.12.07.000…013` (index builds, non-blocking, may take minutes on large tables) → validation `V__search-trigram-indexes.sql`, `V__company-features.sql`. Azure: allow `PG_TRGM` in `azure.extensions` before deploy.
 - Migration adds an extension and indexes; follow D10 (no startup auto-migrate in production), additive first, with a validation query and a drop-index rollback.
