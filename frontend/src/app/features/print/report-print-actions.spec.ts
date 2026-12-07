@@ -46,6 +46,24 @@ describe('ReportPrintActions', () => {
     expect(open.mock.calls[0][1]).toBe('_blank');
   });
 
+  it('Preview opens the same report route with the filters and orientation but without autoprint', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue({} as Window);
+    const { q } = setup();
+    q('rpa-preview').click();
+    const url = new URL(open.mock.calls[0][0] as string, 'http://x');
+    expect(url.pathname).toBe('/print/report/sales');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ dateFrom: '2026-11-01', paymentMethod: 'Cash', orientation: 'A4Landscape' });
+    expect(open.mock.calls[0][1]).toBe('_blank');
+  });
+
+  it('tells the user when the preview tab was blocked', () => {
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    const { fixture, q } = setup();
+    q('rpa-preview').click();
+    fixture.detectChanges();
+    expect(q('rpa-error').textContent).toContain('blocked');
+  });
+
   it('adds scope=company when the company view is on', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue({} as Window);
     setup({ company: true }).q('rpa-print').click();
