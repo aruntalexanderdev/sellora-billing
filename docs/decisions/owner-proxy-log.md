@@ -24,7 +24,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 
 | Ref | Date (IST) | Branch / phase | What needs the owner | Work paused |
 |---|---|---|---|---|
-| _none_ | | | | |
+| GS-REQ | 2026-12-05 23:10 | feature/global-search, requirements gate | Approve `docs/features/global-search.md` requirements and answer OQ1–OQ13 (recommended defaults are in the spec; OQ3 now follows FI-D11). The work order requires owner approval before design and code, so the proxy was not asked | Design phase not started |
 
 ## Entries
 
