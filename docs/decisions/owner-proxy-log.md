@@ -24,7 +24,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 
 | Ref | Date (IST) | Branch / phase | What needs the owner | Work paused |
 |---|---|---|---|---|
-| PR #97 → claude_dev | 2026-12-07 | fix/consignment-sendback-shortage-close | Hard limit: PR `analyse_copy` → `claude_dev` (deploys) after #97 merges; then run the one-off SQL closing stuck `shortage.resolve` notifications (SQL in the PR #97 description) | Deploy only |
+| _none_ | | | | |
 
 ## Entries
 
@@ -147,3 +147,5 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Affected files/commits: purchases and sales print mapper notes (PR #84, #85)
 - Owner review note: decide whether sales and purchase report totals should exclude cancelled documents, as the tax reports already do; if yes, one S/M task for both.
 - Status: ✔ accepted (owner, 2026-12-04)
+
+> 2026-12-07 19:15 IST — owner answered the parked item "PR #97 → claude_dev": deploy #97 together with the global-search categories change (#98). The one-off SQL from the #97 description is run by the owner after the deploy.
