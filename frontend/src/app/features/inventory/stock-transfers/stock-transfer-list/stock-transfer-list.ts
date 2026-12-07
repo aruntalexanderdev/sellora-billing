@@ -11,6 +11,7 @@ import { endpointLabel, statusFromLabel, statusLabel, statusTone } from '../stoc
 import { StockTransfersService } from '../stock-transfers.service';
 import { STOCK_TRANSFER_STATUSES } from '../stock-transfers.models';
 import type { StockTransferDirection, StockTransferListItem, StockTransferStatus } from '../stock-transfers.models';
+import { useRouteSearch } from '../../../../shared/scope/route-search';
 
 const COLS: DataTableColumn[] = [
   { label: 'No', align: 'left' },
@@ -43,6 +44,8 @@ export class StockTransferList implements OnInit {
   readonly cols = COLS;
   readonly errorMessage = signal<string | null>(null);
   readonly status = signal<StockTransferStatus | typeof ALL_STATUSES>(ALL_STATUSES);
+  readonly search = signal('');
+  private readonly routeSearch = useRouteSearch(this.search, () => this.reload());
   readonly direction = signal<StockTransferDirection | ''>('');
   readonly sourceLocationId = signal<string | null>(null);
   readonly destinationLocationId = signal<string | null>(null);
@@ -86,6 +89,11 @@ export class StockTransferList implements OnInit {
 
   ngOnInit(): void {
     this.load();
+  }
+
+  onSearch(value: string): void {
+    this.search.set(value);
+    this.reload();
   }
 
   onStatusChange(value: StockTransferStatus | typeof ALL_STATUSES): void {
@@ -156,6 +164,7 @@ export class StockTransferList implements OnInit {
     this.service
       .list({
         status: status === ALL_STATUSES ? undefined : status,
+        search: this.search().trim() || undefined,
         direction: this.direction() || undefined,
         sourceLocationId: this.sourceLocationId() || undefined,
         destinationLocationId: this.destinationLocationId() || undefined,

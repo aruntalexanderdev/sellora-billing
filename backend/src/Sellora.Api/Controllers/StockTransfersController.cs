@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using Sellora.Api.Authorization;
 using Sellora.Api.Contracts;
+using Sellora.Api.Search;
 using Sellora.Api.Validation;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
@@ -30,9 +31,10 @@ public class StockTransfersController(IStockTransferService transfers, SelloraDb
 
     [HttpGet]
     [Authorize(Policy = "StockTransfers.View")]
+    [CompanyScopeRead]
     public async Task<ActionResult<PagedResult<StockTransferListItemDto>>> List(
         [FromQuery] StockTransferStatus? status, [FromQuery] Guid? sourceLocationId, [FromQuery] Guid? destinationLocationId,
-        [FromQuery] string? direction, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo,
+        [FromQuery] string? direction, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] string? search = null,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
     {
         page = Math.Max(page, 1);
@@ -58,6 +60,13 @@ public class StockTransfersController(IStockTransferService transfers, SelloraDb
         if (status is not null) query = query.Where(t => t.Status == status);
         if (sourceLocationId is not null) query = query.Where(t => t.SourceLocationId == sourceLocationId);
         if (destinationLocationId is not null) query = query.Where(t => t.DestinationLocationId == destinationLocationId);
+        // Global search "See all" (GS contract): transfer number, literal substring, case-insensitive (trigram-indexed).
+        var transferTerm = SearchQuery.Normalize(search);
+        if (transferTerm.Length > 0)
+        {
+            var transferPattern = "%" + SearchQuery.EscapeLike(transferTerm) + "%";
+            query = query.Where(t => EF.Functions.ILike(t.TransferNo, transferPattern, SearchQuery.EscapeChar));
+        }
 
         // incoming/outgoing are relative to the caller's working branch; without one (company-wide, no X-Branch-Id) there is nothing to be relative to.
         var working = branchContext.ActiveBranchId;
@@ -200,6 +209,7 @@ public class StockTransfersController(IStockTransferService transfers, SelloraDb
 
     [HttpGet("{id:guid}")]
     [Authorize(Policy = "StockTransfers.View")]
+    [CompanyScopeRead]
     public async Task<ActionResult<StockTransferDto>> Get(Guid id, CancellationToken ct)
     {
         var dto = await LoadDtoAsync(id, ct);

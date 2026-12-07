@@ -248,6 +248,8 @@ export interface StockTransferListQuery {
   status?: StockTransferStatus;
   sourceLocationId?: string;
   destinationLocationId?: string;
+  /** TransferNo contains (global search "See all"). */
+  search?: string;
   direction?: StockTransferDirection;
   dateFrom?: string;
   dateTo?: string;

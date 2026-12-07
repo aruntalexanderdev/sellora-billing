@@ -27,6 +27,7 @@ export function stockTransferListParams(query: StockTransferListQuery): Record<s
   if (query.status) params['status'] = query.status;
   if (query.sourceLocationId) params['sourceLocationId'] = query.sourceLocationId;
   if (query.destinationLocationId) params['destinationLocationId'] = query.destinationLocationId;
+  if (query.search) params['search'] = query.search;
   if (query.direction) params['direction'] = query.direction;
   if (query.dateFrom) params['dateFrom'] = query.dateFrom;
   if (query.dateTo) params['dateTo'] = query.dateTo;

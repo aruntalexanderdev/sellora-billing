@@ -82,6 +82,48 @@ public class CompanyIsolationApiTests(PostgresFixture postgres)
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
+    // ---- Global search (GS-D5, AC2, AC24) -----------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Search_ATermOnlyCompanyBHas_IsNeverFoundByCompanyA_AndSharedKeysResolveToTheCallersOwnRows()
+    {
+        var w = await WorldAsync();
+        using var a = w.Host.NewClient(Own(w.A));
+        using var b = w.Host.NewClient(Own(w.B));
+        var created = await b.PostAsJsonAsync("/api/v1/customers", new UpsertCustomerRequest("Zqbonly Buyer", null, null), ApiHost.Json);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var bCustomer = JsonSerializer.Deserialize<JsonElement>(await created.Content.ReadAsStringAsync()).GetProperty("id").GetGuid();
+
+        async Task<JsonElement> SearchAsync(HttpClient client, string q, string? scope = null)
+        {
+            var response = await client.GetAsync($"/api/v1/search?q={Uri.EscapeDataString(q)}{(scope is null ? "" : "&scope=" + scope)}");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync());
+        }
+
+        // AC2: the term exists only in company B: company A finds nothing in any group, B finds it.
+        Assert.Empty((await SearchAsync(a, "Zqbonly", "company")).GetProperty("groups").EnumerateArray());
+        Assert.Contains(bCustomer.ToString(), (await SearchAsync(b, "Zqbonly")).GetRawText());
+
+        // Identical SKU / barcode / document numbers in both companies: each caller gets only its own product, invoice and barcode jump.
+        foreach (var (self, client, other) in new[] { (w.A, a, w.B), (w.B, b, w.A) })
+        {
+            var sku = await SearchAsync(client, "STN-PEN");
+            Assert.Contains(self.ProductId.ToString(), sku.GetRawText());
+            Assert.DoesNotContain(other.ProductId.ToString(), sku.GetRawText());
+
+            var barcode = await SearchAsync(client, IsolationCases.SharedBarcode);
+            Assert.Equal(self.ProductId, barcode.GetProperty("barcodeProductId").GetGuid());
+
+            var documents = await SearchAsync(client, "-0001", "company");
+            var raw = documents.GetRawText();
+            foreach (var id in new[] { self.SaleId, self.PurchaseId, self.SalesReturnId, self.PurchaseReturnId, self.ExpenseId })
+                Assert.Contains(id.ToString(), raw);
+            foreach (var id in new[] { other.SaleId, other.PurchaseId, other.SalesReturnId, other.PurchaseReturnId, other.ExpenseId, other.CustomerId, other.SupplierId, other.ProductId })
+                Assert.DoesNotContain(id.ToString(), raw);
+        }
+    }
+
     private static readonly string[] TaxReportRoutes = ["gst-summary", "hsn-summary?direction=Sales", "hsn-summary?direction=Purchases", "vat-summary"];
 
     private static string TaxReportUrl(string route, DateOnly from, DateOnly to, Guid? branchId = null) =>

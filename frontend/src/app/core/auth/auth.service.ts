@@ -5,6 +5,7 @@ import { environment } from '../../../environments/environment';
 import { Router } from '@angular/router';
 import { ContextService, HARD_NAVIGATE } from '../context/context.service';
 import { WebPushService } from '../../features/notifications/push/web-push.service';
+import { clearAllRecentSearches } from '../../features/search/recent-searches';
 import type { AuthResponse, AuthenticatedUser, LoginRequest } from './auth.models';
 
 export const AUTH_STORAGE_KEY = 'sellora.auth';
@@ -122,6 +123,7 @@ export class AuthService {
     } catch {
       // ignore storage failures
     }
+    clearAllRecentSearches(); // BR12: recent searches never outlive the session
     this.context.reset();
     if (refreshToken) {
       this.http.post(`${environment.apiBaseUrl}/auth/logout`, { refreshToken }).subscribe({ error: () => {} });

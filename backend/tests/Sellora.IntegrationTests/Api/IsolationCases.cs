@@ -64,6 +64,8 @@ public static class IsolationCases
         new("SalesController.ListUpiAttempts", i => $"/api/v1/sales/{i.SaleId}/upi-attempts", Detail: true, ShowsRowIds: false),
         new("SalesController.Catalog", _ => "/api/v1/sales/catalog"),
         new("SalesController.CatalogByBarcode", _ => $"/api/v1/sales/catalog/by-barcode/{SharedBarcode}"),
+        // Global search (GS-D5, AC2, AC24): both companies hold the same document numbers and are enabled for the feature (IsolationWorld); a "0001" search shows only the caller's rows and never an id of the other company.
+        new("SearchController.Search", _ => "/api/v1/search?q=0001"),
         new("SalesReturnsController.List", _ => "/api/v1/sales-returns"),
         new("SalesReturnsController.Get", i => $"/api/v1/sales-returns/{i.SalesReturnId}", Detail: true),
         new("StockAdjustmentsController.List", _ => "/api/v1/stock-adjustments"),
@@ -373,6 +375,8 @@ public static class IsolationCases
         // Phase 6: the platform surface never reads company data (no company context: company-owned queries fail closed); the governance catalogue is global.
         "PlatformAuthController.Login", "PlatformCompaniesController.List", "PlatformCompaniesController.Currencies", "PlatformCompaniesController.Create",
         "PlatformCompaniesController.SetStatus", "GovernanceController.Permissions",
+        // Global search GS-D12: platform-session routes addressing one company by id (no company data); covered by GlobalSearchApiTests.PlatformFeatureEndpoints_*.
+        "PlatformCompaniesController.Features", "PlatformCompaniesController.SetFeature",
         // DB release automation: platform admin only (PlatformPolicies.Admin); reads the environment-wide ops journal, never company rows.
         "PlatformDbReleasesController.Overview", "PlatformDbReleasesController.Run", "PlatformDbReleasesController.Script", "PlatformDbReleasesController.Retry",
         "AuthController.Login", "AuthController.Refresh", "AuthController.SwitchCompany", "AuthController.Logout", "AuthController.Me",

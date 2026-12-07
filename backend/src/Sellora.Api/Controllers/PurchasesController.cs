@@ -20,6 +20,7 @@ public class PurchasesController(SelloraDbContext db, IPurchaseService purchaseS
 {
     [HttpGet]
     [Authorize(Policy = "Purchase.View")]
+    [CompanyScopeRead]
     public async Task<ActionResult<PagedResult<PurchaseListItemDto>>> List(
         [FromQuery] string? search, [FromQuery] Guid? supplierId, [FromQuery] PurchaseStatus? status,
         [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo,
@@ -67,6 +68,7 @@ public class PurchasesController(SelloraDbContext db, IPurchaseService purchaseS
 
     [HttpGet("{id:guid}")]
     [Authorize(Policy = "Purchase.View")]
+    [CompanyScopeRead]
     public async Task<ActionResult<PurchaseDetailDto>> Get(Guid id, [FromQuery] Guid? stockLocationId = null, CancellationToken ct = default)
     {
         // Phase 10 (D3): an explicit location must be visible to the caller; hidden/foreign = one 403.
