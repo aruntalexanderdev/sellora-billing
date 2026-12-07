@@ -4,6 +4,7 @@ import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
+import { HUB_FACTORY, type RealtimeHub } from '../../features/notifications/notifications-realtime.service';
 import { NotificationsService } from '../../features/notifications/notifications.service';
 import { environment } from '../../../environments/environment';
 import { ContextService, HARD_NAVIGATE } from '../../core/context/context.service';
@@ -15,6 +16,8 @@ import { Shell } from './shell';
 class Dummy {}
 
 const API = environment.apiBaseUrl;
+/** No real SignalR connection: its retries would log after the test environment is torn down. */
+const inertHub: RealtimeHub = { on: () => {}, onreconnected: () => {}, onclose: () => {}, start: () => Promise.resolve(), stop: () => Promise.resolve() };
 const ME_URL = `${API}/auth/me`;
 
 async function mount(meResponse: ReturnType<typeof me>) {
@@ -29,6 +32,7 @@ async function mount(meResponse: ReturnType<typeof me>) {
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: HARD_NAVIGATE, useValue: hardNavigate },
+      { provide: HUB_FACTORY, useValue: () => inertHub },
       { provide: NotificationsService, useValue: { unreadCount: () => of({ unread: 0, unreadActions: 0 }), list: () => of({ items: [], total: 0, page: 1, pageSize: 50 }) } },
     ],
   });
