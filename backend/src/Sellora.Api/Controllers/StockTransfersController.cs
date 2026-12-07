@@ -1,3 +1,4 @@
+using Sellora.Infrastructure.Services;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -22,8 +23,11 @@ namespace Sellora.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/v1/stock-transfers")]
-public class StockTransfersController(IStockTransferService transfers, SelloraDbContext db, BranchContext branchContext, IEffectivePermissionService effectivePermissions) : ControllerBase
+public class StockTransfersController(IStockTransferService transfers, SelloraDbContext db, BranchContext branchContext, IEffectivePermissionService effectivePermissions,
+    IBusinessClock? businessClock = null) : ControllerBase
 {
+    private readonly IBusinessClock clock = businessClock ?? new BusinessClock(db);
+
     [HttpGet]
     [Authorize(Policy = "StockTransfers.View")]
     public async Task<ActionResult<PagedResult<StockTransferListItemDto>>> List(
@@ -63,16 +67,10 @@ public class StockTransfersController(IStockTransferService transfers, SelloraDb
             else if (dir == "outgoing") query = query.Where(t => t.SourceBranchId == w);
         }
 
-        if (dateFrom is not null)
-        {
-            var from = new DateTimeOffset(dateFrom.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-            query = query.Where(t => t.CreatedAt >= from);
-        }
-        if (dateTo is not null)
-        {
-            var to = new DateTimeOffset(dateTo.Value.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-            query = query.Where(t => t.CreatedAt < to);
-        }
+        // Issue #80: local business days of the working branch (else the company), not UTC days.
+        var (from, to) = await clock.DayRangeAsync(dateFrom, dateTo, working, ct);
+        if (from is { } start) query = query.Where(t => t.CreatedAt >= start);
+        if (to is { } end) query = query.Where(t => t.CreatedAt < end);
 
         var total = await query.CountAsync(ct);
         var rows = await query

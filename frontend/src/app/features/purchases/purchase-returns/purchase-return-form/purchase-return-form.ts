@@ -18,17 +18,13 @@ import { estimateReturnTax, type ReturnTaxEstimate } from '../../purchase-tax';
 import type { PaymentMethod, PurchaseDetail, PurchaseLine, PurchaseReturnUnit } from '../../purchases.models';
 import type { ApiProblem } from '../../../../core/auth/auth.models';
 import type { HasUnsavedChanges } from '../../../../core/unsaved-changes.guard';
+import { localDate } from '../../../../shared/dates/local-date';
 
 const FORMAT = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const roundTo = (n: number, places: number) => {
   const f = 10 ** places;
   return (Math.sign(n) * Math.round(Math.abs(n) * f + Number.EPSILON)) / f;
 };
-const todayIso = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
-
 @Component({
   selector: 'app-purchase-return-form',
   standalone: true,
@@ -95,7 +91,7 @@ export class PurchaseReturnForm implements OnInit, HasUnsavedChanges {
   }
 
   readonly form = this.fb.nonNullable.group({
-    returnDate: [todayIso(), Validators.required],
+    returnDate: [localDate(), Validators.required],
     reason: [''],
   });
 

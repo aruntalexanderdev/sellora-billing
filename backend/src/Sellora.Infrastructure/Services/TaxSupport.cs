@@ -54,8 +54,6 @@ internal static partial class TaxRules
     /// <summary>Decimal places of a value without its trailing zeros (5.250 has 2).</summary>
     public static int DecimalPlaces(decimal value) => (decimal.GetBits(value / 1.0000000000000000000000000000m)[3] >> 16) & 0xFF;
 
-    public static DateOnly Today(TimeProvider time) => DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
-
     /// <summary>The mirror tax name: the profile name, or with the country code when another tax of the company has it (Taxes.Name is unique per company, profile names per country).</summary>
     public static string MirrorName(string profileName, string countryCode, ISet<string> takenNames)
     {

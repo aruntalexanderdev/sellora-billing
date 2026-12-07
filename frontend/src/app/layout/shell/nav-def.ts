@@ -31,12 +31,12 @@ export interface NavGroupDef {
   subgroups?: NavSubgroupDef[];
 }
 
-export type NavSection = 'Daily operations' | 'Insight' | 'Setup';
+export type NavSection = 'Daily operations' | 'Insight' | 'Setup' | 'Help';
 
 const TRANSFER_FLOW = ['Shipments.View', 'StockTransfers.Receive', 'StockTransfers.View'];
 
 /**
- * The whole sidebar, ordered by how often a screen is used: daily operations → reports → setup.
+ * The whole sidebar, ordered by how often a screen is used: daily operations → reports → setup, then help (MN-D4).
  * Only the menu tree lives here; URLs are owned by features/<area>/<area>.routes.ts and do not change when an entry
  * moves between groups. Each entry's permission must match its route guard (nav-def.spec.ts checks the parity).
  */
@@ -193,6 +193,8 @@ export const NAV_DEF: NavGroupDef[] = [
     section: 'Setup',
     items: [{ label: 'UI Kit', routerLink: '/ui-showcase', permission: '', devOnly: true }],
   },
+  // Every signed-in user; per-manual permissions are applied on the Manuals page (MR2).
+  { key: 'manuals', label: 'Manuals', section: 'Help', standalone: true, items: [{ label: 'Manuals', routerLink: '/manuals', permission: '' }] },
 ];
 
 export interface NavGates {

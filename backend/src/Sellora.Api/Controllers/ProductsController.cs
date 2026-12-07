@@ -213,7 +213,7 @@ public class ProductsController(SelloraDbContext db, IProductService productServ
         if (resolution is null) return detail;
 
         // T31a: the rate shown is the sales profile's version valid today, not the mirror tax (which stays for rollback).
-        var current = (await taxResolver.ResolveCurrentSalesProfilesAsync(country, DateOnly.FromDateTime((clock ?? TimeProvider.System).GetUtcNow().UtcDateTime), [product.Id], ct)).GetValueOrDefault(product.Id);
+        var current = (await taxResolver.ResolveCurrentSalesProfilesAsync(country, await TaxDates.TodayAsync(db, country, clock, ct), [product.Id], ct)).GetValueOrDefault(product.Id);
 
         return detail with
         {

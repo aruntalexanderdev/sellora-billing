@@ -12,6 +12,7 @@ import type { CurrencyItem } from '../../../administration/currencies/currencies
 import type { ApiProblem } from '../../../../core/auth/auth.models';
 import type { GstRegistrationType, ReceiptPostingMode, UpdateBusinessSettingsRequest } from '../settings.models';
 import type { HasUnsavedChanges } from '../../../../core/unsaved-changes.guard';
+import { AUTOMATIC_TIME_ZONE, automaticTimeZoneLabel, timeZoneOptions } from '../../../../shared/dates/time-zones';
 
 export const DEFAULT_NOTIFICATION_RETENTION_DAYS = 90;
 
@@ -45,6 +46,7 @@ export class SettingsPage implements OnInit, HasUnsavedChanges {
     stateId: [''],
     gstin: [''],
     gstRegistrationType: ['Regular' as GstRegistrationType],
+    timeZoneId: [AUTOMATIC_TIME_ZONE],
     phone: [''],
     email: ['', Validators.email],
     invoicePrefix: ['', Validators.required],
@@ -58,6 +60,13 @@ export class SettingsPage implements OnInit, HasUnsavedChanges {
     transferRequesterApprovalThreshold: [null as number | null, [Validators.min(0)]],
     notificationRetentionDays: [DEFAULT_NOTIFICATION_RETENTION_DAYS as number | null, [Validators.required, Validators.min(7), Validators.max(365), integerValidator]],
   });
+
+  /** #80: the stored zone (kept selectable if outside the list) and the zone in effect, for the automatic label. */
+  readonly storedTimeZone = signal<string | null>(null);
+  readonly effectiveTimeZone = signal<string | null>(null);
+  readonly timeZones = computed(() => timeZoneOptions(this.storedTimeZone()));
+  readonly automaticTimeZoneLabel = computed(() => automaticTimeZoneLabel(this.effectiveTimeZone()));
+  readonly automaticTimeZone = AUTOMATIC_TIME_ZONE;
 
   /** Products without HSN (read-only, from the server); null = unknown. */
   readonly productsWithoutHsnCount = signal<number | null>(null);
@@ -105,6 +114,7 @@ export class SettingsPage implements OnInit, HasUnsavedChanges {
           stateId: s.stateId ?? '',
           gstin: s.gstin ?? '',
           gstRegistrationType: s.gstRegistrationType ?? 'Regular',
+          timeZoneId: s.timeZoneId ?? AUTOMATIC_TIME_ZONE,
           phone: s.phone ?? '',
           email: s.email ?? '',
           invoicePrefix: s.invoicePrefix,
@@ -119,6 +129,8 @@ export class SettingsPage implements OnInit, HasUnsavedChanges {
           notificationRetentionDays: s.notificationRetentionDays ?? DEFAULT_NOTIFICATION_RETENTION_DAYS,
         });
         this.hsnDate.set(s.hsnRequiredFrom ?? '');
+        this.storedTimeZone.set(s.timeZoneId ?? null);
+        this.effectiveTimeZone.set(s.effectiveTimeZoneId ?? null);
         this.productsWithoutHsnCount.set(s.productsWithoutHsnCount ?? null);
         this.storedCountry.set(s.countryId ? { id: s.countryId, name: s.countryName ?? '' } : null);
         this.storedState.set(s.stateId ? { id: s.stateId, name: s.stateName ?? '' } : null);
@@ -172,6 +184,8 @@ export class SettingsPage implements OnInit, HasUnsavedChanges {
         if (saved) {
           this.productsWithoutHsnCount.set(saved.productsWithoutHsnCount ?? this.productsWithoutHsnCount());
           if ('hsnRequiredFrom' in saved) this.form.controls.hsnRequiredFrom.setValue(saved.hsnRequiredFrom ?? '');
+          this.storedTimeZone.set(saved.timeZoneId ?? null);
+          this.effectiveTimeZone.set(saved.effectiveTimeZoneId ?? null);
         }
         this.form.markAsPristine();
         this.toast.show('Business settings saved.');

@@ -117,7 +117,7 @@ public sealed class ShipmentPrintBuilder(SelloraDbContext db, IEffectivePermissi
         details.AddRange(await ChallanPrintSupport.LegDetailsAsync(db, shipment.Vehicles, ct));
         details.AddRange(ChallanPrintSupport.TransportDetails(shipment));
 
-        var date = shipment.DispatchedAt is { } sent ? PrintBuilderCommon.IstDate(sent) : shipment.PlannedDispatchDate ?? PrintBuilderCommon.IstDate(shipment.CreatedAt);
+        var date = shipment.DispatchedAt is { } sent ? ctx.LocalDate(sent) : shipment.PlannedDispatchDate ?? ctx.LocalDate(shipment.CreatedAt);
         var meta = new PrintMetaDto(shipment.ShipmentNo, date, ctx.BranchName, references, PrintBuilderCommon.LocationLabel(locations[shipment.SourceLocationId]), to, null,
             await ChallanPrintSupport.UserNameAsync(db, shipment.CreatedByUserId, ct)) { Details = details };
 

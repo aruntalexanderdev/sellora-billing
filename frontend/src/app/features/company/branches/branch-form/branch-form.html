@@ -102,6 +102,20 @@
         </div>
       </div>
 
+      <div class="grid-2">
+        <div>
+          <label class="field-label" for="b-time-zone">Business time zone</label>
+          <select id="b-time-zone" formControlName="timeZoneId" class="field-input" data-testid="branch-time-zone">
+            <option [value]="automaticTimeZone">Automatic (from country / company)</option>
+            @for (z of timeZones(); track z.id) { <option [value]="z.id">{{ z.label }}</option> }
+          </select>
+          <div class="field-hint">Override only when this branch runs in a different time zone from the company.</div>
+          @if (form.controls.timeZoneId.errors?.['server']) {
+            <div class="field-error">{{ form.controls.timeZoneId.errors?.['server'] }}</div>
+          }
+        </div>
+      </div>
+
       <div class="actions">
         <ui-button type="submit" variant="primary" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save' }}</ui-button>
         <a routerLink="/company/branches" class="cancel-link">Cancel</a>

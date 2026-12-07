@@ -4,6 +4,8 @@ import { ContextService } from '../../../../core/context/context.service';
 import { toProblem } from '../../../../core/http/api-errors';
 import type { HasUnsavedChanges } from '../../../../core/unsaved-changes.guard';
 import { UiButton } from '../../../../shared/ui/button/button';
+import { HelpLink } from '../../../../shared/ui/help-link/help-link';
+import { HELP_TARGETS } from '../../../manuals/manuals.catalog';
 import { ConfirmDialogService } from '../../../../shared/ui/confirm-dialog/confirm-dialog.service';
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import { problemText } from '../../../../shared/scope/problem-text';
@@ -25,7 +27,7 @@ type ToggleKey = 'showLogo' | 'showBankDetails' | 'showUpiQr' | 'showSignature' 
 @Component({
   selector: 'app-print-settings-page',
   standalone: true,
-  imports: [ReactiveFormsModule, UiButton],
+  imports: [ReactiveFormsModule, UiButton, HelpLink],
   templateUrl: './print-settings-page.html',
   styleUrl: './print-settings-page.scss',
 })
@@ -40,6 +42,7 @@ export class PrintSettingsPage implements OnInit, HasUnsavedChanges {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly limits = TEXT_LIMITS;
+  readonly help = HELP_TARGETS.printSettings;
   readonly docTypeRows = DOC_TYPE_ROWS;
   readonly maxLogoKb = MAX_LOGO_BYTES / 1024;
   readonly copyOptions = ['1', '2', '3'];

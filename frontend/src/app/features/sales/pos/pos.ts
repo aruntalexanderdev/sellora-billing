@@ -45,6 +45,7 @@ import { accountOptionLabel, CashBankService, defaultAccountId } from '../../acc
 import type { AccountOption } from '../../accounts/cash-bank/cash-bank.models';
 
 import type { HasUnsavedChanges } from '../../../core/unsaved-changes.guard';
+import { localDate } from '../../../shared/dates/local-date';
 
 type LineGroup = FormGroup<{
   productId: FormControl<string>;
@@ -183,7 +184,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
 
   readonly form = this.fb.nonNullable.group({
     customerId: ['', Validators.required],
-    invoiceDate: [today()],
+    invoiceDate: [localDate()],
     paymentMethod: ['Cash' as PaymentMethod, Validators.required],
     accountId: ['', (c: AbstractControl) => this.bankAccountRule(c)],
     paidAmount: [0, [Validators.required, Validators.min(0), maxTwoDecimalsValidator]],
@@ -901,6 +902,3 @@ export class Pos implements OnInit, HasUnsavedChanges {
 /** Warning text for a `lines[i].hsnCode` field of the create response, prefixed with the item number. */
 export const saleWarningLabel = hsnLineMessage;
 
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
-}

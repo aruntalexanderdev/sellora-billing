@@ -8,8 +8,10 @@ using Sellora.Infrastructure.Data;
 
 namespace Sellora.Infrastructure.Services;
 
-public class SalesService(SelloraDbContext db, IEffectivePermissionService? permissions = null, ITaxResolver? taxResolver = null) : ISalesService
+public class SalesService(SelloraDbContext db, IEffectivePermissionService? permissions = null, ITaxResolver? taxResolver = null, IBusinessClock? businessClock = null) : ISalesService
 {
+    private readonly IBusinessClock clock = businessClock ?? new BusinessClock(db);
+
     private readonly ITaxResolver resolver = taxResolver ?? new TaxResolver(db);
 
     public async Task<Guid> ResolveSellingLocationAsync(Guid? stockLocationId, CancellationToken ct = default)
@@ -255,7 +257,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
             throw new DomainValidationException("Amount", $"Payment cannot exceed the outstanding due of {due:F2}.");
         }
 
-        var payment = await RecordPaymentAsync(invoice, input.Amount, input.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow), receivedByUserId, input.AccountId, details.Extras, ct);
+        var payment = await RecordPaymentAsync(invoice, input.Amount, input.PaymentMethod, await clock.TodayAsync(invoice.BranchId, ct), receivedByUserId, input.AccountId, details.Extras, ct);
         if (details.ClaimedUtr is not null) await PaymentReferences.ClaimAsync(db, payment, input.PaymentMethod, details.ClaimedUtr, ct);
 
         await PaymentReferences.SaveAsync(db, ct, input.PaymentMethod);
@@ -283,7 +285,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
             {
                 await FinancialAccountRules.LoadBankAccountAsync(db, method, accountId, branchId, requireVpa: false, ct);
                 var value = PaymentReferences.NormalizeBankUtr(utr);
-                var received = PaymentReferences.NormalizeReceivedOn(receivedOn, invoiceDate);
+                var received = PaymentReferences.NormalizeReceivedOn(receivedOn, invoiceDate, await clock.TodayAsync(branchId, ct));
                 return new ReceivedPayment(new PaymentExtras(value, PaymentProvider.Manual, ReceivedOn: received), value);
             }
             case PaymentMethod.Card:
@@ -338,7 +340,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
 
         var reference = PaymentReferences.NormalizeRefundReference(input.Reference);
         ValidateRefund(invoice, input.Amount, input.ExpectedRefundable);
-        await RecordEntryAsync(invoice, PaymentEntryKind.Refund, input.Amount, input.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow),
+        await RecordEntryAsync(invoice, PaymentEntryKind.Refund, input.Amount, input.PaymentMethod, await clock.TodayAsync(invoice.BranchId, ct),
             userId, input.AccountId, input.Reason, null, input.SalesReturnId, reference is null ? null : new PaymentExtras(reference), ct);
 
         await FinancialAccountRules.EnsurePendingDebitsWithinLimitsAsync(db, "AccountId", ct);
@@ -393,7 +395,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
 
         // The reversal goes back through the same account the payment came in through.
         var accountId = await db.FinancialTransactions.Where(t => t.SalesPaymentId == payment.Id).Select(t => t.AccountId).SingleOrDefaultAsync(ct);
-        var reversal = await RecordEntryAsync(invoice, PaymentEntryKind.Reversal, payment.Amount, payment.PaymentMethod, DateOnly.FromDateTime(DateTime.UtcNow),
+        var reversal = await RecordEntryAsync(invoice, PaymentEntryKind.Reversal, payment.Amount, payment.PaymentMethod, await clock.TodayAsync(invoice.BranchId, ct),
             userId, accountId, input.Reason, payment.Id, null, null, ct);
         // The reversal frees the payment's UTR (UPI-D3).
         await PaymentReferences.ReleaseAsync(db, payment, reversal, ct);
@@ -414,7 +416,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         {
             throw new DomainValidationException("Lines", "Each item can only be listed once.");
         }
-        if (input.ReturnDate > DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1)))
+        if (input.ReturnDate > (await clock.TodayAsync(null, ct)).AddDays(1)) // one day of grace, as before; based on the business date (#80)
         {
             throw new DomainValidationException("ReturnDate", "Return date cannot be in the future.");
         }

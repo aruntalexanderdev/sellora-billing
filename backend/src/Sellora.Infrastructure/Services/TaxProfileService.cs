@@ -145,7 +145,7 @@ public class TaxProfileService(SelloraDbContext db, TimeProvider? time = null, I
 
     private async Task<TaxProfileVersion> AddVersionCoreAsync(TaxProfile profile, AddTaxVersionInput input, Guid? userId, CancellationToken ct)
     {
-        var today = TaxRules.Today(Clock);
+        var today = await TaxDates.TodayAsync(db, profile.CountryId, Clock, ct);
         var now = Clock.GetUtcNow().UtcDateTime;
         var errors = new List<FieldError>();
 

@@ -46,7 +46,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Rejected: Derived reference from Id → unenforceable branch access
 - Affected files/commits: docs/features/print-documents.md (uncommitted)
 - Owner review note: Confirm deferral; voucher numbering as its own feature?
-- Status: pending-owner-review
+- Status: ✔ accepted (owner, 2026-12-07)
 
 ### OP-003 — GST registration level (DOQ2)  (2026-12-03, feature/print-documents, design gate)
 - Verdict: DEFER    Category: tax rule
@@ -56,7 +56,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Rejected: Branch override now → unneeded complexity
 - Affected files/commits: docs/features/print-documents.md (uncommitted)
 - Owner review note: Confirm no company spans several PANs.
-- Status: pending-owner-review
+- Status: ✔ accepted (owner, 2026-12-07)
 
 ### OP-004 — PrintSettings.Manage scope (DOQ3)  (2026-12-03, feature/print-documents, design gate)
 - Verdict: DEFER    Category: permissions
@@ -66,7 +66,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Rejected: Branch-eligible → wider access to bank/UPI print details
 - Affected files/commits: docs/features/print-documents.md (uncommitted)
 - Owner review note: Whether branch admins should edit their override.
-- Status: pending-owner-review
+- Status: ✔ accepted (owner, 2026-12-07)
 
 ### OP-005 — Drop MRP toggle (DOQ4a)  (2026-12-03, feature/print-documents, design gate)
 - Verdict: DECIDE    Category: scope trimming
@@ -76,7 +76,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Rejected: Keep dead column
 - Affected files/commits: docs/features/print-documents.md (uncommitted)
 - Owner review note: Add back together with an MRP field.
-- Status: pending-owner-review
+- Status: ✔ accepted (owner, 2026-12-07)
 
 ### OP-006 — Name snapshots vs BR1 (DOQ4b)  (2026-12-03, feature/print-documents, design gate)
 - Verdict: ESCALATE    Category: reinterpreting an owner rule
@@ -96,7 +96,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Rejected: Watermark only Cancelled (lead recommendation) → clean challans for undispatched transfers
 - Affected files/commits: docs/features/print-documents.md (uncommitted)
 - Owner review note: Choose watermarking vs blocking pre-dispatch challans.
-- Status: pending-owner-review
+- Status: ✔ accepted (owner, 2026-12-07)
 
 ### OP-008 — Send-back number (DOQ6)  (2026-12-03, feature/print-documents, design gate)
 - Verdict: DECIDE    Category: display choice
@@ -106,7 +106,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Rejected: Return ShipmentNo → not always present
 - Affected files/commits: docs/features/print-documents.md (uncommitted)
 - Owner review note: Rule 55 expects consecutive challan serials — confirm a derived number is acceptable.
-- Status: pending-owner-review
+- Status: ✔ accepted (owner, 2026-12-07)
 
 ### OP-009 — Cash-bank print: unreconciled count of a hidden account  (2026-12-04, feature/print-documents-p4b, P4b)
 - Verdict: DECIDE    Category: UX / display inside an approved spec (P4 design: cash-bank hidden figures "—", FI-D12; AC43)
@@ -116,7 +116,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Rejected: (b) 0 → prints a placeholder as a real figure.
 - Affected files/commits: backend/src/Sellora.Api/Reports/ReportPrintMappers.cs (cash-bank mapper), PR #85
 - Owner review note: should the screen also show "—" for this count? A small separate task; it would intentionally change the screen JSON golden.
-- Status: pending-owner-review
+- Status: ✔ accepted (owner, 2026-12-04)
 
 ### OP-010 — Profit print: no row cap  (2026-12-04, feature/print-documents-p4b, P4b)
 - Verdict: DECIDE    Category: implementation choice inside an approved spec (PD-D51; profit is "summary only")
@@ -126,7 +126,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Rejected: (b) cap on invoice count → turns a rendering limit into a data limit.
 - Affected files/commits: backend/src/Sellora.Api/Reports/TradeReportQueries.cs (profit SQL sums), ReportPrintRunner.cs, PR #85
 - Owner review note: the profit sums moved to SQL touch money figures; confirm the profit golden and the Postgres profit test are green in CI before merging.
-- Status: pending-owner-review
+- Status: ✔ accepted (owner, 2026-12-04)
 
 ### OP-011 — Cash-flow print: month rows don't add up to the totals  (2026-12-04, feature/print-documents-p4b, P4b)
 - Verdict: DECIDE    Category: report layout / copy
@@ -136,7 +136,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Rejected: (b) month total row → conflicting totals; (c) include all types in month rows → changes the screen's money figures, outside a print phase.
 - Affected files/commits: backend/src/Sellora.Api/Reports/ReportPrintMappers.cs (cash-flow mapper), PR #85
 - Owner review note: whether the cash-flow month rows should include transfers/funding is a screen business question; raise as its own task if wanted.
-- Status: pending-owner-review
+- Status: ✔ accepted (owner, 2026-12-04)
 
 ### OP-012 — Cancelled documents in purchase (and sales) report totals  (2026-12-04, feature/print-documents-p4b, P4b)
 - Verdict: DEFER    Category: money / report business rule (existing screen behaviour)
@@ -146,4 +146,4 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Rejected: fix inside P4b → changes a money report under a print feature without owner approval.
 - Affected files/commits: purchases and sales print mapper notes (PR #84, #85)
 - Owner review note: decide whether sales and purchase report totals should exclude cancelled documents, as the tax reports already do; if yes, one S/M task for both.
-- Status: pending-owner-review
+- Status: ✔ accepted (owner, 2026-12-04)
