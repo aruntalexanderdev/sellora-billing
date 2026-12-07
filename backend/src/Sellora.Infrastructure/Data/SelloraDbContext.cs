@@ -242,6 +242,9 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
             switch (entry.State)
             {
                 case EntityState.Added:
+                    // Only the platform console's feature switch (GS-D14) writes a company-owned row without a company context; it stamps
+                    // CompanyId explicitly. Every other company-owned row still requires the request's company context.
+                    if (CompanyContext.CompanyId is null && entry.Entity is CompanyFeature && entry.Entity.CompanyId != Guid.Empty) break;
                     var companyId = CompanyContext.RequireCompanyId();
                     if (entry.Entity.CompanyId == Guid.Empty) entry.Entity.CompanyId = companyId;
                     else if (entry.Entity.CompanyId != companyId)

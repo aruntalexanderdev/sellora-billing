@@ -21,8 +21,8 @@ namespace Sellora.Infrastructure.Data.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AlterDatabase()
-                .OldAnnotation("Npgsql:PostgresExtension:pg_trgm", ",,");
+            // Intentionally a no-op: the extension is ops-owned and the DbMigrator trigram indexes (backend/db/scripts/2026.12.07.*) depend on it.
+            // Rolling the indexes back is manual, see the rollback comment of each script.
         }
     }
 }

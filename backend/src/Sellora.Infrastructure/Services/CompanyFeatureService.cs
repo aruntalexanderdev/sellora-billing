@@ -67,9 +67,7 @@ public sealed class CompanyFeatureService(SelloraDbContext db, CompanyContext co
         var current = row?.IsEnabled ?? false;
         if (current == enabled) return CompanyFeatureOutcome.Unchanged;
 
-        // A platform session has no company; ownership stamping needs it (the explicit CompanyId below is what scopes the write).
-        if (companyContext.CompanyId is null) companyContext.Set(companyId);
-
+        // A platform session has no company context: the new row carries its CompanyId explicitly (the scoped context is not mutated).
         var now = DateTimeOffset.UtcNow;
         if (row is null)
         {

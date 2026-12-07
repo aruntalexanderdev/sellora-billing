@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Sellora.Api.Contracts;
 using Sellora.Api.Search;
+using Sellora.Domain.Entities;
 using Sellora.Domain.Features;
 using Sellora.IntegrationTests.Infrastructure;
 using Sellora.IntegrationTests.TestData;
@@ -192,6 +193,65 @@ public class GlobalSearchApiTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task CompanyView_ResultDetails_StockTransfer_IsReadableAtCompanyScope_ButOnlyForCompanyLevelHolders()
+    {
+        var s = await WorldAsync();
+
+        // Company-level administrator working in branch B1: the Main-branch transfer is hidden by the active-branch filter, visible in the company view.
+        var (hidden, _, _) = await GetAsync(s, $"/api/v1/stock-transfers/{s.TransferId}", branch: s.B1);
+        var (shown, detail, raw) = await GetAsync(s, $"/api/v1/stock-transfers/{s.TransferId}?scope=company", branch: s.B1);
+        Assert.Equal(HttpStatusCode.NotFound, hidden);
+        Assert.Equal(HttpStatusCode.OK, shown);
+        Assert.Equal(s.TransferNo, detail.GetProperty("transferNo").GetString());
+        Assert.Contains(s.TransferNo, raw);
+        // The transfer list accepts the company view too.
+        var (listStatus, list, _) = await GetAsync(s, "/api/v1/stock-transfers?pageSize=100&scope=company", branch: s.B1);
+        Assert.Equal(HttpStatusCode.OK, listStatus);
+        Assert.Contains(s.TransferId, list.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()));
+
+        // A branch-level holder (permissions only through a branch role at B1) never widens: the company view is refused (403 company_scope_denied) on every
+        // detail endpoint and on the list, and the plain read stays branch-scoped (the Main-branch transfer is a 404).
+        var user = await BranchRoleUserAsync(s, "StockTransfers.View", "Shipments.View", "StockTransfers.Receive");
+        foreach (var route in new[]
+        {
+            $"/api/v1/stock-transfers/{s.TransferId}", $"/api/v1/shipments/{Guid.NewGuid()}", $"/api/v1/consignments/{Guid.NewGuid()}", "/api/v1/stock-transfers",
+        })
+        {
+            var (status, _, denied) = await GetAsync(s, route + "?scope=company", user.Client, s.B1);
+            Assert.True(status == HttpStatusCode.Forbidden, route + " -> " + status);
+            Assert.Contains("company_scope_denied", denied);
+        }
+        var (plain, _, _) = await GetAsync(s, $"/api/v1/stock-transfers/{s.TransferId}", user.Client, s.B1);
+        Assert.Equal(HttpStatusCode.NotFound, plain);
+
+        // A user holding the permissions company-level for their assigned branches (B1 only) may ask for the company view, but it does not widen beyond B1:
+        // the Main-branch transfer stays a 404 there.
+        var staff = await s.R.CreateAtAsync(s.B1);
+        var (staffStatus, _, _) = await GetAsync(s, $"/api/v1/stock-transfers/{s.TransferId}?scope=company", staff.Client, s.B1);
+        Assert.Equal(HttpStatusCode.NotFound, staffStatus);
+
+        // For a company-level holder the company view on a shipment / consignment detail is accepted (unknown id: 404, not 400/403).
+        foreach (var route in new[] { $"/api/v1/shipments/{Guid.NewGuid()}?scope=company", $"/api/v1/consignments/{Guid.NewGuid()}?scope=company" })
+        {
+            var (status, _, _) = await GetAsync(s, route, branch: s.B1);
+            Assert.Equal(HttpStatusCode.NotFound, status);
+        }
+    }
+
+    private static async Task<RestrictedUser> BranchRoleUserAsync(SearchWorld s, params string[] codes)
+    {
+        var role = await s.W.SendAsync(HttpMethod.Post, "/api/v1/roles", new CreateRoleRequest("GS BR " + Guid.NewGuid().ToString("N")[..8], null, codes, RoleScope.Branch, s.B1));
+        Check(role, "create branch role");
+        var roleId = (await JsonAsync(role)).GetProperty("id").GetGuid();
+        var harmless = await s.W.SendAsync(HttpMethod.Post, "/api/v1/roles", new CreateRoleRequest("GS CO " + Guid.NewGuid().ToString("N")[..8], null, ["Sales.View"]));
+        Check(harmless, "create company role");
+        var user = await s.R.CreateAsync("gsbu", (await JsonAsync(harmless)).GetProperty("id").GetGuid(), CompanyAccessScope.AssignedBranches, [s.B1], s.B1);
+        var assigned = await s.W.SendAsync(HttpMethod.Post, $"/api/v1/users/{user.Id}/roles", new AssignRoleRequest(roleId, null));
+        Assert.Equal(HttpStatusCode.Created, assigned.StatusCode);
+        return user;
+    }
+
+    [Fact]
     public async Task ScopeParameter_Validation_Is400ScopeInvalid()
     {
         var s = await WorldAsync();
@@ -325,13 +385,28 @@ public class GlobalSearchApiTests(PostgresFixture postgres)
 
         Assert.Equal(new[] { SearchTypes.Customers, SearchTypes.Suppliers, SearchTypes.Products }.Order(), GroupTypes(body).Order());
         foreach (var item in body.GetProperty("groups").EnumerateArray().SelectMany(g => g.GetProperty("items").EnumerateArray()))
-            Assert.Equal(new[] { "amount", "badge", "date", "id", "subtitle", "title" }, item.EnumerateObject().Select(p => p.Name).Order().ToArray());
+            Assert.Equal(new[] { "amount", "badge", "currencyCode", "date", "id", "subtitle", "title" }, item.EnumerateObject().Select(p => p.Name).Order().ToArray());
         Assert.DoesNotContain("98765", raw);
         Assert.DoesNotContain("Zqstreet", raw);
         // AC30: products carry no price or cost (amount is null on every product row).
         Assert.All(Group(body, SearchTypes.Products).GetProperty("items").EnumerateArray(), i => Assert.Equal(JsonValueKind.Null, i.GetProperty("amount").ValueKind));
         Assert.DoesNotContain("price", raw, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("cost", raw, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task RowsWithAnAmount_CarryTheirCurrencyCode_AndRowsWithoutAnAmountDoNot()
+    {
+        var s = await WorldAsync();
+
+        var (_, body, raw) = await GetAsync(s, Url("-0001", scope: "company"));
+
+        var amountRows = body.GetProperty("groups").EnumerateArray().SelectMany(g => g.GetProperty("items").EnumerateArray())
+            .Where(i => i.GetProperty("amount").ValueKind != JsonValueKind.Null).ToList();
+        Assert.NotEmpty(amountRows);
+        Assert.All(amountRows, i => Assert.False(string.IsNullOrWhiteSpace(i.GetProperty("currencyCode").GetString()), raw));
+        var (_, products, _) = await GetAsync(s, Url(Marker, SearchTypes.Products));
+        Assert.All(Group(products, SearchTypes.Products).GetProperty("items").EnumerateArray(), i => Assert.Equal(JsonValueKind.Null, i.GetProperty("currencyCode").ValueKind));
     }
 
     [Fact]

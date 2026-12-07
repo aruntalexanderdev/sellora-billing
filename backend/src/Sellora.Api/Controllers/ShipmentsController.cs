@@ -80,6 +80,7 @@ public class ShipmentsController(IShipmentService shipments, SelloraDbContext db
 
     [HttpGet("{id:guid}")]
     [Authorize(Policy = "Shipments.View")]
+    [CompanyScopeRead]
     public async Task<ActionResult<ShipmentDto>> Get(Guid id, CancellationToken ct)
     {
         var visibility = await StockVisibility.LoadAsync(db, effectivePermissions, "Shipments.View", ct);

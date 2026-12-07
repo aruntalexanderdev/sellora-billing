@@ -27,6 +27,7 @@ public class StockTransfersController(IStockTransferService transfers, SelloraDb
 {
     [HttpGet]
     [Authorize(Policy = "StockTransfers.View")]
+    [CompanyScopeRead]
     public async Task<ActionResult<PagedResult<StockTransferListItemDto>>> List(
         [FromQuery] StockTransferStatus? status, [FromQuery] Guid? sourceLocationId, [FromQuery] Guid? destinationLocationId,
         [FromQuery] string? direction, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] string? search = null,
@@ -210,6 +211,7 @@ public class StockTransfersController(IStockTransferService transfers, SelloraDb
 
     [HttpGet("{id:guid}")]
     [Authorize(Policy = "StockTransfers.View")]
+    [CompanyScopeRead]
     public async Task<ActionResult<StockTransferDto>> Get(Guid id, CancellationToken ct)
     {
         var dto = await LoadDtoAsync(id, ct);

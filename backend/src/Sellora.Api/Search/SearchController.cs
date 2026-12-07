@@ -75,11 +75,12 @@ public class SearchController(
         // BR2: one permission set; a type the caller cannot view is dropped before any query exists.
         var set = await effectivePermissions.GetCurrentAsync(ct);
         var active = branchContext.ActiveBranchId;
+        var typeOrder = SearchTypes.All.Select((t, i) => (t, i)).ToDictionary(x => x.t, x => x.i, StringComparer.Ordinal);
         var allowed = requested
             .Where(byType.ContainsKey)
             .Select(t => byType[t])
             .Where(p => IsAllowed(set, p, companyView, active))
-            .OrderBy(p => SearchTypes.All.ToList().IndexOf(p.Type))
+            .OrderBy(p => typeOrder[p.Type])
             .ToList();
 
         if (companyView)

@@ -5,4 +5,4 @@ public record SearchResponse(SearchGroupDto[] Groups, bool Partial, Guid? Barcod
 
 public record SearchGroupDto(string Type, SearchItemDto[] Items, bool HasMore, bool Failed);
 
-public record SearchItemDto(Guid Id, string Title, string? Subtitle, string? Badge, DateOnly? Date, decimal? Amount);
+public record SearchItemDto(Guid Id, string Title, string? Subtitle, string? Badge, DateOnly? Date, decimal? Amount, string? CurrencyCode = null);

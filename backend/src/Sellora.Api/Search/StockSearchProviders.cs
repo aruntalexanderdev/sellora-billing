@@ -14,11 +14,16 @@ public sealed class TransferSearchProvider(SelloraDbContext db) : ISearchProvide
     public IReadOnlyList<string> RequiredPermissions { get; } = ["StockTransfers.View"];
     public SearchPermissionScope PermissionScope => SearchPermissionScope.BranchScoped;
 
-    public Task<SearchGroup> SearchAsync(SearchQuery query, SearchScope scope, CancellationToken ct) =>
-        SearchTiers.CollectAsync(query, 1, async (pattern, exclude, take, token) =>
+    public Task<SearchGroup> SearchAsync(SearchQuery query, SearchScope scope, CancellationToken ct)
+    {
+        var forms = query.ExactForms;
+        return SearchTiers.CollectAsync(query, 1, async (pattern, exclude, take, token) =>
         {
-            var rows = await db.StockTransfers.AsNoTracking()
-                .Where(t => EF.Functions.ILike(t.TransferNo, pattern, SearchQuery.EscapeChar) && !exclude.Contains(t.Id))
+            var transfers = db.StockTransfers.AsNoTracking().Where(t => !exclude.Contains(t.Id));
+            transfers = pattern == query.ExactPattern
+                ? transfers.Where(t => forms.Contains(t.TransferNo))
+                : transfers.Where(t => EF.Functions.ILike(t.TransferNo, pattern, SearchQuery.EscapeChar));
+            var rows = await transfers
                 .OrderByDescending(t => t.CreatedAt).ThenBy(t => t.Id)
                 .Take(take)
                 .Select(t => new { t.Id, t.TransferNo, t.Status, t.CreatedAt, t.SourceLocationId, t.DestinationLocationId, t.SourceBranchId, t.DestinationBranchId })
@@ -32,6 +37,7 @@ public sealed class TransferSearchProvider(SelloraDbContext db) : ISearchProvide
                 End(r.SourceBranchId, r.SourceLocationId) + " → " + End(r.DestinationBranchId, r.DestinationLocationId),
                 r.Status.ToString(), DateOnly.FromDateTime(r.CreatedAt.UtcDateTime), null)).ToList();
         }, ct);
+    }
 }
 
 /// <summary>Shipments by shipment number (BR14), visible sources as ShipmentsController.List (<see cref="StockVisibility.ShipmentSourceIds"/>: a company-level source needs the company-level permission).</summary>
@@ -47,10 +53,14 @@ public sealed class ShipmentSearchProvider(SelloraDbContext db, IEffectivePermis
         var sources = visibility.ShipmentSourceIds();
         if (sources.Count == 0) return SearchGroup.Empty;
 
+        var forms = query.ExactForms;
         return await SearchTiers.CollectAsync(query, 1, async (pattern, exclude, take, token) =>
         {
-            var rows = await db.Shipments.AsNoTracking()
-                .Where(s => sources.Contains(s.SourceLocationId) && EF.Functions.ILike(s.ShipmentNo, pattern, SearchQuery.EscapeChar) && !exclude.Contains(s.Id))
+            var shipments = db.Shipments.AsNoTracking().Where(s => sources.Contains(s.SourceLocationId) && !exclude.Contains(s.Id));
+            shipments = pattern == query.ExactPattern
+                ? shipments.Where(s => forms.Contains(s.ShipmentNo))
+                : shipments.Where(s => EF.Functions.ILike(s.ShipmentNo, pattern, SearchQuery.EscapeChar));
+            var rows = await shipments
                 .OrderByDescending(s => s.CreatedAt).ThenBy(s => s.Id)
                 .Take(take)
                 .Select(s => new { s.Id, s.ShipmentNo, s.Status, s.SourceLocationId, s.PlannedDispatchDate })
@@ -96,16 +106,20 @@ public sealed class ConsignmentSearchProvider(SelloraDbContext db, IEffectivePer
         var destinations = incoming?.Ids.ToList() ?? [];
         if (sources.Count == 0 && destinations.Count == 0) return SearchGroup.Empty;
 
+        var forms = query.ExactForms;
         return await SearchTiers.CollectAsync(query, 1, async (pattern, exclude, take, token) =>
         {
-            var rows = await (from c in db.Consignments.AsNoTracking()
-                              join s in db.Shipments.AsNoTracking().IgnoreQueryFilters([BranchQueryFilter.Name]) on c.ShipmentId equals s.Id
-                              where c.Status != ConsignmentStatus.Cancelled && s.Status != ShipmentStatus.Cancelled
-                                  && (sources.Contains(s.SourceLocationId) || destinations.Contains(c.DestinationLocationId))
-                                  && EF.Functions.ILike(c.ConsignmentNo, pattern, SearchQuery.EscapeChar) && !exclude.Contains(c.Id)
-                              orderby c.CreatedAt descending, c.Id
-                              select new { c.Id, c.ConsignmentNo, c.Status, c.DestinationLocationId, s.SourceLocationId, s.PlannedDispatchDate })
-                .Take(take).ToListAsync(token);
+            var candidates = from c in db.Consignments.AsNoTracking()
+                             join s in db.Shipments.AsNoTracking().IgnoreQueryFilters([BranchQueryFilter.Name]) on c.ShipmentId equals s.Id
+                             where c.Status != ConsignmentStatus.Cancelled && s.Status != ShipmentStatus.Cancelled
+                                 && (sources.Contains(s.SourceLocationId) || destinations.Contains(c.DestinationLocationId))
+                                 && !exclude.Contains(c.Id)
+                             select new { c.Id, c.ConsignmentNo, c.Status, c.CreatedAt, c.DestinationLocationId, s.SourceLocationId, s.PlannedDispatchDate };
+            // Tier 1 is an equality on the unique (CompanyId, ConsignmentNo) B-tree; prefix / contains use the trigram index.
+            candidates = pattern == query.ExactPattern
+                ? candidates.Where(r => forms.Contains(r.ConsignmentNo))
+                : candidates.Where(r => EF.Functions.ILike(r.ConsignmentNo, pattern, SearchQuery.EscapeChar));
+            var rows = await candidates.OrderByDescending(r => r.CreatedAt).ThenBy(r => r.Id).Take(take).ToListAsync(token);
             if (rows.Count == 0) return [];
 
             var locations = await StockLocationLabels.LoadAsync(db, token);

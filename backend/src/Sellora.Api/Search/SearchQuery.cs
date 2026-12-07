@@ -22,6 +22,9 @@ public sealed class SearchQuery
     /// <summary><see cref="Text"/> with LIKE wildcards escaped.</summary>
     public string Escaped => EscapeLike(Text);
 
+    /// <summary>The term in the distinct upper/lower/as-typed spellings: document numbers and SKUs are matched exactly through the unique (CompanyId, number) B-tree instead of a trigram ILIKE.</summary>
+    public string[] ExactForms => [.. new[] { Text, Text.ToUpperInvariant(), Text.ToLowerInvariant() }.Distinct(StringComparer.Ordinal)];
+
     public string ExactPattern => Escaped;
     public string PrefixPattern => Escaped + "%";
     public string ContainsPattern => "%" + Escaped + "%";

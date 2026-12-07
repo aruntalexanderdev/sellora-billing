@@ -72,17 +72,22 @@ internal sealed class SearchHost : IAsyncDisposable
         Client = client;
     }
 
-    public static async Task<SearchHost> StartAsync(TestDatabase database)
+    public static async Task<SearchHost> StartAsync(TestDatabase database, IReadOnlyDictionary<string, string>? extraSettings = null, Action<IServiceCollection>? configureServices = null)
     {
         var capture = new CommandCapture();
-        var inner = new SelloraApiFactory(database.ConnectionString, new Dictionary<string, string> { ["Search:PermitLimit"] = "1000000", ["Search:WindowSeconds"] = "60" });
+        var inner = new SelloraApiFactory(database.ConnectionString, new Dictionary<string, string>(
+            new Dictionary<string, string> { ["Search:PermitLimit"] = "1000000", ["Search:WindowSeconds"] = "60" }.Concat(extraSettings ?? new Dictionary<string, string>())));
         var factory = inner.WithWebHostBuilder(builder =>
         {
             // Production does not log every EF command at Information (the Testing environment's console logger would, and distorts latency).
             builder.UseSetting("Logging:LogLevel:Default", "Warning");
             builder.UseSetting("Logging:LogLevel:Microsoft", "Warning");
             builder.UseSetting("Logging:LogLevel:Sellora", "Warning");
-            builder.ConfigureServices(services => services.ConfigureDbContext<SelloraDbContext>(options => options.AddInterceptors(capture)));
+            builder.ConfigureServices(services =>
+            {
+                services.ConfigureDbContext<SelloraDbContext>(options => options.AddInterceptors(capture));
+                configureServices?.Invoke(services);
+            });
         });
         using (factory.CreateClient()) { } // builds the host: startup migration check + seed
 

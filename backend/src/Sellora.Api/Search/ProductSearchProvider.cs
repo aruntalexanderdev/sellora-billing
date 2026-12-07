@@ -23,18 +23,27 @@ public sealed class ProductSearchProvider(SelloraDbContext db) : ISearchProvider
             .Select(u => u.ProductId).Distinct().Take(2).ToListAsync(ct);
 
         var matchName = query.Length >= 2;
+        var forms = query.ExactForms;
         var group = await SearchTiers.CollectAsync(query, 1, async (pattern, exclude, take, token) =>
         {
             // Barcode hits are exact lookups: they join tier 1 only (the exact pattern is the first one asked, with nothing collected yet).
             var includeBarcode = exclude.Count == 0 && pattern == query.ExactPattern;
             var products = db.Products.AsNoTracking().Where(p => !exclude.Contains(p.Id));
-            products = (matchName, includeBarcode) switch
+            var exact = pattern == query.ExactPattern;
+            // Tier 1: SKU by equality on the unique (CompanyId, Sku) B-tree; the name keeps ILIKE (trigram); prefix / contains use ILIKE for both.
+            products = (matchName, includeBarcode, exact) switch
             {
-                (true, true) => products.Where(p => EF.Functions.ILike(p.Sku, pattern, SearchQuery.EscapeChar)
+                (true, true, true) => products.Where(p => forms.Contains(p.Sku)
                     || EF.Functions.ILike(p.Name, pattern, SearchQuery.EscapeChar) || barcodeProducts.Contains(p.Id)),
-                (true, false) => products.Where(p => EF.Functions.ILike(p.Sku, pattern, SearchQuery.EscapeChar)
+                (true, false, true) => products.Where(p => forms.Contains(p.Sku)
                     || EF.Functions.ILike(p.Name, pattern, SearchQuery.EscapeChar)),
-                (false, true) => products.Where(p => EF.Functions.ILike(p.Sku, pattern, SearchQuery.EscapeChar) || barcodeProducts.Contains(p.Id)),
+                (false, true, true) => products.Where(p => forms.Contains(p.Sku) || barcodeProducts.Contains(p.Id)),
+                (_, _, true) => products.Where(p => forms.Contains(p.Sku)),
+                (true, true, false) => products.Where(p => EF.Functions.ILike(p.Sku, pattern, SearchQuery.EscapeChar)
+                    || EF.Functions.ILike(p.Name, pattern, SearchQuery.EscapeChar) || barcodeProducts.Contains(p.Id)),
+                (true, false, false) => products.Where(p => EF.Functions.ILike(p.Sku, pattern, SearchQuery.EscapeChar)
+                    || EF.Functions.ILike(p.Name, pattern, SearchQuery.EscapeChar)),
+                (false, true, false) => products.Where(p => EF.Functions.ILike(p.Sku, pattern, SearchQuery.EscapeChar) || barcodeProducts.Contains(p.Id)),
                 _ => products.Where(p => EF.Functions.ILike(p.Sku, pattern, SearchQuery.EscapeChar)),
             };
             var rows = await products.OrderBy(p => p.Name).ThenBy(p => p.Id).Take(take)
