@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject, of, throwError } from 'rxjs';
 import { ProductList } from './product-list';
 import { ProductsService } from '../products.service';
 import { ProductCategoriesService } from '../../../../shared/product-categories/product-categories.service';
@@ -85,5 +85,50 @@ describe('ProductList delete', () => {
     });
     await click('Delete');
     expect(toast.error).toHaveBeenCalledWith(message);
+  });
+});
+
+describe('ProductList category from the route (global search GS-D31)', () => {
+  function setupWithQuery(params: Record<string, string>) {
+    const query = new BehaviorSubject(convertToParamMap(params));
+    const list = vi.fn(() => of({ items: [RICE], total: 1, page: 1, pageSize: 20 }));
+    TestBed.configureTestingModule({
+      imports: [ProductList],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(params) }, queryParamMap: query } },
+        { provide: ProductsService, useValue: { list, delete: vi.fn(), setActive: vi.fn() } },
+        { provide: AuthService, useValue: { hasPermission: () => false } },
+        { provide: ConfirmDialogService, useValue: { ask: vi.fn() } },
+        { provide: ToastService, useValue: { show: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } },
+        { provide: ProductCategoriesService, useValue: { list: () => of([]) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ProductList);
+    fixture.detectChanges();
+    return { component: fixture.componentInstance, list, query };
+  }
+
+  it('loads the first page filtered by ?categoryId and ?subcategoryId', () => {
+    const { component, list } = setupWithQuery({ categoryId: 'cat1', subcategoryId: 'sub1' });
+    expect(component.categoryId()).toBe('cat1');
+    expect(component.subcategoryId()).toBe('sub1');
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ categoryId: 'cat1', subcategoryId: 'sub1', page: 1 }));
+  });
+
+  it('ignores a subcategory without its category', () => {
+    const { component, list } = setupWithQuery({ subcategoryId: 'sub1' });
+    expect(component.categoryId()).toBeNull();
+    expect(component.subcategoryId()).toBeNull();
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ categoryId: null, subcategoryId: null }));
+  });
+
+  it('reloads when another category result opens the same list', () => {
+    const { component, list, query } = setupWithQuery({ categoryId: 'cat1' });
+    query.next(convertToParamMap({ categoryId: 'cat2' }));
+    expect(component.categoryId()).toBe('cat2');
+    expect(component.subcategoryId()).toBeNull();
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ categoryId: 'cat2', page: 1 }));
   });
 });

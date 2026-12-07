@@ -156,6 +156,47 @@ public class GlobalSearchApiTests(PostgresFixture postgres)
         Assert.Contains("items", raw);
     }
 
+    // ---- GS-D31: categories and subcategories ----------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Categories_ByNameAndCode_SubcategoryCarriesItsCategory_AndNeedInventoryView()
+    {
+        var s = await WorldAsync();
+        var tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        var category = await JsonAsync(await CheckedAsync(await s.W.SendAsync(HttpMethod.Post, "/api/v1/product-categories",
+            new UpsertProductClassificationRequest("ZC" + tag, "Zqcat Beverages " + tag, 0)), "category"));
+        var categoryId = category.GetProperty("id").GetGuid();
+        var subcategory = await JsonAsync(await CheckedAsync(await s.W.SendAsync(HttpMethod.Post, $"/api/v1/product-categories/{categoryId}/subcategories",
+            new UpsertProductClassificationRequest("ZS" + tag, "Zqcat Juices " + tag, 0)), "subcategory"));
+        var subcategoryId = subcategory.GetProperty("id").GetGuid();
+
+        // Name (contains): the category first, then the subcategory, which carries its category in parentId.
+        var (status, body, raw) = await GetAsync(s, Url("Zqcat", SearchTypes.Categories));
+        Assert.Equal(HttpStatusCode.OK, status);
+        var items = Group(body, SearchTypes.Categories).GetProperty("items").EnumerateArray().ToList();
+        var cat = items.Single(i => i.GetProperty("id").GetGuid() == categoryId);
+        var sub = items.Single(i => i.GetProperty("id").GetGuid() == subcategoryId);
+        Assert.Equal(JsonValueKind.Null, cat.GetProperty("parentId").ValueKind);
+        Assert.Equal(categoryId, sub.GetProperty("parentId").GetGuid());
+        Assert.StartsWith("Subcategory", sub.GetProperty("badge").GetString());
+        Assert.True(items.IndexOf(cat) < items.IndexOf(sub), raw);
+
+        // Code: exact (as typed or upper/lower case).
+        var (_, byCode, _) = await GetAsync(s, Url("zs" + tag.ToLowerInvariant(), SearchTypes.Categories));
+        Assert.Equal([subcategoryId], ItemIds(byCode, SearchTypes.Categories));
+
+        // BR2 hard wall: without Inventory.View there is no categories group and an explicit request is refused.
+        var sales = await s.W.Host.LimitedClientAsync(s.W.Admin, "Sales.View");
+        var (_, none, _) = await GetAsync(s, Url("Zqcat"), sales);
+        Assert.DoesNotContain(SearchTypes.Categories, GroupTypes(none));
+        var (denied, _, _) = await GetAsync(s, Url("Zqcat", SearchTypes.Categories), sales);
+        Assert.Equal(HttpStatusCode.Forbidden, denied);
+
+        var inventory = await s.W.Host.LimitedClientAsync(s.W.Admin, "Inventory.View");
+        var (_, allowed, _) = await GetAsync(s, Url("Zqcat"), inventory);
+        Assert.Contains(categoryId, ItemIds(allowed, SearchTypes.Categories));
+    }
+
     // ---- AC3 / AC4: branch and company scope -----------------------------------------------------------------------------------
 
     [Fact]
@@ -385,7 +426,7 @@ public class GlobalSearchApiTests(PostgresFixture postgres)
 
         Assert.Equal(new[] { SearchTypes.Customers, SearchTypes.Suppliers, SearchTypes.Products }.Order(), GroupTypes(body).Order());
         foreach (var item in body.GetProperty("groups").EnumerateArray().SelectMany(g => g.GetProperty("items").EnumerateArray()))
-            Assert.Equal(new[] { "amount", "badge", "currencyCode", "date", "id", "subtitle", "title" }, item.EnumerateObject().Select(p => p.Name).Order().ToArray());
+            Assert.Equal(new[] { "amount", "badge", "currencyCode", "date", "id", "parentId", "subtitle", "title" }, item.EnumerateObject().Select(p => p.Name).Order().ToArray());
         Assert.DoesNotContain("98765", raw);
         Assert.DoesNotContain("Zqstreet", raw);
         // AC30: products carry no price or cost (amount is null on every product row).

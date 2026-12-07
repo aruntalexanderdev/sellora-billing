@@ -26,12 +26,21 @@ const ROUTES: Record<string, TypeRoute> = {
   suppliers: { list: '/purchases/suppliers' },
   // The stock detail page is the product's read-only detail (Inventory.View); the edit form needs Inventory.Edit.
   products: { detail: (id) => ['/inventory/stock', id], list: '/inventory/products' },
+  // Categories and subcategories open the product list filtered by them; "See all" opens the category master.
+  categories: { list: '/inventory/categories' },
 };
 
 /** Where a clicked result goes: the detail route, else the module list with `?search=` (OQ13). Null for an unknown type. */
-export function resultTarget(type: string, item: Pick<SearchItem, 'id' | 'title'>): SearchTarget | null {
+export function resultTarget(type: string, item: Pick<SearchItem, 'id' | 'title' | 'parentId'>): SearchTarget | null {
   const route = ROUTES[type];
   if (!route) return null;
+  if (type === 'categories') {
+    // A subcategory row carries its category (parentId); a category row is filtered by itself.
+    const queryParams: Record<string, string> = item.parentId
+      ? { categoryId: item.parentId, subcategoryId: item.id }
+      : { categoryId: item.id };
+    return { commands: ['/inventory/products'], queryParams };
+  }
   if (route.detail) return { commands: route.detail(item.id) };
   return { commands: [route.list], queryParams: { search: item.title } };
 }

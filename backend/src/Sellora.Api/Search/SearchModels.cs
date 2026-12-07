@@ -16,9 +16,10 @@ public static class SearchTypes
     public const string Customers = "customers";
     public const string Suppliers = "suppliers";
     public const string Products = "products";
+    public const string Categories = "categories";
 
     public static readonly IReadOnlyList<string> All =
-        [Invoices, SalesReturns, Purchases, PurchaseReturns, Transfers, Shipments, Consignments, Expenses, Customers, Suppliers, Products];
+        [Invoices, SalesReturns, Purchases, PurchaseReturns, Transfers, Shipments, Consignments, Expenses, Customers, Suppliers, Products, Categories];
 }
 
 /// <summary>Whether a type's rows belong to branches (the controller checks the permission at the active branch) or are company-wide (BR3).</summary>

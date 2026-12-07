@@ -110,6 +110,7 @@ builder.Services.AddScoped<Sellora.Api.Search.ISearchProvider, Sellora.Api.Searc
 builder.Services.AddScoped<Sellora.Api.Search.ISearchProvider, Sellora.Api.Search.CustomerSearchProvider>();
 builder.Services.AddScoped<Sellora.Api.Search.ISearchProvider, Sellora.Api.Search.SupplierSearchProvider>();
 builder.Services.AddScoped<Sellora.Api.Search.ISearchProvider, Sellora.Api.Search.ProductSearchProvider>();
+builder.Services.AddScoped<Sellora.Api.Search.ISearchProvider, Sellora.Api.Search.CategorySearchProvider>();
 builder.Services.AddRateLimiter(limiter =>
 {
     limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
