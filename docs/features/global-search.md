@@ -1,6 +1,6 @@
 # Global search
 
-status: design-approved
+status: db-done
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -215,6 +215,9 @@ GS-D25 (owner-approved 2026-12-07): Only the query is NFC-normalised; Malayalam 
 
 GS-D26 (owner, 2026-12-07): Design approved with defaults. OQ16 → customer/supplier code dropped from search (no Code column). OQ17 → `[CompanyScopeRead]` added to sales invoice, sales return, purchase, purchase return and expense list + detail GETs; the palette passes `scope=company` in Company view. OQ18 → AC22 uses the existing middleware codes (401 `company_context_invalid`, 403 `branch_required`).
 
+GS-D27 (lead, 2026-12-07, step 3): Spike S1 → fallback taken (GS-D18): the 13 trigram indexes are DbMigrator scripts `backend/db/scripts/2026.12.07.001…013__search-trgm-*.sql` (`transaction: none`, one CONCURRENTLY index each), preceded by `2026.12.07.000__search-pg-trgm-extension.sql` (CREATE EXTENSION IF NOT EXISTS) so they never depend on EF order. EF migrations: `20261207042136_AddCompanyFeatures`, `20261207042157_EnablePgTrgmExtension` (replaces the name `AddSearchTrigramIndexes`; indexes are not in the EF model). Consequence: a DB built only by EF migrate has no trigram indexes; perf tests (AC21) must run the DbMigrator scripts first.
+
 ## Deployment notes
+- Release order: EF migrations (`AddCompanyFeatures`, `EnablePgTrgmExtension`) → DbMigrator scripts `2026.12.07.000…013` (index builds, non-blocking, may take minutes on large tables) → validation `V__search-trigram-indexes.sql`, `V__company-features.sql`. Azure: allow `PG_TRGM` in `azure.extensions` before deploy.
 - Migration adds an extension and indexes; follow D10 (no startup auto-migrate in production), additive first, with a validation query and a drop-index rollback.
 - Frontend and API can ship independently: the palette is hidden until the endpoint exists.

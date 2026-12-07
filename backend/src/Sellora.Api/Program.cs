@@ -239,6 +239,12 @@ else
     }
 }
 
+// Global search (GS-D16): read-only presence check for pg_trgm, whether or not this process migrated. Logs an error, never blocks startup.
+using (var searchCheckScope = app.Services.CreateScope())
+{
+    await SearchStartupCheck.VerifyPgTrgmAsync(searchCheckScope.ServiceProvider.GetRequiredService<SelloraDbContext>(), app.Logger);
+}
+
 /*
 if (app.Environment.IsDevelopment())
 {
