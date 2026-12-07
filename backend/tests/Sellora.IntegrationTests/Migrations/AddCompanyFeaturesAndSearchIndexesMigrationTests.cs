@@ -32,6 +32,8 @@ public class AddCompanyFeaturesAndSearchIndexesMigrationTests(PostgresFixture po
         "IX_SalesInvoices_InvoiceNo_Trgm", "IX_SalesReturns_ReturnNo_Trgm", "IX_PurchaseOrders_PurchaseNo_Trgm",
         "IX_PurchaseOrders_SupplierInvoiceNumber_Trgm", "IX_PurchaseReturns_ReturnNo_Trgm", "IX_StockTransfers_TransferNo_Trgm",
         "IX_Shipments_ShipmentNo_Trgm", "IX_Consignments_ConsignmentNo_Trgm", "IX_Expenses_ExpenseNo_Trgm",
+        // GS-D31: categories (scripts 2026.12.07.021..022, own validation file).
+        "IX_ProductCategories_Name_Trgm", "IX_ProductSubcategories_Name_Trgm",
     ];
 
     private static async Task<long> TableCountAsync(TestDatabase database) =>
@@ -129,6 +131,8 @@ public class AddCompanyFeaturesAndSearchIndexesMigrationTests(PostgresFixture po
         Assert.Equal(7, first.Outcomes.Count(o => o.Name.Contains("__search-company-date-") && o.Status == "Succeeded"));
         Assert.Contains(first.Outcomes, o => o.Name == "V__search-company-date-indexes.sql" && o.Status == "Passed");
         Assert.Contains(first.Outcomes, o => o.Name == "V__company-features.sql" && o.Status == "Passed");
+        Assert.Equal(2, first.Outcomes.Count(o => o.Name.Contains("__search-category-trgm-") && o.Status == "Succeeded"));
+        Assert.Contains(first.Outcomes, o => o.Name == "V__search-category-indexes.sql" && o.Status == "Passed");
 
         var indexes = await QueryAsync(database,
             """

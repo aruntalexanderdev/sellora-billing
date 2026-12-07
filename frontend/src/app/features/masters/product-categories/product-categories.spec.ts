@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { ProductCategories } from './product-categories';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ProductCategoriesService } from '../../../shared/product-categories/product-categories.service';
@@ -95,5 +96,55 @@ describe('ProductCategories master', () => {
     expect(ask).toHaveBeenCalled();
     await Promise.resolve();
     expect(svc.setActive).toHaveBeenCalledWith('c1', false);
+  });
+});
+
+describe('ProductCategories filter (global search "See all", GS-D31)', () => {
+  const more: ProductCategory[] = [
+    ...cats,
+    { id: 'c2', code: 'DRINKS', name: 'Beverages', sortOrder: 1, isActive: true, productCount: 1, subcategories: [
+      { id: 's3', categoryId: 'c2', code: 'JUICE', name: 'Juices', sortOrder: 0, isActive: true, productCount: 1 },
+    ] },
+  ];
+
+  function mountWithSearch(search: string | null) {
+    const params = convertToParamMap(search === null ? {} : { search });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ProductCategoriesService, useValue: { list: vi.fn(() => of(more)) } },
+        { provide: AuthService, useValue: { hasPermission: () => false } },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: params }, queryParamMap: new BehaviorSubject(params) } },
+      ],
+    });
+    const f = TestBed.createComponent(ProductCategories);
+    f.detectChanges();
+    return { c: f.componentInstance, f, el: f.nativeElement as HTMLElement };
+  }
+
+  it('starts with ?search= in the filter box and shows only matching categories', () => {
+    const { c, el } = mountWithSearch('bever');
+    expect(c.search()).toBe('bever');
+    expect((el.querySelector('input.cat-search') as HTMLInputElement).value).toBe('bever');
+    expect(c.visibleCategories().map((x) => x.id)).toEqual(['c2']);
+  });
+
+  it('a subcategory match keeps its category and expands it so the match is visible', () => {
+    const { c } = mountWithSearch('juice');
+    expect(c.visibleCategories().map((x) => x.id)).toEqual(['c2']);
+    expect(c.isExpanded('c2')).toBe(true);
+  });
+
+  it('matches codes too, ignores inactive subcategories unless shown, and explains an empty result', () => {
+    const { c, f, el } = mountWithSearch('GRAINS');
+    expect(c.visibleCategories().map((x) => x.id)).toEqual(['c1']);
+    c.setSearch('old'); // only the inactive subcategory "Old" matches
+    f.detectChanges();
+    expect(c.visibleCategories()).toEqual([]);
+    expect(el.textContent).toContain('No category or subcategory matches');
+  });
+
+  it('without ?search= every category is listed', () => {
+    const { c } = mountWithSearch(null);
+    expect(c.visibleCategories().map((x) => x.id)).toEqual(['c1', 'c2']);
   });
 });
