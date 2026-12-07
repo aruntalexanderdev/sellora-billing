@@ -1,3 +1,4 @@
+using Sellora.Api.Authorization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -20,6 +21,7 @@ public class PurchaseReturnsController(SelloraDbContext db, IPurchaseService pur
     // Viewing a return needs the same permission as viewing purchases; creating one is its own permission.
     [HttpGet]
     [Authorize(Policy = "Purchase.View")]
+    [CompanyScopeRead]
     public async Task<ActionResult<PagedResult<PurchaseReturnListItemDto>>> List(
         [FromQuery] string? search, [FromQuery] Guid? purchaseOrderId, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] Guid? branchId = null, [FromQuery] Guid? stockLocationId = null, CancellationToken ct = default)
@@ -62,6 +64,7 @@ public class PurchaseReturnsController(SelloraDbContext db, IPurchaseService pur
 
     [HttpGet("{id:guid}")]
     [Authorize(Policy = "Purchase.View")]
+    [CompanyScopeRead]
     public async Task<ActionResult<PurchaseReturnDetailDto>> Get(Guid id, CancellationToken ct)
     {
         var r = await db.PurchaseReturns

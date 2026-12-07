@@ -96,6 +96,11 @@ public sealed class IsolationWorld
         var b = await PopulateAsync(host, company, bUser, (await host.LoginAsync(BOwnerEmail)).AccessToken);
         // The same barcode on both companies' pen base unit (scoped unique index).
         await ExecuteAsync(host.Database, $"""UPDATE "ProductUnits" SET "Barcode" = '{IsolationCases.SharedBarcode}' WHERE "Id" IN ('{a.BaseUnitProductUnit()}', '{b.BaseUnitProductUnit()}')""");
+        // Global search (GS-D12): both companies opt in, so the search isolation cases (IsolationCases.Reads, GlobalSearchApiTests) run against real rows of both.
+        await ExecuteAsync(host.Database, $"""
+            INSERT INTO "CompanyFeatures" ("Id", "CompanyId", "FeatureCode", "IsEnabled", "CreatedAt", "UpdatedAt")
+            VALUES ('{Guid.NewGuid()}', '{a.Company}', 'GlobalSearch', true, now(), now()), ('{Guid.NewGuid()}', '{b.Company}', 'GlobalSearch', true, now(), now())
+            """);
         return new IsolationWorld { A = a, B = b, Host = host, RowIdsOfA = await RowIdsAsync(host, a.Company), RowIdsOfB = await RowIdsAsync(host, b.Company) };
     }
 

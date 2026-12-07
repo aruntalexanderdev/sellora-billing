@@ -96,6 +96,26 @@ builder.Services.Configure<PlatformOptions>(builder.Configuration.GetSection(Pla
 builder.Services.AddHttpClient<Sellora.Domain.Releases.IGitHubActionsClient, Sellora.Infrastructure.GitHub.GitHubActionsClient>(
     client => client.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddScoped<IPlatformService, PlatformService>();
+
+// Global search (GS-D19..D24): providers (one per type; the controller never invokes a type the caller may not view) and the 30/min per-membership limiter.
+builder.Services.Configure<Sellora.Api.Search.SearchOptions>(builder.Configuration.GetSection(Sellora.Api.Search.SearchOptions.SectionName));
+builder.Services.AddScoped<Sellora.Api.Search.ISearchProvider, Sellora.Api.Search.InvoiceSearchProvider>();
+builder.Services.AddScoped<Sellora.Api.Search.ISearchProvider, Sellora.Api.Search.SalesReturnSearchProvider>();
+builder.Services.AddScoped<Sellora.Api.Search.ISearchProvider, Sellora.Api.Search.PurchaseSearchProvider>();
+builder.Services.AddScoped<Sellora.Api.Search.ISearchProvider, Sellora.Api.Search.PurchaseReturnSearchProvider>();
+builder.Services.AddScoped<Sellora.Api.Search.ISearchProvider, Sellora.Api.Search.TransferSearchProvider>();
+builder.Services.AddScoped<Sellora.Api.Search.ISearchProvider, Sellora.Api.Search.ShipmentSearchProvider>();
+builder.Services.AddScoped<Sellora.Api.Search.ISearchProvider, Sellora.Api.Search.ConsignmentSearchProvider>();
+builder.Services.AddScoped<Sellora.Api.Search.ISearchProvider, Sellora.Api.Search.ExpenseSearchProvider>();
+builder.Services.AddScoped<Sellora.Api.Search.ISearchProvider, Sellora.Api.Search.CustomerSearchProvider>();
+builder.Services.AddScoped<Sellora.Api.Search.ISearchProvider, Sellora.Api.Search.SupplierSearchProvider>();
+builder.Services.AddScoped<Sellora.Api.Search.ISearchProvider, Sellora.Api.Search.ProductSearchProvider>();
+builder.Services.AddRateLimiter(limiter =>
+{
+    limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    limiter.AddPolicy(Sellora.Api.Search.SearchRateLimit.PolicyName, Sellora.Api.Search.SearchRateLimit.Partition);
+    limiter.OnRejected = Sellora.Api.Search.SearchRateLimit.WriteRejectionAsync;
+});
 // Platform Console data reset: inert unless Platform:DataResetEnabled is true (development and delivery checks only).
 builder.Services.AddScoped<IDataResetService, DataResetService>();
 
@@ -271,6 +291,7 @@ app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseMiddleware<CompanyContextMiddleware>();
 app.UseAuthorization();
+app.UseRateLimiter(); // global search only (policy "search", GS-D24): after authorization so the membership is known
 app.UseMiddleware<NotificationMaintenancePokeMiddleware>(); // N4: non-blocking, arms the maintenance poke only
 
 app.MapControllers();

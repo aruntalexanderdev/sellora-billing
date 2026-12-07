@@ -28,6 +28,8 @@ public class IgnoreQueryFiltersBypassTests
         "SalesController.Upi.cs",
         // Notifications N1: the deep-link check reads the target document of another branch than the working one; access to it is checked explicitly (IBranchContext.CanAccess).
         "NotificationService.cs",
+        // Global search (GS-D19): a consignment is visible to its destination branch although the shipment's source branch filter would hide the header (as ConsignmentsController.List); names only the Branch filter.
+        "StockSearchProviders.cs",
     ];
 
     // Phase 5: auth/middleware read assignments/branches before a company context exists; they bypass "Company" with explicit CompanyId predicates.
@@ -36,7 +38,9 @@ public class IgnoreQueryFiltersBypassTests
 
     // Phase 6: platform sessions carry no company context; PlatformService reads company-owned rows with explicit CompanyId grouping/predicates.
     // Phase 7: platform reference-data endpoints (units/currencies) read in-use flags across every company's BusinessSettings; CurrencyService refuses deactivating any company's base currency.
-    private static readonly string[] PlatformBypass = ["PlatformService.cs", "PlatformReferenceDataController.cs", "CurrencyService.cs",
+    private static readonly string[] PlatformBypass = ["PlatformService.cs",
+        // Global search (GS-D12): the platform console toggles a company's feature switches with an explicit CompanyId predicate; company requests read their own cached flags the same way.
+        "CompanyFeatureService.cs", "PlatformReferenceDataController.cs", "CurrencyService.cs",
         // Notifications N4: the cleanup / scheduled-release job is a platform job across every company (no request, no company context); it names only the Company filter.
         "NotificationMaintenance.cs",
         // Notifications N5: a browser push endpoint belongs to one user in one company; registering it deletes the same endpoint's rows of other companies (names only the Company filter; deletes only).

@@ -1,3 +1,4 @@
+using Sellora.Api.Authorization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -17,6 +18,7 @@ public class ExpensesController(SelloraDbContext db, IExpenseService expenseServ
 {
     [HttpGet]
     [Authorize(Policy = "Expenses.View")]
+    [CompanyScopeRead]
     public async Task<ActionResult<PagedResult<ExpenseListItemDto>>> List(
         [FromQuery] string? search, [FromQuery] Guid? categoryId, [FromQuery] ExpenseStatus? status,
         [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo,
@@ -57,6 +59,7 @@ public class ExpensesController(SelloraDbContext db, IExpenseService expenseServ
 
     [HttpGet("{id:guid}")]
     [Authorize(Policy = "Expenses.View")]
+    [CompanyScopeRead]
     public async Task<ActionResult<ExpenseDetailDto>> Get(Guid id, CancellationToken ct)
     {
         var expense = await db.Expenses
