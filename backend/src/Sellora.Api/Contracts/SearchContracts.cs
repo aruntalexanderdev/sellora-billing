@@ -5,4 +5,5 @@ public record SearchResponse(SearchGroupDto[] Groups, bool Partial, Guid? Barcod
 
 public record SearchGroupDto(string Type, SearchItemDto[] Items, bool HasMore, bool Failed);
 
-public record SearchItemDto(Guid Id, string Title, string? Subtitle, string? Badge, DateOnly? Date, decimal? Amount, string? CurrencyCode = null);
+/// <param name="ParentId">Only on subcategory rows of the categories group: the owning category (GS-D31).</param>
+public record SearchItemDto(Guid Id, string Title, string? Subtitle, string? Badge, DateOnly? Date, decimal? Amount, string? CurrencyCode = null, Guid? ParentId = null);

@@ -476,8 +476,13 @@ public class SearchControllerTests
     {
         var api = typeof(SearchController).Assembly;
         var providers = api.GetTypes().Where(t => typeof(ISearchProvider).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface).ToList();
-        Assert.Equal(11, providers.Count);
+        Assert.Equal(12, providers.Count); // GS-D31: + categories
         Assert.Equal(SearchTypes.All.Count, SearchTypes.All.Distinct().Count());
+        Assert.Equal(providers.Count, SearchTypes.All.Count);
+        var categories = new CategorySearchProvider(null!);
+        Assert.Equal(SearchTypes.Categories, categories.Type);
+        Assert.Equal(["Inventory.View"], categories.RequiredPermissions);
+        Assert.Equal(SearchPermissionScope.CompanyWide, categories.PermissionScope);
     }
 
     [Fact]

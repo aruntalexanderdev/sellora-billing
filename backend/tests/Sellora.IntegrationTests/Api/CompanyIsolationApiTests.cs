@@ -122,6 +122,24 @@ public class CompanyIsolationApiTests(PostgresFixture postgres)
             foreach (var id in new[] { other.SaleId, other.PurchaseId, other.SalesReturnId, other.PurchaseReturnId, other.ExpenseId, other.CustomerId, other.SupplierId, other.ProductId })
                 Assert.DoesNotContain(id.ToString(), raw);
         }
+
+        // GS-D31: a category and subcategory that exist only in company B (same codes searched by both) never reach company A.
+        var bCategory = await b.PostAsJsonAsync("/api/v1/product-categories", new UpsertProductClassificationRequest("ZQBCAT", "Zqbcat Dairy", 0), ApiHost.Json);
+        Assert.Equal(HttpStatusCode.Created, bCategory.StatusCode);
+        var bCategoryId = JsonSerializer.Deserialize<JsonElement>(await bCategory.Content.ReadAsStringAsync()).GetProperty("id").GetGuid();
+        var bSub = await b.PostAsJsonAsync($"/api/v1/product-categories/{bCategoryId}/subcategories", new UpsertProductClassificationRequest("ZQBSUB", "Zqbcat Milk", 0), ApiHost.Json);
+        Assert.Equal(HttpStatusCode.Created, bSub.StatusCode);
+        var bSubId = JsonSerializer.Deserialize<JsonElement>(await bSub.Content.ReadAsStringAsync()).GetProperty("id").GetGuid();
+
+        foreach (var q in new[] { "Zqbcat", "ZQBCAT", "ZQBSUB" })
+        {
+            var forA = (await SearchAsync(a, q, "company")).GetRawText();
+            Assert.DoesNotContain(bCategoryId.ToString(), forA);
+            Assert.DoesNotContain(bSubId.ToString(), forA);
+        }
+        var forB = (await SearchAsync(b, "Zqbcat")).GetRawText();
+        Assert.Contains(bCategoryId.ToString(), forB);
+        Assert.Contains(bSubId.ToString(), forB);
     }
 
     private static readonly string[] TaxReportRoutes = ["gst-summary", "hsn-summary?direction=Sales", "hsn-summary?direction=Purchases", "vat-summary"];

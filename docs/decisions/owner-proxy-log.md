@@ -147,3 +147,5 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Affected files/commits: purchases and sales print mapper notes (PR #84, #85)
 - Owner review note: decide whether sales and purchase report totals should exclude cancelled documents, as the tax reports already do; if yes, one S/M task for both.
 - Status: ✔ accepted (owner, 2026-12-04)
+
+> 2026-12-07 19:15 IST — owner answered the parked item "PR #97 → claude_dev": deploy #97 together with the global-search categories change (#98). The one-off SQL from the #97 description is run by the owner after the deploy.

@@ -13,6 +13,7 @@ import {
   type ClassificationEditorTarget,
 } from '../../../shared/product-categories/classification-editor-dialog';
 import type { Observable } from 'rxjs';
+import { useRouteSearch } from '../../../shared/scope/route-search';
 
 @Component({
   selector: 'app-product-categories',
@@ -32,6 +33,14 @@ export class ProductCategories implements OnInit {
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
   readonly showInactive = signal(false);
+  /** Client-side filter on category / subcategory name or code; prefilled by global search "See all" (`?search=`, GS-D31). */
+  readonly search = signal('');
+  private readonly routeSearch = useRouteSearch(this.search, () => undefined);
+  readonly visibleCategories = computed(() => {
+    const term = this.search().trim().toLowerCase();
+    if (!term) return this.categories();
+    return this.categories().filter((c) => matches(c, term) || this.visibleSubcategories(c).some((s) => matches(s, term)));
+  });
   readonly expanded = signal<ReadonlySet<string>>(new Set());
   /** Target of the create/edit modal; null = closed. */
   readonly editor = signal<ClassificationEditorTarget | null>(null);
@@ -60,8 +69,16 @@ export class ProductCategories implements OnInit {
     this.load();
   }
 
+  setSearch(value: string): void {
+    this.search.set(value);
+  }
+
   isExpanded(id: string): boolean {
-    return this.expanded().has(id);
+    if (this.expanded().has(id)) return true;
+    // While filtering, a category whose match is one of its subcategories opens so the match is visible.
+    const term = this.search().trim().toLowerCase();
+    const c = term ? this.categories().find((x) => x.id === id) : undefined;
+    return !!c && !matches(c, term) && this.visibleSubcategories(c).some((s) => matches(s, term));
   }
 
   toggleExpanded(id: string): void {
@@ -130,4 +147,8 @@ export class ProductCategories implements OnInit {
         });
       });
   }
+}
+
+function matches(row: { name: string; code: string }, term: string): boolean {
+  return row.name.toLowerCase().includes(term) || row.code.toLowerCase().includes(term);
 }

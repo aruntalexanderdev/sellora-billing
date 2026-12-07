@@ -10,7 +10,8 @@ export type SearchType =
   | 'expenses'
   | 'customers'
   | 'suppliers'
-  | 'products';
+  | 'products'
+  | 'categories';
 
 /** Mirrors SearchItemDto. */
 export interface SearchItem {
@@ -22,6 +23,8 @@ export interface SearchItem {
   amount: number | null;
   /** ISO 4217 code of `amount`; null/absent = the company base currency. */
   currencyCode?: string | null;
+  /** Only on subcategory rows of the categories group: the owning category id. */
+  parentId?: string | null;
 }
 
 /** Mirrors SearchGroupDto; `type` is one of {@link SearchType} (kept a string so a newer server never breaks the palette). */
@@ -57,4 +60,5 @@ export const SEARCH_GROUP_LABELS: Record<SearchType, string> = {
   customers: 'Customers',
   suppliers: 'Suppliers',
   products: 'Products',
+  categories: 'Categories',
 };

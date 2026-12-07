@@ -22,6 +22,18 @@ describe('search routes (OQ13)', () => {
     expect(resultTarget('suppliers', item)).toEqual({ commands: ['/purchases/suppliers'], queryParams: { search: 'Acme Traders' } });
   });
 
+  it('a category opens the product list filtered by it; a subcategory by its category and itself (GS-D31)', () => {
+    expect(resultTarget('categories', { id: 'cat1', title: 'Beverages', parentId: null })).toEqual({
+      commands: ['/inventory/products'],
+      queryParams: { categoryId: 'cat1' },
+    });
+    expect(resultTarget('categories', { id: 'sub1', title: 'Juices', parentId: 'cat1' })).toEqual({
+      commands: ['/inventory/products'],
+      queryParams: { categoryId: 'cat1', subcategoryId: 'sub1' },
+    });
+    expect(seeAllTarget('categories', 'bev')).toEqual({ commands: ['/inventory/categories'], queryParams: { search: 'bev' } });
+  });
+
   it('See all opens the module list with the typed term', () => {
     expect(seeAllTarget('invoices', 'INV-1')).toEqual({ commands: ['/sales'], queryParams: { search: 'INV-1' } });
     expect(seeAllTarget('transfers', 'T')).toEqual({ commands: ['/inventory/stock-transfers'], queryParams: { search: 'T' } });

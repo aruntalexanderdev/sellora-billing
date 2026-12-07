@@ -1,6 +1,6 @@
 import { problemMessage, toProblem } from '../../../../core/http/api-errors';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { UiDataTable } from '../../../../shared/ui/data-table/data-table';
 import { UiButton } from '../../../../shared/ui/button/button';
 import type { DataTableColumn, DataTableRow, DataTableState } from '../../../../shared/ui/data-table/data-table.types';
@@ -48,6 +48,8 @@ export class ProductList implements OnInit {
   });
   readonly categoryId = signal<string | null>(null);
   readonly subcategoryId = signal<string | null>(null);
+  // Global search (GS-D31): a category / subcategory result opens this list with ?categoryId= (and ?subcategoryId=).
+  private readonly routeCategory = this.useRouteCategory();
   readonly page = signal(1);
   readonly state = signal<DataTableState>('loading');
   readonly items = signal<ProductListItem[]>([]);
@@ -83,6 +85,27 @@ export class ProductList implements OnInit {
 
   ngOnInit(): void {
     this.load();
+  }
+
+  private useRouteCategory(): void {
+    const route = inject(ActivatedRoute, { optional: true });
+    if (!route) return;
+    const read = (params: { get(name: string): string | null }) => ({
+      categoryId: params.get('categoryId') || null,
+      subcategoryId: params.get('categoryId') ? params.get('subcategoryId') || null : null,
+    });
+    const initial = read(route.snapshot.queryParamMap);
+    if (initial.categoryId) {
+      this.categoryId.set(initial.categoryId);
+      this.subcategoryId.set(initial.subcategoryId);
+    }
+    const sub = route.queryParamMap.subscribe((params) => {
+      const next = read(params);
+      if (next.categoryId && (next.categoryId !== this.categoryId() || next.subcategoryId !== this.subcategoryId())) {
+        this.onCategoryChange(next);
+      }
+    });
+    inject(DestroyRef).onDestroy(() => sub.unsubscribe());
   }
 
   onSearch(value: string): void {

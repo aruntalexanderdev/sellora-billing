@@ -1,5 +1,5 @@
 import { consignmentLine } from './shipment-fixtures';
-import { canSendBack, dispositionableBase, sendBackPendingBase, sendBackStatusTone, validateSendBackQty } from './shipment-rules';
+import { canSendBack, dispositionableBase, inTransitBase, sendBackPendingBase, sendBackStatusTone, validateSendBackQty } from './shipment-rules';
 import type { ConsignmentReceipt } from './shipments.models';
 
 const posted = (damaged: number, rejected: number): ConsignmentReceipt => ({
@@ -42,5 +42,13 @@ describe('FI-D58 send-back rules', () => {
     expect(sendBackStatusTone('InTransit')).toBe('info');
     expect(sendBackStatusTone('Received')).toBe('good');
     expect(sendBackStatusTone('Cancelled')).toBe('mute');
+  });
+});
+
+describe('inTransitBase', () => {
+  it('excludes quantity already dispositioned (a counted send-back is no longer in transit)', () => {
+    const line = { dispatchedBaseQty: 4, postedBaseQty: 3, dispositionedDamagedBaseQty: 0, dispositionedRejectedBaseQty: 0, dispositionedMissingBaseQty: 0 };
+    expect(inTransitBase(line)).toBe(1);
+    expect(inTransitBase({ ...line, dispositionedRejectedBaseQty: 1 })).toBe(0);
   });
 });

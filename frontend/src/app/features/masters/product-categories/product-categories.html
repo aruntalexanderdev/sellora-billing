@@ -9,6 +9,14 @@
 </div>
 
 <div class="card">
+  <input
+    class="field-input cat-search"
+    type="search"
+    placeholder="Filter by name or code"
+    aria-label="Filter categories by name or code"
+    [value]="search()"
+    (input)="setSearch($any($event.target).value)"
+  />
   <label class="toggle">
     <input type="checkbox" [checked]="showInactive()" (change)="setShowInactive($any($event.target).checked)" />
     Show inactive
@@ -20,10 +28,12 @@
     <p class="field-error">Could not load categories. <a class="link" (click)="load()">Retry</a></p>
   } @else if (categories().length === 0) {
     <p class="muted">No categories yet.</p>
+  } @else if (visibleCategories().length === 0) {
+    <p class="muted">No category or subcategory matches “{{ search() }}”.</p>
   } @else {
     <table class="cat-table">
       <tbody>
-        @for (c of categories(); track c.id) {
+        @for (c of visibleCategories(); track c.id) {
           <tr class="cat-row">
             <td>
               <a class="link caret" (click)="toggleExpanded(c.id)" [attr.aria-expanded]="isExpanded(c.id)" [attr.aria-label]="'Toggle subcategories of ' + c.name">{{ isExpanded(c.id) ? '▾' : '▸' }}</a>

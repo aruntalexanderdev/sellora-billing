@@ -889,6 +889,8 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
             var disposition = await ApplyDispositionAsync(shipment, consignment, destination, prepared,
                 $"Sent back on {returnLeg.ShipmentNo}, counted at the warehouse", userId, correlationId, ct);
             sendBack.DispositionId = disposition.Id;
+            // Same rule as a direct Resolve (NT-OPEN): any recorded disposition closes the consignment's shortage action.
+            await notifications.CloseAsync(consignment.Id, ct, NotificationActionTypes.ShortageResolve);
         }
         sendBack.Status = SendBackStatus.Received;
         sendBack.ReceivedAt = now;
