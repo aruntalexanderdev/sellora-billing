@@ -43,6 +43,7 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
     public DbSet<PlatformAdministrator> PlatformAdministrators => Set<PlatformAdministrator>();
     public DbSet<MaintenanceJobRun> MaintenanceJobRuns => Set<MaintenanceJobRun>();
     public DbSet<PlatformAuditEvent> PlatformAuditEvents => Set<PlatformAuditEvent>();
+    public DbSet<CompanyFeature> CompanyFeatures => Set<CompanyFeature>();
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<StockLocation> StockLocations => Set<StockLocation>();
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
@@ -128,10 +129,17 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(SelloraDbContext).Assembly);
+        ConfigureSearchIndexes(modelBuilder);
         ConfigureCompanyOwnership(modelBuilder);
         ConfigureCompanyFilters(modelBuilder);
         ConfigureBranchFilters(modelBuilder);
     }
+
+    // Global search (GS-D16): pg_trgm is part of the model (CREATE EXTENSION IF NOT EXISTS, a no-op where ops pre-installed it).
+    // The 13 GIN trigram indexes are deliberately NOT in the model (GS-D18 fallback, spike S1): CREATE INDEX CONCURRENTLY cannot run in
+    // the DO block of an idempotent EF script, so each index is a Sellora.DbMigrator "transaction: none" script
+    // (backend/db/scripts/2026.12.07.0nn__search-trgm-*.sql), checked by backend/db/validation/V__search-trigram-indexes.sql.
+    private static void ConfigureSearchIndexes(ModelBuilder modelBuilder) => modelBuilder.HasPostgresExtension("pg_trgm");
 
     // Named filter "Branch" (BranchQueryFilter.Name), beside "Company". Mandatory-branch headers (Phase 01, FI-D11: the READ scope = active branch unless widened by ?scope=company): Read == null || Allowed.Contains(BranchId).
     // Optional-branch Expenses/FinancialAccounts: NULL BranchId = company-level, always visible. Children (lines, payments) are not
@@ -234,6 +242,9 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
             switch (entry.State)
             {
                 case EntityState.Added:
+                    // Only the platform console's feature switch (GS-D14) writes a company-owned row without a company context; it stamps
+                    // CompanyId explicitly. Every other company-owned row still requires the request's company context.
+                    if (CompanyContext.CompanyId is null && entry.Entity is CompanyFeature && entry.Entity.CompanyId != Guid.Empty) break;
                     var companyId = CompanyContext.RequireCompanyId();
                     if (entry.Entity.CompanyId == Guid.Empty) entry.Entity.CompanyId = companyId;
                     else if (entry.Entity.CompanyId != companyId)

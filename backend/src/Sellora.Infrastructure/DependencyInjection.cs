@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<IMembershipContext>(sp => sp.GetRequiredService<MembershipContext>());
         services.AddMemoryCache(o => o.SizeLimit = 10_000);
         services.AddScoped<IEffectivePermissionService, EffectivePermissionService>();
+        services.AddScoped<ICompanyFeatureService, CompanyFeatureService>(); // GS-D12: optional per-company features, cached 30 s
         // Notifications N1: the publisher stages rows in the caller's unit of work; the access/read services serve the bell. (Hub, commit interceptor, dispatch: N2.)
         services.AddScoped<INotificationAccessService, NotificationAccessService>();
         services.AddScoped<INotificationPublisher, NotificationPublisher>();
@@ -56,6 +57,7 @@ public static class DependencyInjection
         services.AddScoped<IShipmentService, ShipmentService>();
         services.AddScoped<IConsignmentReceivingService, ConsignmentReceivingService>();
         services.AddScoped<IPricingService, PricingService>();
+        services.AddScoped<IBusinessClock, BusinessClock>(); // #80: business dates in the store's time zone
         services.AddScoped<ISalesService, SalesService>();
         services.AddScoped<Sellora.Domain.Printing.IPrintSettingsResolver, Sellora.Infrastructure.Services.Printing.PrintSettingsResolver>();
         services.AddScoped<Sellora.Domain.Printing.IPrintDocumentBuilder, Sellora.Infrastructure.Services.Printing.Builders.SalesInvoicePrintBuilder>();

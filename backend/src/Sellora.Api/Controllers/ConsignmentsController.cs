@@ -95,6 +95,7 @@ public class ConsignmentsController(SelloraDbContext db, IEffectivePermissionSer
     }
 
     [HttpGet("{id:guid}")]
+    [CompanyScopeRead(Permission = "Shipments.View")]
     public async Task<ActionResult<ConsignmentDetailDto>> Get(Guid id, CancellationToken ct)
     {
         var raw = await (from c in db.Consignments.AsNoTracking()

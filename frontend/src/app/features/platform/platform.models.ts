@@ -72,6 +72,22 @@ export interface SetPlatformCompanyStatusRequest {
   reason: string;
 }
 
+/** Mirrors CompanyFeatureDto (GET /platform/companies/{id}/features, whole catalogue). */
+export interface CompanyFeature {
+  code: string;
+  label: string;
+  description: string;
+  isEnabled: boolean;
+  updatedAt: string | null;
+  updatedByUserId: string | null;
+}
+
+/** Mirrors SetCompanyFeatureRequest (reason required, max 500). */
+export interface SetCompanyFeatureRequest {
+  isEnabled: boolean;
+  reason: string;
+}
+
 // ---- Database releases (docs/features/db-release-automation.md "API contract"; mirrors the backend DTO records) ----
 
 export type DbReleaseTrigger = 'Deploy' | 'Retry';

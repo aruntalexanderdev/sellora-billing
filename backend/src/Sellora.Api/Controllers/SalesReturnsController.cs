@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Sellora.Api.Authorization;
 using Sellora.Api.Contracts;
 using Sellora.Api.Validation;
 using Sellora.Domain.Abstractions;
@@ -19,6 +20,7 @@ public class SalesReturnsController(SelloraDbContext db, ISalesService salesServ
     // Viewing a return needs the same permission as viewing sales; creating one is its own permission.
     [HttpGet]
     [Authorize(Policy = "Sales.View")]
+    [CompanyScopeRead]
     public async Task<ActionResult<PagedResult<SalesReturnListItemDto>>> List(
         [FromQuery] string? search, [FromQuery] Guid? salesInvoiceId, [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] Guid? branchId = null, [FromQuery] Guid? stockLocationId = null, CancellationToken ct = default)
@@ -60,6 +62,7 @@ public class SalesReturnsController(SelloraDbContext db, ISalesService salesServ
 
     [HttpGet("{id:guid}")]
     [Authorize(Policy = "Sales.View")]
+    [CompanyScopeRead]
     public async Task<ActionResult<SalesReturnDetailDto>> Get(Guid id, CancellationToken ct)
     {
         var r = await db.SalesReturns

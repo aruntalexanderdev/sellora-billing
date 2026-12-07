@@ -18,6 +18,7 @@ public class BranchConfiguration : IEntityTypeConfiguration<Branch>
         builder.Property(b => b.City).HasMaxLength(80);
         builder.Property(b => b.State).HasMaxLength(80);
         builder.Property(b => b.Phone).HasMaxLength(30);
+        builder.Property(b => b.TimeZoneId).HasMaxLength(64); // #80: IANA id, null = automatic
         builder.Property(b => b.Email).HasMaxLength(200);
         builder.Property(b => b.Gstin).HasMaxLength(20);
         builder.Property(b => b.InvoicePrefix).HasMaxLength(10);

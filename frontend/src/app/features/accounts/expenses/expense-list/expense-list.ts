@@ -10,6 +10,7 @@ import { ScopeFilters } from '../../../../shared/scope/scope-filters';
 import { injectBranchColumnVisible, placeLabel } from '../../../../shared/scope/list-scope';
 import { ExpensesService } from '../expenses.service';
 import type { ExpenseCategory, ExpenseListItem, ExpenseStatus } from '../expenses.models';
+import { useRouteSearch } from '../../../../shared/scope/route-search';
 
 const HEAD_COLS: DataTableColumn[] = [
   { label: 'Expense', align: 'left' },
@@ -40,6 +41,10 @@ export class ExpenseList implements OnInit {
   readonly branchId = signal<string | null>(null);
   readonly errorMessage = signal<string | null>(null);
   readonly search = signal('');
+  private readonly routeSearch = useRouteSearch(this.search, () => {
+    this.page.set(1);
+    this.load();
+  });
   readonly categoryId = signal('');
   readonly status = signal<ExpenseStatus | ''>('');
   readonly page = signal(1);

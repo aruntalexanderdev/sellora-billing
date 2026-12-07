@@ -16,15 +16,11 @@ import type { AccountOption } from '../../cash-bank/cash-bank.models';
 
 import type { ApiProblem } from '../../../../core/auth/auth.models';
 import type { HasUnsavedChanges } from '../../../../core/unsaved-changes.guard';
+import { localDate } from '../../../../shared/dates/local-date';
 
 const roundTo = (n: number, places: number) => {
   const f = 10 ** places;
   return (Math.sign(n) * Math.round(Math.abs(n) * f + Number.EPSILON)) / f;
-};
-
-const todayIso = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
 @Component({
@@ -47,7 +43,7 @@ export class ExpenseForm implements OnInit, HasUnsavedChanges {
 
   readonly form = this.fb.nonNullable.group({
     categoryId: ['', Validators.required],
-    expenseDate: [todayIso(), Validators.required],
+    expenseDate: [localDate(), Validators.required],
     currencyId: ['', Validators.required],
     amount: [null as number | null, [Validators.required, Validators.min(0.000001)]],
     paymentMethod: ['Cash' as PaymentMethod, Validators.required],

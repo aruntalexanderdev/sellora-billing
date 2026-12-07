@@ -1,3 +1,4 @@
+using Sellora.Infrastructure.Services;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -14,8 +15,10 @@ namespace Sellora.Api.Controllers;
 // No class-level policy: policies combine with AND, and reading adjustments needs only Inventory.View.
 [ApiController]
 [Route("api/v1/stock-adjustments")]
-public class StockAdjustmentsController(IStockAdjustmentService adjustmentService, SelloraDbContext db) : ControllerBase
+public class StockAdjustmentsController(IStockAdjustmentService adjustmentService, SelloraDbContext db, IBusinessClock? businessClock = null) : ControllerBase
 {
+    private readonly IBusinessClock clock = businessClock ?? new BusinessClock(db);
+
     [HttpGet]
     [Authorize(Policy = "Inventory.View")]
     public async Task<ActionResult<PagedResult<StockAdjustmentListItemDto>>> List(
@@ -41,16 +44,10 @@ public class StockAdjustmentsController(IStockAdjustmentService adjustmentServic
         if (stockLocationId is not null) query = query.Where(a => a.StockLocationId == stockLocationId);
         if (type is not null) query = query.Where(a => a.Type == type);
         if (direction is not null) query = query.Where(a => a.Direction == direction);
-        if (dateFrom is not null)
-        {
-            var from = new DateTimeOffset(dateFrom.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-            query = query.Where(a => a.CreatedAt >= from);
-        }
-        if (dateTo is not null)
-        {
-            var to = new DateTimeOffset(dateTo.Value.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-            query = query.Where(a => a.CreatedAt < to);
-        }
+        // Issue #80: local business days of the working branch (else the company), not UTC days.
+        var (from, to) = await clock.DayRangeAsync(dateFrom, dateTo, db.BranchContext.IsCompanyScope ? null : db.BranchContext.ActiveBranchId, ct);
+        if (from is { } start) query = query.Where(a => a.CreatedAt >= start);
+        if (to is { } end) query = query.Where(a => a.CreatedAt < end);
 
         var total = await query.CountAsync(ct);
         var items = await query

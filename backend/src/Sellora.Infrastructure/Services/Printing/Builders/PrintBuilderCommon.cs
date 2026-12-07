@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
 using Sellora.Domain.Printing;
+using Sellora.Domain.Time;
 using Sellora.Infrastructure.Data;
 
 namespace Sellora.Infrastructure.Services.Printing.Builders;
@@ -16,6 +17,12 @@ public sealed class PrintSellerContext(BusinessSettings settings, Branch? branch
     public string BranchName => Branch?.Name ?? PrintBuilderCommon.CompanyLevelName;
     public Currency BaseCurrency => Settings.BaseCurrency;
     public string? StateName(Guid? id) => id is { } k && stateNames.TryGetValue(k, out var n) ? n : null;
+
+    /// <summary>#80: the business time zone of the document's branch (else the company).</summary>
+    public TimeZoneInfo TimeZone { get; init; } = BusinessTime.DefaultTimeZone;
+
+    /// <summary>PD-D44: the calendar date of a timestamp-only document, in <see cref="TimeZone"/>.</summary>
+    public DateOnly LocalDate(DateTimeOffset at) => BusinessTime.ToDate(at, TimeZone);
 }
 
 /// <summary>One saved tax row with the taxable value of its line, in the currency the document prints in.</summary>
@@ -34,7 +41,8 @@ public static class PrintBuilderCommon
         var branch = branchId is { } id ? await db.Branches.AsNoTracking().SingleAsync(b => b.Id == id, ct) : null;
         var stateIds = new[] { branch?.StateId, settings.StateId }.Concat(extraStateIds).Where(x => x != null).Select(x => x!.Value).Distinct().ToList();
         var stateNames = await db.States.AsNoTracking().Where(st => stateIds.Contains(st.Id)).ToDictionaryAsync(st => st.Id, st => st.Name, ct);
-        return new PrintSellerContext(settings, branch, stateNames);
+        var zone = await new BusinessClock(db).GetTimeZoneAsync(branchId, ct);
+        return new PrintSellerContext(settings, branch, stateNames) { TimeZone = zone };
     }
 
     /// <summary>Seller header: branch override, then company; the print-settings header lines follow the address.</summary>
@@ -107,25 +115,19 @@ public static class PrintBuilderCommon
     public static decimal ReturnRate(bool sameUnit, decimal? originalRate, decimal taxable, decimal qty, int decimals) =>
         sameUnit && originalRate is { } r ? r : qty > 0 ? Math.Round(taxable / qty, decimals, MidpointRounding.AwayFromZero) : 0m;
 
-    private static readonly TimeZoneInfo IndiaTime = ResolveIndiaTime();
+    /// <summary>PD-D44 / #80: a timestamp as local wall-clock time in a zone.</summary>
+    public static DateTime LocalDateTime(DateTimeOffset at, TimeZoneInfo zone) => BusinessTime.ToLocal(at, zone);
 
-    private static TimeZoneInfo ResolveIndiaTime()
+    /// <summary>"dd-MM-yyyy HH:mm IST" (report prints: generated at); other zones show their UTC offset, e.g. "UTC+04:00".</summary>
+    public static string LocalDateTimeText(DateTimeOffset at, TimeZoneInfo zone) =>
+        LocalDateTime(at, zone).ToString("dd-MM-yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " " + ZoneLabel(at, zone);
+
+    private static string ZoneLabel(DateTimeOffset at, TimeZoneInfo zone)
     {
-        try { return TimeZoneInfo.FindSystemTimeZoneById("Asia/Kolkata"); }
-        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            return TimeZoneInfo.CreateCustomTimeZone("Asia/Kolkata", TimeSpan.FromHours(5.5), "India Standard Time", "India Standard Time"); // no DST in India
-        }
+        var offset = zone.GetUtcOffset(at);
+        if (offset == TimeSpan.FromHours(5.5)) return "IST";
+        return $"UTC{(offset < TimeSpan.Zero ? "-" : "+")}{offset.Duration():hh\\:mm}";
     }
-
-    /// <summary>PD-D44: the calendar date of a timestamp-only document in IST until a company time zone exists.</summary>
-    public static DateOnly IstDate(DateTimeOffset at) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, IndiaTime).DateTime);
-
-    /// <summary>PD-D44: a timestamp in IST (no company time zone yet).</summary>
-    public static DateTime IstDateTime(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, IndiaTime).DateTime;
-
-    /// <summary>"dd-MM-yyyy HH:mm IST" (report prints: generated at).</summary>
-    public static string IstDateTimeText(DateTimeOffset at) => IstDateTime(at).ToString("dd-MM-yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " IST";
 
     /// <summary>"Code" label of a stock location for the From / To rows: "Name (CODE)".</summary>
     public static string LocationLabel(StockLocation location) => $"{location.Name} ({location.Code})";

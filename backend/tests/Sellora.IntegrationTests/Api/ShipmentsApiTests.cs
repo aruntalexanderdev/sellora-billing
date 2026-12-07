@@ -758,6 +758,11 @@ public class ShipmentsApiTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(b, HttpMethod.Get, $"/api/v1/consignments/{cid}")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(a, HttpMethod.Get, $"/api/v1/shipments/{sid}")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(a, HttpMethod.Get, $"/api/v1/consignments/{cid}")).StatusCode);
+        // Global search company view: the detail endpoints accept ?scope=company (own company readable, another company's still 404).
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(a, HttpMethod.Get, $"/api/v1/shipments/{sid}?scope=company")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(a, HttpMethod.Get, $"/api/v1/consignments/{cid}?scope=company")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(b, HttpMethod.Get, $"/api/v1/shipments/{sid}?scope=company")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(b, HttpMethod.Get, $"/api/v1/consignments/{cid}?scope=company")).StatusCode);
         // Own-fleet vehicle picker: the other company's shipment is a 404, and A's picker never offers B's vehicles.
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(b, HttpMethod.Get, $"/api/v1/shipments/{sid}/eligible-vehicles")).StatusCode);
         var eligible = await OkAsync(await SendAsync(a, HttpMethod.Get, $"/api/v1/shipments/{sid}/eligible-vehicles"));

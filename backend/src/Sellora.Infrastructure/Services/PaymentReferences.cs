@@ -92,11 +92,11 @@ internal static partial class PaymentReferences
         return value;
     }
 
-    /// <summary>CB-D10: the optional date a bank transfer reached the account: not after tomorrow (UTC today + 1) and not before the invoice date.</summary>
-    public static DateOnly? NormalizeReceivedOn(DateOnly? receivedOn, DateOnly invoiceDate, string field = ReceivedOnField)
+    /// <summary>CB-D10: the optional date a bank transfer reached the account: not after tomorrow of the branch's business <paramref name="today"/> (#80; one day of grace, as before) and not before the invoice date.</summary>
+    public static DateOnly? NormalizeReceivedOn(DateOnly? receivedOn, DateOnly invoiceDate, DateOnly today, string field = ReceivedOnField)
     {
         if (receivedOn is null) return null;
-        if (receivedOn.Value > DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1))
+        if (receivedOn.Value > today.AddDays(1))
         {
             throw new DomainValidationException(field, "The received-on date cannot be in the future.");
         }

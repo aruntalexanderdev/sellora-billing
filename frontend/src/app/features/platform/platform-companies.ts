@@ -7,6 +7,7 @@ import { UiButton } from '../../shared/ui/button/button';
 import { UiDataTable } from '../../shared/ui/data-table/data-table';
 import type { DataTableColumn, DataTableRow, DataTableState } from '../../shared/ui/data-table/data-table.types';
 import { ToastService } from '../../shared/ui/toast/toast.service';
+import { PlatformCompanyFeatures } from './platform-company-features';
 import type { PlatformCompany } from './platform.models';
 import { PlatformService } from './platform.service';
 
@@ -23,7 +24,7 @@ const COLS: DataTableColumn[] = [
 @Component({
   selector: 'app-platform-companies',
   standalone: true,
-  imports: [UiButton, UiDataTable, ReasonPrompt],
+  imports: [UiButton, UiDataTable, ReasonPrompt, PlatformCompanyFeatures],
   template: `
     <div class="page-head">
       <div>
@@ -43,6 +44,9 @@ const COLS: DataTableColumn[] = [
         (cancelled)="target.set(null)"
       />
     }
+    @if (featuresFor(); as f) {
+      <app-platform-company-features [companyId]="f.id" [companyName]="f.name" (closed)="featuresFor.set(null)" />
+    }
     <ui-data-table [cols]="cols" [rows]="rows()" [state]="state()" emptyTitle="No companies yet" emptyBody="Create the first company to get started." (retry)="load()" />
   `,
   styleUrl: './platform.scss',
@@ -56,6 +60,7 @@ export class PlatformCompanies implements OnInit {
   readonly state = signal<DataTableState>('loading');
   readonly items = signal<PlatformCompany[]>([]);
   readonly target = signal<PlatformCompany | null>(null);
+  readonly featuresFor = signal<PlatformCompany | null>(null);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -68,7 +73,13 @@ export class PlatformCompanies implements OnInit {
         { kind: 'text', text: String(c.ownerCount), align: 'right', color: 'var(--color-text-muted)' },
         { kind: 'text', text: new Date(c.createdAt).toLocaleDateString(), color: 'var(--color-text-muted)' },
         { kind: 'badge', text: c.isActive ? 'Active' : 'Inactive', tone: c.isActive ? 'good' : 'mute' },
-        { kind: 'actions', actions: [{ label: c.isActive ? 'Deactivate' : 'Activate', onClick: () => this.askStatus(c) }] },
+        {
+          kind: 'actions',
+          actions: [
+            { label: 'Features', onClick: () => this.featuresFor.set(c) },
+            { label: c.isActive ? 'Deactivate' : 'Activate', onClick: () => this.askStatus(c) },
+          ],
+        },
       ],
     })),
   );

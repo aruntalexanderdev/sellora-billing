@@ -5,6 +5,7 @@ import { ACCOUNTS_ROUTES } from '../../features/accounts/accounts.routes';
 import { ADMINISTRATION_ROUTES } from '../../features/administration/administration.routes';
 import { COMPANY_ROUTES } from '../../features/company/company.routes';
 import { INVENTORY_ROUTES } from '../../features/inventory/inventory.routes';
+import { MANUALS_ROUTES } from '../../features/manuals/manuals.routes';
 import { PURCHASES_ROUTES } from '../../features/purchases/purchases.routes';
 import { REPORTS_ROUTES } from '../../features/reports/reports.routes';
 import { SALES_ROUTES } from '../../features/sales/sales.routes';
@@ -35,13 +36,13 @@ describe('shell navigation', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('orders groups daily operations → reports → setup', () => {
+  it('orders groups daily operations → reports → setup → help', () => {
     expect(NAV_DEF.map((g) => g.label)).toEqual([
       'Dashboard', 'Sales & Billing', 'Purchases', 'Inventory', 'Transfers & Logistics', 'Accounts',
-      'Reports', 'Masters', 'Company', 'Administration', 'Developer',
+      'Reports', 'Masters', 'Company', 'Administration', 'Developer', 'Manuals',
     ]);
     const sections = NAV_DEF.map((g) => g.section).filter(Boolean);
-    expect([...new Set(sections)]).toEqual(['Daily operations', 'Insight', 'Setup']);
+    expect([...new Set(sections)]).toEqual(['Daily operations', 'Insight', 'Setup', 'Help']);
   });
 
   it('keeps Products and Categories under Inventory and gives Expense Categories a Masters entry', () => {
@@ -51,11 +52,11 @@ describe('shell navigation', () => {
   });
 
   it('shows only the always-visible entries without permissions', () => {
-    expect(links(filterNav(NAV_DEF, gates([]), true))).toEqual(['/dashboard', '/ui-showcase']);
+    expect(links(filterNav(NAV_DEF, gates([]), true))).toEqual(['/dashboard', '/ui-showcase', '/manuals']);
   });
 
   it('hides developer-only entries outside dev builds', () => {
-    expect(links(filterNav(NAV_DEF, gates([]), false))).toEqual(['/dashboard']);
+    expect(links(filterNav(NAV_DEF, gates([]), false))).toEqual(['/dashboard', '/manuals']);
   });
 
   it('gates each entry by its permission code', () => {
@@ -88,7 +89,7 @@ describe('shell navigation', () => {
 
   it('drops groups that end up empty', () => {
     const groups = filterNav(NAV_DEF, gates(['Company.Branches.View']), true);
-    expect(groups.map((g) => g.label)).toEqual(['Dashboard', 'Company', 'Developer']);
+    expect(groups.map((g) => g.label)).toEqual(['Dashboard', 'Company', 'Developer', 'Manuals']);
   });
 
   it('keeps only the report subgroups the caller can see, and drops Reports when none remain', () => {
@@ -113,6 +114,7 @@ describe('navigation ↔ route guard parity', () => {
     ['/administration', ADMINISTRATION_ROUTES],
     ['/company', COMPANY_ROUTES],
     ['/inventory', INVENTORY_ROUTES],
+    ['/manuals', MANUALS_ROUTES],
     ['/purchases', PURCHASES_ROUTES],
     ['/reports', REPORTS_ROUTES],
     ['/sales', SALES_ROUTES],

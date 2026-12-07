@@ -54,6 +54,15 @@ public record SetPlatformCompanyStatusRequest(
     [Required, MaxLength(500)] string Reason
 );
 
+// ---- Company features (GS-D12) ----
+
+public record CompanyFeatureDto(string Code, string Label, string Description, bool IsEnabled, DateTimeOffset? UpdatedAt, Guid? UpdatedByUserId);
+
+public record SetCompanyFeatureRequest(
+    bool IsEnabled,
+    [Required, MaxLength(500)] string Reason
+);
+
 // ---- Data reset (Platform:DataResetEnabled) ----
 
 public record DataResetStatusDto(bool Enabled);

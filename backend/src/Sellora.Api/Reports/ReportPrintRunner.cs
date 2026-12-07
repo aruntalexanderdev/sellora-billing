@@ -206,7 +206,8 @@ internal sealed class ReportPrintRunner(SelloraDbContext db, IPrintSettingsResol
         var currency = ctx.BaseCurrency;
         return new ReportPrintFrame(
             key, title, orientation, new ReportPrintHeader(PrintBuilderCommon.BuildSeller(ctx, settings), ctx.Branch?.Name ?? AllBranches), filters.Items, period,
-            string.IsNullOrWhiteSpace(user) ? "-" : user, now, PrintBuilderCommon.IstDateTimeText(now), new ReportPrintCurrency(currency.Code, currency.Symbol, currency.DecimalPrecision));
+            string.IsNullOrWhiteSpace(user) ? "-" : user, now, PrintBuilderCommon.LocalDateTimeText(now, ctx.TimeZone), new ReportPrintCurrency(currency.Code, currency.Symbol, currency.DecimalPrecision))
+        { TimeZone = ctx.TimeZone };
     }
 
     private async Task<string?> BranchNameAsync(Guid? id, CancellationToken ct) =>

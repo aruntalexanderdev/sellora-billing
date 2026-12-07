@@ -9,6 +9,7 @@ import { ExchangeRatesService } from '../exchange-rates.service';
 import type { CurrencyItem } from '../../currencies/currencies.models';
 import type { ApiProblem } from '../../../../core/auth/auth.models';
 import type { HasUnsavedChanges } from '../../../../core/unsaved-changes.guard';
+import { localDate } from '../../../../shared/dates/local-date';
 
 @Component({
   selector: 'app-exchange-rate-form',
@@ -36,7 +37,7 @@ export class ExchangeRateForm implements OnInit, HasUnsavedChanges {
   readonly form = this.fb.nonNullable.group({
     currencyId: ['', Validators.required],
     rateToBase: [null as number | null, [Validators.required, Validators.min(0.000001)]],
-    effectiveDate: [today(), Validators.required],
+    effectiveDate: [localDate(), Validators.required],
   });
 
   readonly selectedCode = computed(() => this.currencies().find((c) => c.id === this.formCurrencyId())?.code ?? '');
@@ -108,6 +109,3 @@ export class ExchangeRateForm implements OnInit, HasUnsavedChanges {
   }
 }
 
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
-}

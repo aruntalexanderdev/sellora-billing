@@ -61,14 +61,14 @@ public sealed class SendBackPrintBuilder(SelloraDbContext db, IEffectivePermissi
         var consignee = locations[origin.SourceLocationId];
         var references = new List<PrintReferenceDto>
         {
-            new("Consignment", c.ConsignmentNo, c.DispatchedAt is { } sent ? PrintBuilderCommon.IstDate(sent) : null),
+            new("Consignment", c.ConsignmentNo, c.DispatchedAt is { } sent ? ctx.LocalDate(sent) : null),
             new("Return shipment", returnShipment.ShipmentNo, null),
         };
         var details = new List<PrintDetailDto> { new("Status", b.Status.ToString()) };
         details.AddRange(await ChallanPrintSupport.LegDetailsAsync(db, returnShipment.Vehicles, ct));
         details.AddRange(ChallanPrintSupport.TransportDetails(returnShipment));
 
-        var meta = new PrintMetaDto(NumberOf(c.ConsignmentNo, b.Sequence), PrintBuilderCommon.IstDate(b.DispatchedAt ?? b.CreatedAt), ctx.BranchName, references,
+        var meta = new PrintMetaDto(NumberOf(c.ConsignmentNo, b.Sequence), ctx.LocalDate(b.DispatchedAt ?? b.CreatedAt), ctx.BranchName, references,
             PrintBuilderCommon.LocationLabel(locations[c.DestinationLocationId]), PrintBuilderCommon.LocationLabel(consignee), null,
             await ChallanPrintSupport.UserNameAsync(db, b.CreatedByUserId, ct)) { Details = details };
         var party = await PrintBuilderCommon.BuildLocationPartyAsync(db, "Consignee", consignee, ct);

@@ -46,7 +46,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Rejected: Derived reference from Id → unenforceable branch access
 - Affected files/commits: docs/features/print-documents.md (uncommitted)
 - Owner review note: Confirm deferral; voucher numbering as its own feature?
-- Status: pending-owner-review
+- Status: ✔ accepted (owner, 2026-12-07)
 
 ### OP-003 — GST registration level (DOQ2)  (2026-12-03, feature/print-documents, design gate)
 - Verdict: DEFER    Category: tax rule
@@ -56,7 +56,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Rejected: Branch override now → unneeded complexity
 - Affected files/commits: docs/features/print-documents.md (uncommitted)
 - Owner review note: Confirm no company spans several PANs.
-- Status: pending-owner-review
+- Status: ✔ accepted (owner, 2026-12-07)
 
 ### OP-004 — PrintSettings.Manage scope (DOQ3)  (2026-12-03, feature/print-documents, design gate)
 - Verdict: DEFER    Category: permissions
@@ -66,7 +66,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Rejected: Branch-eligible → wider access to bank/UPI print details
 - Affected files/commits: docs/features/print-documents.md (uncommitted)
 - Owner review note: Whether branch admins should edit their override.
-- Status: pending-owner-review
+- Status: ✔ accepted (owner, 2026-12-07)
 
 ### OP-005 — Drop MRP toggle (DOQ4a)  (2026-12-03, feature/print-documents, design gate)
 - Verdict: DECIDE    Category: scope trimming
@@ -76,7 +76,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Rejected: Keep dead column
 - Affected files/commits: docs/features/print-documents.md (uncommitted)
 - Owner review note: Add back together with an MRP field.
-- Status: pending-owner-review
+- Status: ✔ accepted (owner, 2026-12-07)
 
 ### OP-006 — Name snapshots vs BR1 (DOQ4b)  (2026-12-03, feature/print-documents, design gate)
 - Verdict: ESCALATE    Category: reinterpreting an owner rule
@@ -96,7 +96,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Rejected: Watermark only Cancelled (lead recommendation) → clean challans for undispatched transfers
 - Affected files/commits: docs/features/print-documents.md (uncommitted)
 - Owner review note: Choose watermarking vs blocking pre-dispatch challans.
-- Status: pending-owner-review
+- Status: ✔ accepted (owner, 2026-12-07)
 
 ### OP-008 — Send-back number (DOQ6)  (2026-12-03, feature/print-documents, design gate)
 - Verdict: DECIDE    Category: display choice
@@ -106,7 +106,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Rejected: Return ShipmentNo → not always present
 - Affected files/commits: docs/features/print-documents.md (uncommitted)
 - Owner review note: Rule 55 expects consecutive challan serials — confirm a derived number is acceptable.
-- Status: pending-owner-review
+- Status: ✔ accepted (owner, 2026-12-07)
 
 ### OP-009 — Cash-bank print: unreconciled count of a hidden account  (2026-12-04, feature/print-documents-p4b, P4b)
 - Verdict: DECIDE    Category: UX / display inside an approved spec (P4 design: cash-bank hidden figures "—", FI-D12; AC43)

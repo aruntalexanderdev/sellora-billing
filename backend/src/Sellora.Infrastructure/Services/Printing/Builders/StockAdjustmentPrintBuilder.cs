@@ -53,7 +53,7 @@ public sealed class StockAdjustmentPrintBuilder(SelloraDbContext db) : IPrintDoc
         };
         if (PrintBuilderCommon.Clean(a.Reason) is { } reason) details.Add(new PrintDetailDto("Reason", reason));
 
-        var meta = new PrintMetaDto(a.AdjustmentNo, PrintBuilderCommon.IstDate(a.CreatedAt), ctx.BranchName, [], null, null, null, PrintBuilderCommon.FullName(a.User)) { Details = details };
+        var meta = new PrintMetaDto(a.AdjustmentNo, ctx.LocalDate(a.CreatedAt), ctx.BranchName, [], null, null, null, PrintBuilderCommon.FullName(a.User)) { Details = details };
         return ChallanPrintSupport.Assemble(DocumentType, context, ctx, Title, false, null, meta, [line], hasValue, [], false);
     }
 }

@@ -56,7 +56,7 @@ public sealed class StockTransferPrintBuilder(SelloraDbContext db, IEffectivePer
 
         var source = locations[t.SourceLocationId];
         var destination = locations[t.DestinationLocationId];
-        var date = PrintBuilderCommon.IstDate(t.DispatchedAt ?? t.CreatedAt);
+        var date = ctx.LocalDate(t.DispatchedAt ?? t.CreatedAt);
         var meta = new PrintMetaDto(t.TransferNo, date, ctx.BranchName, [], PrintBuilderCommon.LocationLabel(source), PrintBuilderCommon.LocationLabel(destination), null,
             await ChallanPrintSupport.UserNameAsync(db, t.CreatedByUserId, ct)) { Details = details };
         var party = await PrintBuilderCommon.BuildLocationPartyAsync(db, "Consignee", destination, ct);

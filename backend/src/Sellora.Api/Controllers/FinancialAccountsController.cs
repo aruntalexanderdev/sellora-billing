@@ -14,8 +14,11 @@ namespace Sellora.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/financial-accounts")]
-public class FinancialAccountsController(SelloraDbContext db, IFinancialAccountService accountService, IEffectivePermissionService effectivePermissions) : ControllerBase
+public class FinancialAccountsController(SelloraDbContext db, IFinancialAccountService accountService, IEffectivePermissionService effectivePermissions,
+    IBusinessClock? businessClock = null) : ControllerBase
 {
+    private readonly IBusinessClock clock = businessClock ?? new BusinessClock(db);
+
     /// <summary>The active accounts a payment can be recorded against. Open to any signed-in user, because
     /// choosing where money went is part of paying or receiving, not of viewing balances.</summary>
     [HttpGet("options")]
@@ -84,7 +87,7 @@ public class FinancialAccountsController(SelloraDbContext db, IFinancialAccountS
         {
             var account = await accountService.CreateAsync(
                 new CreateAccountInput(request.Name, request.Kind, request.Reference, request.OpeningBalance,
-                    request.OpeningDate ?? DateOnly.FromDateTime(DateTime.UtcNow)) { BranchId = request.BranchId, OverdraftLimit = request.OverdraftLimit, UpiVpa = request.UpiVpa, UpiPayeeName = request.UpiPayeeName },
+                    request.OpeningDate ?? await clock.TodayAsync(request.BranchId, ct)) { BranchId = request.BranchId, OverdraftLimit = request.OverdraftLimit, UpiVpa = request.UpiVpa, UpiPayeeName = request.UpiPayeeName },
                 CurrentUserId(), ct);
             return await Get(account.Id, ct);
         }
@@ -186,7 +189,7 @@ public class FinancialAccountsController(SelloraDbContext db, IFinancialAccountS
                 extensions: new Dictionary<string, object?> { ["code"] = Sellora.Api.Authorization.CompanyContextMiddleware.BranchAccessDeniedCode });
         }
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = await clock.TodayAsync(account.BranchId, ct);
         var from = dateFrom ?? new DateOnly(today.Year, today.Month, 1);
         var to = dateTo ?? new DateOnly(today.Year, today.Month, DateTime.DaysInMonth(today.Year, today.Month));
         if (from > to)
