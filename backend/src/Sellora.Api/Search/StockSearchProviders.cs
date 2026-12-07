@@ -3,12 +3,13 @@ using Sellora.Api.Contracts;
 using Sellora.Api.Controllers;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
+using Sellora.Domain.Time;
 using Sellora.Infrastructure.Data;
 
 namespace Sellora.Api.Search;
 
 /// <summary>Stock transfers by transfer number (BR14). Visibility: the automatic branch filter (creating branch, source or destination branch), as StockTransfersController.List.</summary>
-public sealed class TransferSearchProvider(SelloraDbContext db) : ISearchProvider
+public sealed class TransferSearchProvider(SelloraDbContext db, IBusinessClock clock) : ISearchProvider
 {
     public string Type => SearchTypes.Transfers;
     public IReadOnlyList<string> RequiredPermissions { get; } = ["StockTransfers.View"];
@@ -33,9 +34,18 @@ public sealed class TransferSearchProvider(SelloraDbContext db) : ISearchProvide
             var branches = await BranchLabels.LoadAsync(db, token);
             var locations = await StockLocationLabels.LoadAsync(db, token);
             string End(Guid? branchId, Guid locationId) => branches.Name(branchId) ?? locations.Name(locationId) ?? "?";
-            return rows.Select(r => new SearchItemDto(r.Id, r.TransferNo,
-                End(r.SourceBranchId, r.SourceLocationId) + " → " + End(r.DestinationBranchId, r.DestinationLocationId),
-                r.Status.ToString(), DateOnly.FromDateTime(r.CreatedAt.UtcDateTime), null)).ToList();
+            // #80: the row's date is the business date in the source branch's time zone (company zone when the source is not a branch).
+            var zones = new Dictionary<Guid, TimeZoneInfo>();
+            var items = new List<SearchItemDto>(rows.Count);
+            foreach (var r in rows)
+            {
+                var key = r.SourceBranchId ?? Guid.Empty;
+                if (!zones.TryGetValue(key, out var zone)) zones[key] = zone = await clock.GetTimeZoneAsync(r.SourceBranchId, token);
+                items.Add(new SearchItemDto(r.Id, r.TransferNo,
+                    End(r.SourceBranchId, r.SourceLocationId) + " → " + End(r.DestinationBranchId, r.DestinationLocationId),
+                    r.Status.ToString(), BusinessTime.ToDate(r.CreatedAt, zone), null));
+            }
+            return items;
         }, ct);
     }
 }
