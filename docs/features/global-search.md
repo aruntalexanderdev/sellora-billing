@@ -1,6 +1,6 @@
 # Global search
 
-status: draft (owner clarifications 2026-12-07 applied)
+status: requirements-approved
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -119,6 +119,7 @@ Permissions: no new permission codes; reuses existing `*.View` codes (BR2, BR14)
 Reports: none. Audit: see OQ8. Existing ~47 `ToLower().Contains()` filters stay unchanged in this feature (separate clean-up).
 
 ## Open questions
+_Owner approved requirements 2026-12-07: every open question not marked resolved below is accepted with its **Recommended** option (GS-D13)._
 - OQ1: Which document types in the first release? Options: (a) all eight listed; (b) invoices, purchases, customers, suppliers, products first, others later. Recommended: (a) since each provider is small and reuses its list's rules.
 - OQ2: Minimum query length. Options: 1, 2, 3 characters. Recommended: 2 (3 for trigram-matched text, 1 allowed for exact document-number or barcode lookup).
 - OQ3: Branch scope for branch-scoped documents. **Governed by FI-D11 (owner decision, not open):** reads use the *active* branch only (header → primary → company default). Remaining question: should search also offer a company-wide mode via `?scope=company`, honoured only when the type's view permission is held company-level (else that type is omitted)? Options: (a) active branch only in phase 1; (b) add the "Company view" toggle behaviour from FI-D11. Recommended: (b), reusing the existing `[CompanyScopeRead]` mechanism, so search follows the header's Company view toggle.
@@ -134,29 +135,83 @@ Reports: none. Audit: see OQ8. Existing ~47 `ToLower().Contains()` filters stay 
 - OQ14: **Resolved by owner 2026-12-07 → (a)** (GS-D11): customer names are searchable only by users with Customers.View; name and code shown, never contact fields.
 - OQ15: **Resolved by owner 2026-12-07 → (a)** (GS-D12): generic `CompanyFeatures` table (CompanyId, FeatureCode, IsEnabled, audit columns), reusable for future optional modules.
 - OQ13: Where do result clicks land? Options: (a) detail screen when one exists, otherwise the list with the term; (b) always the list. Recommended: (a).
+- OQ16 (design): `Customer` and `Supplier` have no Code column (`Domain/Entities/Customer.cs`, `Supplier.cs`) but BR14 shows/matches "code". Options: (a) drop code from search in phase 1; (b) add Code columns (schema + UX change outside search). Recommended: (a).
+- OQ17 (design): In Company view search returns other-branch documents, but invoice, purchase, return and expense list/detail GETs lack `[CompanyScopeRead]` (only shipments, consignments, transit have it) → clicking would 404 and "See all" shows only the active branch. Options: (a) add `[CompanyScopeRead]` to those list/detail GETs and pass `scope=company` from the palette; (b) in Company view show other-branch rows without links. Recommended: (a).
+- OQ18 (design): AC22 expects 403 with no company context; existing middleware answers 401 `company_context_invalid` or 403 `branch_required`. Recommended: align AC22 with the existing codes.
+- Note: "See all" to the customers list reuses that list's term filter, which also matches phone (`CustomersController.cs:27`) — existing list behaviour for Customers.View holders; search results themselves never match phone.
 
 ## Database design
-_To be filled in the design phase._
+**Migration 1 `AddCompanyFeatures`** (transactional, additive)
+- Entity `Sellora.Domain/Entities/CompanyFeature.cs : ICompanyOwned` (company FK Restrict + company filter automatic, `SelloraDbContext.cs:161-198`). Columns: `Id uuid` PK (app-generated); `CompanyId uuid NOT NULL`; `FeatureCode varchar(64) NOT NULL`; `IsEnabled bool NOT NULL DEFAULT false`; `CreatedAt`/`UpdatedAt timestamptz`; `UpdatedByUserId uuid NULL` (no FK, like `PlatformAuditEvent.ActorUserId`).
+- Config `Data/Configurations/CompanyFeatureConfiguration.cs`: unique `IX_CompanyFeatures_CompanyId_FeatureCode`; `CK_CompanyFeatures_FeatureCode_NotEmpty`. DbSet `CompanyFeatures`.
+- Catalogue `Sellora.Domain/Features/CompanyFeatureCatalog.cs`: `GlobalSearch = "GlobalSearch"` + (Code, Label, Description) list. No row = disabled (BR15), so no backfill. Validation: `SELECT "FeatureCode" FROM "CompanyFeatures" WHERE "FeatureCode" NOT IN ('GlobalSearch');` → 0 rows.
+- Audit: `PlatformAuditActions.CompanyFeatureChanged = "platform.company_feature_changed"`, target Company, Before/After `{FeatureCode, IsEnabled}`, via `PlatformAuditLog.Append` in the same transaction; pattern `PlatformService.SetCompanyStatusAsync` (`PlatformService.cs:97-122`: Companies row FOR UPDATE, `IgnoreQueryFilters(CompanyFilter)` + explicit CompanyId).
+- Down: remove the table.
+
+**Migration 2 `AddSearchTrigramIndexes`** (non-transactional)
+- `modelBuilder.HasPostgresExtension("pg_trgm")` → `CREATE EXTENSION IF NOT EXISTS pg_trgm`; no-op where ops pre-installed it (OQ10 b; Azure needs `PG_TRGM` in `azure.extensions`); installs in dev/Testcontainers (`postgres:17-alpine` has contrib). Startup check reads `pg_extension` and logs an error if missing (independent of `ApplyMigrationsOnStartup`).
+- 13 GIN indexes on **plain columns**, `.HasMethod("gin").HasOperators("gin_trgm_ops").IsCreatedConcurrently()`, named `IX_<Table>_<Col>_Trgm`: Customers.Name; Suppliers.Name; Products.Name; Products.Sku; SalesInvoices.InvoiceNo; SalesReturns.ReturnNo; PurchaseOrders.PurchaseNo; PurchaseOrders.SupplierInvoiceNumber; PurchaseReturns.ReturnNo; StockTransfers.TransferNo; Shipments.ShipmentNo; Consignments.ConsignmentNo; Expenses.ExpenseNo.
+- Not added (already exist): unique `(CompanyId, No)` B-trees for every document type (e.g. `SalesConfigurations.cs:57,142`, `PurchaseConfigurations.cs:96,166`, `StockTransferConfigurations.cs:29`, `ShipmentConfigurations.cs:26,107`, `ExpenseConfigurations.cs:35`); `IX_ProductUnits_CompanyId_Barcode` (unique, active units, `ProductConfiguration.cs:81-82`) serves exact barcode lookup; `IX_Customers_Name`/`IX_Suppliers_Name` B-trees stay.
+- Matching: `EF.Functions.ILike(col, pattern, "\\")` on the plain column — pg_trgm folds case itself, so no `lower()` expression index and no C#/PG case-mapping mismatch. Existing `ToLower().Contains()` filters (e.g. `CustomersController.cs:27`) don't use these indexes and stay unchanged.
+- No `(CompanyId)` in the GIN index (would need `btree_gin`); company/branch predicates apply on the bitmap heap scan. Revisit only if EXPLAIN shows a problem.
+- Validation `backend/db/validation/V__search-trigram-indexes.sql`: pg_trgm present; `SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE c.relname LIKE 'IX\_%\_Trgm' AND NOT i.indisvalid;` → 0 rows; 13 `_Trgm` indexes.
+- Down: remove each index concurrently (if exists); extension kept (ops-owned).
+
+### Risks & spikes
+- S1 (before backend-done): confirm the EF bundle run by `backend/tools/Sellora.DbMigrator/MigrationRunner.cs` honours transaction-suppressed `CONCURRENTLY`. Fallback: one `backend/db/scripts/yyyy.MM.dd.nnn__search-trgm-<table>.sql` per index with `-- sellora:transaction none` (`docs/features/db-release-automation.md:54-55`); the indexes are then not declared in the model.
+- R1: a failed concurrent build leaves an INVALID index → caught by validation; remove and re-run.
+- R2: per-instance flag cache (≤30 s lag) and per-instance rate-limit counters. Accepted.
+- S2 (OQ4, Malayalam/Arabic): DB created with the **production** locale (precedent `Sellora.IntegrationTests/Migrations/AddCountryStateMastersMigrationTests.cs:560`), ~200 real Malayalam and Arabic names. Measure (a) `show_trgm()` yields trigrams for Malayalam words; recall for (b) full name, (c) first-word prefix, (d) 3+-char substring; (e) EXPLAIN uses `_Trgm`; variants (f) NFC vs NFD, (g) atomic chillu U+0D7A–0D7F vs NA+VIRAMA+ZWJ (not unified by NFC), (h) Arabic alef/hamza forms, ta marbuta, alef maksura, tashkeel, tatweel. Pass: (b),(c) 100%, (d) ≥95%, (e) yes. If (g)/(h) fail → follow-up additive migration with immutable `sellora_fold(text)` + expression indexes and the same folding in C# (owner approval). Phase 1 normalises only the query (NFC).
+- Performance (AC21): `backend/tests/Sellora.IntegrationTests/Search/SearchPerformanceTests.cs`, trait `Category=Performance` (not in `verify.sh unit`). Seed via `generate_series` at OQ9 volumes + a noise company, ANALYZE; per provider `EXPLAIN (ANALYZE, FORMAT JSON)` on `ToQueryString()` for a rare term, a common term ("INV") and a 2-char prefix — assert no Seq Scan on searched tables (backward scan of `(CompanyId, BranchId, Date)` acceptable for common terms); 200 calls at concurrency 10, p95 < 300 ms server-side.
 
 ## API contract
-_To be filled in the design phase._
+Search lives in `Sellora.Api/Search/`: `ISearchProvider` (Type, RequiredPermission, `Task<SearchGroup> SearchAsync(SearchQuery q, SearchScope s, CancellationToken ct)`), one provider per type, `SearchQuery` (normalisation), `SearchController`; providers registered `AddScoped<ISearchProvider, …>` in `Program.cs`.
 
 | Method | Route | Permission | Request | Response | Errors |
 |---|---|---|---|---|---|
+| GET | `/api/v1/search` | `[Authorize]` + feature filter; per-type `*.View` (BR2) | `q` (1–100 chars after trim/NFC), `types` (comma list: `invoices,sales-returns,purchases,purchase-returns,transfers,shipments,consignments,expenses,customers,suppliers,products`; empty = all permitted), `scope` (omit or `company`) | `SearchResponse(SearchGroupDto[] Groups, bool Partial, Guid? BarcodeProductId)`; `SearchGroupDto(string Type, SearchItemDto[] Items, bool HasMore, bool Failed)`; `SearchItemDto(Guid Id, string Title, string? Subtitle, string? Badge, DateOnly? Date, decimal? Amount)` | 400 q empty/>100, unknown type, `scope_invalid`; 401/403 existing middleware (`company_context_invalid`, `branch_required`); 403 `feature_disabled`; 403 `company_scope_denied` (scope=company, no requested type held company-level); 403 `search_types_denied` (explicit types, none permitted — OQ7); 429 `rate_limited` + Retry-After |
+| GET | `/api/v1/platform/companies/{id}/features` | `Platform.Admin` | — | `CompanyFeatureDto[]` (Code, Label, Description, IsEnabled, UpdatedAt, UpdatedByUserId) over the whole catalogue | 404 |
+| PUT | `/api/v1/platform/companies/{id}/features/{code}` | `Platform.Admin` | `SetCompanyFeatureRequest(bool IsEnabled, [Required, MaxLength(500)] string Reason)` | 204 (unchanged value → 204, no audit row) | 400 unknown code / missing reason, 404 |
+| GET | `/api/v1/auth/me` (changed) | unchanged | — | `MeResponse` gains `string[]? EnabledFeatures = null` (`AuthContracts.cs:46-66`) | — |
+| GET | `/api/v1/stock-transfers` (changed) | unchanged | adds `search` (TransferNo, ILIKE) | unchanged | — |
+
+Rules:
+- **Feature gate:** `Sellora.Api/Authorization/RequireCompanyFeatureAttribute.cs` (`IAsyncActionFilter`, like `CompanyScopeReadAttribute`) → ProblemDetails `code = feature_disabled`. `ICompanyFeatureService` (Domain/Abstractions) + `CompanyFeatureService` (Infrastructure/Services) cache the enabled set per company in the existing `IMemoryCache` (`DependencyInjection.cs:26`, Size=1, TTL 30 s, `Remove` on toggle).
+- **Permissions:** no policy on the search action (a policy would `Narrow` the branch scope to one code, `PermissionAuthorizationHandler.cs:42`). The controller loads `EffectivePermissionSet` once. Branch view: branch-scoped types run only if `HasAtBranch(code, ActiveBranchId)`; company-wide types if the code is held anywhere. `scope=company`: types with `HasCompanyLevel(code)`; if any, `BranchContext.WidenToCompanyScope()` reusing the `CompanyScopeReadAttribute` constants; others omitted. Providers are never invoked for disallowed types (AC5/AC29, tested with a provider double).
+- **Visibility reuse:** documents rely on the automatic branch filter (`SelloraDbContext.cs:141-153`); shipments `StockVisibility.LoadAsync(…,"Shipments.View")` as `ShipmentsController.cs:35-39`; consignments `LoadAnyAsync` as `ConsignmentsController.cs:46`; transfers follow `StockTransfersController.cs:47`. Customer name on invoice rows only with Customers.View (snapshot `SalesInvoice.CustomerName`).
+- **Matching tiers:** (1) exact `ILIKE q`, (2) prefix `q%`, (3) contains `%q%` only when q ≥ 3 chars; 1-char q → exact tier only on document numbers, SKU, barcode. Separate queries per tier, each `LIMIT 6`, stop once 6 collected; show 5, `HasMore` = 6th exists. Order within tier: documents date desc, Id; names Name, Id. Escape `\`→`\\`, `%`→`\%`, `_`→`\_`. Barcode: exact on active units; exactly one product → `BarcodeProductId`. Customers/suppliers match Name only (BR16); product rows carry no price (AC30).
+- **Normalisation** (`SearchQuery`): trim, NFC, collapse whitespace, cap 100. Arabic folding after S2.
+- **Execution:** providers run one after another on the request's DbContext (no `IDbContextFactory`; filters read request-scoped `CompanyContext`/`BranchContext`, `SelloraDbContext.cs:9-26`; parallel would multiply pool use). Each provider: linked CTS 300 ms, overall budget 1.5 s; timeout/exception → group `Failed=true`, response `Partial=true`. Bounded parallelism only if measured.
+- **Rate limit:** `AddRateLimiter` (none today), fixed window 30/min partitioned by membership id; `[EnableRateLimiting("search")]`; `app.UseRateLimiter()` after `UseAuthorization` (`Program.cs:267`).
+- **Logging** (OQ8 a): q length, types, per-group counts, latency; never the term.
+- **Frontend:** maps Type + Id to routes (`search-routes.ts`); `auth.models.ts` gets `enabledFeatures`; platform console adds a features panel to `features/platform/platform-companies.ts`.
 
 ## Decisions
-GS-D1 (draft — owner discussion, pending requirements approval): The global search bar is separate from the sidebar menu search, placed in the header after the menu button and before the spacer and selects; the sidebar search stays as it is.
-GS-D2 (draft — owner discussion, pending requirements approval): Opens by click or Ctrl/Cmd+K as a command palette; on mobile a search icon opens a full-screen overlay; keyboard Up/Down/Enter/Esc; recent searches kept per user + company in browser storage.
-GS-D3 (draft — owner discussion, pending requirements approval): Results grouped by type, top 5 per group, "See all" opens the module list filtered by the term; optional "Go to screen" group reuses `NAV_DEF` with the sidebar's permission filtering.
-GS-D4 (draft — owner discussion, pending requirements approval): An exact barcode typed or scanned into the bar jumps straight to the product.
-GS-D5 (draft — owner discussion, pending requirements approval): Security is a hard requirement: company scope, branch authorization and per-type view permission are enforced in the query (a type the user cannot view is never queried); tests must prove no cross-company/branch leaks by extending `IsolationCases.cs`, `CompanyIsolationApiTests.cs` and `EndpointAuthorizationTests.cs`.
-GS-D6 (draft — owner discussion, pending requirements approval): Backend is `GET /api/v1/search?q=&types=` fanning out to per-module `ISearchProvider` implementations on `pg_trgm` GIN indexes (additive migration); a dedicated index table, Meilisearch or Typesense only if later measured too slow. To be confirmed in the design phase.
+GS-D1 (owner-approved 2026-12-07): The global search bar is separate from the sidebar menu search, placed in the header after the menu button and before the spacer and selects; the sidebar search stays as it is.
+GS-D2 (owner-approved 2026-12-07): Opens by click or Ctrl/Cmd+K as a command palette; on mobile a search icon opens a full-screen overlay; keyboard Up/Down/Enter/Esc; recent searches kept per user + company in browser storage.
+GS-D3 (owner-approved 2026-12-07): Results grouped by type, top 5 per group, "See all" opens the module list filtered by the term; optional "Go to screen" group reuses `NAV_DEF` with the sidebar's permission filtering.
+GS-D4 (owner-approved 2026-12-07): An exact barcode typed or scanned into the bar jumps straight to the product.
+GS-D5 (owner-approved 2026-12-07): Security is a hard requirement: company scope, branch authorization and per-type view permission are enforced in the query (a type the user cannot view is never queried); tests must prove no cross-company/branch leaks by extending `IsolationCases.cs`, `CompanyIsolationApiTests.cs` and `EndpointAuthorizationTests.cs`.
+GS-D6 (owner-approved 2026-12-07): Backend is `GET /api/v1/search?q=&types=` fanning out to per-module `ISearchProvider` implementations on `pg_trgm` GIN indexes (additive migration); a dedicated index table, Meilisearch or Typesense only if later measured too slow. To be confirmed in the design phase.
 GS-D8 (owner, 2026-12-07): Global search is an optional per-company feature, enabled/disabled by a platform administrator in the platform console; enforced server-side.
 GS-D9 (owner, 2026-12-07): Module permission is a hard wall — users see only types of modules they hold view permission for (no purchase/supplier results for sales staff). Phone numbers (and other contact data) are never searchable or shown; purchase users search suppliers by name only.
 GS-D10 (owner, 2026-12-07): UI localization with company- and branch-level default + secondary languages (e.g. India: English; Dubai: Arabic + English; Kerala: English + Malayalam) is a separate feature, not part of global search.
 GS-D11 (owner, 2026-12-07): Customer names are searchable only by users holding Customers.View; results show name and code only, never phone, email or address.
 GS-D12 (owner, 2026-12-07): The per-company feature switch is stored in a generic `CompanyFeatures` table (CompanyId, FeatureCode, IsEnabled, audit columns), reusable for future optional modules (e.g. AI search, localization).
-GS-D7 (draft — owner discussion, pending requirements approval): Phase 1 has no AI. A possible phase 2 (semantic search, pgvector, local self-hosted embedding model) needs its own approval; AI is always self-hosted, never cloud.
+GS-D13 (owner, 2026-12-07): Requirements approved; OQ1–4, OQ6–10, OQ12, OQ13 accepted with their recommended options (OQ3 → b, Company view via `?scope=company`; OQ4 → trigram + spike on real Malayalam data in the design phase).
+GS-D7 (owner-approved 2026-12-07): Phase 1 has no AI. A possible phase 2 (semantic search, pgvector, local self-hosted embedding model) needs its own approval; AI is always self-hosted, never cloud.
+GS-D14 (design — pending owner approval): `CompanyFeatures` (Id, CompanyId, FeatureCode varchar(64), IsEnabled, CreatedAt, UpdatedAt, UpdatedByUserId), unique (CompanyId, FeatureCode); no row = disabled; codes from `CompanyFeatureCatalog`; toggles audited in `PlatformAuditEvents` (`platform.company_feature_changed`) and require a reason.
+GS-D15 (design — pending owner approval): Server-side gate `[RequireCompanyFeature("GlobalSearch")]` → 403 `feature_disabled`; flag cached 30 s per company, invalidated on toggle; exposed as `EnabledFeatures` in auth/me.
+GS-D16 (design — pending owner approval): pg_trgm declared in the EF model (`CREATE EXTENSION IF NOT EXISTS`, no-op where ops pre-installed) plus a startup presence check.
+GS-D17 (design — pending owner approval): 13 GIN `gin_trgm_ops` indexes on plain columns, matched with `ILIKE … ESCAPE '\'`; no `lower()` expression indexes; no new B-trees.
+GS-D18 (design — pending owner approval): Indexes built `CONCURRENTLY` in a separate non-transactional migration; fallback one DbMigrator `transaction: none` script per index; validation checks `indisvalid`.
+GS-D19 (design — pending owner approval): `ISearchProvider` lives in `Sellora.Api/Search`, not Domain, because read queries and `StockVisibility` live in Api (overrides the Impact wording).
+GS-D20 (design — pending owner approval): Search endpoint has no permission policy; per-type permission from `EffectivePermissionSet`; company view handled in the controller with FI-D11 codes (`[CompanyScopeRead]` cannot serve a policy-less endpoint).
+GS-D21 (design — pending owner approval): Providers run sequentially on the request's DbContext, 300 ms each within a 1.5 s budget, reporting `Failed`/`Partial`.
+GS-D22 (design — pending owner approval): Tiered matching (exact → prefix → contains at ≥3 chars), separate `LIMIT 6` queries, 5 shown, `HasMore`.
+GS-D23 (design — pending owner approval): API returns Type + Id; SPA maps routes; `BarcodeProductId` drives the barcode jump.
+GS-D24 (design — pending owner approval): ASP.NET Core rate limiter, 30/min per membership; 429 `rate_limited`.
+GS-D25 (design — pending owner approval): Only the query is NFC-normalised; Malayalam chillu and Arabic folding decided after spike S2.
 
 ## Deployment notes
 - Migration adds an extension and indexes; follow D10 (no startup auto-migrate in production), additive first, with a validation query and a drop-index rollback.
