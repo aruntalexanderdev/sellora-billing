@@ -1,0 +1,34 @@
+<div class="page-head">
+  <div>
+    <h1>Manuals</h1>
+    <p>Short guides for setting up and using Sellora. Look for “How to set up” links on screens that have a guide.</p>
+  </div>
+</div>
+
+<div class="ml-search">
+  <input
+    type="search"
+    class="field-input"
+    placeholder="Filter manuals, e.g. thermal, reprint, branch"
+    aria-label="Filter manuals"
+    data-testid="ml-filter"
+    [value]="query()"
+    (input)="query.set($any($event.target).value)"
+  />
+</div>
+
+@if (manuals().length > 0) {
+  <ul class="ml-grid" data-testid="ml-list">
+    @for (m of manuals(); track m.slug) {
+      <li>
+        <a class="ml-card" [routerLink]="['/manuals', m.slug]" [attr.data-testid]="'ml-' + m.slug">
+          <span class="ml-title">{{ m.title }}</span>
+          <span class="ml-desc">{{ m.description }}</span>
+          <ui-badge [text]="m.audience" [tone]="m.audience === 'Everyone' ? 'info' : 'mute'" />
+        </a>
+      </li>
+    }
+  </ul>
+} @else {
+  <p class="ml-empty" data-testid="ml-empty">No manual matches “{{ query() }}”.</p>
+}

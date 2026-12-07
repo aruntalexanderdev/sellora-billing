@@ -1,0 +1,30 @@
+@use '../../../shared/styles/page-head';
+@use '../../../shared/styles/form-fields';
+
+.ml-search { max-width: 420px; margin-bottom: 18px; }
+.ml-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+}
+.ml-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  height: 100%;
+  padding: 16px 18px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color .12s;
+}
+.ml-card:hover, .ml-card:focus-visible { border-color: var(--color-accent-border); }
+.ml-title { font-size: 15px; font-weight: 650; }
+.ml-desc { font-size: 13px; color: var(--color-text-muted); line-height: 1.45; flex: 1; }
+.ml-empty { color: var(--color-text-muted); font-size: 13.5px; }

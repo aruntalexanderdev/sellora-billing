@@ -1,9 +1,11 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { UiButton } from '../../shared/ui/button/button';
+import { HelpLink } from '../../shared/ui/help-link/help-link';
 import { UiModal } from '../../shared/ui/modal/modal';
 import { problemText } from '../../shared/scope/problem-text';
 import { PrintLauncher } from './print-launcher';
+import { HELP_TARGETS } from '../manuals/manuals.catalog';
 import type { PrintDocType, PrintFormat, PrintOptions } from './print.models';
 import { PrintService, pdfErrorText, saveBlob } from './print.service';
 
@@ -17,7 +19,7 @@ const FORMAT_LABELS: Record<string, string> = { T80: 'Thermal 80 mm', T112: 'The
 @Component({
   selector: 'app-print-dialog',
   standalone: true,
-  imports: [FormsModule, UiButton, UiModal],
+  imports: [FormsModule, UiButton, UiModal, HelpLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ui-modal title="Print" (closed)="closed.emit()">
@@ -34,6 +36,7 @@ const FORMAT_LABELS: Record<string, string> = { T80: 'Thermal 80 mm', T112: 'The
           </label>
         </div>
         @if (o.nextCopyNo > 1) { <p class="muted" data-testid="reprint-hint">Already printed {{ o.nextCopyNo - 1 }} time(s); this will be marked DUPLICATE / REPRINT.</p> }
+        <p class="print-help"><app-help-link [target]="help" label="Printer and browser settings" /></p>
       } @else if (!error()) {
         <p class="muted">Loading...</p>
       }
@@ -49,6 +52,7 @@ const FORMAT_LABELS: Record<string, string> = { T80: 'Thermal 80 mm', T112: 'The
     .print-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
     .server-error { color: #b91c1c; margin-bottom: 8px; }
     .muted { color: var(--color-text-faint, #6b7280); font-size: 12.5px; }
+    .print-help { margin: 12px 0 0; }
   `],
 })
 export class PrintDialog implements OnInit {
@@ -58,6 +62,7 @@ export class PrintDialog implements OnInit {
   readonly docType = input.required<PrintDocType>();
   readonly documentId = input.required<string>();
   readonly closed = output<void>();
+  protected readonly help = HELP_TARGETS.printDialog;
 
   readonly options = signal<PrintOptions | null>(null);
   readonly format = signal<PrintFormat>('A4');

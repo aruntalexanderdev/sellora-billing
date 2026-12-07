@@ -1,0 +1,40 @@
+<a class="mv-back" routerLink="/manuals" data-testid="mv-back">← All manuals</a>
+
+@switch (state().kind) {
+  @case ('not-found') {
+    <div class="mv-message" data-testid="mv-not-found">
+      <h1>Manual not found</h1>
+      <p>This manual does not exist or is not available for your role.</p>
+    </div>
+  }
+  @default {
+    @let s = state();
+    @if (s.kind !== 'not-found') {
+      <div class="page-head">
+        <div>
+          <h1 data-testid="mv-title">{{ s.manual.title }}</h1>
+          <p>{{ s.manual.description }}</p>
+        </div>
+      </div>
+      @if (s.kind === 'loading') { <p class="mv-message">Loading…</p> }
+      @if (s.kind === 'error') {
+        <div class="mv-message mv-error" role="alert" data-testid="mv-error">This manual could not be loaded. Refresh the page; if it keeps failing, tell your administrator.</div>
+      }
+      @if (s.kind === 'ready') {
+        <div class="mv-layout">
+          @if (s.doc.headings.length > 1) {
+            <nav class="mv-toc" aria-label="Contents" data-testid="mv-toc">
+              <div class="mv-toc-title">Contents</div>
+              @for (h of s.doc.headings; track h.id) {
+                @if (h.level === 2) {
+                  <a [href]="sectionHref(s.manual.slug, h.id)" [class.on]="fragment() === h.id" (click)="$event.preventDefault(); goTo(h.id)">{{ h.text }}</a>
+                }
+              }
+            </nav>
+          }
+          <article #content class="md" data-testid="mv-content" [innerHTML]="s.doc.html" (click)="onContentClick($event)"></article>
+        </div>
+      }
+    }
+  }
+}
