@@ -24,7 +24,7 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 
 | Ref | Date (IST) | Branch / phase | What needs the owner | Work paused |
 |---|---|---|---|---|
-| _none_ | | | | |
+| PR #97 → claude_dev | 2026-12-07 | fix/consignment-sendback-shortage-close | Hard limit: PR `analyse_copy` → `claude_dev` (deploys) after #97 merges; then run the one-off SQL closing stuck `shortage.resolve` notifications (SQL in PR #97 session notes) | Deploy only |
 
 ## Entries
 
