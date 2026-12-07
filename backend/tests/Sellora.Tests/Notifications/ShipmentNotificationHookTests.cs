@@ -103,6 +103,44 @@ public class ShipmentNotificationHookTests
     }
 
     [Fact]
+    public async Task SendBack_CountedAtTheWarehouse_ClosesTheConsignmentShortageAction()
+    {
+        var o = await NewAsync();
+        var w = o.W;
+        var d = await DeliveredAsync(w);
+
+        // The shortage action as posting a short receipt raises it (audience: both ends of the consignment).
+        await using (var db = w.T.Db(w.Main))
+        {
+            var consignment = await db.Consignments.AsNoTracking().SingleAsync(c => c.Id == d.ConsignmentId);
+            var shipment = await db.Shipments.AsNoTracking().SingleAsync(s => s.Id == consignment.ShipmentId);
+            await o.PublisherOf(db, w.Main).PublishEventAsync(NotificationHooks.Action(NotificationTypes.TransferShortage, NotificationCategories.Stock,
+                NotificationActionTypes.ShortageResolve, ["StockTransfers.View"], [shipment.BranchId, consignment.DestinationBranchId], consignment.DestinationBranchId,
+                NotificationHooks.ConsignmentDoc(consignment), NotificationDocumentTypes.Consignment, consignment.Id, NotificationHooks.ConsignmentPayload(shipment, consignment), warning: true), CancellationToken.None);
+            await db.SaveChangesAsync();
+        }
+        Assert.Contains(NotificationActionTypes.ShortageResolve, (await o.PendingAsync(o.Source)).Keys);
+
+        ConsignmentSendBack created;
+        await using (var db = w.T.Db(w.Blr))
+        {
+            created = (await new ConsignmentReceivingService(db, ShipmentWorld.Everything(), o.PublisherOf(db, w.Blr))
+                .CreateSendBackAsync(d.ConsignmentId, new CreateSendBackInput([new SendBackLineInput(d.LineId, DispositionBucket.Rejected, 1m)], "wrong flavour", null), w.UserId))!;
+        }
+        Assert.Contains(NotificationActionTypes.ShortageResolve, (await o.PendingAsync(o.Source)).Keys); // only earmarked, nothing resolved yet
+
+        await using (var db = w.T.Db(w.Blr)) await new ShipmentService(db, ShipmentWorld.Everything()).DispatchAsync(created.ReturnShipmentId, new DispatchShipmentInput(null), w.UserId);
+        await using (var db = w.T.Db(w.Main))
+        {
+            await new ConsignmentReceivingService(db, ShipmentWorld.Everything(), o.PublisherOf(db, w.Main))
+                .ReceiveSendBackAsync(created.Id, new ReceiveSendBackInput(created.Lines.Select(l => new ReceiveSendBackLineInput(l.Id, 1m)).ToList()), w.UserId);
+        }
+
+        Assert.Empty(await o.PendingAsync(o.Source)); // the counted send-back is a Return-to-source disposition: the shortage is resolved
+        Assert.Empty(await o.PendingAsync(o.Destination));
+    }
+
+    [Fact]
     public async Task SendBack_Cancel_ClosesTheReceiveAction_AndRaisesCancelledFyi()
     {
         var o = await NewAsync();

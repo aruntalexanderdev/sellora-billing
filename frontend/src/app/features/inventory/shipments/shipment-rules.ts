@@ -365,9 +365,11 @@ export function remainingToAccountBase(l: Pick<ConsignmentDetailLine, 'dispatche
   return Math.max(0, round10(l.dispatchedBaseQty - l.acceptedBaseQty - l.damagedBaseQty - l.rejectedBaseQty - l.missingBaseQty));
 }
 
-/** Dispatched minus posted: still physically in Transit (includes damaged / rejected / missing awaiting Phase 06). */
-export const inTransitBase = (l: Pick<ConsignmentDetailLine, 'dispatchedBaseQty' | 'postedBaseQty'>): number =>
-  Math.max(0, round10(l.dispatchedBaseQty - l.postedBaseQty));
+/** Dispatched minus posted minus dispositioned: still physically in Transit (damaged / rejected / missing not yet resolved). Matches the API's InTransitBaseQty. */
+export const inTransitBase = (
+  l: Pick<ConsignmentDetailLine, 'dispatchedBaseQty' | 'postedBaseQty' | 'dispositionedDamagedBaseQty' | 'dispositionedRejectedBaseQty' | 'dispositionedMissingBaseQty'>,
+): number =>
+  Math.max(0, round10(l.dispatchedBaseQty - l.postedBaseQty - l.dispositionedDamagedBaseQty - l.dispositionedRejectedBaseQty - l.dispositionedMissingBaseQty));
 
 export type ReceiptField = 'accepted' | 'damaged' | 'rejected' | 'missing';
 export const RECEIPT_FIELDS: readonly ReceiptField[] = ['accepted', 'damaged', 'rejected', 'missing'];
