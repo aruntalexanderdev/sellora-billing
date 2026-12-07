@@ -18,6 +18,8 @@ export interface Branch {
   countryName: string | null;
   stateId: string | null;
   stateName: string | null;
+  /** #80: stored business time zone override (IANA id); null = automatic. */
+  timeZoneId?: string | null;
 }
 
 /** Mirrors UpdateBranchRequest (the code and default flag cannot be edited). */
@@ -31,6 +33,8 @@ export interface UpdateBranchRequest {
   invoicePrefix: string | null;
   countryId: string | null;
   stateId: string | null;
+  /** #80: '' = automatic (branch country when it differs from the company's, else the company zone), an IANA id = override. */
+  timeZoneId: string;
 }
 
 /** Mirrors CreateBranchRequest. */

@@ -1,3 +1,4 @@
+using Sellora.Infrastructure.Services;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -383,7 +384,7 @@ public class ReportPrintController(
             ? await db.PrintLogos.AsNoTracking().Where(l => l.Id == logoId).Select(l => l.Content).FirstOrDefaultAsync(ct)
             : null;
         var bytes = await PdfRenderGate.RunAsync(() => renderer.Render(report, logo), ct);
-        return File(bytes, "application/pdf", $"{key}-{PrintBuilderCommon.IstDate(report.GeneratedAt):yyyyMMdd}.pdf");
+        return File(bytes, "application/pdf", $"{key}-{Sellora.Domain.Time.BusinessTime.ToDate(report.GeneratedAt, await new BusinessClock(db).GetTimeZoneAsync(null, ct)):yyyyMMdd}.pdf");
     }
 
     private Guid CurrentUserId() => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub"), out var id) ? id : Guid.Empty;

@@ -21,7 +21,7 @@ public static class TaxSeeder
         if (country is null || !TaxSeedData.SeededCountryCodes.Contains(country.Code)) return TaxSeedResult.None;
 
         var cc = country.Code;
-        var today = TaxRules.Today(time ?? TimeProvider.System);
+        var today = TaxDates.Today(time, cc);
         var now = (time ?? TimeProvider.System).GetUtcNow().UtcDateTime;
 
         // Components: by code (or name) per company and country; an existing one is reused.
@@ -104,7 +104,7 @@ public static class TaxSeeder
         if (country is null || !TaxSeedData.SeededCountryCodes.Contains(country.Code)) return false;
         var clock = time ?? TimeProvider.System;
         var profiles = await db.TaxProfiles.Where(p => p.CountryId == countryId).ToListAsync(ct);
-        return await EnsureCompanyDefaultAsync(db, companyId, countryId, country.Code, profiles, TaxRules.Today(clock), clock.GetUtcNow().UtcDateTime, ct);
+        return await EnsureCompanyDefaultAsync(db, companyId, countryId, country.Code, profiles, TaxDates.Today(clock, country.Code), clock.GetUtcNow().UtcDateTime, ct);
     }
 
     private static async Task<bool> EnsureCompanyDefaultAsync(

@@ -1,3 +1,4 @@
+using Sellora.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -14,8 +15,10 @@ namespace Sellora.Api.Controllers;
 [ApiController]
 [Route("api/v1/dashboard")]
 [Authorize]
-public class DashboardController(SelloraDbContext db, IEffectivePermissionService effectivePermissions, BranchContext branchContext) : ControllerBase
+public class DashboardController(SelloraDbContext db, IEffectivePermissionService effectivePermissions, BranchContext branchContext, IBusinessClock? businessClock = null) : ControllerBase
 {
+    private readonly IBusinessClock clock = businessClock ?? new BusinessClock(db);
+
     [HttpGet]
     [CompanyScopeRead(Permission = "Reports.Sales")]
     public async Task<ActionResult<DashboardDto>> Get(CancellationToken ct)
@@ -32,7 +35,7 @@ public class DashboardController(SelloraDbContext db, IEffectivePermissionServic
         var purchaseBranches = set.PermittedBranches("Purchase.View")?.ToArray();
         var canViewInventory = Holds("Inventory.View");
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = await clock.TodayAsync(working, ct); // #80: the working branch's (else the company's) business date
 
         DashboardSalesSummaryDto? todaysSales = null;
         decimal? outstandingCustomerDue = null;

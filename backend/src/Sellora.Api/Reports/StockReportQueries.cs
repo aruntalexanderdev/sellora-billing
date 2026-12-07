@@ -1,3 +1,4 @@
+using Sellora.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Sellora.Api.Contracts;
 using Sellora.Api.Controllers;
@@ -112,10 +113,11 @@ internal sealed class StockReportQueries(SelloraDbContext db)
     }
 
     // ------------------------------------------------------------------ stock movement
-    // The date bounds are UTC day bounds, as before (issue #80: not fixed here).
+    // Issue #80: the date bounds are local business days of the working branch (else the company), converted to UTC instants.
 
-    private IQueryable<StockMovement> MovementQuery(StockVisibility visibility, StockMovementReportFilter f)
+    private async Task<IQueryable<StockMovement>> MovementQueryAsync(StockVisibility visibility, StockMovementReportFilter f, CancellationToken ct)
     {
+        var (from, to) = await new BusinessClock(db).DayRangeAsync(f.DateFrom, f.DateTo, db.BranchContext.IsCompanyScope ? null : db.BranchContext.ActiveBranchId, ct);
         var scope = visibility.Scope(f.StockLocationId);
         var query = db.StockMovements.Include(m => m.Product).ThenInclude(p => p.BaseUnit).Include(m => m.User)
             .Where(m => scope.Contains(m.StockLocationId));
@@ -126,24 +128,16 @@ internal sealed class StockReportQueries(SelloraDbContext db)
             query = query.Where(m => m.Product.Name.ToLower().Contains(s) || m.Product.Sku.ToLower().Contains(s) || m.ReferenceNo.ToLower().Contains(s));
         }
         if (f.Type is not null) query = query.Where(m => m.Type == f.Type);
-        if (f.DateFrom is not null)
-        {
-            var from = new DateTimeOffset(f.DateFrom.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-            query = query.Where(m => m.OccurredAt >= from);
-        }
-        if (f.DateTo is not null)
-        {
-            var to = new DateTimeOffset(f.DateTo.Value.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-            query = query.Where(m => m.OccurredAt < to);
-        }
+        if (from is { } start) query = query.Where(m => m.OccurredAt >= start);
+        if (to is { } end) query = query.Where(m => m.OccurredAt < end);
         return query;
     }
 
-    public Task<int> CountMovementsAsync(StockVisibility visibility, StockMovementReportFilter f, CancellationToken ct) => MovementQuery(visibility, f).CountAsync(ct);
+    public async Task<int> CountMovementsAsync(StockVisibility visibility, StockMovementReportFilter f, CancellationToken ct) => await (await MovementQueryAsync(visibility, f, ct)).CountAsync(ct);
 
     public async Task<PagedResult<StockMovementReportRowDto>> StockMovementAsync(StockVisibility visibility, StockMovementReportFilter f, ReportPaging paging, CancellationToken ct)
     {
-        var query = MovementQuery(visibility, f);
+        var query = await MovementQueryAsync(visibility, f, ct);
         var total = await query.CountAsync(ct);
         IQueryable<StockMovement> ordered = query.OrderByDescending(m => m.OccurredAt);
         if (!paging.All) ordered = ordered.Skip((paging.Page - 1) * paging.PageSize).Take(paging.PageSize);

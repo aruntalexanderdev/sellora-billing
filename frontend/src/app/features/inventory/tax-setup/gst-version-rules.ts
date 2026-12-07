@@ -1,4 +1,5 @@
 import type { TaxApplicability, TaxCalculationMethod, TaxComponentKind, TaxRegime, TaxTreatment } from './tax-setup.models';
+import { localDate } from '../../../shared/dates/local-date';
 
 /**
  * Client mirror of the backend version rules (BR3, TaxProfileService.ValidateSet / KindError) and T19.
@@ -94,9 +95,7 @@ export function validateVersionLines(regime: TaxRegime, treatment: TaxTreatment,
 
 /** Local calendar date as yyyy-MM-dd. */
 export function todayIso(now: Date = new Date()): string {
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${now.getFullYear()}-${m}-${d}`;
+  return localDate(now);
 }
 
 /** T19: a version may not start after today; append-only: not before the latest version's start. ISO dates compare as strings. */

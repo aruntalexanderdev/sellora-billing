@@ -32,4 +32,7 @@ public class Branch : ICompanyOwned
     /// <summary>Optional country (BR8). StateId, when set, must belong to it (composite FK).</summary>
     public Guid? CountryId { get; set; }
     public Guid? StateId { get; set; }
+
+    /// <summary>#80: optional override of the company's business time zone (IANA id). Null = the branch's country when it differs from the company's, else the company's zone.</summary>
+    public string? TimeZoneId { get; set; }
 }

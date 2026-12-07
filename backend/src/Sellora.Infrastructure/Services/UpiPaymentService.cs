@@ -10,8 +10,9 @@ namespace Sellora.Infrastructure.Services;
 /// UPI QR payment attempts (docs/features/upi-qr-payments.md). Lock order: invoice row, attempt row, UTR advisory lock. The payment itself
 /// is recorded through <see cref="SalesPaymentLedger"/>, the same path as every other sales payment.
 /// </summary>
-public class UpiPaymentService(SelloraDbContext db, TimeProvider? clock = null) : IUpiPaymentService
+public class UpiPaymentService(SelloraDbContext db, TimeProvider? clock = null, IBusinessClock? businessClock = null) : IUpiPaymentService
 {
+    private readonly IBusinessClock businessDates = businessClock ?? new BusinessClock(db, clock);
     /// <summary>UPI-D7: a shown QR is valid for a fixed 15 minutes.</summary>
     public static readonly TimeSpan Validity = TimeSpan.FromMinutes(15);
 
@@ -138,7 +139,7 @@ public class UpiPaymentService(SelloraDbContext db, TimeProvider? clock = null) 
 
         // record the payment (reference, provider, snapshot), claim the UTR (advisory lock inside), mark the attempt Confirmed
         var payment = await SalesPaymentLedger.RecordEntryAsync(db, invoice, PaymentEntryKind.Payment, attempt.Amount, PaymentMethod.Upi,
-            DateOnly.FromDateTime(Now.UtcDateTime), userId, attempt.AccountId, null, null, null,
+            await businessDates.TodayAsync(invoice.BranchId, ct), userId, attempt.AccountId, null, null, null,
             new PaymentExtras(utr, PaymentProvider.Manual, attempt.PayeeVpa, attempt.PayeeName), ct);
         await PaymentReferences.ClaimAsync(db, payment, PaymentMethod.Upi, utr, ct);
 

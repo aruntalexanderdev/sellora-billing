@@ -44,6 +44,12 @@ public class BusinessSettings : ICompanyOwned
     public Guid? CountryId { get; set; }
     public Guid? StateId { get; set; }
 
+    /// <summary>
+    /// #80: the company's business time zone (IANA id, e.g. "Asia/Kolkata"). Null = automatic from <see cref="CountryId"/>.
+    /// Business dates (today, document date defaults, day filters) are calendar dates in this zone; timestamps stay UTC.
+    /// </summary>
+    public string? TimeZoneId { get; set; }
+
     /// <summary>BR14/T18: whether stored selling prices already include tax. Existing companies keep false (their prices keep their meaning);
     /// new companies start with true. No database default: the column default is dropped after the migration.</summary>
     public bool SellingPricesIncludeTax { get; set; } = true;
