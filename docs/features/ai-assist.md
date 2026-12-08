@@ -1,6 +1,6 @@
 # AI assist: text improvement, translation and voice input
 
-status: draft
+status: draft (owner answers Q1–Q4 applied 2026-12-08; awaiting requirements approval)
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -31,12 +31,16 @@ hurts audits, approvals and handovers. Typing on the floor or at a counter is al
 
 ## Business rules
 - BR1: AI never changes saved data by itself; the user explicitly accepts every suggestion.
-- BR2: Only the final text is saved. An `AiAssisted` flag per field is an open question (Q3).
+- BR2: Only the final text is saved, plus a record that AI assisted it (which field, which mode, who,
+  when). The user's original wording is not stored (D7).
 - BR3: If AI is disabled or unavailable, the icons are hidden or disabled and the form works as before.
 - BR4: Prompts and outputs are not logged or stored by the API or the AI service (logs record only
   timing, mode, length and outcome).
-- BR5: Access needs the user's normal permission on the form plus `Ai.Assist` (open question Q4).
+- BR5: Access needs the user's normal permission on the form **plus** the new `Ai.Assist` permission,
+  **and** AI switched on for the company and the deployment (D9).
 - BR6: Input length is capped (e.g. 1,000 characters) and requests are rate-limited per user.
+- BR7: Release 1 languages: English and Malayalam, including Manglish (Malayalam typed in Latin
+  letters). Output is always English (D8).
 
 ## Edge cases
 - Mixed-language input (Manglish, Malayalam in Latin script).
@@ -59,27 +63,53 @@ hurts audits, approvals and handovers. Typing on the floor or at a counter is al
   inserted and can be translated with ✨.
 
 ## Impact
-DB: company AI setting (+ optional `AiAssisted` flags, Q3) · API: `/api/v1/ai/*` ·
-UI: shared `<sl-ai-assist>` component on opted-in textareas · Permissions: `Ai.Assist` (Q4) ·
+DB: company AI setting + AI-assisted audit record (D7) · API: `/api/v1/ai/*` ·
+UI: shared `<sl-ai-assist>` component on opted-in textareas · Permissions: `Ai.Assist` (D9) ·
 Reports: none
 
 ## Open questions
-- Q1: First languages: Malayalam only, or also Hindi / Tamil / Arabic?
-- Q2: Which fields first? Candidates: stock adjustment reason, sales/purchase return reason,
-  expense notes, transfer/shipment/consignment remarks, send-back reason.
-- Q3: Store an `AiAssisted` flag for audit, or nothing?
-- Q4: New permission `Ai.Assist`, or available to anyone who can edit the form?
 - Q5: Model choice after a benchmark on real sample notes (candidates in Deployment notes).
+- Q6: Do the AI-assisted records need a filter/column in an existing audit screen in release 1, or is
+  storing them enough for now?
+
+## Fields in release 1 (D10)
+Reasons and notes (one shared `<sl-ai-assist>` component, switched on per field):
+
+| Entity | Field | Screen |
+|---|---|---|
+| StockAdjustment | Reason | Stock adjustment |
+| SalesReturn | Reason | Sales return |
+| PurchaseReturn | Reason | Purchase return |
+| SalesPayment | Reason | Sales payment reversal/void |
+| PurchasePayment | Reason | Purchase payment reversal/void |
+| FinancialTransaction | Reason, Notes | Accounts transaction |
+| PurchaseOrder | Notes | Purchase |
+| Expense | Notes | Expense |
+| StockTransfer | Notes | Stock transfer |
+| StockTransferReceipt | Notes | Transfer receiving |
+| Shipment | Notes | Shipment |
+| ConsignmentReceipt | Notes | Consignment receiving |
+| ConsignmentSendBack | Notes | Consignment send-back |
+
+Not included: platform/admin and audit reasons (AuditEvent, PlatformAuditEvent, PlatformAdministrator),
+Role description, and StockMovement notes (system-written).
 
 ## Database design
-_To be designed (company-level AI setting; optional flags per Q3)._
+_To be designed by database-engineer. Proposal to evaluate:_
+- Company AI switch: a column on the company/business settings (default **off**).
+- AI-assisted record (D7): **reuse the append-only `AuditEvent`** instead of adding a flag column to 13
+  tables. The save DTO carries `aiAssistedFields: [{ field, mode }]`; the service writes one
+  `AuditEvent` (Action `ai.assist_accepted`, TargetType/TargetId = the document, After =
+  `{ field, mode, language }`, no text) in the same transaction as the save. Only fields that are
+  enabled for AI and actually saved are accepted; the API ignores anything else.
+- No migration for AI text itself (nothing else is stored).
 
 ## API contract
 | Method | Route | Permission | Request | Response | Errors |
 |---|---|---|---|---|---|
 | GET | /api/v1/ai/capabilities | authenticated | – | `{ textAssist, voice, languages[] }` | – |
-| POST | /api/v1/ai/text/improve | Ai.Assist (Q4) | `{ text, mode, sourceLanguage? }` | `{ suggestion, changed, warnings[] }` | 400 too long · 429 rate limit · 503 AI unavailable |
-| POST | /api/v1/ai/speech/transcribe (phase 2) | Ai.Assist (Q4) | audio (multipart, ≤ 60 s) | `{ text, language }` | 400 · 413 · 503 |
+| POST | /api/v1/ai/text/improve | Ai.Assist | `{ text, mode, sourceLanguage? }` | `{ suggestion, changed, warnings[] }` | 400 too long · 429 rate limit · 503 AI unavailable |
+| POST | /api/v1/ai/speech/transcribe (phase 2) | Ai.Assist | audio (multipart, ≤ 60 s) | `{ text, language }` | 400 · 413 · 503 |
 
 ## Decisions
 - D1 (owner, 2026-12-05): **Each client has its own AI service.** No AI service is shared between clients.
@@ -94,6 +124,13 @@ _To be designed (company-level AI setting; optional flags per Q3)._
   interfaces in Infrastructure; the provider is chosen by configuration (`Ai:Provider`, `Ai:Endpoint`,
   `Ai:Model`, `Ai:SpeechEndpoint`).
 - D6: AI is optional infrastructure: missing or slow AI must never block a business flow.
+- D7 (owner, 2026-12-08): **Audit = final text + an AI-assisted marker.** The original wording is not
+  stored.
+- D8 (owner, 2026-12-08): **Release 1 languages: Malayalam (incl. Manglish) and English → English.**
+  Hindi, Tamil and Arabic come later.
+- D9 (owner, 2026-12-08): **New permission `Ai.Assist`**, granted per role, on top of the company and
+  deployment switches.
+- D10 (owner, 2026-12-08): **Release 1 fields: reasons and notes** (list above).
 
 ## Deployment notes
 Current hosting (confirmed from `.github/workflows/_deploy-template.yml`): API on **Azure App
