@@ -1,6 +1,6 @@
 # AI assist: text improvement, translation and voice input
 
-status: draft (cloud-AI direction confirmed 2026-12-08; awaiting requirements approval)
+status: requirements-approved (owner, 2026-12-08)
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -87,11 +87,13 @@ API: `/api/v1/ai/*`, `/api/v1/platform/ai/*` · UI: platform console "AI provide
 settings "AI assist", shared `<sl-ai-assist>` component · Permissions: `Ai.Assist` (D9) · Reports: none
 
 ## Open questions
-- Q6: Do the AI-assisted records need a filter/column in an existing audit screen in release 1, or is
-  storing them enough for now?
-- Q7: Does a company admin pick among the platform's connections, or does the platform admin
-  assign them? (Recommendation: platform admin only in release 1.)
-- Q8: Where are API keys protected? Recommendation in Deployment notes (Data Protection key ring).
+- Q8: Where the Data Protection key ring lives (it encrypts the stored provider API keys).
+  Recommendation, to confirm at the DB design gate: key ring **in the database**
+  (`PersistKeysToDbContext`) **and protected by a key outside the database**: Azure → Key Vault key
+  (`ProtectKeysWithAzureKeyVault`); on-premises → certificate (`ProtectKeysWithCertificate`);
+  development → unprotected allowed. Outside Development the API logs a startup warning if the key
+  ring is unprotected. If the key ring is lost, only the stored provider keys must be re-entered
+  (no business data is affected).
 
 ## Fields in release 1 (D10)
 Reasons and notes (one shared `<sl-ai-assist>` component, switched on per field):
@@ -166,6 +168,11 @@ _To be designed by database-engineer. Proposal to evaluate:_
   console** (provider, model, key, limits, test). Changes apply without restart or redeploy. Only a
   small optional bootstrap stays in appsettings (`Ai:Enabled` kill switch,
   `Ai:AllowCustomEndpoints`).
+- D13 (owner, 2026-12-08, was Q6): **AI-assisted entries are visible in release 1** in the existing
+  audit events list (Administration → Governance, `GET /api/v1/governance/events`), with a filter for
+  action `ai.assist_accepted`.
+- D14 (owner, 2026-12-08, was Q7): **The platform admin picks the connection.** Companies only switch
+  AI on/off, choose the voice mode and the optional cap; they cannot pick or create connections.
 - D12: AI off by default per company, consent notice when enabling, optional monthly cap, usage
   counters without text.
 
