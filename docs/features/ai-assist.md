@@ -87,13 +87,7 @@ API: `/api/v1/ai/*`, `/api/v1/platform/ai/*` · UI: platform console "AI provide
 settings "AI assist", shared `<sl-ai-assist>` component · Permissions: `Ai.Assist` (D9) · Reports: none
 
 ## Open questions
-- Q8: Where the Data Protection key ring lives (it encrypts the stored provider API keys).
-  Recommendation, to confirm at the DB design gate: key ring **in the database**
-  (`PersistKeysToDbContext`) **and protected by a key outside the database**: Azure → Key Vault key
-  (`ProtectKeysWithAzureKeyVault`); on-premises → certificate (`ProtectKeysWithCertificate`);
-  development → unprotected allowed. Outside Development the API logs a startup warning if the key
-  ring is unprotected. If the key ring is lost, only the stored provider keys must be re-entered
-  (no business data is affected).
+- None at requirements level. On-premises key protection (certificate) is confirmed at the design gate (D15).
 
 ## Fields in release 1 (D10)
 Reasons and notes (one shared `<sl-ai-assist>` component, switched on per field):
@@ -173,6 +167,9 @@ _To be designed by database-engineer. Proposal to evaluate:_
   action `ai.assist_accepted`.
 - D14 (owner, 2026-12-08, was Q7): **The platform admin picks the connection.** Companies only switch
   AI on/off, choose the voice mode and the optional cap; they cannot pick or create connections.
+- D15 (owner, 2026-12-08, was Q8): **On Azure, the Data Protection key ring is stored in the database
+  and protected with an Azure Key Vault key** (App Service managed identity). On-premises
+  (certificate) and Development (unprotected) remain the proposed default, to confirm at the design gate.
 - D12: AI off by default per company, consent notice when enabling, optional monthly cap, usage
   counters without text.
 
