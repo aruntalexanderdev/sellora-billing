@@ -1,6 +1,6 @@
 # AI assist: text improvement, translation and voice input
 
-status: frontend-done (2026-12-09)
+status: reviewed (2026-12-09) · phase 1 (text assist) complete; phase 2 (voice) not started
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -413,6 +413,40 @@ Design approved. Q8 decided as D15. All recommendations accepted:
   (`ProtectKeysWithAzureKeyVault`, App Service managed identity).** On-premises protection (certificate) is
   decided later. Outside Development the API logs a startup warning if the ring is unprotected. Losing the ring
   only means re-entering provider keys.
+
+## Phase 1 completion (2026-12-09)
+Branch `feature/ai-assist`. Commits: DB `db64a36` · backend `7e5cbde`, review fixes `3ee5678` · frontend `c6c56a5`,
+`65312b8`, review fixes `b90baa5` · isolation test (this commit).
+
+Verification: `scripts/verify.sh all`. Results:
+- Backend unit tests: 3644/3644.
+- Integration: 2174 passed, 4 skipped, 1 failed. The failure was the company-isolation guard; it now has a two-company test and the AI filter re-run is 41/41.
+- Frontend: 2176/2176.
+
+Both code reviews (backend, frontend) are closed: no Blockers, all Major and Minor findings fixed.
+
+| AC | Evidence |
+|---|---|
+| AC1 | `ai-assist.spec.ts` preview_beforeAccept_leavesControlUntouchedAndPristine; save-payload specs on all 15 screens |
+| AC2 | `ai-assist.spec.ts` revert_afterAccept_restoresOriginalAndUnmarks (+ edit-after-accept, G-API5) |
+| AC3 | `AiApiTests.Capabilities_ThroughTheMatrixOfReasons…`; `ai-assist.spec.ts` textAssistFalse_rendersNothing |
+| AC4 | `AiApiTests.Improve_Errors_AreProblemDetailsWithTheirCodes`; `ai-assist.spec.ts` "failures keep the original (AC4)" |
+| AC5 | `AiConnectionServiceTests` (key never in DTO/audit/LastError; blank keeps key); `platform-ai-providers.spec.ts` "api key is write-only (AC5)" |
+| AC6 | `AiClientFactoryTests.GetClient_ConfigFieldChanged_BuildsANewClient` (config-keyed cache, no restart) |
+| AC7 | Phase 2, not started |
+
+Release notes:
+- Migration `AddAiAssist` is additive. Run it through the normal DB release; there is no auto-migrate.
+- Run validation SQL `backend/db/validation/V__ai-assist.sql`.
+- New permission `Ai.Assist`. It is not granted to any role; grant it per role.
+- New config section `Ai` (defaults in appsettings) and `DataProtection:KeyVaultKeyId` (D15).
+- New packages: Microsoft.Extensions.AI 10.11.1, OpenAI 2.14.0, Anthropic 13.18.0, Azure DataProtection/Identity. `System.Security.Cryptography.Xml` is pinned to 10.0.16.
+
+Open risks:
+- Key Vault protection is coded but untested here, because no vault was available. Verify it once on Azure.
+- The AI HttpClient bypasses outbound proxies (`UseProxy=false`, so the SSRF guard sees the real target). On-premises sites that require an egress proxy are not supported yet.
+- The rate limiter and concurrency gate are per instance; the monthly cap is global.
+- No real provider was called anywhere; the first real check is the platform console **Test** button.
 
 ## Deployment notes
 No AI infrastructure is deployed. The feature ships with the normal API/frontend release and its

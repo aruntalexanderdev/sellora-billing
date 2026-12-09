@@ -379,6 +379,9 @@ public static class IsolationCases
         "PlatformCompaniesController.Features", "PlatformCompaniesController.SetFeature",
         // DB release automation: platform admin only (PlatformPolicies.Admin); reads the environment-wide ops journal, never company rows.
         "PlatformDbReleasesController.Overview", "PlatformDbReleasesController.Run", "PlatformDbReleasesController.Script", "PlatformDbReleasesController.Retry",
+        // AI assist: platform admin only (PlatformPolicies.Admin); connections are platform rows (D14, AiProviderConnection has no company id, the service reads no company-owned table), no company data.
+        "PlatformAiConnectionsController.Create", "PlatformAiConnectionsController.Get", "PlatformAiConnectionsController.List",
+        "PlatformAiConnectionsController.Status", "PlatformAiConnectionsController.Test", "PlatformAiConnectionsController.Update",
         "AuthController.Login", "AuthController.Refresh", "AuthController.SwitchCompany", "AuthController.Logout", "AuthController.Me",
     ];
 
@@ -446,5 +449,8 @@ public static class IsolationCases
         // and Product_WithAnotherCompanysCategoryOrSubcategory_Is400AndChangesNothing (product create/update naming a foreign category / subcategory is a 400).
         "ProductCategoriesController.List", "ProductCategoriesController.Create", "ProductCategoriesController.Update", "ProductCategoriesController.SetActive",
         "ProductCategoriesController.CreateSubcategory", "ProductCategoriesController.UpdateSubcategory", "ProductCategoriesController.SetSubcategoryActive",
+        // AI assist: AiIsolationApiTests.AiSettingsCapabilitiesImproveAndAuditEvents_OfCompanyA_NeverReachCompanyB (same IsolationWorld) - A's switch, caps, usage counter and ai.* audit events
+        // never show in, count against or change B's settings / capabilities / counter / governance events, and a cap reached in A does not refuse B.
+        "AiController.Capabilities", "AiController.Improve", "AiSettingsController.Get", "AiSettingsController.Update",
     ];
 }
