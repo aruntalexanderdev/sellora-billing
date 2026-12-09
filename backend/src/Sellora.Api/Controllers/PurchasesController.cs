@@ -164,7 +164,7 @@ public class PurchasesController(SelloraDbContext db, IPurchaseService purchaseS
         try
         {
             var purchase = await purchaseService.UpdateHeaderAsync(
-                id, new UpdatePurchaseHeaderInput(request.SupplierInvoiceNumber, request.Notes) { AiAssistedFields = request.AiAssistedFields.ToDomain() }, ct, CurrentUserId());
+                id, new UpdatePurchaseHeaderInput(request.SupplierInvoiceNumber, request.Notes) { AiAssistedFields = request.AiAssistedFields.ToDomain() }, CurrentUserId(), ct);
             if (purchase is null) return NotFound();
 
             return await Get(id, null, ct);

@@ -103,7 +103,7 @@ public class ExpensesController(SelloraDbContext db, IExpenseService expenseServ
 
         try
         {
-            var expense = await expenseService.UpdateAsync(id, new UpdateExpenseInput(request.CategoryId!.Value, request.Reference, request.Notes) { BranchId = request.BranchId, AiAssistedFields = request.AiAssistedFields.ToDomain() }, ct, CurrentUserId());
+            var expense = await expenseService.UpdateAsync(id, new UpdateExpenseInput(request.CategoryId!.Value, request.Reference, request.Notes) { BranchId = request.BranchId, AiAssistedFields = request.AiAssistedFields.ToDomain() }, CurrentUserId(), ct);
             if (expense is null) return NotFound();
             return await Get(id, ct);
         }

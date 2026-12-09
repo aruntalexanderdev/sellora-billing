@@ -42,19 +42,33 @@ public class AiClientFactoryTests
         Assert.Equal(1, http.Created);
     }
 
+    // CHANGED: the cache is keyed by config fields, not Version, so a config change (here ModelName) is what rebuilds.
     [Fact]
-    public void GetClient_VersionChanged_BuildsANewClient()
+    public void GetClient_ConfigFieldChanged_BuildsANewClient()
+    {
+        var (factory, protector, http, _) = Create();
+        var c = Connection(protector);
+        var first = factory.GetClient(c);
+
+        c.ModelName = "other-model";
+        var second = factory.GetClient(c);
+
+        Assert.NotSame(first, second);
+        Assert.Equal(2, http.Created);
+        Assert.Same(second, factory.GetClient(c));
+    }
+
+    [Fact]
+    public void GetClient_VersionOnlyBump_KeepsTheCachedClient()
     {
         var (factory, protector, http, _) = Create();
         var c = Connection(protector, version: 1);
         var first = factory.GetClient(c);
 
-        c.Version = 2;   // another instance saved the connection (xmin moved)
-        var second = factory.GetClient(c);
+        c.Version = 2;   // status write (LastError / LastTested*) moved xmin, config unchanged
 
-        Assert.NotSame(first, second);
-        Assert.Equal(2, http.Created);
-        Assert.Same(second, factory.GetClient(c));   // and the new one is cached again
+        Assert.Same(first, factory.GetClient(c));
+        Assert.Equal(1, http.Created);
     }
 
     [Fact]

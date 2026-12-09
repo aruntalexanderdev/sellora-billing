@@ -118,6 +118,10 @@ public sealed class AiConnectionService(
         {
             throw;
         }
+        catch (Exception) when (ct.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(ct);
+        }
         catch (OperationCanceledException)
         {
             error = AiProviderErrors.Describe(new TimeoutException());
@@ -130,15 +134,25 @@ public sealed class AiConnectionService(
         var latency = (int)Math.Min(watch.ElapsedMilliseconds, int.MaxValue);
 
         var now = clock.GetUtcNow();
-        entity.LastTestedAt = now;
-        entity.LastTestResult = error is null ? "Success" : "Failed";
-        entity.LastLatencyMs = latency;
-        if (error is null) { entity.LastError = null; entity.LastErrorAt = null; }
-        else { entity.LastError = AiProviderErrors.Sanitize(error); entity.LastErrorAt = now; }
+        var testResult = error is null ? "Success" : "Failed";
+        var lastError = error is null ? null : AiProviderErrors.Sanitize(error);
+        DateTimeOffset? lastErrorAt = error is null ? null : now;
+        if (db.Database.IsRelational())
+        {
+            // ExecuteUpdate: the test result is a status write, not a configuration edit, and must not depend on (or advance) the tracked Version.
+            await db.AiProviderConnections.Where(c => c.Id == id).ExecuteUpdateAsync(s => s
+                .SetProperty(c => c.LastTestedAt, now).SetProperty(c => c.LastTestResult, testResult).SetProperty(c => c.LastLatencyMs, latency)
+                .SetProperty(c => c.LastError, lastError).SetProperty(c => c.LastErrorAt, lastErrorAt), ct);
+        }
+        else
+        {
+            entity.LastTestedAt = now; entity.LastTestResult = testResult; entity.LastLatencyMs = latency;
+            entity.LastError = lastError; entity.LastErrorAt = lastErrorAt;
+        }
         PlatformAuditLog.Append(db, PlatformAuditActions.AiConnectionTested, PlatformAuditTargets.AiProviderConnection, id, actorUserId, null,
             null, null, new { ok = error is null, latencyMs = latency }, correlationId);
         await db.SaveChangesAsync(ct);
-        return new AiConnectionTestResult(error is null, latency, error is null ? null : entity.LastError);
+        return new AiConnectionTestResult(error is null, latency, lastError);
     }
 
     private sealed record Validated(string Name, string Model, string? Endpoint);

@@ -12,7 +12,7 @@ public interface IExpenseService
 
     /// <summary>Changes an active expense's category, reference and notes. Returns null if it does not exist;
     /// throws <see cref="DomainValidationException"/> if it is cancelled or the category is invalid.</summary>
-    Task<Expense?> UpdateAsync(Guid expenseId, UpdateExpenseInput input, CancellationToken ct = default, Guid? userId = null);
+    Task<Expense?> UpdateAsync(Guid expenseId, UpdateExpenseInput input, Guid userId, CancellationToken ct = default);
 
     /// <summary>Cancels an active expense, keeping the record. Returns null if it does not exist; throws
     /// <see cref="DomainValidationException"/> if it is already cancelled.</summary>

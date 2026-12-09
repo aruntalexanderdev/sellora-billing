@@ -23,9 +23,18 @@ public class AiController(IAiAssistService assist, IEffectivePermissionService p
     [HttpGet("capabilities")]
     public async Task<ActionResult<AiCapabilitiesDto>> Capabilities(CancellationToken ct)
     {
-        var set = await permissions.GetCurrentAsync(ct);
-        var hasPermission = set.HasCompanyLevel(AssistPermission) || set.BranchCodes.Values.Any(codes => codes.Contains(AssistPermission));
-        var c = await assist.GetCapabilitiesAsync(hasPermission, ct);
+        AiCapabilities c;
+        try
+        {
+            var set = await permissions.GetCurrentAsync(ct);
+            var hasPermission = set.HasCompanyLevel(AssistPermission) || set.BranchCodes.Values.Any(codes => codes.Contains(AssistPermission));
+            c = await assist.GetCapabilitiesAsync(hasPermission, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Fails closed (BR3, D6): a permission lookup problem never breaks the form.
+            c = new AiCapabilities(false, AiVoiceMode.Off, [], [], 0, AiUnavailableReasons.NotConfigured);
+        }
         return Ok(new AiCapabilitiesDto(c.TextAssist, c.VoiceMode, c.Languages, c.Modes, c.MaxInputLength, c.UnavailableReason));
     }
 

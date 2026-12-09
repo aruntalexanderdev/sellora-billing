@@ -28,6 +28,8 @@ internal static class AiAssistAudit
                 throw new DomainValidationException("aiAssistedFields", $"'{f?.Field}' is not an AI-assistable field here.");
             if (!seen.Add(f.Field))
                 throw new DomainValidationException("aiAssistedFields", $"The field '{f.Field}' is declared more than once.");
+            if (!Enum.IsDefined(f.Mode))
+                throw new DomainValidationException("aiAssistedFields", "The AI-assist mode is not recognised.");
             if (f.Language is not null && !Languages.Contains(f.Language, StringComparer.Ordinal))
                 throw new DomainValidationException("aiAssistedFields", "The language must be one of en, ml, ml-Latn.");
         }
@@ -36,15 +38,14 @@ internal static class AiAssistAudit
     /// <summary>One <c>ai.assist_accepted</c> event per declared field whose saved value is not blank. Call before SaveChanges.</summary>
     /// <param name="savedValue">Returns the value that was saved for a field name ("reason"/"notes").</param>
     public static void Append(
-        SelloraDbContext db, Guid? userId, string? correlationId, IReadOnlyList<AiAssistedField>? fields,
+        SelloraDbContext db, Guid userId, string? correlationId, IReadOnlyList<AiAssistedField>? fields,
         string targetType, Guid targetId, Func<string, string?> savedValue)
     {
         if (fields is null) return;
         foreach (var f in fields)
         {
             if (string.IsNullOrWhiteSpace(savedValue(f.Field))) continue;
-            if (userId is null) throw new InvalidOperationException("An AI-assisted save needs the acting user.");
-            AuditLog.Append(db, userId.Value, correlationId, AuditActions.AiAssistAccepted, targetType, targetId, null, null,
+            AuditLog.Append(db, userId, correlationId, AuditActions.AiAssistAccepted, targetType, targetId, null, null,
                 new { field = f.Field, mode = f.Mode.ToString(), language = f.Language });
         }
     }

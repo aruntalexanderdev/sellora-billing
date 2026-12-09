@@ -19,9 +19,9 @@ public sealed class AiUsageMeter(SelloraDbContext db, TimeProvider clock)
 
     public static DateOnly FirstOfMonth(DateTimeOffset utc) => new(utc.UtcDateTime.Year, utc.UtcDateTime.Month, 1);
 
-    public async Task<bool> TryReserveAsync(Guid companyId, int? requestCap, long? tokenCap, CancellationToken ct)
+    public async Task<bool> TryReserveAsync(Guid companyId, int? requestCap, long? tokenCap, CancellationToken ct, DateOnly? periodMonth = null)
     {
-        var month = CurrentMonth();
+        var month = periodMonth ?? CurrentMonth();
         if (!db.Database.IsRelational()) return await TryReserveFallbackAsync(companyId, month, requestCap, tokenCap, ct);
 
         const string sql = """
@@ -38,9 +38,9 @@ public sealed class AiUsageMeter(SelloraDbContext db, TimeProvider clock)
     }
 
     /// <summary>Adds the tokens (and one failure) after the call. A reservation that never reached the provider is given back with <see cref="ReleaseAsync"/>.</summary>
-    public async Task AddResultAsync(Guid companyId, long inputTokens, long outputTokens, bool failed, CancellationToken ct)
+    public async Task AddResultAsync(Guid companyId, long inputTokens, long outputTokens, bool failed, CancellationToken ct, DateOnly? periodMonth = null)
     {
-        var month = CurrentMonth();
+        var month = periodMonth ?? CurrentMonth();
         if (!db.Database.IsRelational())
         {
             var row = await db.AiUsageCounters.SingleOrDefaultAsync(x => x.CompanyId == companyId && x.PeriodMonth == month, ct);
@@ -58,9 +58,9 @@ public sealed class AiUsageMeter(SelloraDbContext db, TimeProvider clock)
         await ExecuteNonQueryAsync(sql, companyId, month, ct, ("inT", inputTokens), ("outT", outputTokens), ("failed", failed ? 1 : 0));
     }
 
-    public async Task ReleaseAsync(Guid companyId, CancellationToken ct)
+    public async Task ReleaseAsync(Guid companyId, CancellationToken ct, DateOnly? periodMonth = null)
     {
-        var month = CurrentMonth();
+        var month = periodMonth ?? CurrentMonth();
         if (!db.Database.IsRelational())
         {
             var row = await db.AiUsageCounters.SingleOrDefaultAsync(x => x.CompanyId == companyId && x.PeriodMonth == month, ct);

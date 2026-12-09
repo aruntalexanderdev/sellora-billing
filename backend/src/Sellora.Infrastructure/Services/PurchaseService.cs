@@ -210,7 +210,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         return purchase;
     }
 
-    public async Task<PurchaseOrder?> UpdateHeaderAsync(Guid purchaseOrderId, UpdatePurchaseHeaderInput input, CancellationToken ct = default, Guid? userId = null)
+    public async Task<PurchaseOrder?> UpdateHeaderAsync(Guid purchaseOrderId, UpdatePurchaseHeaderInput input, Guid userId, CancellationToken ct = default)
     {
         AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Notes);
         var purchase = await db.PurchaseOrders
@@ -479,8 +479,13 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
             userId, accountId, input.Reason, payment.Id, null, currency.DecimalPrecision, basePrecision, reversedBaseAmount: payment.BaseAmount);
         await NotifyPurchaseAsync(NotificationTypes.PurchasePaymentReversed, purchase, ["Purchase.View", "Purchase.Pay"], PaymentInfo(purchase, currency.Code, payment.Amount, input.Reason), true, ct);
 
-        var reversalEntry = db.PurchasePayments.Local.Single(p => p.ReversesPaymentId == payment.Id);
-        AiAssistAudit.Append(db, userId, null, input.AiAssistedFields, AuditTargets.PurchasePayment, reversalEntry.Id, _ => reversalEntry.Reason);
+        // The marker is best effort (D6): only looked up when AI fields were sent, and a missing entry skips it instead of failing the save.
+        if (input.AiAssistedFields is { Count: > 0 })
+        {
+            var reversalEntry = db.PurchasePayments.Local.FirstOrDefault(p => p.ReversesPaymentId == payment.Id);
+            if (reversalEntry is not null)
+                AiAssistAudit.Append(db, userId, null, input.AiAssistedFields, AuditTargets.PurchasePayment, reversalEntry.Id, _ => reversalEntry.Reason);
+        }
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
 

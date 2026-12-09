@@ -78,7 +78,7 @@ public class ExpenseService(SelloraDbContext db, IExchangeRateService exchangeRa
         return expense;
     }
 
-    public async Task<Expense?> UpdateAsync(Guid expenseId, UpdateExpenseInput input, CancellationToken ct = default, Guid? userId = null)
+    public async Task<Expense?> UpdateAsync(Guid expenseId, UpdateExpenseInput input, Guid userId, CancellationToken ct = default)
     {
         AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Notes);
         var expense = await db.Expenses.SingleOrDefaultAsync(e => e.Id == expenseId, ct);

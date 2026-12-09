@@ -186,6 +186,81 @@ public class AiEndpointGuardTests
         Assert.True(AiEndpointGuard.IsAllowed(IPAddress.Parse(ip), allowPrivate: true));
     }
 
+    // ---- IPv6 transition prefixes carrying an IPv4 address ----
+
+    [Theory]
+    [InlineData("::127.0.0.1")]                  // IPv4-compatible loopback
+    [InlineData("::169.254.169.254")]            // IPv4-compatible IMDS
+    [InlineData("::10.0.0.1")]                   // IPv4-compatible private
+    [InlineData("64:ff9b::7f00:1")]              // NAT64 of 127.0.0.1
+    [InlineData("64:ff9b::a9fe:a9fe")]           // NAT64 of 169.254.169.254
+    [InlineData("64:ff9b::a00:1")]               // NAT64 of 10.0.0.1
+    [InlineData("2002:7f00:1::")]                // 6to4 of 127.0.0.1
+    [InlineData("2002:a9fe:a9fe::1")]            // 6to4 of 169.254.169.254
+    [InlineData("2002:a00:1::1")]                // 6to4 of 10.0.0.1
+    public void IsAllowed_TransitionAddressesEmbeddingABlockedOrPrivateIPv4_AreBlockedUnlessPrivateAllowed(string ip)
+    {
+        Assert.False(AiEndpointGuard.IsAllowed(IPAddress.Parse(ip), allowPrivate: false));
+    }
+
+    [Theory]
+    [InlineData("::127.0.0.1")]
+    [InlineData("64:ff9b::7f00:1")]
+    [InlineData("64:ff9b::a9fe:a9fe")]
+    [InlineData("2002:7f00:1::")]
+    [InlineData("2002:a9fe:a9fe::1")]
+    public void IsAllowed_TransitionAddressesEmbeddingLoopbackOrImds_AreNeverAllowed(string ip)
+    {
+        Assert.False(AiEndpointGuard.IsAllowed(IPAddress.Parse(ip), allowPrivate: true));
+    }
+
+    [Theory]
+    [InlineData("64:ff9b::a00:1")]               // NAT64 of 10.0.0.1
+    [InlineData("2002:a00:1::1")]                // 6to4 of 10.0.0.1
+    [InlineData("::10.0.0.1")]
+    public void IsAllowed_TransitionAddressesEmbeddingAPrivateIPv4_AreAllowedOnlyWhenPrivateNetworksAreAllowed(string ip)
+    {
+        Assert.False(AiEndpointGuard.IsAllowed(IPAddress.Parse(ip), allowPrivate: false));
+        Assert.True(AiEndpointGuard.IsAllowed(IPAddress.Parse(ip), allowPrivate: true));
+    }
+
+    [Theory]
+    [InlineData("64:ff9b::808:808")]             // NAT64 of 8.8.8.8
+    [InlineData("2002:808:808::1")]              // 6to4 of 8.8.8.8
+    [InlineData("::8.8.8.8")]
+    public void IsAllowed_TransitionAddressesEmbeddingAPublicIPv4_FollowTheIPv4Rule(string ip)
+    {
+        Assert.True(AiEndpointGuard.IsAllowed(IPAddress.Parse(ip), allowPrivate: false));
+    }
+
+    [Theory]
+    [InlineData("2001:0:4136:e378:8000:63bf:3fff:fdd2")]   // Teredo (client 192.0.2.45)
+    [InlineData("2001:0:4136:e378:8000:63bf:f7f7:f7f7")]   // Teredo (client 8.8.8.8)
+    public void IsAllowed_Teredo_IsAllowedOnlyWithAllowPrivateNetworkEndpoints(string ip)
+    {
+        Assert.False(AiEndpointGuard.IsAllowed(IPAddress.Parse(ip), allowPrivate: false));
+        Assert.True(AiEndpointGuard.IsAllowed(IPAddress.Parse(ip), allowPrivate: true));
+    }
+
+    [Theory]
+    [InlineData("64:ff9b:1::1")]                 // NAT64 local-use /48
+    [InlineData("64:ff9b:1:2:3:4:5:6")]
+    public void IsAllowed_Nat64LocalUse_IsBlockedByDefault(string ip) => Assert.False(AiEndpointGuard.IsAllowed(IPAddress.Parse(ip), allowPrivate: false));
+
+    // DEFECT (reported to the lead): TryEmbeddedIPv4 returns ipv4 = IPAddress.None for 64:ff9b:1::/48, so IsAllowed(.., allowPrivate: true) is
+    // still false (255.255.255.255 is refused). Intended: allowed with AllowPrivateNetworkEndpoints. This test fails until src is fixed.
+    [Theory]
+    [InlineData("64:ff9b:1::1")]
+    [InlineData("64:ff9b:1:2:3:4:5:6")]
+    public void IsAllowed_Nat64LocalUse_IsAllowedWithAllowPrivateNetworkEndpoints(string ip) => Assert.True(AiEndpointGuard.IsAllowed(IPAddress.Parse(ip), allowPrivate: true));
+
+    [Fact]
+    public void IsAllowed_TeredoWithABlockedClientAddress_IsRefusedEvenWhenPrivateIsAllowed()
+    {
+        // client 127.0.0.1 is stored inverted (80ff:fffe) in the last 32 bits
+        Assert.False(AiEndpointGuard.IsAllowed(IPAddress.Parse("2001:0:4136:e378:8000:63bf:80ff:fffe"), allowPrivate: true));
+    }
+
     // ---- connect callback (DNS rebinding layer) ----
 
     [Theory]

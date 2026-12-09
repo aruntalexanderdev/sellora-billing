@@ -92,4 +92,22 @@ public class NumberPreservationTests
 
     [Fact]
     public void Matches_EmptyAndWhitespace_MatchEachOther() => Assert.True(NumberPreservation.Matches("   ", ""));
+
+    // Documented current behaviour: "10,20" is read as one grouped number (1020, Indian grouping), "10, 20" as the two numbers 10 and 20, so a model
+    // that adds or drops the space after a comma produces a FALSE warning. That is acceptable (warning only, never auto-corrected); it must never throw.
+    [Theory]
+    [InlineData("10,20", "10, 20")]
+    [InlineData("10, 20", "10,20")]
+    public void Matches_CommaSeparatedNumbersWithAndWithoutSpace_DoesNotThrow_AndFalselyWarns(string input, string output)
+    {
+        Assert.Null(Record.Exception(() => NumberPreservation.Matches(input, output)));
+        Assert.False(NumberPreservation.Matches(input, output));
+    }
+
+    [Fact]
+    public void Matches_CommaSeparatedNumbersWithTheSameSpacing_IsTrue()
+    {
+        Assert.True(NumberPreservation.Matches("10,20", "10,20"));
+        Assert.True(NumberPreservation.Matches("10, 20", "10, 20"));
+    }
 }

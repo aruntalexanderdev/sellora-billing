@@ -29,7 +29,13 @@ public static class AiPrompts
         return $"{Common} {task}{limit}";
     }
 
-    public static string User(string text) => $"<text>{text}</text>";
+    public static string User(string text) => $"<text>{Neutralise(text)}</text>";
+
+    /// <summary>Breaks any <c>&lt;text&gt;</c> / <c>&lt;/text&gt;</c> tag inside the user text (case-insensitive) so it cannot close the wrapper; other characters are untouched.</summary>
+    public static string Neutralise(string text) => TagRegex.Replace(text, m => "\u2039" + m.Value[1..]);
+
+    private static readonly global::System.Text.RegularExpressions.Regex TagRegex =
+        new(@"<\s*/?\s*text\s*>", global::System.Text.RegularExpressions.RegexOptions.IgnoreCase | global::System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>Prompt of the connection test: no user data.</summary>
     public const string TestSystem = "Reply with the single word OK.";

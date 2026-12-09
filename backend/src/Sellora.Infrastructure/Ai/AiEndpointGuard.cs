@@ -76,6 +76,14 @@ public sealed class AiEndpointGuard(IOptionsMonitor<AiOptions> options)
     public static bool IsAllowed(IPAddress address, bool allowPrivate)
     {
         if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        else if (address.AddressFamily == AddressFamily.InterNetworkV6 && TryEmbeddedIPv4(address, out var embedded, out var blockedPrefix))
+        {
+            // IPv4-compatible, NAT64, 6to4 and Teredo carry an IPv4 address: apply the IPv4 rules to it. Where that address is not
+            // extractable with certainty (Teredo's server/flags, NAT64 local-use), the whole prefix is private-network only.
+            // NAT64 local-use has no extractable IPv4 (IPAddress.None): the prefix itself is the private-network decision.
+            if (blockedPrefix) return allowPrivate && (embedded.Equals(IPAddress.None) || IsAllowed(embedded, allowPrivate));
+            return IsAllowed(embedded, allowPrivate);
+        }
         if (IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any) || address.Equals(IPAddress.None)) return false;
 
         if (address.AddressFamily == AddressFamily.InterNetwork)
@@ -95,6 +103,35 @@ public sealed class AiEndpointGuard(IOptionsMonitor<AiOptions> options)
             if (b[0] == 0xfd && b[1] == 0x00 && b[2] == 0x0e && b[3] == 0xc2) return false; // AWS IMDS fd00:ec2::254
             var unique = (b[0] & 0xFE) == 0xFC;                                              // fc00::/7
             return allowPrivate || !unique;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Extracts the IPv4 address of the transition prefixes: <c>::/96</c> IPv4-compatible (last 4 bytes), <c>64:ff9b::/96</c> NAT64 (last 4), <c>2002::/16</c> 6to4
+    /// (bytes 2-5) and <c>2001:0::/32</c> Teredo (client address = last 4 bytes, inverted). <paramref name="privateOnly"/> marks prefixes that are refused
+    /// unless private networks are allowed: Teredo and <c>64:ff9b:1::/48</c> (NAT64 local-use).
+    /// </summary>
+    private static bool TryEmbeddedIPv4(IPAddress address, out IPAddress ipv4, out bool privateOnly)
+    {
+        var b = address.GetAddressBytes();
+        privateOnly = false;
+        ipv4 = IPAddress.None;
+        bool ZeroRange(int from, int to) { for (var i = from; i < to; i++) if (b[i] != 0) return false; return true; }
+
+        if (ZeroRange(0, 12)) { ipv4 = new IPAddress(b[12..16]); return true; }                       // ::a.b.c.d (also ::1 -> 0.0.0.1, still refused)
+        if (b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b)                              // 64:ff9b::/96 and 64:ff9b:1::/48
+        {
+            if (ZeroRange(4, 12)) { ipv4 = new IPAddress(b[12..16]); return true; }
+            if (b[4] == 0x00 && b[5] == 0x01) { ipv4 = IPAddress.None; privateOnly = true; return true; }
+            return false;
+        }
+        if (b[0] == 0x20 && b[1] == 0x02) { ipv4 = new IPAddress(b[2..6]); return true; }             // 6to4
+        if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0 && b[3] == 0)                                    // Teredo
+        {
+            ipv4 = new IPAddress([(byte)~b[12], (byte)~b[13], (byte)~b[14], (byte)~b[15]]);
+            privateOnly = true;
+            return true;
         }
         return false;
     }

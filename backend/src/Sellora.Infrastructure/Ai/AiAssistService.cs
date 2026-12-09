@@ -98,7 +98,8 @@ public sealed class AiAssistService(
         var client = clients.GetClient(connection);
 
         // 5. atomic cap reservation (counts even when the provider then fails)
-        if (!await meter.TryReserveAsync(companyId, row.MonthlyRequestCap, row.MonthlyTokenCap, ct))
+        var month = meter.CurrentMonth(); // the reserved month: later add/release calls use it even when the call crosses midnight UTC
+        if (!await meter.TryReserveAsync(companyId, row.MonthlyRequestCap, row.MonthlyTokenCap, ct, month))
         {
             LogOutcome(connection, input.Mode, text.Length, 0, 0, 0, TimeSpan.Zero, AiErrorCodes.MonthlyCapReached);
             throw new AiQuotaExceededException();
@@ -106,9 +107,20 @@ public sealed class AiAssistService(
 
         // 6. concurrency gate
         var gate = gates.For(connection.Id, connection.MaxConcurrentRequests);
-        if (!await gate.WaitAsync(GateWait, ct))
+        bool entered;
+        try
         {
-            await meter.ReleaseAsync(companyId, CancellationToken.None); // never reached the provider: give the reservation back
+            entered = await gate.WaitAsync(GateWait, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            await ReleaseQuietlyAsync(companyId, month); // the user aborted while waiting: the call never reached the provider
+            LogOutcome(connection, input.Mode, text.Length, 0, 0, 0, TimeSpan.Zero, "cancelled");
+            throw;
+        }
+        if (!entered)
+        {
+            await ReleaseQuietlyAsync(companyId, month); // never reached the provider: give the reservation back
             LogOutcome(connection, input.Mode, text.Length, 0, 0, 0, TimeSpan.Zero, AiErrorCodes.Busy);
             throw new AiUnavailableException(AiErrorCodes.Busy, "AI assist is busy. Try again shortly.");
         }
@@ -141,13 +153,19 @@ public sealed class AiAssistService(
             catch (OperationCanceledException)
             {
                 outcome = AiErrorCodes.Timeout;
-                await FailAsync(connection, companyId, "The provider did not answer in time.");
+                await FailAsync(connection, companyId, month, "The provider did not answer in time.");
                 throw new AiUnavailableException(AiErrorCodes.Timeout, "AI assist did not answer in time.");
+            }
+            catch (Exception) when (ct.IsCancellationRequested)
+            {
+                // The user aborted and the SDK surfaced it as a non-cancellation exception: not a provider fault, so no failure and no LastError.
+                outcome = "cancelled";
+                throw new OperationCanceledException(ct);
             }
             catch (Exception ex)
             {
                 outcome = AiErrorCodes.ProviderError;
-                await FailAsync(connection, companyId, AiProviderErrors.Describe(ex));
+                await FailAsync(connection, companyId, month, AiProviderErrors.Describe(ex));
                 throw new AiUnavailableException(AiErrorCodes.ProviderError, "AI assist is currently unavailable.");
             }
 
@@ -160,7 +178,7 @@ public sealed class AiAssistService(
             if (suggestion.Length == 0)
             {
                 outcome = AiErrorCodes.ProviderError;
-                await FailAsync(connection, companyId, "The provider returned an empty answer.", inTokens, outTokens);
+                await FailAsync(connection, companyId, month, "The provider returned an empty answer.", inTokens, outTokens);
                 throw new AiUnavailableException(AiErrorCodes.ProviderError, "AI assist is currently unavailable.");
             }
 
@@ -169,7 +187,15 @@ public sealed class AiAssistService(
             if (input.MaxLength is > 0 && suggestion.Length > input.MaxLength) warnings.Add(AiWarnings.ExceedsMaxLength);
 
             // 9. add tokens
-            await meter.AddResultAsync(companyId, inTokens, outTokens, failed: false, CancellationToken.None);
+            try
+            {
+                await meter.AddResultAsync(companyId, inTokens, outTokens, failed: false, CancellationToken.None, month);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Usage accounting must not cost the user a suggestion the provider already produced (D6).
+                logger.LogWarning("Could not record AI usage ({ExceptionType}).", ex.GetType().Name);
+            }
             outcome = "ok";
             return new AiImproveResult(suggestion, !string.Equals(suggestion, text, StringComparison.Ordinal), warnings, DetectLanguage(input, text));
         }
@@ -184,11 +210,20 @@ public sealed class AiAssistService(
     private bool HasDecryptableKey(AiProviderConnection c) =>
         !string.IsNullOrEmpty(c.ApiKeyProtected) && protector.TryUnprotect(c.ApiKeyProtected, out var key) && key.Length > 0;
 
-    private async Task FailAsync(AiProviderConnection connection, Guid companyId, string error, long inTokens = 0, long outTokens = 0)
+    private async Task ReleaseQuietlyAsync(Guid companyId, DateOnly month)
+    {
+        try { await meter.ReleaseAsync(companyId, CancellationToken.None, month); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Could not release an AI reservation ({ExceptionType}).", ex.GetType().Name);
+        }
+    }
+
+    private async Task FailAsync(AiProviderConnection connection, Guid companyId, DateOnly month, string error, long inTokens = 0, long outTokens = 0)
     {
         try
         {
-            await meter.AddResultAsync(companyId, inTokens, outTokens, failed: true, CancellationToken.None);
+            await meter.AddResultAsync(companyId, inTokens, outTokens, failed: true, CancellationToken.None, month);
             await RecordLastErrorAsync(connection.Id, error);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -197,14 +232,29 @@ public sealed class AiAssistService(
         }
     }
 
-    /// <summary>Stores the sanitised last error on the connection (throttled: a repeat of the same error within 5 minutes is not written, because every write changes the row version).</summary>
+    /// <summary>
+    /// Stores the sanitised last error on the connection (throttled: a repeat of the same error within 5 minutes is not written). Relational providers write
+    /// with ExecuteUpdate and no tracked entity, so a stale in-memory Version can never make this write fail; the client cache is keyed on the config
+    /// fields, not on Version, so the xmin bump of this UPDATE does not rebuild the client.
+    /// </summary>
     private async Task RecordLastErrorAsync(Guid connectionId, string error)
     {
+        var now = clock.GetUtcNow();
+        var sanitized = AiProviderErrors.Sanitize(error);
+        var current = await db.AiProviderConnections.AsNoTracking().Where(c => c.Id == connectionId)
+            .Select(c => new { c.LastError, c.LastErrorAt }).SingleOrDefaultAsync();
+        if (current is null) return;
+        if (current.LastError == sanitized && current.LastErrorAt is { } at && now - at < TimeSpan.FromMinutes(5)) return;
+
+        if (db.Database.IsRelational())
+        {
+            await db.AiProviderConnections.Where(c => c.Id == connectionId)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.LastError, sanitized).SetProperty(c => c.LastErrorAt, now));
+            return;
+        }
         var tracked = await db.AiProviderConnections.SingleOrDefaultAsync(c => c.Id == connectionId);
         if (tracked is null) return;
-        var now = clock.GetUtcNow();
-        if (tracked.LastError == error && tracked.LastErrorAt is { } at && now - at < TimeSpan.FromMinutes(5)) return;
-        tracked.LastError = AiProviderErrors.Sanitize(error);
+        tracked.LastError = sanitized;
         tracked.LastErrorAt = now;
         await db.SaveChangesAsync();
     }

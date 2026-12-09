@@ -152,8 +152,8 @@ public class BranchNumberingReviewFixTests
 
         // Phase 5 CHANGED ASSERTION: the Branch query filter now hides the other branch's document, so it is "not found" (null -> 404)
         // instead of the former DomainValidationException("branchId").
-        Assert.Null(await new PurchaseService(denied, new ExchangeRateService(denied)).UpdateHeaderAsync(purchase.Id, input));
-        var updated = await new PurchaseService(allowed, new ExchangeRateService(allowed)).UpdateHeaderAsync(purchase.Id, input);
+        Assert.Null(await new PurchaseService(denied, new ExchangeRateService(denied)).UpdateHeaderAsync(purchase.Id, input, w.UserId));
+        var updated = await new PurchaseService(allowed, new ExchangeRateService(allowed)).UpdateHeaderAsync(purchase.Id, input, w.UserId);
         Assert.Equal("SUP-1", updated!.SupplierInvoiceNumber);
     }
 }
