@@ -54,6 +54,19 @@ describe('UiDataTable phone card layout', () => {
     expect(cells[1].classList.contains('dt-td--primary')).toBe(true);
   });
 
+  it('never makes the row-actions column the card title, even when marked primary', () => {
+    const { cells } = mount([{ label: 'Date', mobile: 'hide' }, { label: 'Invoice' }, { label: 'Total' }, { label: '', mobile: 'primary' }]);
+    expect(cells[3].classList.contains('dt-td--primary')).toBe(false);
+    expect(cells[1].classList.contains('dt-td--primary')).toBe(true);
+  });
+
+  it('exposes table roles, which the phone card layout (display: block) would otherwise drop', () => {
+    const { el, cells } = mount([{ label: 'Date' }, { label: 'Invoice' }, { label: 'Total' }, { label: '' }]);
+    expect(el.querySelector('table')!.getAttribute('role')).toBe('table');
+    expect(el.querySelector('th')!.getAttribute('role')).toBe('columnheader');
+    expect(cells.every((c) => c.getAttribute('role') === 'cell')).toBe(true);
+  });
+
   it('marks the actions cell so it renders as the card footer', () => {
     const { cells } = mount([{ label: 'Date' }, { label: 'Invoice' }, { label: 'Total' }, { label: '' }]);
     expect(cells[3].classList.contains('dt-td--actions')).toBe(true);

@@ -56,11 +56,16 @@ export class UiDataTable {
   );
   readonly skeletonRows = [1, 2, 3, 4, 5];
 
-  /** Per column: the label on phone cards, whether it is the card title, whether it is hidden on phones. */
+  /**
+   * Per column: the label on phone cards, whether it is the card title, whether it is hidden on phones.
+   * The title is never a hidden or row-actions column (actions are read from the first row's cell kinds).
+   */
   readonly mobileCols = computed(() => {
     const cols = this.cols();
-    const marked = cols.findIndex((c) => c.mobile === 'primary');
-    const primary = marked >= 0 ? marked : cols.findIndex((c) => c.mobile !== 'hide');
+    const firstRow = this.rows()[0]?.cells ?? [];
+    const eligible = (i: number) => cols[i].mobile !== 'hide' && firstRow[i]?.kind !== 'actions';
+    const marked = cols.findIndex((c, i) => c.mobile === 'primary' && eligible(i));
+    const primary = marked >= 0 ? marked : cols.findIndex((_, i) => eligible(i));
     return cols.map((c, i) => ({
       label: c.mobileLabel ?? c.label,
       primary: i === primary,

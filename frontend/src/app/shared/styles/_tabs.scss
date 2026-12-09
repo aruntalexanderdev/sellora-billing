@@ -1,23 +1,33 @@
+@use 'breakpoints' as bp;
+
 // Tab bar behaviour shared by pages that render `.tabs > .tab` buttons.
-// The bar never wraps or pushes the page wider: it scrolls sideways (snap per tab) when the tabs
-// do not fit, which on phones keeps every tab one swipe away.
+// Desktop/tablet: the bar wraps when tabs do not fit. Phone: it never wraps or pushes the page wider; it
+// scrolls sideways (snap per tab), keeping every tab one swipe away.
 // Pages keep their own colours/padding; this only adds the overflow behaviour.
 
 .tabs {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-snap-type: x proximity;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
+  flex-wrap: wrap;
   max-width: 100%;
 }
-.tabs::-webkit-scrollbar {
-  display: none;
-}
-.tabs > .tab {
-  flex: none;
-  white-space: nowrap;
-  scroll-snap-align: start;
+
+@include bp.phone {
+  .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    /* room for the focus ring, which overflow would otherwise clip */
+    padding-block: 3px;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .tabs > .tab {
+    flex: none;
+    white-space: nowrap;
+    scroll-snap-align: start;
+  }
 }

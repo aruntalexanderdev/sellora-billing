@@ -64,7 +64,8 @@ AUDIT_USER=admin@selloramart.in AUDIT_PASSWORD='…' node scripts/responsive-aud
 Report and screenshots go to `frontend/responsive-audit-out/` (git-ignored). Exit code 1 when any route overflows at any width ≥ 320px. Live mode against a non-localhost URL needs `--allow-remote`.
 
 ### Step 2 notes
-- All 40 `ui-data-table` lists switch to cards on phones with every column shown (no data hidden). Hiding secondary columns per list (`mobile: 'hide'`) is an open product decision.
+- List pages switch to cards on phones with every column shown (no data hidden). Per R-D5 the five numeric reports (current stock, sales, purchase, stock movement, outstanding) keep the table with sideways scroll (`mobileLayout="scroll"`).
+- Card mode keeps table semantics via explicit ARIA roles; the row-actions column is never the card title; tabs wrap on desktop and scroll only on phones. Hiding secondary columns per list (`mobile: 'hide'`) is an open product decision.
 - Desktop (>640px) table unchanged; verified at 1280px (ui-showcase, full mock audit 0 overflow).
 
 ## Open questions

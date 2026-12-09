@@ -331,6 +331,8 @@
       overflow: hidden;
       clip: rect(0 0 0 0);
       white-space: nowrap;
+      padding: 0;
+      border: 0;
     }
     .dt-table tr {
       display: flex;
@@ -386,6 +388,13 @@
     }
     .dt-table td.dt-td--actions::before {
       content: none;
+    }
+    .dt-cell-stack {
+      min-width: 0;
+    }
+    .dt-cell-link {
+      text-align: left;
+      overflow-wrap: anywhere;
     }
     .dt-cell-text,
     .dt-cell-sub {
