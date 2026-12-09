@@ -1,6 +1,6 @@
 # AI assist: text improvement, translation and voice input
 
-status: backend-done (2026-12-09)
+status: frontend-done (2026-12-09)
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
