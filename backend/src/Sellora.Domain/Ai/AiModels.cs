@@ -11,5 +11,5 @@ public enum AiCapability { Text, Speech }
 /// <summary>Per-company voice input mode. Release 1 accepts Off only.</summary>
 public enum AiVoiceMode { Off, Browser, Provider }
 
-/// <summary>Requested assist operation.</summary>
-public enum AiAssistMode { Improve, Translate }
+/// <summary>Requested text-assist operation (API contract: CorrectEnglish | TranslateToEnglish | Shorter). Output is always English (D8).</summary>
+public enum AiAssistMode { CorrectEnglish, TranslateToEnglish, Shorter }

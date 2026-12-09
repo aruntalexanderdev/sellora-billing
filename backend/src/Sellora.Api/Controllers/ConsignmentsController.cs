@@ -168,7 +168,7 @@ public class ConsignmentsController(SelloraDbContext db, IEffectivePermissionSer
     {
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
         if (!IdempotencyHeader.TryRead(Request, out var key)) return IdempotencyHeader.Invalid(this);
-        var input = new CreateSendBackInput(request.Lines.Select(l => new SendBackLineInput(l.ConsignmentLineId!.Value, l.Bucket!.Value, l.Quantity)).ToList(), request.Notes, key);
+        var input = new CreateSendBackInput(request.Lines.Select(l => new SendBackLineInput(l.ConsignmentLineId!.Value, l.Bucket!.Value, l.Quantity)).ToList(), request.Notes, key) { AiAssistedFields = request.AiAssistedFields.ToDomain() };
         try
         {
             var sendBack = await receiving.CreateSendBackAsync(id, input, UserId(), HttpContext.TraceIdentifier, ct);
@@ -238,7 +238,7 @@ public class ConsignmentsController(SelloraDbContext db, IEffectivePermissionSer
         if (!IdempotencyHeader.TryRead(Request, out var key)) return IdempotencyHeader.Invalid(this);
         var input = new RecordReceiptInput(
             request.Lines.Select(l => new ReceiptLineInput(l.ConsignmentLineId!.Value, l.AcceptedQuantity, l.DamagedQuantity, l.RejectedQuantity, l.MissingQuantity)).ToList(),
-            request.Notes, key);
+            request.Notes, key) { AiAssistedFields = request.AiAssistedFields.ToDomain() };
         try
         {
             var receipt = await receiving.RecordAsync(id, input, UserId(), HttpContext.TraceIdentifier, ct);

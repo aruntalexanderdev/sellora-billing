@@ -84,7 +84,7 @@ public class ExpensesController(SelloraDbContext db, IExpenseService expenseServ
             var expense = await expenseService.CreateAsync(
                 new CreateExpenseInput(request.CategoryId!.Value, request.ExpenseDate, request.CurrencyId!.Value,
                     request.Amount, request.PaymentMethod, request.Reference, request.Notes, request.AccountId)
-                { BranchId = request.BranchId },
+                { BranchId = request.BranchId, AiAssistedFields = request.AiAssistedFields.ToDomain() },
                 CurrentUserId(), ct);
             return await Get(expense.Id, ct);
         }
@@ -103,7 +103,7 @@ public class ExpensesController(SelloraDbContext db, IExpenseService expenseServ
 
         try
         {
-            var expense = await expenseService.UpdateAsync(id, new UpdateExpenseInput(request.CategoryId!.Value, request.Reference, request.Notes) { BranchId = request.BranchId }, ct);
+            var expense = await expenseService.UpdateAsync(id, new UpdateExpenseInput(request.CategoryId!.Value, request.Reference, request.Notes) { BranchId = request.BranchId, AiAssistedFields = request.AiAssistedFields.ToDomain() }, ct, CurrentUserId());
             if (expense is null) return NotFound();
             return await Get(id, ct);
         }

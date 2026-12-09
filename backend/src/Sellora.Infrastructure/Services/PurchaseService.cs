@@ -34,6 +34,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
 
     public async Task<PurchaseOrder> CreatePurchaseAsync(CreatePurchaseInput input, Guid createdByUserId, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Notes);
         if (input.Lines.Count == 0)
         {
             throw new DomainValidationException("Lines", "Add at least one item.");
@@ -200,6 +201,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         db.PurchaseOrders.Add(purchase);
         await NotifyPurchaseAsync(NotificationTypes.PurchaseCreated, purchase, ["Purchase.View"],
             new { purchaseNo = purchase.PurchaseNo, supplierName = supplier.Name, currencyCode = transactionCurrency.Code, grandTotal = purchase.OriginalGrandTotal, paidAmount = purchase.OriginalPaidAmount, lineCount = purchase.Lines.Count }, false, ct);
+        AiAssistAudit.Append(db, createdByUserId, null, input.AiAssistedFields, AuditTargets.PurchaseOrder, purchase.Id, _ => purchase.Notes);
         Idempotency.Record(db, createdByUserId, Idempotency.Purchase, input.IdempotencyKey, purchase.Id);
         await FinancialAccountRules.EnsurePendingDebitsWithinLimitsAsync(db, "AccountId", ct);
         await db.SaveChangesAsync(ct);
@@ -208,8 +210,9 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         return purchase;
     }
 
-    public async Task<PurchaseOrder?> UpdateHeaderAsync(Guid purchaseOrderId, UpdatePurchaseHeaderInput input, CancellationToken ct = default)
+    public async Task<PurchaseOrder?> UpdateHeaderAsync(Guid purchaseOrderId, UpdatePurchaseHeaderInput input, CancellationToken ct = default, Guid? userId = null)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Notes);
         var purchase = await db.PurchaseOrders
             .SingleOrDefaultAsync(p => p.Id == purchaseOrderId, ct);
         if (purchase is null) return null;
@@ -226,6 +229,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         purchase.Notes = input.Notes;
         if (changed) await NotifyPurchaseAsync(NotificationTypes.PurchaseEdited, purchase, ["Purchase.View"], new { purchaseNo = purchase.PurchaseNo }, false, ct);
 
+        AiAssistAudit.Append(db, userId, null, input.AiAssistedFields, AuditTargets.PurchaseOrder, purchase.Id, _ => purchase.Notes);
         await db.SaveChangesAsync(ct);
         return purchase;
     }
@@ -445,6 +449,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
 
     public async Task<PurchaseOrder?> ReversePaymentAsync(Guid purchaseOrderId, Guid paymentId, ReversePaymentInput input, Guid userId, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Reason);
         await using var transaction = await BeginAsync(ct);
         var purchase = await LockPurchaseAsync(purchaseOrderId, ct);
         if (purchase is null) return null;
@@ -474,6 +479,8 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
             userId, accountId, input.Reason, payment.Id, null, currency.DecimalPrecision, basePrecision, reversedBaseAmount: payment.BaseAmount);
         await NotifyPurchaseAsync(NotificationTypes.PurchasePaymentReversed, purchase, ["Purchase.View", "Purchase.Pay"], PaymentInfo(purchase, currency.Code, payment.Amount, input.Reason), true, ct);
 
+        var reversalEntry = db.PurchasePayments.Local.Single(p => p.ReversesPaymentId == payment.Id);
+        AiAssistAudit.Append(db, userId, null, input.AiAssistedFields, AuditTargets.PurchasePayment, reversalEntry.Id, _ => reversalEntry.Reason);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
 
@@ -483,6 +490,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
 
     public async Task<PurchaseReturn> CreateReturnAsync(CreatePurchaseReturnInput input, Guid userId, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Reason);
         if (input.Lines.Count == 0)
         {
             throw new DomainValidationException("Lines", "Choose at least one item to return.");
@@ -728,6 +736,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         await NotifyPurchaseAsync(NotificationTypes.PurchaseReturn, purchase, ["Purchase.View", "Purchase.Return"],
             new { purchaseNo = purchase.PurchaseNo, returnNo = purchaseReturn.ReturnNo, returnId = purchaseReturn.Id, currencyCode = currency.Code, total = purchaseReturn.OriginalTotal }, false, ct);
 
+        AiAssistAudit.Append(db, userId, null, input.AiAssistedFields, AuditTargets.PurchaseReturn, purchaseReturn.Id, _ => purchaseReturn.Reason);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return purchaseReturn;

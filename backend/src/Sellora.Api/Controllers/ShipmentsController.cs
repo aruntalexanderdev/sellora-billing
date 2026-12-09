@@ -123,7 +123,7 @@ public class ShipmentsController(IShipmentService shipments, SelloraDbContext db
         if (!IdempotencyHeader.TryRead(Request, out var key)) return IdempotencyHeader.Invalid(this);
 
         var input = new CreateShipmentInput(request.SourceLocationId!.Value, request.TransportMode!.Value, request.TransportVia!.Value,
-            request.ProviderName, request.ProviderContact, request.TransportReference, request.PlannedDispatchDate, request.Notes, key);
+            request.ProviderName, request.ProviderContact, request.TransportReference, request.PlannedDispatchDate, request.Notes, key) { AiAssistedFields = request.AiAssistedFields.ToDomain() };
 
         return await RunAsync<ShipmentDto>(async () =>
         {
@@ -139,7 +139,7 @@ public class ShipmentsController(IShipmentService shipments, SelloraDbContext db
     {
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
         var input = new UpdateShipmentInput(request.TransportMode!.Value, request.TransportVia!.Value,
-            request.ProviderName, request.ProviderContact, request.TransportReference, request.PlannedDispatchDate, request.Notes);
+            request.ProviderName, request.ProviderContact, request.TransportReference, request.PlannedDispatchDate, request.Notes) { AiAssistedFields = request.AiAssistedFields.ToDomain() };
         return await RunAsync(async () => await RespondAsync(await shipments.UpdateAsync(id, input, UserId(), HttpContext.TraceIdentifier, ct), ct));
     }
 

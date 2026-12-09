@@ -15,4 +15,8 @@ public sealed record CreateAdjustmentInput(
     string? Reason,
     string? IdempotencyKey = null,
     Guid? StockLocationId = null
-);
+)
+{
+    /// <summary>AI-assist audit marker (D7); null when absent.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}

@@ -18,14 +18,16 @@ public record CreateStockTransferRequest(
     [Required] Guid? DestinationLocationId,
     [MaxLength(500)] string? Notes,
     bool Submit,
-    [Required, MinLength(1)] List<StockTransferLineRequest> Lines);
+    [Required, MinLength(1)] List<StockTransferLineRequest> Lines,
+    [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
 /// <summary>Replaces a Draft transfer's endpoints, notes and lines.</summary>
 public record UpdateStockTransferRequest(
     [Required] Guid? SourceLocationId,
     [Required] Guid? DestinationLocationId,
     [MaxLength(500)] string? Notes,
-    [Required, MinLength(1)] List<StockTransferLineRequest> Lines);
+    [Required, MinLength(1)] List<StockTransferLineRequest> Lines,
+    [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
 /// <summary>Reject / cancel.</summary>
 public record StockTransferReasonRequest([Required, MaxLength(300)] string Reason);
@@ -55,7 +57,8 @@ public record ReceiveStockTransferLineRequest(
 
 public record ReceiveStockTransferRequest(
     [MaxLength(500)] string? Notes,
-    [Required, MinLength(1)] List<ReceiveStockTransferLineRequest> Lines);
+    [Required, MinLength(1)] List<ReceiveStockTransferLineRequest> Lines,
+    [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
 public record ResolveStockTransferLineRequest([Required] Guid? LineId, StockTransferResolution Action);
 

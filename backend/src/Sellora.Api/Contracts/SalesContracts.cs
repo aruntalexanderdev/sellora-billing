@@ -162,7 +162,8 @@ public record CreateSaleReturnRequest(
     [Required] DateOnly ReturnDate,
     [MaxLength(300)] string? Reason,
     [MinLength(1)] SaleReturnLineRequest[] Lines,
-    RefundRequest? Refund = null
+    RefundRequest? Refund = null,
+    [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null
 );
 
 public record AddSaleRefundRequest(
@@ -175,7 +176,7 @@ public record AddSaleRefundRequest(
     [MaxLength(50)] string? Reference = null
 );
 
-public record ReversePaymentRequest([MaxLength(200)] string? Reason = null);
+public record ReversePaymentRequest([MaxLength(200)] string? Reason = null, [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
 public record SalesReturnListItemDto(
     Guid Id, string ReturnNo, DateOnly ReturnDate, Guid SalesInvoiceId, string InvoiceNo, string CustomerName,

@@ -139,7 +139,8 @@ public class PurchasesController(SelloraDbContext db, IPurchaseService purchaseS
             request.PaymentMethod, request.PaidAmount,
             request.Lines.Select(l => new PurchaseLineInput(l.ProductId!.Value, l.ProductUnitId!.Value, l.Qty, l.Rate, l.OtherCharges, l.Discount, l.SupplierBatchNumber)).ToList(),
             request.AccountId, key, request.StockLocationId,
-            request.RatesIncludeTax, request.BillDiscountPercent, request.BillDiscountAmount, request.BillCharges, request.Reference);
+            request.RatesIncludeTax, request.BillDiscountPercent, request.BillDiscountAmount, request.BillCharges, request.Reference)
+        { AiAssistedFields = request.AiAssistedFields.ToDomain() };
 
         try
         {
@@ -163,7 +164,7 @@ public class PurchasesController(SelloraDbContext db, IPurchaseService purchaseS
         try
         {
             var purchase = await purchaseService.UpdateHeaderAsync(
-                id, new UpdatePurchaseHeaderInput(request.SupplierInvoiceNumber, request.Notes), ct);
+                id, new UpdatePurchaseHeaderInput(request.SupplierInvoiceNumber, request.Notes) { AiAssistedFields = request.AiAssistedFields.ToDomain() }, ct, CurrentUserId());
             if (purchase is null) return NotFound();
 
             return await Get(id, null, ct);
@@ -235,7 +236,7 @@ public class PurchasesController(SelloraDbContext db, IPurchaseService purchaseS
 
         try
         {
-            var purchase = await purchaseService.ReversePaymentAsync(id, paymentId, new ReversePaymentInput(request.Reason), CurrentUserId(), ct);
+            var purchase = await purchaseService.ReversePaymentAsync(id, paymentId, new ReversePaymentInput(request.Reason) { AiAssistedFields = request.AiAssistedFields.ToDomain() }, CurrentUserId(), ct);
             if (purchase is null) return NotFound();
 
             return await Get(id, null, ct);

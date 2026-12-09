@@ -13,7 +13,8 @@ public record CreateStockAdjustmentRequest(
     [Range(0.001, 999999999)] decimal Quantity,
     [Range(0, 999999999)] decimal? UnitCost,
     [MaxLength(300)] string? Reason,
-    Guid? StockLocationId = null
+    Guid? StockLocationId = null,
+    [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null
 );
 
 /// <summary>One row of the adjustment list. Entered quantity/unit/cost are the posting-time snapshots;
