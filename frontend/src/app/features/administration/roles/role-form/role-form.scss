@@ -1,5 +1,6 @@
 @use '../../../../shared/styles/page-head';
 @use '../../../../shared/styles/form-fields';
+@use '../../../../shared/styles/breakpoints' as bp;
 
 .form-layout {
   display: grid;
@@ -123,7 +124,7 @@ textarea.field-input {
   line-height: 1.4;
 }
 
-@media (max-width: 780px) {
+@include bp.tablet {
   .form-layout {
     grid-template-columns: 1fr;
   }

@@ -103,6 +103,37 @@ let nextId = 0;
       flex-wrap: wrap;
       gap: 9px;
     }
+    /* Phone (≤ 640px = bp.phone; inline styles do not @use the tokens): bottom sheet using the full width; the body scrolls and the footer stays in reach of the thumb. */
+    @media (max-width: 640px) {
+      .backdrop {
+        padding: 0;
+        align-items: flex-end;
+      }
+      .panel,
+      .panel.wide {
+        max-width: none;
+        max-height: 92dvh;
+        border-radius: var(--radius-card) var(--radius-card) 0 0;
+      }
+      .head { padding: 14px 16px 0; }
+      .body { padding: 12px 16px; }
+      .footer {
+        padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+        border-top: 1px solid var(--color-border-subtle);
+      }
+      .footer ::ng-deep [modal-footer] > * {
+        flex: 1 1 auto;
+        display: flex;
+      }
+      .footer ::ng-deep [modal-footer] > * > button,
+      .footer ::ng-deep [modal-footer] > button {
+        width: 100%;
+      }
+      .close {
+        min-width: 40px;
+        min-height: 40px;
+      }
+    }
   `],
 })
 export class UiModal implements AfterViewInit, OnDestroy {

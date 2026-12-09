@@ -56,6 +56,12 @@
   --font-sans: Geist, "Helvetica Neue", Helvetica, system-ui, sans-serif;
 }
 
+html {
+  /* iOS: keep font sizes stable on rotation. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 html, body {
   margin: 0;
   padding: 0;
@@ -84,6 +90,46 @@ a:hover {
 
 input, select, button, textarea {
   font-family: inherit;
+}
+
+img, video, canvas {
+  max-width: 100%;
+}
+
+/* Long unbroken values (GSTINs, emails, ids) wrap instead of pushing the page sideways. */
+body {
+  overflow-wrap: break-word;
+}
+
+/* ---------- Responsive foundation (breakpoints: src/app/shared/styles/_breakpoints.scss) ---------- */
+
+/* Wrap any wide table: it scrolls inside its card, the page never scrolls sideways. */
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+.table-scroll > table {
+  min-width: 100%;
+}
+
+/* iOS Safari zooms the page when a field under 16px gets focus. On phones every text field is 16px
+   (tablets keep their dense sizes; iPadOS Safari does not zoom in desktop mode).
+   !important because component styles (.field-input etc.) are more specific than this global rule. */
+@media (max-width: 640px) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Phones: no element may be wider than the screen because of a fixed width. */
+@media (max-width: 640px) {
+  input, select, textarea {
+    max-width: 100%;
+  }
 }
 
 ::-webkit-scrollbar {

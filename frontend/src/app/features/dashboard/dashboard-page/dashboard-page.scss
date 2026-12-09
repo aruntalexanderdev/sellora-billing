@@ -1,4 +1,5 @@
 @use '../../../shared/styles/page-head';
+@use '../../../shared/styles/breakpoints' as bp;
 
 .quick-actions {
   display: flex;
@@ -123,7 +124,7 @@
   background: var(--color-surface-subtle);
 }
 
-@media (max-width: 780px) {
+@include bp.tablet {
   .dash-two-col {
     grid-template-columns: 1fr;
   }

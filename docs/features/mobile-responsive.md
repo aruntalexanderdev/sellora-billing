@@ -1,0 +1,67 @@
+# Mobile responsiveness (all screens, POS, platform console)
+
+status: frontend-done (Steps 0–1); Steps 2–6 not started
+<!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
+size: L (by breadth; CSS/templates only — no DB, API or money/stock logic). Delivered as one `chore/responsive-*` branch per step.
+
+## Problem
+Most screens were designed for desktop only: 14 of 73 SCSS files had a breakpoint, with mixed values (480/640/700/780/800/900).
+On phones the platform console header overflows by ~440px, forms make iOS zoom on every field focus (inputs < 16px),
+15 hand-written tables have no scroll wrapper, list tables force sideways scrolling, and POS/purchase line entry has
+a 720–760px minimum width.
+
+## Scope
+**In:** every route in the company app, the platform console, dialogs, print toolbars, POS and van sales.
+**Out:** print output layout (A4/thermal stays as is), native app/PWA install work.
+
+## Decisions (owner, 2026-12-09)
+- **R-D1** Support floor **360px** (all current Android phones; iPhone SE 2/3 = 375px). **320px** (iPhone SE 1st gen) must not scroll sideways, but layouts are tuned for 360px+.
+- **R-D2** **POS must be fully usable on a phone** (billing, not only viewing) — Step 5 is a mobile layout, not a polish.
+- **R-D3** **Platform console is fully responsive** (operators may use phone or desktop): drawer nav like the main shell.
+- **R-D4** Breakpoints are tokens only (`shared/styles/_breakpoints.scss`): phone ≤ 640, tablet ≤ 900 (sidebar drawer), desktop > 900; `touch` = coarse pointer.
+- **R-D5** Dense numeric tables (reports, document lines, print) scroll horizontally inside their card; list pages switch to stacked cards on phones (Step 2).
+- **R-D6** Text fields are 16px on phones and touch tablets (stops iOS focus zoom); touch targets ≥ 40px on coarse pointers.
+
+## Acceptance criteria
+- AC1: At 360, 390 and 768px no route scrolls the page sideways (`scripts/responsive-audit.cjs` reports 0 overflowing routes, live run with data).
+- AC2: At 320px no route scrolls sideways.
+- AC3: No text field under 16px on phones (audit column "inputs < 16px" = 0).
+- AC4: A cashier can search/scan, add lines, change qty/unit, take payment and complete a sale on a 360px phone without horizontal scrolling or zoom.
+- AC5: Every platform console page is usable at 360px with the nav in a drawer.
+- AC6: Desktop (1280px) layouts unchanged.
+
+## Plan
+| Step | Branch | Content | Status |
+|---|---|---|---|
+| 0 | chore/responsive-foundation | Playwright audit `frontend/scripts/responsive-audit.cjs` (live login or `--mock` API; all static routes from the route files; widths, offenders, inputs < 16px, screenshots) | done |
+| 1 | chore/responsive-foundation | Breakpoint tokens + migration of stray values; global mobile rules (16px fields, `.table-scroll`, media max-width, overflow-wrap); page-head and report-filter phone layout; modal → bottom sheet on phones; ui-button touch height; header fits 320px (icon sign-out, shrinking selects) | done |
+| 2 | chore/responsive-data-table | `ui-data-table` card mode on phones (`priority`/`mobileLabel` column options), stacked toolbar, compact pagination; shared scrollable tabs (access-ui, consignment list) | — |
+| 3 | chore/responsive-platform-dashboard | Platform console drawer nav + login card + page padding; db-releases tiles/split; dashboard table/cards | — |
+| 4 | chore/responsive-documents | 15 unwrapped tables (dialogs, categories, print settings, van workspace); detail-page summary grids and action bars; units/transfer/print-settings editors; print toolbar | — |
+| 5 | chore/responsive-pos | POS, van workspace, purchase form, sales/purchase return forms: line cards, qty stepper, sticky totals/pay bar, scan field on top | — |
+| 6 | — | Live audit + real-device check (iPhone SE/Android 360) on claude-dev, review, release | — |
+
+## Audit results
+Mock API run (empty data — tables with rows need a live run), 91 static routes, 28 `:param` routes skipped.
+
+| Width | Before: overflowing | Before: pages with inputs < 16px | After Step 1: overflowing | After Step 1: inputs < 16px |
+|---|---|---|---|---|
+| 320 | 89 (header sign-out +11px everywhere; platform +476px) | 84 | 10 (platform only) | 0 |
+| 360 | 9 (platform console, +436px) | 84 | 9 (platform console — Step 3) | 0 |
+| 768 | 9 (platform console, +28px) | 0 | 9 (platform console — Step 3) | 0 |
+
+After review fixes, 820px (layouts whose breakpoints moved from 700/780/800 to 900): 0 overflowing; login, profile and dashboard checked visually.
+
+Mock limitations: `/company/*` routes redirect to permission-denied under the fake session (governance hint), so they need a live run.
+
+### How to run
+```bash
+cd frontend && npm start        # app on http://localhost:4200
+npm i --no-save playwright && npx playwright install chromium   # once, if not installed
+node scripts/responsive-audit.cjs --mock                         # no backend
+AUDIT_USER=admin@selloramart.in AUDIT_PASSWORD='…' node scripts/responsive-audit.cjs --widths 320,360,390,768,1280
+```
+Report and screenshots go to `frontend/responsive-audit-out/` (git-ignored). Exit code 1 when any route overflows at any width ≥ 320px. Live mode against a non-localhost URL needs `--allow-remote`.
+
+## Open questions
+- Live audit needs a seeded backend (local Mac or claude-dev test login) — Step 6, or earlier if available.

@@ -1,4 +1,5 @@
 @use '../../../../shared/styles/page-head';
+@use '../../../../shared/styles/breakpoints' as bp;
 
 .header-actions {
   display: flex;
@@ -159,7 +160,7 @@
   color: var(--color-text-muted);
 }
 
-@media (max-width: 780px) {
+@include bp.tablet {
   .panels {
     grid-template-columns: 1fr;
   }

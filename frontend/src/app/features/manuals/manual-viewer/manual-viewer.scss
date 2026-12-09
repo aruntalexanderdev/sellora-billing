@@ -1,4 +1,5 @@
 @use '../../../shared/styles/page-head';
+@use '../../../shared/styles/breakpoints' as bp;
 
 :host { display: block; }
 .mv-back { display: inline-block; margin-bottom: 12px; font-size: 13px; color: var(--color-accent); text-decoration: none; }
@@ -20,7 +21,7 @@
 .mv-toc a:hover { color: var(--color-text); background: var(--color-border-subtle); }
 .mv-toc a.on { color: var(--color-accent-soft-fg); border-left-color: var(--color-accent); background: var(--color-accent-soft-bg); }
 
-@media (max-width: 900px) {
+@include bp.tablet {
   .mv-layout { grid-template-columns: 1fr; }
   .mv-toc { position: static; }
 }
