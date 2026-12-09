@@ -71,6 +71,7 @@ Report and screenshots go to `frontend/responsive-audit-out/` (git-ignored). Exi
 ### Step 5 notes
 - POS verified with two products in the cart at 360px (cards, sticky bar, no overflow) and 1280px (grid unchanged); purchase form at 360/1280.
 - Return forms (`:id` routes) and van workspace need the live run (Step 6) for a visual check.
+- POS and purchase form: their old 700px rule (form padding 16px, totals and payment in one column) now applies from 900px (`bp.tablet`), so tablets in portrait get the stacked totals too.
 - No +/− qty stepper: the qty field opens the decimal keypad (`inputmode="decimal"`), which is faster for weighed goods.
 
 ## Open questions

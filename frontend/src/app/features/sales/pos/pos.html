@@ -332,8 +332,8 @@
       </div>
 
       <div class="actions">
-        <div class="m-total" aria-hidden="true">
-          <span>Grand total</span>
+        <div class="m-total" aria-hidden="true" [class.stale]="previewPending()">
+          <span>Grand total{{ previewPending() ? ' · updating…' : '' }}</span>
           <strong>{{ money(totals().grandTotal) }}</strong>
         </div>
         <ui-button

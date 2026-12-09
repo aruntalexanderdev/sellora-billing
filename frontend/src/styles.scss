@@ -127,7 +127,9 @@ body {
 
 /* Opt-in phone card layout for hand-written tables (data entry rows): add class="table-cards" to the <table>
    and data-label="…" to each <td>. The first cell is the card title; cells with data-label="" show only their value.
-   Global (not per component) because the classes sit in many feature templates. */
+   Global (not per component) because the classes sit in many feature templates. Give the table explicit ARIA roles
+   (table/rowgroup/row/columnheader/cell): display: block drops native table semantics.
+   640px = $phone in src/app/shared/styles/_breakpoints.scss — keep in sync. */
 @media (max-width: 640px) {
   table.table-cards,
   table.table-cards > tbody,
@@ -177,6 +179,13 @@ body {
   table.table-cards > tbody > tr > td:first-child::before,
   table.table-cards > tbody > tr > td[data-label='']::before {
     content: none;
+  }
+  /* A full-width detail row (colspan) belongs to the card above it. */
+  table.table-cards > tbody > tr:has(+ tr > td[colspan]) {
+    border-bottom: 0;
+  }
+  table.table-cards > tbody > tr:has(> td[colspan]) {
+    padding-top: 0;
   }
   /* A full-width detail row (colspan) under a line keeps its own content styling. */
   table.table-cards > tbody > tr > td[colspan] {

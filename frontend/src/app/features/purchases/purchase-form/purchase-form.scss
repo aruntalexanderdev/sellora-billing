@@ -369,6 +369,13 @@
     font-size: 18px;
     color: var(--color-text);
   }
+  .m-total.stale strong {
+    opacity: .55;
+  }
+  /* A focused field scrolls clear of the sticky bar. */
+  .field-input {
+    scroll-margin-bottom: 140px;
+  }
   .actions ui-button {
     flex: 1 1 auto;
     display: flex;
