@@ -65,6 +65,23 @@ describe('PlatformLayout phone drawer', () => {
     expect(nav().classList.contains('open')).toBe(false);
   });
 
+  it('moves focus into the drawer on open and back to the menu button on Escape; the page is inert meanwhile', async () => {
+    const { f, el, menu, open } = await mount();
+    document.body.appendChild(el);
+    try {
+      open();
+      await f.whenStable();
+      expect(document.activeElement?.textContent?.trim()).toBe('Companies');
+      expect(el.querySelector('main')!.hasAttribute('inert')).toBe(true);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      f.detectChanges();
+      expect(document.activeElement).toBe(menu);
+      expect(el.querySelector('main')!.hasAttribute('inert')).toBe(false);
+    } finally {
+      el.remove();
+    }
+  });
+
   it('shows the operator name inside the drawer', async () => {
     const { el } = await mount();
     expect(el.querySelector('.drawer-who')?.textContent).toContain('Operator');

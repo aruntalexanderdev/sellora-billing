@@ -1,4 +1,4 @@
-import { Component, DestroyRef, HostListener, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, Injector, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
@@ -23,15 +23,16 @@ import { UiToastHost } from '../../shared/ui/toast/toast-host';
         aria-label="Open navigation menu"
         aria-controls="platform-nav"
         [attr.aria-expanded]="menuOpen()"
-        (click)="menuOpen.set(!menuOpen())"
+        (click)="toggleMenu()"
+        #menuBtn
       >
         <span></span><span></span><span></span>
       </button>
       <strong class="brand">Sellora Platform Console</strong>
       @if (menuOpen()) {
-        <div class="backdrop" (click)="menuOpen.set(false)"></div>
+        <div class="backdrop" (click)="closeMenu()"></div>
       }
-      <nav id="platform-nav" [class.open]="menuOpen()" aria-label="Platform console">
+      <nav id="platform-nav" [class.open]="menuOpen()" aria-label="Platform console" #nav>
         <div class="drawer-head">
           <strong>Platform Console</strong>
           <span class="drawer-who">{{ platform.user()?.name }}</span>
@@ -55,7 +56,7 @@ import { UiToastHost } from '../../shared/ui/toast/toast-host';
         <span class="out-text">Sign out</span>
       </button>
     </header>
-    <main class="page"><router-outlet /></main>
+    <main class="page" [attr.inert]="menuOpen() ? '' : null"><router-outlet /></main>
     <ui-toast-host />
   `,
   styles: [`
@@ -88,9 +89,11 @@ import { UiToastHost } from '../../shared/ui/toast/toast-host';
         width: min(280px, 85vw); flex-direction: column; flex-wrap: nowrap; gap: 2px;
         padding: 16px 12px calc(16px + env(safe-area-inset-bottom, 0px));
         background: var(--color-sidebar-bg); overflow-y: auto;
-        transform: translateX(-100%); transition: transform .2s ease; visibility: hidden;
+        transform: translateX(-100%); visibility: hidden;
+        /* visibility flips after the slide-out, so links leave the tab order only once the drawer is gone */
+        transition: transform .2s ease, visibility 0s linear .2s;
       }
-      nav.open { transform: none; visibility: visible; }
+      nav.open { transform: none; visibility: visible; transition: transform .2s ease, visibility 0s; }
       nav a { padding: 11px 12px; font-size: 14.5px; }
       .drawer-head { display: grid; gap: 2px; padding: 4px 12px 14px; margin-bottom: 8px; border-bottom: 1px solid var(--color-sidebar-border); }
       .drawer-who { font-size: 12.5px; color: var(--color-sidebar-muted); }
@@ -111,6 +114,9 @@ export class PlatformLayout {
   readonly dataResetEnabled = signal(false);
   /** Drawer state (≤ 900px only; the nav is inline on desktop). Closed on navigation and Esc. */
   readonly menuOpen = signal(false);
+  private readonly menuBtn = viewChild.required<ElementRef<HTMLButtonElement>>('menuBtn');
+  private readonly nav = viewChild.required<ElementRef<HTMLElement>>('nav');
+  private readonly injector = inject(Injector);
 
   constructor() {
     this.router.events
@@ -122,9 +128,22 @@ export class PlatformLayout {
     });
   }
 
+  /** Opening moves focus to the first link; the page behind is inert while open. */
+  toggleMenu(): void {
+    if (this.menuOpen()) {
+      this.closeMenu();
+      return;
+    }
+    this.menuOpen.set(true);
+    afterNextRender(() => this.nav().nativeElement.querySelector<HTMLElement>('a')?.focus(), { injector: this.injector });
+  }
+
+  /** Esc or backdrop: close and give focus back to the menu button. */
   @HostListener('document:keydown.escape')
   closeMenu(): void {
+    if (!this.menuOpen()) return;
     this.menuOpen.set(false);
+    this.menuBtn().nativeElement.focus();
   }
 
   signOut(): void {
