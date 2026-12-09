@@ -125,6 +125,82 @@ body {
   }
 }
 
+/* Opt-in phone card layout for hand-written tables (data entry rows): add class="table-cards" to the <table>
+   and data-label="…" to each <td>. The first cell is the card title; cells with data-label="" show only their value.
+   Global (not per component) because the classes sit in many feature templates. */
+@media (max-width: 640px) {
+  table.table-cards,
+  table.table-cards > tbody,
+  table.table-cards > tbody > tr,
+  table.table-cards > tbody > tr > td {
+    display: block;
+    width: 100%;
+  }
+  table.table-cards > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  table.table-cards > tbody > tr {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  table.table-cards > tbody > tr > td {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding: 4px 0 !important;
+    border: 0 !important;
+    text-align: right !important;
+  }
+  table.table-cards > tbody > tr > td::before {
+    content: attr(data-label);
+    flex: none;
+    max-width: 50%;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+  table.table-cards > tbody > tr > td:first-child {
+    display: block;
+    text-align: left !important;
+    font-size: 14.5px;
+    font-weight: 650;
+    padding-bottom: 6px !important;
+  }
+  table.table-cards > tbody > tr > td:first-child::before,
+  table.table-cards > tbody > tr > td[data-label='']::before {
+    content: none;
+  }
+  /* A full-width detail row (colspan) under a line keeps its own content styling. */
+  table.table-cards > tbody > tr > td[colspan] {
+    display: block;
+    text-align: left !important;
+    font-size: inherit;
+    font-weight: inherit;
+  }
+  /* Secondary lines under a value (hints, errors) wrap below it. */
+  table.table-cards > tbody > tr > td > .field-error,
+  table.table-cards > tbody > tr > td > .muted {
+    flex-basis: 100%;
+    text-align: right;
+  }
+  /* Inputs inside a card line take the value side of the row. */
+  table.table-cards > tbody > tr > td > .field-input,
+  table.table-cards > tbody > tr > td > select,
+  table.table-cards > tbody > tr > td > input {
+    width: 55%;
+    min-width: 0;
+    min-height: 42px;
+  }
+}
+
 /* Phones: no element may be wider than the screen because of a fixed width. */
 @media (max-width: 640px) {
   input, select, textarea {

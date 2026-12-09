@@ -12,7 +12,7 @@
   } @else {
     <div class="detail-card">
       <div class="lines-table-wrap">
-        <table class="lines-table">
+        <table class="lines-table table-cards">
           <thead>
             <tr>
               <th>Product</th>
@@ -27,10 +27,10 @@
           <tbody>
             @for (l of lines(); track l.id) {
               <tr>
-                <td class="strong">{{ l.productName }}</td>
-                <td class="num">{{ formatQuantity(l.qty, l.unitDecimalPlaces) }} {{ l.unitCode }}</td>
-                <td class="num">{{ formatQuantity(l.returnedBaseQty, l.baseUnitDecimalPlaces) }} {{ l.baseUnitLabel }}</td>
-                <td class="num">
+                <td data-label="" class="strong">{{ l.productName }}</td>
+                <td data-label="Sold" class="num">{{ formatQuantity(l.qty, l.unitDecimalPlaces) }} {{ l.unitCode }}</td>
+                <td data-label="Already returned" class="num">{{ formatQuantity(l.returnedBaseQty, l.baseUnitDecimalPlaces) }} {{ l.baseUnitLabel }}</td>
+                <td data-label="Can return" class="num">
                   {{ formatQuantity(l.returnableBaseQty, l.baseUnitDecimalPlaces) }} {{ l.baseUnitLabel }}
                   @if (unitFor(l); as u) {
                     @if (!u.isLineUnit || u.conversionFactorToBase !== 1) {
@@ -38,14 +38,14 @@
                     }
                   }
                 </td>
-                <td>
+                <td data-label="Return unit">
                   <select class="field-input" data-testid="return-unit" [value]="unitFor(l)?.productUnitId" (change)="setUnit(l.id, $any($event.target).value)" [attr.aria-label]="'Return unit for ' + l.productName">
                     @for (u of l.returnUnits; track u.productUnitId) {
                       <option [value]="u.productUnitId" [selected]="u.productUnitId === unitFor(l)?.productUnitId">{{ u.displayName }}</option>
                     }
                   </select>
                 </td>
-                <td class="num">
+                <td data-label="Return qty" class="num">
                   <input
                     type="number" min="0" [step]="quantityStep(unitFor(l)?.decimalPlaces)" [attr.max]="unitFor(l)?.maxQty" class="field-input qty-input" data-testid="return-qty"
                     [value]="qty()[l.id] ?? ''" (input)="setQty(l.id, $any($event.target).value)" [attr.aria-label]="'Return quantity for ' + l.productName"
@@ -54,7 +54,7 @@
                     <div class="field-error">{{ msg }}</div>
                   }
                 </td>
-                <td class="num muted" data-testid="return-tax-estimate">
+                <td data-label="Tax (est.)" class="num muted" data-testid="return-tax-estimate">
                   @if (estimateFor(l); as e) {
                     ≈ {{ INR(e.tax) }}
                   } @else {

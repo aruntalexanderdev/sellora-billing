@@ -200,7 +200,9 @@ function measure() {
 }
 
 // ---------- run ----------
-(async () => {
+// Exported so ad-hoc checks (e.g. a POS cart with fake products) can reuse the mock session.
+module.exports = { installMock, measure };
+if (require.main === module) (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const routes = collectRoutes();
   const skipped = routes.filter((r) => r.includes('/:'));

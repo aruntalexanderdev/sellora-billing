@@ -86,7 +86,7 @@
 
           @for (row of lines.controls; track row; let i = $index) {
             <div class="lines-grid-row" [formGroup]="row">
-              <div>
+              <div class="pl pl-product" data-label="Product">
               <select formControlName="productId" class="field-input" (change)="onProductChange(row, row.controls.productId.value)">
                 <option value="" disabled>Select…</option>
                 @for (p of products(); track p.id) {
@@ -98,7 +98,7 @@
               }
               </div>
 
-              <div>
+              <div class="pl pl-unit" data-label="Unit">
               <select formControlName="productUnitId" class="field-input">
                 @if (!productDetail(row.controls.productId.value)) {
                   <option value="">—</option>
@@ -114,8 +114,8 @@
               }
               </div>
 
-              <div>
-                <input type="number" [step]="quantityStep(unitDecimals(row))" formControlName="qty" class="field-input" />
+              <div class="pl pl-qty" data-label="Qty">
+                <input type="number" inputmode="decimal" [step]="quantityStep(unitDecimals(row))" formControlName="qty" class="field-input" />
                 @if (row.controls.qty.touched || row.controls.qty.dirty) {
                   @if (row.controls.qty.errors?.['maxDecimalPlaces']; as e) {
                     <div class="field-error">{{ e.max === 0 ? 'Whole numbers only.' : 'At most ' + e.max + ' decimal place(s).' }}</div>
@@ -130,26 +130,26 @@
                   <div class="field-error">{{ e }}</div>
                 }
               </div>
-              <div>
-                <input type="number" step="0.01" formControlName="rate" class="field-input" />
+              <div class="pl pl-rate" data-label="Rate">
+                <input type="number" inputmode="decimal" step="0.01" formControlName="rate" class="field-input" />
                 @if (row.controls.rate.errors?.['server']; as e) {
                   <div class="field-error" data-testid="rate-error">{{ e }}</div>
                 }
               </div>
-              <div>
-                <input type="number" step="0.01" formControlName="otherCharges" class="field-input" />
+              <div class="pl pl-other" data-label="Other">
+                <input type="number" inputmode="decimal" step="0.01" formControlName="otherCharges" class="field-input" />
                 @if (row.controls.otherCharges.errors?.['server']; as e) {
                   <div class="field-error">{{ e }}</div>
                 }
               </div>
-              <div>
-                <input type="number" step="0.01" formControlName="discount" class="field-input" />
+              <div class="pl pl-disc" data-label="Discount">
+                <input type="number" inputmode="decimal" step="0.01" formControlName="discount" class="field-input" />
                 @if (row.controls.discount.errors?.['server']; as e) {
                   <div class="field-error">{{ e }}</div>
                 }
               </div>
 
-              <div class="line-total-cell">
+              <div class="line-total-cell pl pl-total" data-label="Line total">
                 {{ money(lineViews()[i]?.lineTotal ?? 0) }}
                 @if (lineViews()[i]?.rows?.length) {
                   <button type="button" class="tax-toggle" (click)="toggleTax(row)" [attr.aria-expanded]="isExpanded(row)" data-testid="tax-toggle">
@@ -288,6 +288,10 @@
       </div>
 
       <div class="actions">
+        <div class="m-total" aria-hidden="true">
+          <span>Grand total</span>
+          <strong>{{ money(totals().grandTotal) }}</strong>
+        </div>
         <ui-button
           type="submit"
           variant="primary"

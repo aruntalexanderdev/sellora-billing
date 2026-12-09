@@ -1,5 +1,6 @@
 @use '../../../shared/styles/page-head';
 @use '../../../shared/styles/form-fields';
+@use '../../../shared/styles/breakpoints' as bp;
 
 .form-card {
   background: var(--color-surface);
@@ -268,11 +269,112 @@
   font-size: 12px;
 }
 
-@media (max-width: 700px) {
+@include bp.tablet {
   .form-card {
     padding: 16px;
   }
   .totals-and-payment {
     grid-template-columns: 1fr;
+  }
+}
+
+.m-total {
+  display: none;
+}
+
+/* ---------- Phone: purchase lines as cards, sticky save bar ---------- */
+@include bp.phone {
+  .form-card {
+    padding: 14px;
+  }
+  .cart-grid-scroll {
+    overflow-x: visible;
+  }
+  .lines-grid-head {
+    display: none;
+  }
+  .lines-grid-row {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px;
+    grid-template-areas:
+      'product product remove'
+      'unit    qty     qty'
+      'rate    other   other'
+      'disc    total   total'
+      'batch   batch   batch';
+    gap: 10px;
+    align-items: start;
+    padding: 12px 0;
+  }
+  .pl {
+    min-width: 0;
+  }
+  .pl::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--color-text-fainter);
+  }
+  .pl-product { grid-area: product; }
+  .pl-unit { grid-area: unit; }
+  .pl-qty { grid-area: qty; }
+  .pl-rate { grid-area: rate; }
+  .pl-other { grid-area: other; }
+  .pl-disc { grid-area: disc; }
+  .pl-total {
+    grid-area: total;
+    text-align: right;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .remove-line-btn {
+    grid-area: remove;
+    align-self: end;
+    width: 40px;
+    height: 42px;
+  }
+  .batch-details {
+    grid-area: batch;
+    grid-template-columns: 1fr;
+  }
+  .lines-grid-row .field-input {
+    width: 100%;
+    min-height: 42px;
+  }
+
+  .actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    margin: 16px -14px -14px;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-border);
+    box-shadow: 0 -6px 16px rgba(12, 32, 36, .08);
+    gap: 10px 14px;
+  }
+  .m-total {
+    display: flex;
+    flex: 1 1 100%;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 13px;
+    color: var(--color-text-muted);
+  }
+  .m-total strong {
+    font-size: 18px;
+    color: var(--color-text);
+  }
+  .actions ui-button {
+    flex: 1 1 auto;
+    display: flex;
+  }
+  .actions ui-button ::ng-deep button {
+    width: 100%;
+    min-height: 44px;
   }
 }
