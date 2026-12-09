@@ -23,6 +23,186 @@ namespace Sellora.Infrastructure.Data.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("FriendlyName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Xml")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DataProtectionKeys");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.AiProviderConnection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ApiKeyHint")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<string>("ApiKeyProtected")
+                        .HasMaxLength(4096)
+                        .HasColumnType("character varying(4096)");
+
+                    b.Property<string>("Capability")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EndpointUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<bool>("IsDefault")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("IsEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("LastErrorAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("LastLatencyMs")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("LastTestResult")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset?>("LastTestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("MaxConcurrentRequests")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(4);
+
+                    b.Property<string>("ModelName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ProviderType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<int>("TimeoutSeconds")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(15);
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "Capability", "IsEnabled" }, "IX_AiProviderConnections_Capability_IsEnabled");
+
+                    b.HasIndex(new[] { "Capability" }, "IX_AiProviderConnections_Default_Capability")
+                        .IsUnique()
+                        .HasFilter("\"IsDefault\" AND \"IsEnabled\"");
+
+                    b.HasIndex(new[] { "Name" }, "IX_AiProviderConnections_Name")
+                        .IsUnique();
+
+                    b.ToTable("AiProviderConnections", t =>
+                        {
+                            t.HasCheckConstraint("CK_AiProviderConnections_Capability", "\"Capability\" IN ('Text', 'Speech')");
+
+                            t.HasCheckConstraint("CK_AiProviderConnections_Default_Enabled", "NOT \"IsDefault\" OR \"IsEnabled\"");
+
+                            t.HasCheckConstraint("CK_AiProviderConnections_EndpointUrl", "\"ProviderType\" NOT IN ('AzureOpenAi', 'OpenAiCompatible') OR (\"EndpointUrl\" IS NOT NULL AND btrim(\"EndpointUrl\") <> '')");
+
+                            t.HasCheckConstraint("CK_AiProviderConnections_Id_NotEmpty", "\"Id\" <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_AiProviderConnections_LastTestResult", "\"LastTestResult\" IS NULL OR \"LastTestResult\" IN ('Success', 'Failed')");
+
+                            t.HasCheckConstraint("CK_AiProviderConnections_MaxConcurrentRequests", "\"MaxConcurrentRequests\" BETWEEN 1 AND 50");
+
+                            t.HasCheckConstraint("CK_AiProviderConnections_Name_NotEmpty", "btrim(\"Name\") <> ''");
+
+                            t.HasCheckConstraint("CK_AiProviderConnections_ProviderType", "\"ProviderType\" IN ('OpenAi', 'Anthropic', 'Gemini', 'AzureOpenAi', 'OpenAiCompatible')");
+
+                            t.HasCheckConstraint("CK_AiProviderConnections_TimeoutSeconds", "\"TimeoutSeconds\" BETWEEN 5 AND 60");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.AiUsageCounter", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("PeriodMonth")
+                        .HasColumnType("date");
+
+                    b.Property<int>("FailedRequests")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("InputTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("OutputTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Requests")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("CompanyId", "PeriodMonth");
+
+                    b.ToTable("AiUsageCounters", t =>
+                        {
+                            t.HasCheckConstraint("CK_AiUsageCounters_Counts_NonNegative", "\"Requests\" >= 0 AND \"FailedRequests\" >= 0 AND \"InputTokens\" >= 0 AND \"OutputTokens\" >= 0");
+
+                            t.HasCheckConstraint("CK_AiUsageCounters_Failed_LE_Requests", "\"FailedRequests\" <= \"Requests\"");
+
+                            t.HasCheckConstraint("CK_AiUsageCounters_PeriodMonth_FirstDay", "EXTRACT(DAY FROM \"PeriodMonth\") = 1");
+                        });
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.Announcement", b =>
                 {
                     b.Property<Guid>("Id")
@@ -188,6 +368,9 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.HasIndex("ActorUserId");
 
                     b.HasIndex("SubjectUserId");
+
+                    b.HasIndex(new[] { "CompanyId", "Action", "OccurredAt" }, "IX_AuditEvents_Company_Action_OccurredAt")
+                        .IsDescending(false, false, true);
 
                     b.HasIndex(new[] { "CompanyId", "SubjectUserId", "OccurredAt" }, "IX_AuditEvents_Subject");
 
@@ -484,6 +667,72 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.ToTable("Companies", t =>
                         {
                             t.HasCheckConstraint("CK_Companies_Id_NotEmpty", "\"Id\" <> '00000000-0000-0000-0000-000000000000'");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.CompanyAiSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ConsentNoticeVersion")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset?>("EnabledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("EnabledByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<int?>("MonthlyRequestCap")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("MonthlyTokenCap")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("VoiceMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Off");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "CompanyId" }, "IX_CompanyAiSettings_CompanyId")
+                        .IsUnique();
+
+                    b.ToTable("CompanyAiSettings", t =>
+                        {
+                            t.HasCheckConstraint("CK_CompanyAiSettings_Enabled_Stamp", "NOT \"IsEnabled\" OR (\"EnabledAt\" IS NOT NULL AND \"EnabledByUserId\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_CompanyAiSettings_MonthlyRequestCap", "\"MonthlyRequestCap\" IS NULL OR \"MonthlyRequestCap\" > 0");
+
+                            t.HasCheckConstraint("CK_CompanyAiSettings_MonthlyTokenCap", "\"MonthlyTokenCap\" IS NULL OR \"MonthlyTokenCap\" > 0");
+
+                            t.HasCheckConstraint("CK_CompanyAiSettings_VoiceMode", "\"VoiceMode\" IN ('Off', 'Browser', 'Provider')");
                         });
                 });
 
@@ -6774,6 +7023,15 @@ namespace Sellora.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.AiUsageCounter", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.Announcement", b =>
                 {
                     b.HasOne("Sellora.Domain.Entities.Company", null)
@@ -6930,6 +7188,15 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasConstraintName("FK_BusinessSettings_States_CountryId_StateId");
 
                     b.Navigation("BaseCurrency");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.CompanyAiSettings", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Sellora.Domain.Entities.CompanyFeature", b =>

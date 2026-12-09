@@ -23,6 +23,8 @@ public class CompanyQueryFilterTests
         typeof(GovernancePermission), typeof(PlatformAdministrator), typeof(PlatformAuditEvent),
         // Notifications N4: operational job state, global.
         typeof(MaintenanceJobRun),
+        // AI assist: provider connections are platform-level (D14); the Data Protection key ring belongs to no company (D15).
+        typeof(AiProviderConnection), typeof(Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey),
     ];
 
     // Children without their own CompanyId: filtered through their parent navigation.
@@ -79,7 +81,7 @@ public class CompanyQueryFilterTests
         var owned = ModelTypes(db).Select(t => t.ClrType).Where(t => typeof(ICompanyOwned).IsAssignableFrom(t)).Select(t => t.Name).Order().ToArray();
         string[] expected =
         [
-            "Announcement", "AnnouncementTarget", "AuditEvent", "BatchLocationBalance", "Branch", "BusinessSettings", "CompanyFeature", "CompanyGovernanceMember", "Consignment", "ConsignmentDisposition", "ConsignmentDispositionLine", "ConsignmentLine", "ConsignmentReceipt", "ConsignmentReceiptLine", "ConsignmentSendBack", "ConsignmentSendBackLine", "Customer", "DocumentSequence", "ExchangeRate", "Expense", "ExpenseCategory", "FinancialAccount",
+            "AiUsageCounter", "Announcement", "AnnouncementTarget", "AuditEvent", "BatchLocationBalance", "Branch", "BusinessSettings", "CompanyAiSettings", "CompanyFeature", "CompanyGovernanceMember", "Consignment", "ConsignmentDisposition", "ConsignmentDispositionLine", "ConsignmentLine", "ConsignmentReceipt", "ConsignmentReceiptLine", "ConsignmentSendBack", "ConsignmentSendBackLine", "Customer", "DocumentSequence", "ExchangeRate", "Expense", "ExpenseCategory", "FinancialAccount",
             "FinancialTransaction", "GovernanceMemberPermission", "IdempotencyKey", "Notification", "NotificationAudience", "NotificationRead", "NotificationReadState", "PaymentReferenceClaim", "PrintDocumentTypeSettings", "PrintLog", "PrintLogo", "PrintSettings", "Product", "ProductCategory", "ProductSubcategory", "ProductUnit", "PurchaseBatch", "PurchaseOrder", "PurchaseReturn", "PushSubscription",
             "Role", "SalesInvoice", "SalesReturn", "Shipment", "ShipmentVehicle", "StockAdjustment", "StockItem", "StockLocation", "StockMovement", "StockReservation", "StockTransfer", "StockTransferLine", "StockTransferLineBatch", "StockTransferReceipt", "StockTransferReceiptLine", "Supplier", "Tax", "TaxAssignment", "TaxComponent", "TaxProfile", "TaxProfileVersion", "TaxProfileVersionComponent", "UpiPaymentAttempt", "UserBranchAssignment", "UserRoleAssignment", "Vehicle", "Warehouse",
         ];

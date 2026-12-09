@@ -1,12 +1,13 @@
 using System.Linq.Expressions;
 using System.Reflection;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
 
 namespace Sellora.Infrastructure.Data;
 
-public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompanyContext companyContext, IBranchContext branchContext) : DbContext(options)
+public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompanyContext companyContext, IBranchContext branchContext) : DbContext(options), IDataProtectionKeyContext
 {
     /// <summary>The company this context instance operates in. Query filters and SaveChanges stamping read it.</summary>
     public ICompanyContext CompanyContext { get; } = companyContext;
@@ -49,6 +50,14 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
     public DbSet<DocumentSequence> DocumentSequences => Set<DocumentSequence>();
+
+    // AI assist: connections are platform-level (no company filter); settings and counters are company-owned (filtered above by ICompanyOwned).
+    public DbSet<AiProviderConnection> AiProviderConnections => Set<AiProviderConnection>();
+    public DbSet<CompanyAiSettings> CompanyAiSettings => Set<CompanyAiSettings>();
+    public DbSet<AiUsageCounter> AiUsageCounters => Set<AiUsageCounter>();
+
+    /// <summary>ASP.NET Core Data Protection key ring (D15). Not company-owned (no ICompanyOwned, so no filter and no ownership stamping); key rows are never deleted.</summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     public DbSet<User> Users => Set<User>();
     public DbSet<Role> Roles => Set<Role>();
