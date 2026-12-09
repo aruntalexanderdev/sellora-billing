@@ -110,7 +110,8 @@ export class TransferReceiveDialog implements OnInit {
     if (hasErrors(validateReceive(this.rows()))) return;
     this.busy.set(true);
     this.errors.set(NO_ERRORS);
-    const body = { ...buildReceiveRequest(this.rows(), this.notes()), ...(this.aiTracker.count() > 0 ? { aiAssistedFields: this.aiTracker.fields() } : {}) };
+    const aiList = this.aiTracker.fieldsFor({ notes: this.notes() });
+    const body = { ...buildReceiveRequest(this.rows(), this.notes()), ...(aiList.length ? { aiAssistedFields: aiList } : {}) };
     this.service.receive(this.transfer().id, body, this.submission.keyFor(body)).subscribe({
       next: (res) => {
         this.busy.set(false);

@@ -123,12 +123,13 @@ export class StockTransferForm implements OnInit, HasUnsavedChanges {
       this.form.markAllAsTouched();
       return;
     }
+    const aiList = this.aiTracker.fieldsFor({ notes: v.notes });
     const base = {
       sourceLocationId: v.sourceLocationId,
       destinationLocationId: v.destinationLocationId,
       notes: v.notes.trim() ? v.notes.trim() : null,
       lines: this.buildLines(),
-      ...(this.aiTracker.count() > 0 ? { aiAssistedFields: this.aiTracker.fields() } : {}),
+      ...(aiList.length ? { aiAssistedFields: aiList } : {}),
     };
     const id = this.editingId();
     this.saving.set(true);

@@ -89,7 +89,7 @@
           }
           <div class="edit-actions">
             <ui-button type="submit" variant="primary" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save' }}</ui-button>
-            <ui-button variant="secondary" (onClick)="editing.set(false)">Cancel</ui-button>
+            <ui-button variant="secondary" (onClick)="cancelEdit()">Cancel</ui-button>
           </div>
         </form>
       }

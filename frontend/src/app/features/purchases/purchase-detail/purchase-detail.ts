@@ -271,12 +271,17 @@ export class PurchaseDetail implements OnInit {
     this.reversing.set(x);
   }
 
+  cancelReverse(): void {
+    this.aiTracker.unmark('reason');
+    this.reversing.set(null);
+  }
+
   submitReverse(): void {
     const x = this.reversing();
     if (!x || this.reverseSaving()) return;
     this.reverseError.set(null);
     this.reverseSaving.set(true);
-    this.purchasesService.reversePayment(this.purchase()!.id, x.id, this.reverseReason.value || null, this.aiTracker.fields().filter((f) => f.field === 'reason')).subscribe({
+    this.purchasesService.reversePayment(this.purchase()!.id, x.id, this.reverseReason.value || null, this.aiTracker.fieldsFor({ reason: this.reverseReason.value }, ['reason'])).subscribe({
       next: (updated) => {
         this.reverseSaving.set(false);
         this.aiTracker.unmark('reason');
@@ -420,10 +425,11 @@ export class PurchaseDetail implements OnInit {
       this.headerForm.markAllAsTouched();
       return;
     }
+    const notesAi = this.aiTracker.fieldsFor({ notes: this.headerForm.getRawValue().notes }, ['notes']);
     this.saving.set(true);
     this.purchasesService.updateHeader(this.purchase()!.id, {
       ...this.headerForm.getRawValue(),
-      ...(this.aiTracker.has('notes') ? { aiAssistedFields: this.aiTracker.fields().filter((f) => f.field === 'notes') } : {}),
+      ...(notesAi.length ? { aiAssistedFields: notesAi } : {}),
     }).subscribe({
       next: (p) => {
         this.aiTracker.unmark('notes');

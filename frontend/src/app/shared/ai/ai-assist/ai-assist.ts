@@ -112,6 +112,11 @@ export class UiAiAssist {
     effect(() => {
       if (!this.visible()) untracked(() => this.cancel());
     });
+    // The marker was dropped elsewhere (cancel, save): the stored revert text is stale.
+    effect(() => {
+      const t = this.tracker;
+      if (t && !t.markedFields().includes(this.field())) untracked(() => this.revertText.set(null));
+    });
     this.destroyRef.onDestroy(() => this.sub?.unsubscribe());
   }
 
@@ -149,8 +154,13 @@ export class UiAiAssist {
 
   accept(): void {
     if (this.phase() !== 'preview' || !this.changed()) return;
+    if (this.controlDisabled()) {
+      this.close();
+      return;
+    }
     const before = this.text();
-    if (this.revertText() === null) this.revertText.set(before);
+    // Without a live marker the old revert target is stale: the current text becomes the new one.
+    if (this.revertText() === null || (this.tracker && !this.tracker.has(this.field()))) this.revertText.set(before);
     this.setText(this.suggestion());
     this.tracker?.mark(this.field(), this.activeMode(), this.detectedLanguage);
     this.close();
@@ -197,6 +207,10 @@ export class UiAiAssist {
 
   private messageFor(err: unknown): string {
     if (err instanceof HttpErrorResponse) {
+      const code = (err.error as { code?: string } | null)?.code;
+      if (code === 'ai_monthly_cap_reached') return "This month's AI limit is reached.";
+      if (code === 'ai_rate_limited') return 'Too many AI requests, try again in a minute.';
+      if (code === 'ai_timeout') return 'AI took too long. Your text is unchanged.';
       if (err.status === 429) return AI_LIMIT_MESSAGE;
       if (err.status === 403) return 'You do not have permission to use AI assist.';
       if (err.status === 400) return 'This text cannot be improved. Check its length and try again.';

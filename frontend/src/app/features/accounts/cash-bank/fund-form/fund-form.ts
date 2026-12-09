@@ -131,7 +131,7 @@ export class FundForm implements OnInit, HasUnsavedChanges {
       notes: this.text(v.notes),
     };
     // Only fields that are actually sent (the reason is hidden for some sources) can carry an AI marker.
-    const aiFields = this.aiTracker.fields().filter((m) => (m.field === 'reason' ? body.reason : body.notes));
+    const aiFields = this.aiTracker.fieldsFor({ reason: body.reason, notes: body.notes });
     if (aiFields.length > 0) body.aiAssistedFields = aiFields;
     this.saving.set(true);
     this.service.fund(this.accountId, body, this.submission.keyFor(body)).subscribe({

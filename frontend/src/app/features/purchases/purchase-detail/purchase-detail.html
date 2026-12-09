@@ -161,7 +161,7 @@
       }
       <div class="edit-actions">
         <ui-button variant="destructive" [disabled]="reverseSaving()" (onClick)="submitReverse()">{{ reverseSaving() ? 'Reversing…' : 'Reverse payment' }}</ui-button>
-        <ui-button variant="secondary" (onClick)="reversing.set(null)">Keep payment</ui-button>
+        <ui-button variant="secondary" (onClick)="cancelReverse()">Keep payment</ui-button>
       </div>
     </div>
   }

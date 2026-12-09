@@ -78,10 +78,11 @@ export class SendBackDialog implements OnInit {
       if (!this.any()) this.error.set('Enter what goes back on the van.');
       return;
     }
+    const aiList = this.aiTracker.fieldsFor({ notes: this.notes() });
     const body = {
       lines: checked.filter((r) => (r.quantity ?? 0) > 0).map((r) => ({ consignmentLineId: r.line.id, bucket: r.bucket, quantity: r.quantity! })),
       notes: this.notes().trim() || null,
-      ...(this.aiTracker.count() > 0 ? { aiAssistedFields: this.aiTracker.fields() } : {}),
+      ...(aiList.length ? { aiAssistedFields: aiList } : {}),
     };
     this.busy.set(true);
     this.error.set(null);

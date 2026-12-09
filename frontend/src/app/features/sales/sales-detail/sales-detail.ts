@@ -299,12 +299,17 @@ export class SalesDetail implements OnInit {
     this.reversing.set(p);
   }
 
+  cancelReverse(): void {
+    this.aiTracker.unmark('reason');
+    this.reversing.set(null);
+  }
+
   submitReverse(): void {
     const p = this.reversing();
     if (!p || this.reverseSaving()) return;
     this.reverseError.set(null);
     this.reverseSaving.set(true);
-    this.salesService.reversePayment(this.invoice()!.id, p.id, this.reverseReason.value || null, this.aiTracker.fields()).subscribe({
+    this.salesService.reversePayment(this.invoice()!.id, p.id, this.reverseReason.value || null, this.aiTracker.fieldsFor({ reason: this.reverseReason.value })).subscribe({
       next: (updated) => {
         this.reverseSaving.set(false);
         this.aiTracker.reset();

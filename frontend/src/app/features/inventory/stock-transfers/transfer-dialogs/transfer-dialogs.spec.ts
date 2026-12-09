@@ -1,6 +1,8 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
 import { IdempotentSubmission } from '../../../../core/idempotency';
 import { ProductUnitsLookup } from '../product-units-lookup';
 import { StockTransfersService } from '../stock-transfers.service';
@@ -17,6 +19,8 @@ function setup<T>(component: new () => T, t = transfer('Approved', [line(), line
   TestBed.configureTestingModule({
     imports: [component],
     providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
       { provide: StockTransfersService, useValue: service },
       { provide: ProductUnitsLookup, useValue: { units: () => of(PEN_UNITS) } },
     ],
@@ -121,5 +125,51 @@ describe('TransferResolveDialog', () => {
     submit();
     expect(el.querySelector('[data-testid="resolve-error"]')!.textContent).toContain('company-level only');
     expect(done).not.toHaveBeenCalled();
+  });
+});
+
+describe('TransferReceiveDialog AI assist payload', () => {
+  const dispatched = transfer('Dispatched', [dispatchedLine()]);
+  const sent = (receive: ReturnType<typeof vi.fn>) => receive.mock.calls[0][1] as Record<string, unknown>;
+  const trackerOf = (h: ReturnType<typeof setup>) => h.fixture.debugElement.injector.get(AiAssistTracker);
+
+  it('submit_noAcceptedSuggestion_sendsNoAiAssistedFieldsKey', () => {
+    const receive = vi.fn((..._a: unknown[]) => of({ receiptId: 'r', transfer: transfer('Completed') }));
+    const h = setup(TransferReceiveDialog, dispatched, { receive });
+    (h.component as TransferReceiveDialog).notes.set('all there');
+    h.submit();
+    expect(sent(receive)).not.toHaveProperty('aiAssistedFields');
+    expect(sent(receive)['notes']).toBe('all there');
+  });
+
+  it('submit_notesMarked_sendsMarkerAndResetsTracker', () => {
+    const receive = vi.fn((..._a: unknown[]) => of({ receiptId: 'r', transfer: transfer('Completed') }));
+    const h = setup(TransferReceiveDialog, dispatched, { receive });
+    (h.component as TransferReceiveDialog).notes.set('All there.');
+    trackerOf(h).mark('notes', 'CorrectEnglish', 'en');
+    h.submit();
+    expect(sent(receive)['aiAssistedFields']).toEqual([{ field: 'notes', mode: 'CorrectEnglish', language: 'en' }]);
+    expect(trackerOf(h).count()).toBe(0);
+  });
+
+  it('submit_serverError_keepsTheMarker', () => {
+    const receive = vi.fn((..._a: unknown[]) => throwError(() => http(400, { status: ['Not dispatched.'] })));
+    const h = setup(TransferReceiveDialog, dispatched, { receive });
+    (h.component as TransferReceiveDialog).notes.set('All there.');
+    trackerOf(h).mark('notes', 'Shorter');
+    h.submit();
+    expect(receive).toHaveBeenCalledTimes(1);
+    expect(trackerOf(h).count()).toBe(1);
+  });
+
+  it('dialogInstances_haveIndependentTrackers', () => {
+    const h = setup(TransferReceiveDialog, dispatched, { receive: vi.fn() });
+    const second = TestBed.createComponent(TransferReceiveDialog);
+    second.componentRef.setInput('transfer', dispatched);
+    second.detectChanges();
+    const other = second.debugElement.injector.get(AiAssistTracker);
+    expect(other).not.toBe(trackerOf(h));
+    trackerOf(h).mark('notes', 'Shorter');
+    expect(other.count()).toBe(0);
   });
 });

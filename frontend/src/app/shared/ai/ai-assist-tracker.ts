@@ -29,6 +29,14 @@ export class AiAssistTracker {
     return [...this.marks()];
   }
 
+  /** Markers to send on save: only fields that are marked AND whose saved value is non-blank, optionally restricted to `only`. */
+  fieldsFor(values: Partial<Record<AiAssistField, string | null | undefined>>, only?: AiAssistField[]): AiAssistedFieldRequest[] {
+    return this.marks().filter((m) => (!only || only.includes(m.field)) && (values[m.field] ?? '').trim() !== '');
+  }
+
+  /** The tracked field names (reactive). */
+  readonly markedFields = computed(() => this.marks().map((m) => m.field));
+
   reset(): void {
     this.marks.set([]);
   }

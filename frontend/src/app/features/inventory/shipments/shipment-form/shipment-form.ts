@@ -121,6 +121,7 @@ export class ShipmentForm implements OnInit, HasUnsavedChanges {
       return;
     }
     const v = this.form.getRawValue();
+    const aiList = this.aiTracker.fieldsFor({ notes: v.notes });
     const header: UpdateShipmentRequest = {
       transportMode: v.transportMode,
       transportVia: v.transportVia,
@@ -129,7 +130,7 @@ export class ShipmentForm implements OnInit, HasUnsavedChanges {
       transportReference: v.transportReference.trim() || null,
       plannedDispatchDate: v.plannedDispatchDate || null,
       notes: v.notes.trim() || null,
-      ...(this.aiTracker.count() > 0 ? { aiAssistedFields: this.aiTracker.fields() } : {}),
+      ...(aiList.length ? { aiAssistedFields: aiList } : {}),
     };
     this.saving.set(true);
     const current = this.shipment();

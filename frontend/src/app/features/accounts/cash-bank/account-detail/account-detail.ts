@@ -245,6 +245,7 @@ export class AccountDetail implements OnInit {
   }
 
   cancelReverse(): void {
+    this.aiTracker.unmark('reason');
     this.reversing.set(null);
   }
 
@@ -256,9 +257,10 @@ export class AccountDetail implements OnInit {
       this.reverseError.set('A reason is required.');
       return;
     }
+    const aiList = this.aiTracker.fieldsFor({ reason });
     this.working.set(true);
     this.reverseError.set(null);
-    this.service.reverse(t.id, reason, this.reverseSubmission.keyFor({ id: t.id, reason }), this.aiTracker.count() > 0 ? this.aiTracker.fields() : undefined).subscribe({
+    this.service.reverse(t.id, reason, this.reverseSubmission.keyFor({ id: t.id, reason }), aiList.length ? aiList : undefined).subscribe({
       next: () => {
         this.reverseSubmission.succeeded();
         this.aiTracker.reset();

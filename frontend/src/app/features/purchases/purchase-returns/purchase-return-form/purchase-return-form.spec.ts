@@ -1,4 +1,5 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
@@ -6,6 +7,7 @@ import { PurchaseReturnForm } from './purchase-return-form';
 import { PurchasesService } from '../../purchases.service';
 import { CashBankService } from '../../../accounts/cash-bank/cash-bank.service';
 import { AuthService } from '../../../../core/auth/auth.service';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import type { PurchaseDetail } from '../../purchases.models';
 
@@ -30,6 +32,8 @@ function setup(opts: { view?: boolean; create?: () => unknown } = {}) {
   TestBed.configureTestingModule({
     imports: [PurchaseReturnForm],
     providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
       provideRouter([]),
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'po1' }) } } },
       { provide: PurchasesService, useValue: { get, createReturn } },
@@ -41,7 +45,7 @@ function setup(opts: { view?: boolean; create?: () => unknown } = {}) {
   vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   const fixture = TestBed.createComponent(PurchaseReturnForm);
   fixture.detectChanges();
-  return { fixture, c: fixture.componentInstance, el: fixture.nativeElement as HTMLElement, get, createReturn };
+  return { fixture, c: fixture.componentInstance, el: fixture.nativeElement as HTMLElement, get, createReturn, tracker: fixture.debugElement.injector.get(AiAssistTracker) };
 }
 
 describe('PurchaseReturnForm location', () => {
@@ -92,5 +96,46 @@ describe('PurchaseReturnForm location', () => {
     fixture.detectChanges();
     expect(c.locationError()).toBe('Not enough stock at that location.');
     expect(el.querySelector('[data-testid="return-location"] .field-error')?.textContent).toContain('Not enough stock');
+  });
+});
+
+describe('PurchaseReturnForm AI assist payload', () => {
+  const body = (fn: ReturnType<typeof vi.fn>) => fn.mock.calls[0][0] as Record<string, unknown>;
+
+  it('submit_noAcceptedSuggestion_sendsNoAiAssistedFieldsKey', () => {
+    const { c, createReturn } = setup();
+    c.setQty('l1', '2');
+    c.form.patchValue({ reason: 'typed' });
+    c.submit();
+    expect(createReturn).toHaveBeenCalledTimes(1);
+    expect(body(createReturn)).not.toHaveProperty('aiAssistedFields');
+    expect(body(createReturn)['reason']).toBe('typed');
+  });
+
+  it('submit_reasonMarked_sendsMarkerAndResetsTracker', () => {
+    const { c, createReturn, tracker } = setup();
+    c.setQty('l1', '2');
+    c.form.patchValue({ reason: 'Defective.' });
+    tracker.mark('reason', 'CorrectEnglish', 'en');
+    c.submit();
+    expect(body(createReturn)['aiAssistedFields']).toEqual([{ field: 'reason', mode: 'CorrectEnglish', language: 'en' }]);
+    expect(tracker.count()).toBe(0);
+  });
+
+  it('submit_markerButReasonBlank_omitsAiAssistedFields', () => {
+    const { c, createReturn, tracker } = setup();
+    c.setQty('l1', '2');
+    tracker.mark('reason', 'Shorter');
+    c.submit();
+    expect(body(createReturn)).not.toHaveProperty('aiAssistedFields');
+  });
+
+  it('submit_serverError_keepsTheMarker', () => {
+    const { c, tracker } = setup({ create: () => throwError(() => new HttpErrorResponse({ status: 400, error: { errors: { reason: ['No.'] } } })) });
+    c.setQty('l1', '2');
+    c.form.patchValue({ reason: 'Defective.' });
+    tracker.mark('reason', 'Shorter');
+    c.submit();
+    expect(tracker.count()).toBe(1);
   });
 });

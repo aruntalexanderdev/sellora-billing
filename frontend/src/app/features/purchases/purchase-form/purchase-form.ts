@@ -483,12 +483,13 @@ export class PurchaseForm implements OnInit, HasUnsavedChanges {
 
     this.saving.set(true);
     const v = this.form.getRawValue();
+    const aiList = this.aiTracker.fieldsFor({ notes: v.notes });
     const body = {
         supplierId: v.supplierId,
         purchaseDate: v.purchaseDate,
         supplierInvoiceNumber: v.supplierInvoiceNumber || null,
         notes: v.notes || null,
-        ...(this.aiTracker.count() > 0 ? { aiAssistedFields: this.aiTracker.fields() } : {}),
+        ...(aiList.length ? { aiAssistedFields: aiList } : {}),
         paymentMethod: v.paymentMethod,
         paidAmount: v.paidAmount,
         accountId: v.accountId || null,

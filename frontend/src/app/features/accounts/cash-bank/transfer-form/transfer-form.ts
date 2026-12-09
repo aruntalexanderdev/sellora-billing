@@ -110,8 +110,9 @@ export class TransferForm implements OnInit, HasUnsavedChanges {
     }
 
     const v = this.form.getRawValue();
+    const aiList = this.aiTracker.fieldsFor({ notes: v.notes });
     const body = { fromAccountId: v.fromAccountId, toAccountId: v.toAccountId, amount: v.amount!, transferDate: v.transferDate, notes: v.notes || null,
-      ...(this.aiTracker.count() > 0 ? { aiAssistedFields: this.aiTracker.fields() } : {}) };
+      ...(aiList.length ? { aiAssistedFields: aiList } : {}) };
     this.saving.set(true);
     this.service
       .transfer(body, this.submission.keyFor(body))

@@ -102,6 +102,11 @@ export class ExpenseDetail implements OnInit {
     this.editing.set(true);
   }
 
+  cancelEdit(): void {
+    this.aiTracker.unmark('notes');
+    this.editing.set(false);
+  }
+
   saveEdit(): void {
     if (this.saving()) return;
     if (this.editForm.invalid) {
@@ -110,7 +115,8 @@ export class ExpenseDetail implements OnInit {
     }
     const v = this.editForm.getRawValue();
     this.saving.set(true);
-    this.expensesService.update(this.expense()!.id, { categoryId: v.categoryId, reference: v.reference || null, notes: v.notes || null, ...(this.aiTracker.count() > 0 ? { aiAssistedFields: this.aiTracker.fields() } : {}) }).subscribe({
+    const aiList = this.aiTracker.fieldsFor({ notes: v.notes });
+    this.expensesService.update(this.expense()!.id, { categoryId: v.categoryId, reference: v.reference || null, notes: v.notes || null, ...(aiList.length ? { aiAssistedFields: aiList } : {}) }).subscribe({
       next: (e) => {
         this.aiTracker.reset();
         this.saving.set(false);

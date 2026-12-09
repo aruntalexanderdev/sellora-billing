@@ -234,13 +234,14 @@ export class SalesReturnForm implements OnInit, HasUnsavedChanges {
 
     const v = this.form.getRawValue();
     this.saving.set(true);
+    const aiList = this.aiTracker.fieldsFor({ reason: v.reason });
     const body = {
         salesInvoiceId: i.id,
         returnDate: v.returnDate,
         reason: v.reason || null,
         lines: this.chosen().map((l) => ({ salesInvoiceLineId: l.id, productUnitId: this.unitFor(l)?.productUnitId ?? null, qty: this.qty()[l.id]! })),
         refund: this.refundNow() ? { amount: r.amount!, paymentMethod: r.paymentMethod, accountId: r.accountId || null, reference: r.reference.trim() || null } : null,
-        ...(this.aiTracker.count() > 0 ? { aiAssistedFields: this.aiTracker.fields() } : {}),
+        ...(aiList.length ? { aiAssistedFields: aiList } : {}),
       };
     this.salesService
       .createReturn(body, this.submission.keyFor(body))

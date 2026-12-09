@@ -120,7 +120,8 @@ export class ReceiptDialog implements OnInit {
     if (hasLoadErrors(validateReceipt(this.rows()))) return;
     this.busy.set(true);
     this.server.set({ rows: {}, form: null });
-    const body = { ...buildReceiptRequest(this.rows(), this.notes()), ...(this.aiTracker.count() > 0 ? { aiAssistedFields: this.aiTracker.fields() } : {}) };
+    const aiList = this.aiTracker.fieldsFor({ notes: this.notes() });
+    const body = { ...buildReceiptRequest(this.rows(), this.notes()), ...(aiList.length ? { aiAssistedFields: aiList } : {}) };
     this.service.recordReceipt(this.consignment().id, body, this.submission.keyFor(body)).subscribe({
       next: (receipt) => {
         this.busy.set(false);

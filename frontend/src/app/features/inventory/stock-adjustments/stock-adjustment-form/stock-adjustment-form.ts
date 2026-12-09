@@ -323,6 +323,7 @@ export class StockAdjustmentForm implements OnInit, HasUnsavedChanges {
     if (!confirmed) return;
 
     this.saving.set(true);
+    const aiList = this.aiTracker.fieldsFor({ reason: v.reason });
     const body = {
           productId: v.productId,
           productUnitId: v.productUnitId,
@@ -333,7 +334,7 @@ export class StockAdjustmentForm implements OnInit, HasUnsavedChanges {
           reason: v.reason || null,
           stockLocationId: this.locationId(),
           // Only present when a suggestion was accepted (a plain save keeps the payload unchanged).
-          ...(this.aiTracker.count() > 0 ? { aiAssistedFields: this.aiTracker.fields() } : {}),
+          ...(aiList.length ? { aiAssistedFields: aiList } : {}),
 };
     this.adjustmentsService
       .create(body, this.submission.keyFor(body))
