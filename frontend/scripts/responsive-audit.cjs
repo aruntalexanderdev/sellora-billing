@@ -223,7 +223,11 @@ function measure() {
       const publicPage = route === '/login' || route === '/forgot-password' || route === '/platform/login';
       try {
         await page.goto(BASE_URL + route, { waitUntil: 'networkidle', timeout: 20000 });
-      } catch {
+      } catch (e) {
+        // A dead server is fatal (every route would read as "ok"); a networkidle timeout on long-polling pages is not.
+        if (/ERR_CONNECTION_REFUSED|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION_RESET/.test(String(e))) {
+          throw new Error(`Cannot reach ${BASE_URL} — start the frontend first (npm start).`);
+        }
         /* networkidle can time out on long-polling pages; measure anyway */
       }
       await page.waitForTimeout(250);
