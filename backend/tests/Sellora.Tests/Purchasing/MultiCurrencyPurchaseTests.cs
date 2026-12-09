@@ -235,7 +235,7 @@ public class MultiCurrencyPurchaseTests
         var f = await SeedAsync();
         var purchase = await f.Purchases.CreatePurchaseAsync(InputPaid(f, f.InrSupplier, new DateOnly(2026, 9, 5), 10, 10m, 40m), f.UserId);
 
-        var updated = await f.Purchases.UpdateHeaderAsync(purchase.Id, new UpdatePurchaseHeaderInput("SI-9", "n"));
+        var updated = await f.Purchases.UpdateHeaderAsync(purchase.Id, new UpdatePurchaseHeaderInput("SI-9", "n"), f.UserId);
 
         Assert.Equal("SI-9", updated!.SupplierInvoiceNumber);
         Assert.Equal(40m, updated.PaidAmount);
@@ -250,9 +250,9 @@ public class MultiCurrencyPurchaseTests
         await f.Purchases.CancelPurchaseAsync(purchase.Id, f.UserId);
 
         var ex = await Assert.ThrowsAsync<DomainValidationException>(
-            () => f.Purchases.UpdateHeaderAsync(purchase.Id, new UpdatePurchaseHeaderInput(null, null)));
+            () => f.Purchases.UpdateHeaderAsync(purchase.Id, new UpdatePurchaseHeaderInput(null, null), f.UserId));
         Assert.Equal("Status", ex.Field);
-        Assert.Null(await f.Purchases.UpdateHeaderAsync(Guid.NewGuid(), new UpdatePurchaseHeaderInput(null, null)));
+        Assert.Null(await f.Purchases.UpdateHeaderAsync(Guid.NewGuid(), new UpdatePurchaseHeaderInput(null, null), f.UserId));
     }
 
     [Fact]

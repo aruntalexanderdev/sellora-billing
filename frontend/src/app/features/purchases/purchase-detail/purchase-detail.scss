@@ -1,8 +1,10 @@
 @use '../../../shared/styles/page-head';
 @use '../../../shared/styles/form-fields';
+@use '../../../shared/styles/breakpoints' as bp;
 
 .header-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
@@ -116,6 +118,7 @@
 
 .edit-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 14px;
 }
@@ -157,7 +160,7 @@
   background: var(--color-surface-subtle);
 }
 
-@media (max-width: 700px) {
+@include bp.tablet {
   .header-actions {
     flex-wrap: wrap;
   }
@@ -225,7 +228,7 @@
   grid-template-columns: 1fr 1fr;
   gap: 14px;
 }
-@media (max-width: 700px) {
+@include bp.tablet {
   .pay-grid {
     grid-template-columns: 1fr;
   }

@@ -1,7 +1,9 @@
 @use '../../../shared/styles/page-head';
+@use '../../../shared/styles/breakpoints' as bp;
 
 .quick-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -123,8 +125,59 @@
   background: var(--color-surface-subtle);
 }
 
-@media (max-width: 780px) {
+@include bp.tablet {
   .dash-two-col {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Phone: KPIs two per row; the short dashboard tables (4 columns) fit the width instead of scrolling. */
+@include bp.phone {
+  .dash-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .dash-card {
+    padding: 12px 14px;
+  }
+  .dash-card-label {
+    font-size: 10.5px;
+    margin-bottom: 6px;
+  }
+  .dash-card-value {
+    font-size: 19px;
+    overflow-wrap: break-word;
+  }
+  .dash-section {
+    padding: 14px;
+    margin-bottom: 14px;
+  }
+  .dash-table {
+    min-width: 0;
+    font-size: 12.5px;
+  }
+  .dash-table th {
+    padding: 6px 6px;
+    white-space: normal;
+  }
+  .dash-table td {
+    padding: 8px 6px;
+    overflow-wrap: break-word;
+  }
+  .dash-table th:first-child,
+  .dash-table td:first-child {
+    padding-left: 0;
+  }
+  .dash-table th:last-child,
+  .dash-table td:last-child {
+    padding-right: 0;
+  }
+}
+
+/* Smallest phones: long INR amounts (₹12,34,567.00) stay on one line in the two-per-row KPI cards. */
+@include bp.xs {
+  .dash-card-value {
+    font-size: 16px;
   }
 }

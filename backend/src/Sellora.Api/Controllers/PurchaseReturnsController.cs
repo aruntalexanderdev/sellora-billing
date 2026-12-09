@@ -114,7 +114,7 @@ public class PurchaseReturnsController(SelloraDbContext db, IPurchaseService pur
             var refund = request.Refund is null ? null : new RefundDetails(request.Refund.Amount, request.Refund.PaymentMethod, request.Refund.AccountId, request.Refund.Reason);
             var created = await purchaseService.CreateReturnAsync(
                 new CreatePurchaseReturnInput(request.PurchaseOrderId!.Value, request.ReturnDate, request.Reason,
-                    request.Lines.Select(l => new PurchaseReturnLineInput(l.PurchaseOrderLineId!.Value, l.ProductUnitId, l.Qty)).ToList(), refund, request.StockLocationId, key),
+                    request.Lines.Select(l => new PurchaseReturnLineInput(l.PurchaseOrderLineId!.Value, l.ProductUnitId, l.Qty)).ToList(), refund, request.StockLocationId, key) { AiAssistedFields = request.AiAssistedFields.ToDomain() },
                 userId, ct);
             return await Get(created.Id, ct);
         }

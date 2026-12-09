@@ -112,15 +112,24 @@
   }
   @case ('events') {
     <div class="card">
-      <h2>Governance events</h2>
+      <div class="card-head">
+        <h2>{{ eventFilter() === 'governance' ? 'Governance events' : 'AI events' }}</h2>
+        <select class="field-input" style="max-width: 240px" aria-label="Event type" data-testid="event-filter" [value]="eventFilter()" (change)="setEventFilter($any($event.target).value)">
+          @for (f of eventFilters; track f.value) {
+            <option [value]="f.value" [selected]="f.value === eventFilter()">{{ f.label }}</option>
+          }
+        </select>
+      </div>
       @for (e of events()?.items ?? []; track e.id) {
         <div class="event">
-          <strong>{{ e.action }}</strong>
+          <strong>{{ eventTitle(e.action) }}</strong>
           <span class="muted"> · {{ e.occurredAt | date: 'medium' }} · {{ e.actorName ?? 'system' }}</span>
           @if (e.reason) {
             <div>{{ e.reason }}</div>
           }
-          @if (e.before || e.after) {
+          @if (aiSummary(e); as summary) {
+            <div data-testid="ai-event-summary">{{ summary }}</div>
+          } @else if (e.before || e.after) {
             <details>
               <summary class="muted">Before / after</summary>
               <pre>{{ eventJson(e.before) }}</pre>
@@ -129,7 +138,7 @@
           }
         </div>
       } @empty {
-        <p class="muted">No governance events yet.</p>
+        <p class="muted">No events yet.</p>
       }
       <div class="row" style="margin-top: 12px">
         <ui-button [disabled]="eventsPage() <= 1" (onClick)="loadEvents(eventsPage() - 1)">Previous</ui-button>

@@ -1,3 +1,5 @@
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { toProblem } from '../../../../core/http/api-errors';
 import { UiButton } from '../../../../shared/ui/button/button';
@@ -21,11 +23,13 @@ const NO_ERRORS: RowErrors = { rows: {}, form: null };
 @Component({
   selector: 'app-transfer-receive-dialog',
   standalone: true,
-  imports: [UiButton],
+  imports: [UiButton, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './transfer-receive-dialog.html',
   styleUrl: './transfer-dialogs.scss',
 })
 export class TransferReceiveDialog implements OnInit {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly service = inject(StockTransfersService);
   private readonly lookup = inject(ProductUnitsLookup);
   private readonly ownSubmission = new IdempotentSubmission();
@@ -106,11 +110,13 @@ export class TransferReceiveDialog implements OnInit {
     if (hasErrors(validateReceive(this.rows()))) return;
     this.busy.set(true);
     this.errors.set(NO_ERRORS);
-    const body = buildReceiveRequest(this.rows(), this.notes());
+    const aiList = this.aiTracker.fieldsFor({ notes: this.notes() });
+    const body = { ...buildReceiveRequest(this.rows(), this.notes()), ...(aiList.length ? { aiAssistedFields: aiList } : {}) };
     this.service.receive(this.transfer().id, body, this.submission.keyFor(body)).subscribe({
       next: (res) => {
         this.busy.set(false);
         this.submission.succeeded();
+        this.aiTracker.reset();
         this.done.emit(res.transfer);
       },
       error: (err) => {

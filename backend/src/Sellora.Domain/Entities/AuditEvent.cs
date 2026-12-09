@@ -118,6 +118,9 @@ public static class AuditActions
     public const string ReceiptPolicyChanged = "settings.receipt_policy_changed";
     // Products: hard delete of a product without history (the only product change audited so far).
     public const string ProductDeleted = "product.deleted";
+    // AI assist (docs/features/ai-assist.md): one event per accepted field (flags only, never text) and company switch changes.
+    public const string AiAssistAccepted = "ai.assist_accepted";
+    public const string AiSettingsChanged = "ai.settings_changed";
 }
 
 /// <summary>Values of <see cref="AuditEvent.TargetType"/>.</summary>
@@ -139,4 +142,15 @@ public static class AuditTargets
     public const string Consignment = "Consignment";
     public const string StockReservation = "StockReservation";
     public const string BusinessSettings = "BusinessSettings";
+    public const string CompanyAiSettings = "CompanyAiSettings";
+    public const string StockAdjustment = "StockAdjustment";
+    public const string SalesReturn = "SalesReturn";
+    public const string PurchaseReturn = "PurchaseReturn";
+    public const string SalesPayment = "SalesPayment";
+    public const string PurchasePayment = "PurchasePayment";
+    public const string PurchaseOrder = "PurchaseOrder";
+    public const string Expense = "Expense";
+    public const string StockTransferReceipt = "StockTransferReceipt";
+    public const string ConsignmentReceipt = "ConsignmentReceipt";
+    public const string ConsignmentSendBack = "ConsignmentSendBack";
 }

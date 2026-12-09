@@ -13,7 +13,7 @@ import type {
 
 const COLS: DataTableColumn[] = [
   { label: 'Date', align: 'left' },
-  { label: 'Transaction', align: 'left' },
+  { label: 'Transaction', align: 'left', mobile: 'primary' },
   { label: 'Party', align: 'left' },
   { label: 'Source', align: 'left' },
   { label: 'Account', align: 'left' },

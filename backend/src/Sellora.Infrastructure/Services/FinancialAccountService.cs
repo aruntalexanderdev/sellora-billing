@@ -110,6 +110,7 @@ public class FinancialAccountService(SelloraDbContext db, IBusinessClock? busine
 
     public async Task TransferAsync(TransferInput input, Guid userId, string? correlationId, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Notes);
         if (input.FromAccountId == input.ToAccountId)
         {
             throw new DomainValidationException("ToAccountId", "Choose a different account to transfer to.");
@@ -161,6 +162,7 @@ public class FinancialAccountService(SelloraDbContext db, IBusinessClock? busine
             to = new { id = to.Id, name = to.Name, balanceBefore = toBefore, balanceAfter = toBefore + amount },
             transactionIds = new[] { outLeg.Id, inLeg.Id },
         });
+        AiAssistAudit.Append(db, userId, correlationId, input.AiAssistedFields, AuditTargets.FinancialTransaction, outLeg.Id, _ => notes);
         Idempotency.Record(db, userId, Idempotency.CashTransfer, input.IdempotencyKey, group);
 
         await db.SaveChangesAsync(ct);
@@ -169,6 +171,7 @@ public class FinancialAccountService(SelloraDbContext db, IBusinessClock? busine
 
     public async Task<Guid> FundAsync(FundingInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Reason, AiAssistAudit.Notes);
         if (!Enum.IsDefined(input.Source)) throw new DomainValidationException("source", "Select where the money came from.");
 
         var reference = Clean(input.SourceReference);
@@ -230,6 +233,8 @@ public class FinancialAccountService(SelloraDbContext db, IBusinessClock? busine
             source = input.Source.ToString(), amount, date = input.FundingDate, sourceReference = reference, counterparty, customerId = input.CustomerId,
             account = new { id = account.Id, name = account.Name, balanceBefore = before, balanceAfter = before + amount },
         });
+        AiAssistAudit.Append(db, userId, correlationId, input.AiAssistedFields, AuditTargets.FinancialTransaction, funding.Id,
+            f => f == AiAssistAudit.Reason ? reason : notes);
         Idempotency.Record(db, userId, Idempotency.CashFunding, input.IdempotencyKey, funding.Id);
 
         await db.SaveChangesAsync(ct);
@@ -239,6 +244,7 @@ public class FinancialAccountService(SelloraDbContext db, IBusinessClock? busine
 
     public async Task<IReadOnlyList<Guid>?> ReverseAsync(ReverseTransactionInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Reason);
         var reason = Clean(input.Reason);
         if (reason is null) throw new DomainValidationException("reason", "A reason is required.");
         if (reason.Length > 300) throw new DomainValidationException("reason", "The reason must be at most 300 characters.");
@@ -323,6 +329,7 @@ public class FinancialAccountService(SelloraDbContext db, IBusinessClock? busine
 
         AuditLog.Append(db, userId, correlationId, AuditActions.CashReversed, AuditTargets.FinancialTransaction, input.TransactionId, reason,
             new { type = type.ToString(), transactionIds = legIds }, new { postings = audit, reversalTransactionIds = reversals.Select(r => r.Id) });
+        AiAssistAudit.Append(db, userId, correlationId, input.AiAssistedFields, AuditTargets.FinancialTransaction, reversals[0].Id, _ => reason);
         Idempotency.Record(db, userId, Idempotency.CashReversal, input.IdempotencyKey, group ?? reversals[0].Id);
 
         try

@@ -373,6 +373,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
 
     public async Task<SalesInvoice?> ReversePaymentAsync(Guid salesInvoiceId, Guid paymentId, ReversePaymentInput input, Guid userId, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Reason);
         await using var transaction = await BeginAsync(ct);
         var invoice = await LockInvoiceAsync(salesInvoiceId, ct);
         if (invoice is null) return null;
@@ -401,6 +402,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         await PaymentReferences.ReleaseAsync(db, payment, reversal, ct);
 
         await FinancialAccountRules.EnsurePendingDebitsWithinLimitsAsync(db, "PaymentId", ct);
+        AiAssistAudit.Append(db, userId, null, input.AiAssistedFields, AuditTargets.SalesPayment, reversal.Id, _ => reversal.Reason);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return invoice;
@@ -408,6 +410,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
 
     public async Task<SalesReturn> CreateReturnAsync(CreateSaleReturnInput input, Guid userId, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Reason);
         if (input.Lines.Count == 0)
         {
             throw new DomainValidationException("Lines", "Choose at least one item to return.");
@@ -627,6 +630,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         }
 
         await FinancialAccountRules.EnsurePendingDebitsWithinLimitsAsync(db, "AccountId", ct);
+        AiAssistAudit.Append(db, userId, null, input.AiAssistedFields, AuditTargets.SalesReturn, salesReturn.Id, _ => salesReturn.Reason);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return salesReturn;

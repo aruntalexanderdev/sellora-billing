@@ -1,3 +1,4 @@
+@use '../../../shared/styles/breakpoints' as bp;
 :host {
   display: block;
   min-height: 100vh;
@@ -172,7 +173,7 @@
   text-align: center;
 }
 
-@media (max-width: 780px) {
+@include bp.tablet {
   .login-grid {
     grid-template-columns: 1fr;
   }

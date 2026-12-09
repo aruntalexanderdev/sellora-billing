@@ -400,7 +400,7 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
 
         try
         {
-            var invoice = await salesService.ReversePaymentAsync(id, paymentId, new ReversePaymentInput(request.Reason), CurrentUserId(), ct);
+            var invoice = await salesService.ReversePaymentAsync(id, paymentId, new ReversePaymentInput(request.Reason) { AiAssistedFields = request.AiAssistedFields.ToDomain() }, CurrentUserId(), ct);
             if (invoice is null) return NotFound();
 
             return await Get(id, ct);

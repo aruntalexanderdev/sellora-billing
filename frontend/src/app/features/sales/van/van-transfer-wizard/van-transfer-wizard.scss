@@ -21,5 +21,5 @@ h4 { margin: 18px 0 8px; font-size: 13px; }
   color: var(--color-danger-text);
 }
 .ok { font-size: 13px; margin-bottom: 4px; color: var(--tone-good-fg, inherit); }
-.actions { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 16px; }
 .link { font-weight: 600; font-size: 13px; }

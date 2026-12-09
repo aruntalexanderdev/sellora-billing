@@ -106,6 +106,7 @@
 
     <label class="field-label">Notes</label>
     <textarea formControlName="notes" class="field-input" rows="2" maxlength="500"></textarea>
+    <ui-ai-assist field="notes" [control]="form.controls.notes" [maxLength]="500" />
 
     <div class="actions" style="margin-top: 16px">
       <ui-button type="submit" variant="primary" [disabled]="saving() || (isForeign() && !!rateError())">{{ saving() ? 'Saving…' : 'Record expense' }}</ui-button>

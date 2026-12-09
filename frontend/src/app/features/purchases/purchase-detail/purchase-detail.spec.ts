@@ -1,8 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { of, throwError } from 'rxjs';
 import { CashBankService } from '../../accounts/cash-bank/cash-bank.service';
+import { AiAssistTracker } from '../../../shared/ai/ai-assist-tracker';
 import { AuthService } from '../../../core/auth/auth.service';
 import { provideScopeStubs } from '../../../shared/scope/scope-testing';
 import { PurchasesService } from '../purchases.service';
@@ -143,5 +145,133 @@ describe('PurchaseDetail payment reference (CB-D9)', () => {
     expect(c.payForm.controls.reference.errors).toEqual({ server: 'Too long.' });
     expect(el.querySelector('[data-testid="pay-reference-error"]')?.textContent).toContain('Too long.');
     expect(c.payError()).toBeNull();
+  });
+});
+
+describe('PurchaseDetail AI assist payload', () => {
+  const payment = { id: 'pay1', kind: 'Payment', amount: 20, isReversed: false } as unknown as Detail['payments'][number];
+  const bad = () => throwError(() => new HttpErrorResponse({ status: 400, error: { status: 400, title: 'Validation', errors: { reason: ['No.'] } } }));
+
+  function aiSetup(opts: { reverseFails?: boolean; headerFails?: boolean } = {}) {
+    const reversePayment = vi.fn((..._a: unknown[]) => (opts.reverseFails ? bad() : of(purchase)));
+    const updateHeader = vi.fn((..._a: unknown[]) => (opts.headerFails ? bad() : of(purchase)));
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        ...provideScopeStubs(),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'p1' }), queryParamMap: convertToParamMap({}) } } },
+        { provide: PurchasesService, useValue: { get: () => of(purchase), reversePayment, updateHeader } },
+        { provide: CashBankService, useValue: { options: () => of([]) } },
+        { provide: AuthService, useValue: { hasPermission: () => true } },
+      ],
+    });
+    const fixture = TestBed.createComponent(PurchaseDetail);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    return { c, reversePayment, updateHeader, tracker: fixture.debugElement.injector.get(AiAssistTracker) };
+  }
+  const reverseMarkers = (h: ReturnType<typeof aiSetup>) => h.reversePayment.mock.calls[0][3] as unknown[] | undefined;
+  const headerBody = (h: ReturnType<typeof aiSetup>) => h.updateHeader.mock.calls[0][1] as Record<string, unknown>;
+
+  it('submitReverse_noAcceptedSuggestion_sendsNoMarkers', () => {
+    const h = aiSetup();
+    h.c.startReverse(payment);
+    h.c.reverseReason.setValue('Wrong supplier');
+    h.c.submitReverse();
+    expect(h.reversePayment).toHaveBeenCalledTimes(1);
+    expect(h.reversePayment.mock.calls[0].slice(0, 3)).toEqual(['p1', 'pay1', 'Wrong supplier']);
+    expect(reverseMarkers(h) ?? []).toEqual([]);
+  });
+
+  it('submitReverse_reasonMarked_sendsMarkerAndClearsIt', () => {
+    const h = aiSetup();
+    h.c.startReverse(payment);
+    h.c.reverseReason.setValue('Wrong supplier.');
+    h.tracker.mark('reason', 'CorrectEnglish', 'en');
+    h.c.submitReverse();
+    expect(reverseMarkers(h)).toEqual([{ field: 'reason', mode: 'CorrectEnglish', language: 'en' }]);
+    expect(h.tracker.count()).toBe(0);
+  });
+
+  it('submitReverse_serverError_keepsTheMarker', () => {
+    const h = aiSetup({ reverseFails: true });
+    h.c.startReverse(payment);
+    h.c.reverseReason.setValue('Wrong supplier.');
+    h.tracker.mark('reason', 'Shorter');
+    h.c.submitReverse();
+    expect(h.tracker.has('reason')).toBe(true);
+  });
+
+  it('saveEdit_noAcceptedSuggestion_sendsNoAiAssistedFieldsKey', () => {
+    const h = aiSetup();
+    h.c.startEdit();
+    h.c.headerForm.patchValue({ notes: 'typed' });
+    h.c.saveEdit();
+    expect(headerBody(h)).not.toHaveProperty('aiAssistedFields');
+    expect(headerBody(h)['notes']).toBe('typed');
+  });
+
+  it('saveEdit_notesMarked_sendsMarkerAndClearsIt', () => {
+    const h = aiSetup();
+    h.c.startEdit();
+    h.c.headerForm.patchValue({ notes: 'Typed.' });
+    h.tracker.mark('notes', 'CorrectEnglish', 'en');
+    h.c.saveEdit();
+    expect(headerBody(h)['aiAssistedFields']).toEqual([{ field: 'notes', mode: 'CorrectEnglish', language: 'en' }]);
+    expect(h.tracker.count()).toBe(0);
+  });
+
+  it('saveEdit_serverError_keepsTheMarker', () => {
+    const h = aiSetup({ headerFails: true });
+    h.c.startEdit();
+    h.c.headerForm.patchValue({ notes: 'Typed.' });
+    h.tracker.mark('notes', 'Shorter');
+    h.c.saveEdit();
+    expect(h.tracker.has('notes')).toBe(true);
+  });
+
+  it('submitReverse_headerNotesMarkerPending_isNotSentWithTheReversal', () => {
+    const h = aiSetup();
+    h.c.startEdit();
+    h.tracker.mark('notes', 'Shorter');
+    h.c.startReverse(payment);
+    h.c.reverseReason.setValue('Wrong supplier');
+    h.c.submitReverse();
+    expect(reverseMarkers(h) ?? []).toEqual([]);
+    expect(h.tracker.has('notes')).toBe(true);
+  });
+
+  it('saveEdit_reverseReasonMarkerPending_isNotSentWithTheHeaderAndSurvivesIt', () => {
+    const h = aiSetup();
+    h.c.startReverse(payment);
+    h.c.reverseReason.setValue('Wrong supplier.');
+    h.tracker.mark('reason', 'Shorter');
+    h.c.startEdit();
+    h.c.headerForm.patchValue({ notes: 'Typed.' });
+    h.c.saveEdit();
+    expect(headerBody(h)).not.toHaveProperty('aiAssistedFields');
+    expect(h.tracker.has('reason')).toBe(true);
+  });
+
+  it('cancelReverse_dropsTheReasonMarkerButKeepsTheNotesMarker', () => {
+    const h = aiSetup();
+    h.c.startReverse(payment);
+    h.tracker.mark('reason', 'Shorter');
+    h.tracker.mark('notes', 'Shorter');
+    h.c.cancelReverse();
+    expect(h.tracker.has('reason')).toBe(false);
+    expect(h.tracker.has('notes')).toBe(true);
+  });
+
+  it('cancelEdit_dropsTheNotesMarkerButKeepsTheReasonMarker', () => {
+    const h = aiSetup();
+    h.c.startEdit();
+    h.tracker.mark('notes', 'Shorter');
+    h.tracker.mark('reason', 'Shorter');
+    h.c.cancelEdit();
+    expect(h.tracker.has('notes')).toBe(false);
+    expect(h.tracker.has('reason')).toBe(true);
   });
 });

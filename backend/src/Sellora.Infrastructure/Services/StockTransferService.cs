@@ -30,6 +30,7 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
 
     public async Task<StockTransfer> CreateAsync(CreateStockTransferInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Notes);
         var notes = Text(input.Notes, "notes", required: false);
         RequireLines(input.Lines);
         RequireDifferentEndpoints(input.SourceLocationId, input.DestinationLocationId);
@@ -82,6 +83,7 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
             await NotifyTransitionAsync(transfer, StockTransferStatus.Draft, AuditActions.StockTransferSubmitted, null, ct);
         }
 
+        AiAssistAudit.Append(db, userId, correlationId, input.AiAssistedFields, AuditTargets.StockTransfer, transfer.Id, _ => transfer.Notes);
         Idempotency.Record(db, userId, Idempotency.StockTransfer, input.IdempotencyKey, transfer.Id);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
@@ -90,6 +92,7 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
 
     public async Task<StockTransfer?> UpdateDraftAsync(Guid id, UpdateStockTransferInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Notes);
         var notes = Text(input.Notes, "notes", required: false);
         RequireLines(input.Lines);
         RequireDifferentEndpoints(input.SourceLocationId, input.DestinationLocationId);
@@ -126,6 +129,7 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
         db.StockTransferLines.AddRange(lines);
 
         Audit(userId, correlationId, AuditActions.StockTransferUpdated, transfer, StockTransferStatus.Draft, Snapshot(transfer));
+        AiAssistAudit.Append(db, userId, correlationId, input.AiAssistedFields, AuditTargets.StockTransfer, transfer.Id, _ => transfer.Notes);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return Finish(transfer);
@@ -508,6 +512,7 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
 
     public async Task<StockTransferReceiptResult?> ReceiveAsync(Guid id, ReceiveStockTransferInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Notes);
         var notes = Text(input.Notes, "notes", required: false);
         if (input.Lines is null || input.Lines.Count == 0)
         {
@@ -658,6 +663,7 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
                     NotificationDocumentTypes.StockTransfer, transfer.Id, NotificationHooks.TransferPayload(transfer), warning: true), ct);
             }
         }
+        AiAssistAudit.Append(db, userId, correlationId, input.AiAssistedFields, AuditTargets.StockTransferReceipt, receipt.Id, _ => receipt.Notes);
         Idempotency.Record(db, userId, Idempotency.StockTransferReceipt, input.IdempotencyKey, receipt.Id);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);

@@ -31,6 +31,19 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
                 };
                 break;
 
+            // AI assist: only our own fixed messages and the code are returned (BR4: never provider text).
+            case Sellora.Domain.Ai.AiUnavailableException ai:
+                logger.LogWarning("AI unavailable on {Path}: {Code}", httpContext.Request.Path, ai.Code);
+                problem = new ProblemDetails { Status = StatusCodes.Status503ServiceUnavailable, Title = ai.Message };
+                problem.Extensions["code"] = ai.Code;
+                break;
+
+            case Sellora.Domain.Ai.AiQuotaExceededException quota:
+                logger.LogWarning("AI monthly cap reached on {Path}", httpContext.Request.Path);
+                problem = new ProblemDetails { Status = StatusCodes.Status429TooManyRequests, Title = quota.Message };
+                problem.Extensions["code"] = quota.Code;
+                break;
+
             case Sellora.Domain.Printing.PrintForbiddenException forbidden:
                 logger.LogWarning("Print refused on {Path}: {Message}", httpContext.Request.Path, forbidden.Message);
                 problem = new ProblemDetails { Status = StatusCodes.Status403Forbidden, Title = forbidden.Message };

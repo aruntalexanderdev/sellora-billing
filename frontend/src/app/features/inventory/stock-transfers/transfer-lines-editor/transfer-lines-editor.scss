@@ -1,4 +1,5 @@
 @use '../../../../shared/styles/form-fields';
+@use '../../../../shared/styles/breakpoints' as bp;
 
 .line-row {
   display: grid;
@@ -32,4 +33,17 @@
   &.good { color: var(--color-accent-soft-fg); }
   &.warn { color: #9a6700; } // no warning token in the theme yet
   &.bad { color: var(--color-danger); }
+}
+
+/* Phone: product on its own line; unit, quantity and remove below it. */
+@include bp.phone {
+  .line-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 8px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+  .line-row > :first-child {
+    grid-column: 1 / -1;
+  }
 }

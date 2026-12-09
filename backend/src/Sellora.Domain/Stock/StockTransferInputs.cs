@@ -11,14 +11,22 @@ public sealed record CreateStockTransferInput(
     string? Notes,
     bool Submit,
     IReadOnlyList<StockTransferLineInput> Lines,
-    string? IdempotencyKey = null);
+    string? IdempotencyKey = null)
+{
+    /// <summary>AI-assist audit marker (D7); null when absent.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
 /// <summary>Replaces a Draft transfer's endpoints, notes and lines.</summary>
 public sealed record UpdateStockTransferInput(
     Guid SourceLocationId,
     Guid DestinationLocationId,
     string? Notes,
-    IReadOnlyList<StockTransferLineInput> Lines);
+    IReadOnlyList<StockTransferLineInput> Lines)
+{
+    /// <summary>AI-assist audit marker (D7); null when absent.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
 /// <summary>What leaves for one existing line: 0 &lt;= <paramref name="Quantity"/> &lt;= requested, in any active unit of the product.
 /// Every line of the transfer must appear exactly once; the unshipped remainder is closed (no backorder).</summary>
@@ -41,7 +49,11 @@ public sealed record ReceiveStockTransferLineInput(Guid LineId, Guid ProductUnit
 public sealed record ReceiveStockTransferInput(
     string? Notes,
     IReadOnlyList<ReceiveStockTransferLineInput> Lines,
-    string? IdempotencyKey = null);
+    string? IdempotencyKey = null)
+{
+    /// <summary>AI-assist audit marker (D7); null when absent.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
 /// <summary>How the remaining outstanding quantity of a line is closed.</summary>
 public enum StockTransferResolution

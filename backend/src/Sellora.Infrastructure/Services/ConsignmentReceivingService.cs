@@ -76,6 +76,7 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
 
     public async Task<ConsignmentReceipt?> RecordAsync(Guid consignmentId, RecordReceiptInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Notes);
         var notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim();
         if (notes is { Length: > MaxNotes }) throw new DomainValidationException("notes", $"Use at most {MaxNotes} characters.");
         if (input.Lines is null || input.Lines.Count == 0) throw new DomainValidationException("lines", "Enter the quantities received for at least one line.");
@@ -208,6 +209,7 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
                 receipt.RequireSeparation ? [receipt.VerifiedByUserId] : []), ct);
         }
 
+        AiAssistAudit.Append(db, userId, correlationId, input.AiAssistedFields, AuditTargets.ConsignmentReceipt, receipt.Id, _ => receipt.Notes);
         Idempotency.Record(db, userId, Idempotency.ConsignmentReceipt, input.IdempotencyKey, receipt.Id);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
@@ -670,6 +672,7 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
 
     public async Task<ConsignmentSendBack?> CreateSendBackAsync(Guid consignmentId, CreateSendBackInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Notes);
         var notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim();
         if (notes is { Length: > MaxNotes }) throw new DomainValidationException("notes", $"Use at most {MaxNotes} characters.");
         if (input.Lines is null || input.Lines.Count == 0) throw new DomainValidationException("lines", "Enter what goes back on the van.");
@@ -790,6 +793,7 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
                 ["StockTransfers.Receive"], [shipment.BranchId], shipment.BranchId, NotificationHooks.ConsignmentDoc(consignment),
                 "ConsignmentSendBack", sendBack.Id, payload), ct);
         }
+        AiAssistAudit.Append(db, userId, correlationId, input.AiAssistedFields, AuditTargets.ConsignmentSendBack, sendBack.Id, _ => sendBack.Notes);
         Idempotency.Record(db, userId, Idempotency.ConsignmentSendBack, input.IdempotencyKey, sendBack.Id);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);

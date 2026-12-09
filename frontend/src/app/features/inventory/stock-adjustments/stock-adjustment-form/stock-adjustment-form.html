@@ -104,7 +104,8 @@
     }
 
     <label class="field-label">Reason / notes</label>
-    <textarea formControlName="reason" class="field-input" rows="2"></textarea>
+    <textarea formControlName="reason" class="field-input" rows="2" maxlength="300"></textarea>
+    <ui-ai-assist field="reason" [control]="form.controls.reason" [maxLength]="300" />
     @if (form.get('reason')?.errors?.['server']) {
       <div class="field-error">{{ form.get('reason')?.errors?.['server'] }}</div>
     }

@@ -12,7 +12,7 @@ import { UiCompanyViewToggle } from '../../../../shared/ui/company-view-toggle/c
 
 const COLS: DataTableColumn[] = [
   { label: 'Date', align: 'left' },
-  { label: 'Expense', align: 'left' },
+  { label: 'Expense', align: 'left', mobile: 'primary' },
   { label: 'Category', align: 'left' },
   { label: 'Method', align: 'left' },
   { label: 'Account', align: 'left' },

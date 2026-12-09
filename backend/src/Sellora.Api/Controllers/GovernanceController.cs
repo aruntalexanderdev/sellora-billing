@@ -21,6 +21,7 @@ namespace Sellora.Api.Controllers;
 [Route("api/v1/governance")]
 public class GovernanceController(SelloraDbContext db, IGovernanceService governance) : ControllerBase
 {
+    private static readonly string[] AiEventActions = [AuditActions.AiAssistAccepted, AuditActions.AiSettingsChanged];
     private const string View = GovernancePolicy.Prefix + GovernancePermissionCatalog.View;
     private const string AssignPermissions = GovernancePolicy.Prefix + GovernancePermissionCatalog.AssignPermissions;
     private const string ManageAdministrators = GovernancePolicy.Prefix + GovernancePermissionCatalog.ManageAdministrators;
@@ -72,12 +73,18 @@ public class GovernanceController(SelloraDbContext db, IGovernanceService govern
 
     [HttpGet("events")]
     [Authorize(Policy = View)]
-    public async Task<ActionResult<PagedResult<AuditEventDto>>> Events([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
+    public async Task<ActionResult<PagedResult<AuditEventDto>>> Events(
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery(Name = "action")] string? action = null, CancellationToken ct = default)
     {
         var companyId = db.CompanyContext.RequireCompanyId();
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var query = db.AuditEvents.AsNoTracking().Where(e => e.CompanyId == companyId && e.Action.StartsWith("governance."));
+        // No action = the governance.* list as before. AI events (D13) are selected by exact action code, from a closed list.
+        if (!string.IsNullOrWhiteSpace(action) && !AiEventActions.Contains(action))
+            throw new DomainValidationException("action", "Use ai.assist_accepted or ai.settings_changed.");
+        var query = string.IsNullOrWhiteSpace(action)
+            ? db.AuditEvents.AsNoTracking().Where(e => e.CompanyId == companyId && e.Action.StartsWith("governance."))
+            : db.AuditEvents.AsNoTracking().Where(e => e.CompanyId == companyId && e.Action == action);
         var total = await query.CountAsync(ct);
         var rows = await query.OrderByDescending(e => e.OccurredAt).ThenByDescending(e => e.Id)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);

@@ -55,7 +55,8 @@ public record TransferRequest(
     [Required] Guid? ToAccountId,
     [Range(0.000001, 999999999999)] decimal Amount,
     [Required] DateOnly TransferDate,
-    [MaxLength(500)] string? Notes
+    [MaxLength(500)] string? Notes,
+    [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null
 );
 
 public record FundingRequest(
@@ -66,12 +67,13 @@ public record FundingRequest(
     [MaxLength(120)] string? Counterparty,
     Guid? CustomerId,
     [MaxLength(300)] string? Reason,
-    [MaxLength(500)] string? Notes
+    [MaxLength(500)] string? Notes,
+    [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null
 );
 
 public record FundingResultDto(Guid TransactionId);
 
-public record ReverseTransactionRequest([Required, MaxLength(300)] string Reason);
+public record ReverseTransactionRequest([Required, MaxLength(300)] string Reason, [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
 public record ReversalResultDto(IReadOnlyList<Guid> ReversalTransactionIds);
 

@@ -35,6 +35,7 @@
       <div class="reconcile-head"><strong>Reverse {{ label(r) }} of {{ signed(r) }} on {{ r.transactionDate }}?</strong> <span class="muted">Opposite entries are posted; the original stays visible.</span></div>
       <label class="field-label" for="reverse-reason">Reason</label>
       <textarea id="reverse-reason" class="field-input" rows="2" maxlength="300" [ngModel]="reverseReason()" (ngModelChange)="reverseReason.set($event)"></textarea>
+      <ui-ai-assist field="reason" [(value)]="reverseReason" [maxLength]="300" />
       @if (reverseError()) {
         <div class="field-error" role="alert" data-testid="reverse-error">{{ reverseError() }}</div>
       }

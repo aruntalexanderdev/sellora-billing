@@ -1,4 +1,4 @@
-<div class="dt-root">
+<div class="dt-root" [class.dt-root--cards]="mobileLayout() === 'cards'">
   @if (hasToolbar()) {
     <div class="dt-toolbar">
       @if (showSearch()) {
@@ -66,21 +66,31 @@
 
   @if (isReady()) {
     <div class="dt-scroll">
-      <table class="dt-table">
-        <thead>
-          <tr>
+      <table class="dt-table" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
             @for (c of cols(); track c.label) {
-              <th [style.text-align]="c.align ?? 'left'">{{ c.label }}</th>
+              <th role="columnheader" [style.text-align]="c.align ?? 'left'">{{ c.label }}</th>
             }
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           @for (r of rows(); track r) {
-            <tr>
+            <tr role="row">
               @for (c of r.cells; track $index) {
-                <td [style.padding-top]="rowPad()" [style.padding-bottom]="rowPad()" [style.text-align]="c.align ?? 'left'">
+                <td
+                  role="cell"
+                  [style.padding-top]="rowPad()"
+                  [style.padding-bottom]="rowPad()"
+                  [style.text-align]="c.align ?? 'left'"
+                  [attr.data-label]="mobileCols()[$index]?.label ?? ''"
+                  [class.dt-td--primary]="mobileCols()[$index]?.primary"
+                  [class.dt-td--hide-mobile]="mobileCols()[$index]?.hide"
+                  [class.dt-td--actions]="c.kind === 'actions'"
+                >
                   @switch (c.kind) {
                     @case ('text') {
+                      <div class="dt-cell-stack">
                       <div
                         class="dt-cell-text"
                         [style.font-weight]="c.weight ?? '400'"
@@ -90,6 +100,7 @@
                       @if (c.sub) {
                         <div class="dt-cell-sub">{{ c.sub }}</div>
                       }
+                      </div>
                     }
                     @case ('badge') {
                       <ui-badge [text]="c.text" [tone]="c.tone" />

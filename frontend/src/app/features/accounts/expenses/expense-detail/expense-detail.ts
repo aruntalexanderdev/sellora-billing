@@ -1,3 +1,5 @@
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -18,11 +20,13 @@ const FORMAT = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits:
 @Component({
   selector: 'app-expense-detail',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, DatePipe, UiButton, UiBadge, DocumentScope, PrintDialog],
+  imports: [ReactiveFormsModule, RouterLink, DatePipe, UiButton, UiBadge, DocumentScope, PrintDialog, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './expense-detail.html',
   styleUrl: '../../../purchases/purchase-detail/purchase-detail.scss',
 })
 export class ExpenseDetail implements OnInit {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly fb = inject(FormBuilder);
   private readonly expensesService = inject(ExpensesService);
   private readonly toast = inject(ToastService);
@@ -92,9 +96,15 @@ export class ExpenseDetail implements OnInit {
   startEdit(): void {
     const e = this.expense()!;
     this.editForm.reset({ categoryId: e.categoryId, reference: e.reference ?? '', notes: e.notes ?? '' });
+    this.aiTracker.reset();
     this.error.set(null);
     this.cancelling.set(false);
     this.editing.set(true);
+  }
+
+  cancelEdit(): void {
+    this.aiTracker.unmark('notes');
+    this.editing.set(false);
   }
 
   saveEdit(): void {
@@ -105,8 +115,10 @@ export class ExpenseDetail implements OnInit {
     }
     const v = this.editForm.getRawValue();
     this.saving.set(true);
-    this.expensesService.update(this.expense()!.id, { categoryId: v.categoryId, reference: v.reference || null, notes: v.notes || null }).subscribe({
+    const aiList = this.aiTracker.fieldsFor({ notes: v.notes });
+    this.expensesService.update(this.expense()!.id, { categoryId: v.categoryId, reference: v.reference || null, notes: v.notes || null, ...(aiList.length ? { aiAssistedFields: aiList } : {}) }).subscribe({
       next: (e) => {
+        this.aiTracker.reset();
         this.saving.set(false);
         this.expense.set(e);
         this.editing.set(false);

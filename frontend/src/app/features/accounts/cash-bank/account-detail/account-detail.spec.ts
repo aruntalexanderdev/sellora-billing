@@ -1,4 +1,5 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
@@ -6,6 +7,7 @@ import { AccountDetail, currentMonthRange } from './account-detail';
 import { CashBankService } from '../cash-bank.service';
 import { FinancialTransactionsService } from '../../financial-transactions/financial-transactions.service';
 import { AuthService } from '../../../../core/auth/auth.service';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
 import type { FinancialTransaction } from '../../financial-transactions/financial-transactions.models';
 
 const txn = (o: Partial<FinancialTransaction>): FinancialTransaction =>
@@ -23,6 +25,8 @@ function setup(o: { perms?: string[]; rows?: FinancialTransaction[]; statement?:
   TestBed.configureTestingModule({
     imports: [AccountDetail],
     providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
       provideRouter([]),
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'a1' }) } } },
       { provide: CashBankService, useValue: svc },
@@ -32,7 +36,8 @@ function setup(o: { perms?: string[]; rows?: FinancialTransaction[]; statement?:
   });
   const fixture = TestBed.createComponent(AccountDetail);
   fixture.detectChanges();
-  return { fixture, cmp: fixture.componentInstance, el: fixture.nativeElement as HTMLElement, svc };
+  const tracker = fixture.debugElement.injector.get(AiAssistTracker);
+  return { fixture, cmp: fixture.componentInstance, el: fixture.nativeElement as HTMLElement, svc, tracker };
 }
 
 describe('AccountDetail', () => {
@@ -76,7 +81,8 @@ describe('AccountDetail', () => {
     expect(cmp.reverseError()).toBe('A reason is required.');
     cmp.reverseReason.set('Entered twice');
     cmp.confirmReverse();
-    expect(svc.reverse).toHaveBeenCalledWith('t1', 'Entered twice', expect.any(String));
+    expect(svc.reverse).toHaveBeenCalledWith('t1', 'Entered twice', expect.any(String), undefined);
+
     expect(cmp.reversing()).toBeNull();
   });
 
@@ -93,5 +99,52 @@ describe('AccountDetail', () => {
     expect(setup().el.textContent).toContain('Add funds');
     TestBed.resetTestingModule();
     expect(setup({ perms: [] }).el.textContent).not.toContain('Add funds');
+  });
+});
+
+describe('AccountDetail AI assist payload', () => {
+  it('confirmReverse_noAcceptedSuggestion_passesNoMarkers', () => {
+    const { cmp, svc } = setup();
+    cmp.startReverse(txn({}));
+    cmp.reverseReason.set('Entered twice');
+    cmp.confirmReverse();
+    expect(svc.reverse).toHaveBeenCalledWith('t1', 'Entered twice', expect.any(String), undefined);
+
+  });
+
+  it('confirmReverse_reasonMarked_passesMarkerAndResetsTracker', () => {
+    const { cmp, svc, tracker } = setup();
+    cmp.startReverse(txn({}));
+    cmp.reverseReason.set('Entered twice.');
+    tracker.mark('reason', 'CorrectEnglish', 'en');
+    cmp.confirmReverse();
+    expect(svc.reverse).toHaveBeenCalledWith('t1', 'Entered twice.', expect.any(String), [{ field: 'reason', mode: 'CorrectEnglish', language: 'en' }]);
+    expect(tracker.count()).toBe(0);
+  });
+
+  it('confirmReverse_serverError_keepsTheMarker', () => {
+    const { cmp, tracker } = setup({ reverse: throwError(() => new HttpErrorResponse({ status: 400, error: { errors: { id: ['already reversed'] } } })) });
+    cmp.startReverse(txn({}));
+    cmp.reverseReason.set('x');
+    tracker.mark('reason', 'Shorter');
+    cmp.confirmReverse();
+    expect(tracker.count()).toBe(1);
+  });
+
+  it('cancelReverse_afterMarker_dropsTheMarker', () => {
+    const { cmp, tracker } = setup();
+    cmp.startReverse(txn({}));
+    tracker.mark('reason', 'Shorter');
+    cmp.cancelReverse();
+    expect(tracker.count()).toBe(0);
+  });
+
+  it('startReverse_afterPreviousPanelMarker_dropsTheStaleMarker', () => {
+    const { cmp, tracker } = setup();
+    cmp.startReverse(txn({}));
+    tracker.mark('reason', 'Shorter');
+    cmp.cancelReverse();
+    cmp.startReverse(txn({ id: 't2' }));
+    expect(tracker.count()).toBe(0);
   });
 });

@@ -28,6 +28,7 @@ public class StockAdjustmentService(SelloraDbContext db, IEffectivePermissionSer
     public async Task<StockAdjustment> CreateAdjustmentAsync(CreateAdjustmentInput input, Guid userId, CancellationToken ct = default)
     {
         // 1. Request-only checks (no reads).
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Reason);
         if (input.Quantity <= 0)
         {
             throw new DomainValidationException("Quantity", "Quantity must be greater than zero.");
@@ -200,6 +201,7 @@ public class StockAdjustmentService(SelloraDbContext db, IEffectivePermissionSer
             }
         }
 
+        AiAssistAudit.Append(db, userId, null, input.AiAssistedFields, AuditTargets.StockAdjustment, adjustment.Id, _ => adjustment.Reason);
         Idempotency.Record(db, userId, Idempotency.StockAdjustment, input.IdempotencyKey, adjustment.Id);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);

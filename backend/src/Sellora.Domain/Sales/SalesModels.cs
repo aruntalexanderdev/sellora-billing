@@ -65,7 +65,11 @@ public sealed record CreateSaleReturnInput(
     IReadOnlyList<SaleReturnLineInput> Lines,
     RefundDetails? Refund = null,
     string? IdempotencyKey = null
-);
+)
+{
+    /// <summary>AI-assist audit marker (D7); null when absent.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
 /// <summary>Money paid back to a customer. <see cref="ExpectedRefundable"/> is the refundable amount the caller
 /// saw, so a stale or duplicate submission is rejected instead of being applied twice.</summary>

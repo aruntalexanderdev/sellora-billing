@@ -1,3 +1,4 @@
+import type { AiAssistedFieldRequest } from '../../shared/ai/ai.models';
 import type { BranchFields, LocationFields } from '../../shared/scope/scope.models';
 import type { PlaceOfSupply, TaxRowView } from '../../shared/tax/tax-preview.models';
 
@@ -226,6 +227,7 @@ export interface CreatePurchaseRequest {
   purchaseDate: string;
   supplierInvoiceNumber?: string | null;
   notes?: string | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
   paymentMethod: PaymentMethod;
   paidAmount: number;
   accountId?: string | null;
@@ -244,6 +246,7 @@ export interface CreatePurchaseRequest {
 export interface UpdatePurchaseHeaderRequest {
   supplierInvoiceNumber?: string | null;
   notes?: string | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 export interface AddPurchasePaymentRequest {
@@ -275,6 +278,7 @@ export interface CreatePurchaseReturnRequest {
   stockLocationId?: string | null;
   lines: { purchaseOrderLineId: string; productUnitId?: string | null; qty: number }[];
   refund?: PurchaseRefundDetails | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 export interface PurchaseReturnListItem extends BranchFields, LocationFields {

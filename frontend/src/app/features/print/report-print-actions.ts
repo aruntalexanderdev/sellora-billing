@@ -36,8 +36,26 @@ const LABELS: Record<ReportOrientation, string> = { A4Portrait: 'A4 portrait', A
   `,
   styles: [`
     .rpa { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .rpa-orient { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+    .rpa-orient { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; color: var(--color-text-muted); }
+    .rpa-orient select {
+      padding: 7px 8px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-control);
+      background: var(--color-surface); color: var(--color-text); font-size: 13px;
+    }
+    /* Same look as the shared .report-print-btn (_report-filters.scss), which does not reach this component's view. */
+    .report-print-btn {
+      padding: 7px 14px; border-radius: var(--radius-control); font-size: 13px; font-weight: 600; cursor: pointer;
+      border: 1px solid var(--color-border-strong); background: var(--color-surface); color: var(--color-text);
+    }
+    .report-print-btn:hover:not(:disabled) { background: #f4f6f7; }
+    .report-print-btn:disabled { opacity: .55; cursor: not-allowed; }
     .rpa-error { color: var(--color-danger, #b91c1c); font-size: 13px; }
+    /* Phone (≤ 640px = bp.phone): paper picker on its own line, the three actions share the row. */
+    @media (max-width: 640px) {
+      .rpa { width: 100%; }
+      .rpa-orient { flex: 1 1 100%; }
+      .rpa-orient select { flex: 1; min-width: 0; }
+      .report-print-btn { flex: 1 1 0; min-height: 40px; }
+    }
   `],
 })
 export class ReportPrintActions {

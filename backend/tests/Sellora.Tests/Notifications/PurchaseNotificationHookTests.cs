@@ -79,8 +79,8 @@ public class PurchaseNotificationHookTests
     {
         var f = await NewAsync();
         var purchase = await CreateAsync(f);
-        await using (var db = f.W.Db()) await f.Service(db).UpdateHeaderAsync(purchase.Id, new UpdatePurchaseHeaderInput("SI-1", "first"), CancellationToken.None);
-        await using (var db = f.W.Db()) await f.Service(db).UpdateHeaderAsync(purchase.Id, new UpdatePurchaseHeaderInput("SI-1", "first"), CancellationToken.None);
+        await using (var db = f.W.Db()) await f.Service(db).UpdateHeaderAsync(purchase.Id, new UpdatePurchaseHeaderInput("SI-1", "first"), f.W.UserId, CancellationToken.None);
+        await using (var db = f.W.Db()) await f.Service(db).UpdateHeaderAsync(purchase.Id, new UpdatePurchaseHeaderInput("SI-1", "first"), f.W.UserId, CancellationToken.None);
 
         Assert.Equal([NotificationTypes.PurchaseCreated, NotificationTypes.PurchaseEdited], await TypesAsync(f, f.Viewer));
         await AssertNoCostAsync(f);

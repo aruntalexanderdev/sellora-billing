@@ -139,7 +139,7 @@ public class FinancialAccountsController(SelloraDbContext db, IFinancialAccountS
         try
         {
             await accountService.TransferAsync(
-                new TransferInput(request.FromAccountId!.Value, request.ToAccountId!.Value, request.Amount, request.TransferDate, request.Notes) { IdempotencyKey = key },
+                new TransferInput(request.FromAccountId!.Value, request.ToAccountId!.Value, request.Amount, request.TransferDate, request.Notes) { IdempotencyKey = key, AiAssistedFields = request.AiAssistedFields.ToDomain() },
                 CurrentUserId(), HttpContext.TraceIdentifier, ct);
             return NoContent();
         }
@@ -162,7 +162,7 @@ public class FinancialAccountsController(SelloraDbContext db, IFinancialAccountS
         {
             var transactionId = await accountService.FundAsync(
                 new FundingInput(id, request.Source!.Value, request.Amount, request.FundingDate!.Value, request.SourceReference, request.Counterparty,
-                    request.CustomerId, request.Reason, request.Notes) { IdempotencyKey = key },
+                    request.CustomerId, request.Reason, request.Notes) { IdempotencyKey = key, AiAssistedFields = request.AiAssistedFields.ToDomain() },
                 CurrentUserId(), HttpContext.TraceIdentifier, ct);
             return StatusCode(StatusCodes.Status201Created, new FundingResultDto(transactionId));
         }

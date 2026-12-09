@@ -89,6 +89,7 @@
 
     <label class="field-label" for="sh-notes">Notes</label>
     <textarea id="sh-notes" class="field-input" rows="2" maxlength="500" formControlName="notes"></textarea>
+    <ui-ai-assist field="notes" [control]="form.controls.notes" [maxLength]="500" />
     @if (serverOf('notes'); as e) {
       <div class="field-error">{{ e }}</div>
     }

@@ -134,7 +134,7 @@ public class ExpenseServiceTests
         await f.Db.SaveChangesAsync();
         var expense = await f.Service.CreateAsync(Input(f, f.Usd, 100m), f.UserId);
 
-        var updated = await f.Service.UpdateAsync(expense.Id, new UpdateExpenseInput(other.Id, "R-1", "note"));
+        var updated = await f.Service.UpdateAsync(expense.Id, new UpdateExpenseInput(other.Id, "R-1", "note"), f.UserId);
 
         Assert.Equal(other.Id, updated!.CategoryId);
         Assert.Equal("R-1", updated.Reference);
@@ -152,9 +152,9 @@ public class ExpenseServiceTests
         f.Rent.IsActive = false;
         await f.Db.SaveChangesAsync();
 
-        Assert.NotNull(await f.Service.UpdateAsync(expense.Id, new UpdateExpenseInput(f.Rent.Id, "x", null)));
+        Assert.NotNull(await f.Service.UpdateAsync(expense.Id, new UpdateExpenseInput(f.Rent.Id, "x", null), f.UserId));
         var ex = await Assert.ThrowsAsync<DomainValidationException>(
-            () => f.Service.UpdateAsync(expense.Id, new UpdateExpenseInput(f.Old.Id, null, null)));
+            () => f.Service.UpdateAsync(expense.Id, new UpdateExpenseInput(f.Old.Id, null, null), f.UserId));
         Assert.Equal("CategoryId", ex.Field);
     }
 
@@ -175,10 +175,10 @@ public class ExpenseServiceTests
         var again = await Assert.ThrowsAsync<DomainValidationException>(() => f.Service.CancelAsync(expense.Id, null, f.UserId));
         Assert.Equal("Status", again.Field);
         var edit = await Assert.ThrowsAsync<DomainValidationException>(
-            () => f.Service.UpdateAsync(expense.Id, new UpdateExpenseInput(f.Rent.Id, null, null)));
+            () => f.Service.UpdateAsync(expense.Id, new UpdateExpenseInput(f.Rent.Id, null, null), f.UserId));
         Assert.Equal("Status", edit.Field);
         Assert.Null(await f.Service.CancelAsync(Guid.NewGuid(), null, f.UserId));
-        Assert.Null(await f.Service.UpdateAsync(Guid.NewGuid(), new UpdateExpenseInput(f.Rent.Id, null, null)));
+        Assert.Null(await f.Service.UpdateAsync(Guid.NewGuid(), new UpdateExpenseInput(f.Rent.Id, null, null), f.UserId));
     }
 
     [Fact]

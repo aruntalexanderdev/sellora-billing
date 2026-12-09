@@ -30,7 +30,11 @@ public sealed record CreatePurchaseInput(
     decimal BillCharges = 0m,
     // ---- Card and bank transfer: an optional reference (up to 50) of the initial payment; kept only for those methods (CB-D9).
     string? Reference = null
-);
+)
+{
+    /// <summary>AI-assist audit marker (D7); null when absent.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
 /// <summary>A soft finding of a purchase save (TP-3): a supplier with no state (<c>supplierId</c>) or a GST line without HSN (<c>lines[i].hsnCode</c>).</summary>
 public sealed record PurchaseWarning(string Field, string Message);
@@ -39,7 +43,11 @@ public sealed record PurchaseWarning(string Field, string Message);
 public sealed record UpdatePurchaseHeaderInput(
     string? SupplierInvoiceNumber,
     string? Notes
-);
+)
+{
+    /// <summary>AI-assist audit marker (D7); null when absent.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
 /// <summary>An additional payment against a saved purchase's outstanding due. <see cref="Amount"/> and
 /// <see cref="ExpectedDue"/> are in the purchase's transaction currency; ExpectedDue is the due amount the
@@ -67,7 +75,11 @@ public sealed record CreatePurchaseReturnInput(
     RefundDetails? Refund = null,
     Guid? StockLocationId = null,
     string? IdempotencyKey = null
-);
+)
+{
+    /// <summary>AI-assist audit marker (D7); null when absent.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
 /// <summary>Money a supplier paid back, in the purchase's transaction currency. <see cref="ExpectedRefundable"/>
 /// is the refundable amount the caller saw, so a stale or duplicate submission is rejected.</summary>

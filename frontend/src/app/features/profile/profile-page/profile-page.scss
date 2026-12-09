@@ -1,5 +1,6 @@
 @use '../../../shared/styles/page-head';
 @use '../../../shared/styles/form-fields';
+@use '../../../shared/styles/breakpoints' as bp;
 
 .profile-layout {
   display: grid;
@@ -81,6 +82,7 @@
 }
 .inline-edit-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 12px;
 }
@@ -131,7 +133,7 @@
   font-weight: 600;
 }
 
-@media (max-width: 780px) {
+@include bp.tablet {
   .profile-layout {
     grid-template-columns: 1fr;
   }

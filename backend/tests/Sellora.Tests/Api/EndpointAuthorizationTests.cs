@@ -31,6 +31,7 @@ public class EndpointAuthorizationTests
     // a named permission. Adding to this list should be a deliberate decision.
     private static readonly HashSet<string> SignedInOnly =
     [
+        "AiController.Capabilities", // ai-assist: fails closed; reports no_permission itself, so it needs no named policy
         "BranchesController.Accessible", "CountriesController.Lookup", "StatesController.Lookup", "CurrenciesController.List", "DashboardController.Get", "ExchangeRatesController.Resolve",
         "FinancialAccountsController.Options",
         // Phase 08 (FI-D16, Q5): the category/subcategory read feeds pickers on product, stock and POS screens for any company member; writes need Inventory.Categories.
@@ -486,17 +487,19 @@ public class EndpointAuthorizationTests
         || action.GetCustomAttributes<Sellora.Api.Authorization.PlatformEndpointAttribute>(true).Any();
 
     [Fact]
-    public void PlatformEndpoints_AreExactlyTheThirtyPlatformRoutes_EachRequiringOnlyPlatformAdmin()
+    public void PlatformEndpoints_AreExactlyTheThirtySixPlatformRoutes_EachRequiringOnlyPlatformAdmin()
     {
         var platform = Actions().Where(x => IsPlatformEndpoint(x.Controller, x.Action)).ToList();
 
         Assert.Equal(
             [
+                "GET PlatformAiConnectionsController.Get", "GET PlatformAiConnectionsController.List", "GET PlatformAiConnectionsController.Status", // ai-assist: provider connections (D11)
                 "GET PlatformCompaniesController.Currencies", "GET PlatformCompaniesController.Features", "GET PlatformCompaniesController.List", // global-search GS-D12: per-company feature switches
                 "GET PlatformDataResetController.Preview", "GET PlatformDataResetController.Status", // platform data reset (Platform:DataResetEnabled)
                 "GET PlatformDbReleasesController.Overview", "GET PlatformDbReleasesController.Run", "GET PlatformDbReleasesController.Script", // db-release-automation step 3
                 "GET PlatformGeographyController.Countries", "GET PlatformGeographyController.CountryLookup", "GET PlatformGeographyController.StateLookup", "GET PlatformGeographyController.States", // country-state-masters D8/D10
                 "GET PlatformReferenceDataController.Currencies", "GET PlatformReferenceDataController.Units",
+                "POST PlatformAiConnectionsController.Create", "POST PlatformAiConnectionsController.Test",
                 "POST PlatformCompaniesController.Create", "POST PlatformCompaniesController.SetStatus",
                 "POST PlatformDataResetController.Reset", // platform data reset
                 "POST PlatformDbReleasesController.Retry", // db-release-automation step 4
@@ -504,6 +507,7 @@ public class EndpointAuthorizationTests
                 "POST PlatformGeographyController.SetCountryActive", "POST PlatformGeographyController.SetStateActive",
                 "POST PlatformReferenceDataController.CreateCurrency",
                 "POST PlatformReferenceDataController.CreateUnit", "POST PlatformReferenceDataController.SetCurrencyActive", "POST PlatformReferenceDataController.SetUnitActive",
+                "PUT PlatformAiConnectionsController.Update",
                 "PUT PlatformCompaniesController.SetFeature",
                 "PUT PlatformGeographyController.UpdateCountry", "PUT PlatformGeographyController.UpdateState",
                 "PUT PlatformReferenceDataController.UpdateCurrency", "PUT PlatformReferenceDataController.UpdateUnit",

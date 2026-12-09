@@ -1,5 +1,6 @@
 @use '../../../shared/styles/page-head';
 @use '../../../shared/styles/report-filters';
+@use '../../../shared/styles/breakpoints' as bp;
 
 .tr-banner {
   background: #fff7e0;
@@ -98,7 +99,7 @@
   background: var(--color-text);
   color: #fff;
 }
-@media (max-width: 640px) {
+@include bp.phone {
   .tr-table th,
   .tr-table td {
     padding: 6px 8px;

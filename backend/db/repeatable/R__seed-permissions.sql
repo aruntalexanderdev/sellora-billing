@@ -47,6 +47,7 @@ FROM (VALUES
   ('Masters.Edit', 'Administration', 'Edit', 'Edit units, taxes, currencies, exchange rates and business settings.'),
   ('PrintSettings.Manage', 'Administration', 'Manage', 'Manage print settings, templates defaults and the company logo.'),
   ('Notifications.Announce', 'Administration', 'Send announcements', 'Send, schedule and recall announcements to branches and roles.'),
+  ('Ai.Assist', 'Administration', 'Use AI assist', 'Improve and translate reasons and notes with AI (the company must also switch AI on).'),
   ('Inventory.View', 'Inventory', 'View', 'View stock overview, details and movement.'),
   ('Inventory.Create', 'Inventory', 'Create', 'Create new products.'),
   ('Inventory.Edit', 'Inventory', 'Edit', 'Edit existing products.'),

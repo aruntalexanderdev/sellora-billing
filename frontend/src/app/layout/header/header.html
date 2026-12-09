@@ -25,4 +25,9 @@
     <div class="hd-user-role">{{ userRole() }}</div>
   </div>
 </a>
-<button type="button" class="hd-signout" (click)="signOut.emit()">Sign out</button>
+<button type="button" class="hd-signout" (click)="signOut.emit()" aria-label="Sign out" title="Sign out">
+  <svg class="hd-signout-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+    <path d="M8 3H4.5A1.5 1.5 0 0 0 3 4.5v11A1.5 1.5 0 0 0 4.5 17H8M13 6l4 4-4 4M17 10H8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <span class="hd-signout-text">Sign out</span>
+</button>

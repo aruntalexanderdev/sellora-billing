@@ -12,6 +12,7 @@ public class ExpenseService(SelloraDbContext db, IExchangeRateService exchangeRa
 
     public async Task<Expense> CreateAsync(CreateExpenseInput input, Guid createdByUserId, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Notes);
         var category = await db.ExpenseCategories.SingleOrDefaultAsync(c => c.Id == input.CategoryId, ct)
             ?? throw new DomainValidationException("CategoryId", "Select a valid category.");
         if (!category.IsActive)
@@ -71,13 +72,15 @@ public class ExpenseService(SelloraDbContext db, IExchangeRateService exchangeRa
         db.Expenses.Add(expense);
         db.FinancialTransactions.Add(FinancialTransaction.ForExpense(expense, input.AccountId));
         await FinancialAccountRules.EnsurePendingDebitsWithinLimitsAsync(db, "AccountId", ct);
+        AiAssistAudit.Append(db, createdByUserId, null, input.AiAssistedFields, AuditTargets.Expense, expense.Id, _ => expense.Notes);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return expense;
     }
 
-    public async Task<Expense?> UpdateAsync(Guid expenseId, UpdateExpenseInput input, CancellationToken ct = default)
+    public async Task<Expense?> UpdateAsync(Guid expenseId, UpdateExpenseInput input, Guid userId, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Notes);
         var expense = await db.Expenses.SingleOrDefaultAsync(e => e.Id == expenseId, ct);
         if (expense is null) return null;
 
@@ -117,6 +120,7 @@ public class ExpenseService(SelloraDbContext db, IExchangeRateService exchangeRa
         expense.Notes = Clean(input.Notes);
         expense.UpdatedAt = DateTimeOffset.UtcNow;
 
+        AiAssistAudit.Append(db, userId, null, input.AiAssistedFields, AuditTargets.Expense, expense.Id, _ => expense.Notes);
         await db.SaveChangesAsync(ct);
         return expense;
     }

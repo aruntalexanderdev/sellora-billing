@@ -1,3 +1,4 @@
+@use '../../shared/styles/breakpoints' as bp;
 :host { display: contents; }
 
 .gs-backdrop { position: fixed; inset: 0; z-index: 70; background: rgba(15, 23, 28, .4); }
@@ -32,7 +33,7 @@
 .gs-link { border: 0; background: none; color: var(--color-accent-soft-fg, #0f5f73); font: inherit; font-size: 12px; cursor: pointer; text-transform: none; letter-spacing: 0; }
 .gs-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-@media (max-width: 900px) {
+@include bp.tablet {
   .gs-panel { inset: 0; top: 0; left: 0; transform: none; width: 100vw; max-height: none; height: 100dvh; border-radius: 0; border: 0; }
   .gs-backdrop { display: none; }
 }
