@@ -1,5 +1,6 @@
 @use '../../../../shared/styles/page-head';
 @use '../../../../shared/styles/form-fields';
+@use '../../../../shared/styles/tabs';
 
 .ps-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); padding: 22px; max-width: 980px; margin-bottom: 16px; }
 .ps-card h2 { margin: 0 0 12px; font-size: 15px; }

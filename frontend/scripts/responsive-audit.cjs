@@ -63,7 +63,7 @@ function routePaths(file) {
 
 function collectRoutes() {
   const appRoutes = fs.readFileSync(path.join(APP, 'app.routes.ts'), 'utf8');
-  const out = new Set(['/dashboard', '/profile', '/login', '/forgot-password']);
+  const out = new Set(['/dashboard', '/profile', '/login', '/forgot-password', '/ui-showcase', '/no-branch-access', '/permission-denied']);
   for (const m of appRoutes.matchAll(/path:\s*'([^']+)',\s*loadChildren:\s*\(\)\s*=>\s*import\('\.\/features\/([^']+)'\)/g)) {
     const [, prefix, mod] = m;
     const file = path.join(APP, 'features', mod + '.ts');

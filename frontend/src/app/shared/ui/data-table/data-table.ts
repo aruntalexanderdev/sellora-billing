@@ -4,6 +4,7 @@ import { UiBadge } from '../badge/badge';
 import type {
   DataTableColumn,
   DataTableFilter,
+  DataTableMobileLayout,
   DataTableRow,
   DataTableState,
   DataTableToolbarAction,
@@ -21,6 +22,8 @@ export class UiDataTable {
   readonly rows = input.required<DataTableRow[]>();
   readonly state = input<DataTableState>('ready');
   readonly density = input<'comfortable' | 'compact'>('comfortable');
+  /** Phone layout: stacked cards (default) or the table scrolling sideways. */
+  readonly mobileLayout = input<DataTableMobileLayout>('cards');
 
   readonly showSearch = input(false);
   readonly searchValue = input('');
@@ -52,6 +55,18 @@ export class UiDataTable {
     () => this.showSearch() || this.filters().length > 0 || this.toolbarActions().length > 0,
   );
   readonly skeletonRows = [1, 2, 3, 4, 5];
+
+  /** Per column: the label on phone cards, whether it is the card title, whether it is hidden on phones. */
+  readonly mobileCols = computed(() => {
+    const cols = this.cols();
+    const marked = cols.findIndex((c) => c.mobile === 'primary');
+    const primary = marked >= 0 ? marked : cols.findIndex((c) => c.mobile !== 'hide');
+    return cols.map((c, i) => ({
+      label: c.mobileLabel ?? c.label,
+      primary: i === primary,
+      hide: c.mobile === 'hide',
+    }));
+  });
 
   onSearchInput(value: string): void {
     this.searchChange.emit(value);

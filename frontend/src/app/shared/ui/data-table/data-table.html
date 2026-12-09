@@ -1,4 +1,4 @@
-<div class="dt-root">
+<div class="dt-root" [class.dt-root--cards]="mobileLayout() === 'cards'">
   @if (hasToolbar()) {
     <div class="dt-toolbar">
       @if (showSearch()) {
@@ -78,7 +78,15 @@
           @for (r of rows(); track r) {
             <tr>
               @for (c of r.cells; track $index) {
-                <td [style.padding-top]="rowPad()" [style.padding-bottom]="rowPad()" [style.text-align]="c.align ?? 'left'">
+                <td
+                  [style.padding-top]="rowPad()"
+                  [style.padding-bottom]="rowPad()"
+                  [style.text-align]="c.align ?? 'left'"
+                  [attr.data-label]="mobileCols()[$index]?.label ?? ''"
+                  [class.dt-td--primary]="mobileCols()[$index]?.primary"
+                  [class.dt-td--hide-mobile]="mobileCols()[$index]?.hide"
+                  [class.dt-td--actions]="c.kind === 'actions'"
+                >
                   @switch (c.kind) {
                     @case ('text') {
                       <div

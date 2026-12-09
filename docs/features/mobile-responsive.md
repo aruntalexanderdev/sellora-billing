@@ -1,6 +1,6 @@
 # Mobile responsiveness (all screens, POS, platform console)
 
-status: frontend-done (Steps 0–1); Steps 2–6 not started
+status: frontend-done (Steps 0–2); Steps 3–6 not started
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L (by breadth; CSS/templates only — no DB, API or money/stock logic). Delivered as one `chore/responsive-*` branch per step.
 
@@ -35,7 +35,7 @@ a 720–760px minimum width.
 |---|---|---|---|
 | 0 | chore/responsive-foundation | Playwright audit `frontend/scripts/responsive-audit.cjs` (live login or `--mock` API; all static routes from the route files; widths, offenders, inputs < 16px, screenshots) | done |
 | 1 | chore/responsive-foundation | Breakpoint tokens + migration of stray values; global mobile rules (16px fields, `.table-scroll`, media max-width, overflow-wrap); page-head and report-filter phone layout; modal → bottom sheet on phones; ui-button touch height; header fits 320px (icon sign-out, shrinking selects) | done |
-| 2 | chore/responsive-data-table | `ui-data-table` card mode on phones (`priority`/`mobileLabel` column options), stacked toolbar, compact pagination; shared scrollable tabs (access-ui, consignment list) | — |
+| 2 | chore/responsive-data-table | `ui-data-table` card mode on phones (column `mobile: 'primary' \| 'hide'`, `mobileLabel`; table input `mobileLayout: 'cards' \| 'scroll'`), stacked toolbar, 40px pagination/action targets; shared scrollable tabs `_tabs.scss` on every `.tabs` bar; identity column as card title on 4 date-first lists | done |
 | 3 | chore/responsive-platform-dashboard | Platform console drawer nav + login card + page padding; db-releases tiles/split; dashboard table/cards | — |
 | 4 | chore/responsive-documents | 15 unwrapped tables (dialogs, categories, print settings, van workspace); detail-page summary grids and action bars; units/transfer/print-settings editors; print toolbar | — |
 | 5 | chore/responsive-pos | POS, van workspace, purchase form, sales/purchase return forms: line cards, qty stepper, sticky totals/pay bar, scan field on top | — |
@@ -63,5 +63,10 @@ AUDIT_USER=admin@selloramart.in AUDIT_PASSWORD='…' node scripts/responsive-aud
 ```
 Report and screenshots go to `frontend/responsive-audit-out/` (git-ignored). Exit code 1 when any route overflows at any width ≥ 320px. Live mode against a non-localhost URL needs `--allow-remote`.
 
+### Step 2 notes
+- All 40 `ui-data-table` lists switch to cards on phones with every column shown (no data hidden). Hiding secondary columns per list (`mobile: 'hide'`) is an open product decision.
+- Desktop (>640px) table unchanged; verified at 1280px (ui-showcase, full mock audit 0 overflow).
+
 ## Open questions
+- Which columns, if any, to hide on phone cards for the widest lists (sales list Paid; sales/purchase report Subtotal/Discount/Taxable; stock adjustment Cost/entered unit)?
 - Live audit needs a seeded backend (local Mac or claude-dev test login) — Step 6, or earlier if available.
