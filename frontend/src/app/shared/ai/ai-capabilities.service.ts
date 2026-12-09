@@ -16,6 +16,7 @@ export class AiCapabilitiesService {
   private readonly _loading = signal(false);
   private requested = false;
   private seq = 0;
+  private seenVersion: unknown = undefined;
 
   readonly capabilities = this._capabilities.asReadonly();
   readonly loading = this._loading.asReadonly();
@@ -26,8 +27,12 @@ export class AiCapabilitiesService {
 
   constructor() {
     effect(() => {
-      this.context.contextVersion();
+      const version = this.context.contextVersion();
       untracked(() => {
+        // The first run only records the version: a load started by ensureLoaded() is already for this context.
+        if (this.seenVersion === undefined) { this.seenVersion = version; return; }
+        if (version === this.seenVersion) return;
+        this.seenVersion = version;
         // Company/branch/session changed: drop the old answer (fail closed) and refetch only if someone asked for it.
         this._capabilities.set(null);
         if (this.requested) this.load();
