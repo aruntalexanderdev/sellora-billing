@@ -4,6 +4,7 @@ import { UiBadge } from '../badge/badge';
 import type {
   DataTableColumn,
   DataTableFilter,
+  DataTableMobileLayout,
   DataTableRow,
   DataTableState,
   DataTableToolbarAction,
@@ -21,6 +22,8 @@ export class UiDataTable {
   readonly rows = input.required<DataTableRow[]>();
   readonly state = input<DataTableState>('ready');
   readonly density = input<'comfortable' | 'compact'>('comfortable');
+  /** Phone layout: stacked cards (default) or the table scrolling sideways. */
+  readonly mobileLayout = input<DataTableMobileLayout>('cards');
 
   readonly showSearch = input(false);
   readonly searchValue = input('');
@@ -52,6 +55,23 @@ export class UiDataTable {
     () => this.showSearch() || this.filters().length > 0 || this.toolbarActions().length > 0,
   );
   readonly skeletonRows = [1, 2, 3, 4, 5];
+
+  /**
+   * Per column: the label on phone cards, whether it is the card title, whether it is hidden on phones.
+   * The title is never a hidden or row-actions column (actions are read from the first row's cell kinds).
+   */
+  readonly mobileCols = computed(() => {
+    const cols = this.cols();
+    const firstRow = this.rows()[0]?.cells ?? [];
+    const eligible = (i: number) => cols[i].mobile !== 'hide' && firstRow[i]?.kind !== 'actions';
+    const marked = cols.findIndex((c, i) => c.mobile === 'primary' && eligible(i));
+    const primary = marked >= 0 ? marked : cols.findIndex((_, i) => eligible(i));
+    return cols.map((c, i) => ({
+      label: c.mobileLabel ?? c.label,
+      primary: i === primary,
+      hide: c.mobile === 'hide',
+    }));
+  });
 
   onSearchInput(value: string): void {
     this.searchChange.emit(value);

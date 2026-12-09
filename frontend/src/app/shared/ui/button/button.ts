@@ -27,6 +27,10 @@ export type ButtonVariant = 'primary' | 'secondary' | 'destructive';
       border: 1px solid transparent;
       transition: background-color .12s ease;
     }
+    /* Finger-sized target on phones and tablets (inline styles do not @use the breakpoint tokens). */
+    @media (pointer: coarse) and (max-width: 1024px) {
+      .ui-button { min-height: 40px; }
+    }
     .ui-button:disabled {
       cursor: not-allowed;
       opacity: .55;

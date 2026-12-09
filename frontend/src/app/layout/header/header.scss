@@ -1,3 +1,5 @@
+@use '../../shared/styles/breakpoints' as bp;
+
 :host {
   position: sticky;
   top: 0;
@@ -36,7 +38,7 @@
   background: var(--color-text);
 }
 
-@media (max-width: 900px) {
+@include bp.tablet {
   :host {
     padding: 0 16px;
     gap: 10px;
@@ -114,8 +116,51 @@
   cursor: pointer;
 }
 
+
+.hd-signout-icon {
+  display: none;
+}
+
+/* Phone (360px floor, 320px must still fit): tighter spacing, selects shrink with ellipsis,
+   sign out becomes an icon button. */
+@include bp.phone {
+  :host {
+    padding: 0 12px;
+    gap: 8px;
+  }
+  .hd-select {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 36vw;
+    padding: 6px 4px;
+    text-overflow: ellipsis;
+  }
+  .hd-signout {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+  }
+  .hd-signout:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  .hd-signout-icon {
+    display: block;
+  }
+  .hd-signout-text {
+    display: none;
+  }
+  .hd-user {
+    flex: none;
+  }
+}
+
 /* backdrop-filter would make the bell's full-screen sheet (position: fixed) relative to the header on phones. */
-@media (max-width: 640px) {
+@include bp.phone {
   :host {
     backdrop-filter: none;
     background: #fff;

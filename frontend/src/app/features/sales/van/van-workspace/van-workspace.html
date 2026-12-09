@@ -46,18 +46,20 @@
       } @else if (stockItems().length === 0) {
         <p class="muted" data-testid="vehicle-stock-empty">This vehicle carries no stock. Use “Load vehicle” to stock it.</p>
       } @else {
-        <table data-testid="vehicle-stock">
-          <thead><tr><th>Product</th><th>SKU</th><th class="num">On hand</th></tr></thead>
-          <tbody>
-            @for (p of stockItems(); track p.productId) {
-              <tr>
-                <td>{{ p.name }}</td>
-                <td>{{ p.sku }}</td>
-                <td class="num">{{ qty(p.quantityOnHand) }} {{ p.baseUnitLabel }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
+        <div class="table-scroll">
+          <table data-testid="vehicle-stock">
+            <thead><tr><th>Product</th><th>SKU</th><th class="num">On hand</th></tr></thead>
+            <tbody>
+              @for (p of stockItems(); track p.productId) {
+                <tr>
+                  <td>{{ p.name }}</td>
+                  <td>{{ p.sku }}</td>
+                  <td class="num">{{ qty(p.quantityOnHand) }} {{ p.baseUnitLabel }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
         @if (stockTotal() > stockItems().length) {
           <p class="muted">Showing {{ stockItems().length }} of {{ stockTotal() }} products.</p>
         }

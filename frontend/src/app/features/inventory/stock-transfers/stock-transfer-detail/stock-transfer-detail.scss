@@ -1,6 +1,6 @@
 @use '../../../../shared/styles/page-head';
 
-.header-actions { display: flex; align-items: center; gap: 10px; }
+.header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .back-link { font-size: 13px; font-weight: 600; color: var(--color-text-muted); }
 .status-row { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
 .muted { color: var(--color-text-muted); font-size: 12.5px; }

@@ -5,7 +5,17 @@ export type DataTableAlign = 'left' | 'right' | 'center';
 export interface DataTableColumn {
   label: string;
   align?: DataTableAlign;
+  /**
+   * Phone card layout (≤ 640px): 'primary' = the card title (default: the first column);
+   * 'hide' = not shown on phones (keep secondary/derived values out of the card). Desktop is unaffected.
+   */
+  mobile?: 'primary' | 'hide';
+  /** Label shown beside the value on phone cards; defaults to `label`. Empty string = value only. */
+  mobileLabel?: string;
 }
+
+/** 'cards' (default): rows become stacked cards on phones. 'scroll': keep the table and scroll sideways (dense numeric tables). */
+export type DataTableMobileLayout = 'cards' | 'scroll';
 
 export type DataTableCell =
   | { kind: 'text'; text: string; sub?: string; align?: DataTableAlign; weight?: string; color?: string; wrap?: 'nowrap' | 'normal' }

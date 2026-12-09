@@ -1,4 +1,5 @@
 @use '../../../../../shared/styles/form-fields';
+@use '../../../../../shared/styles/breakpoints' as bp;
 
 .units-editor {
   margin-top: 6px;
@@ -183,4 +184,11 @@
 .preview-warnings {
   margin-top: 8px;
   color: var(--tone-warn-fg);
+}
+
+/* Phone: unit detail fields stack. */
+@include bp.phone {
+  .row-details {
+    grid-template-columns: 1fr;
+  }
 }

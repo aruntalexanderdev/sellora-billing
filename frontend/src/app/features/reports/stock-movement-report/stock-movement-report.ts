@@ -16,7 +16,7 @@ import { UiCompanyViewToggle } from '../../../shared/ui/company-view-toggle/comp
 
 const BASE_COLS: DataTableColumn[] = [
   { label: 'Date', align: 'left' },
-  { label: 'Item', align: 'left' },
+  { label: 'Item', align: 'left', mobile: 'primary' },
   { label: 'Type', align: 'left' },
   { label: 'Quantity', align: 'right' },
   { label: 'Reference', align: 'left' },

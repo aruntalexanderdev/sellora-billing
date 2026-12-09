@@ -1,3 +1,4 @@
+@use '../../shared/styles/breakpoints' as bp;
 :host {
   background: var(--color-sidebar-bg);
   color: var(--color-sidebar-text);
@@ -27,7 +28,7 @@
   border: none;
 }
 
-@media (min-width: 901px) {
+@include bp.desktop {
   :host {
     // Only the horizontal axis needs clipping, to hide content spilling out while the parent
     // grid column animates its width down to 0 on collapse — vertical scroll must stay enabled
@@ -40,7 +41,7 @@
   }
 }
 
-@media (max-width: 900px) {
+@include bp.tablet {
   :host {
     position: fixed;
     left: 0;

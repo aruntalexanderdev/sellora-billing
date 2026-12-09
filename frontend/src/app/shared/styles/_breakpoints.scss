@@ -1,0 +1,37 @@
+// Responsive breakpoints — the only widths used in @media rules.
+// Supported floor: 360px (all current Android phones, iPhone SE 2/3 at 375px and up).
+// 320px (iPhone SE 1st gen) must not scroll sideways, but layouts are tuned for 360px+.
+//
+//   phone   ≤ 640px   one column, stacked actions, card rows
+//   tablet  ≤ 900px   sidebar becomes a drawer (shell), two columns at most
+//   desktop > 900px
+//
+// Usage:
+//   @use 'shared/styles/breakpoints' as bp;     (path relative to the component file)
+//   @include bp.phone { ... }
+//   @include bp.tablet { ... }      // ≤ 900px, phones included
+//   @include bp.desktop { ... }     // > 900px
+//   @include bp.touch { ... }       // coarse pointer (finger), any width
+//
+// Inline component styles (styles: [...] in .ts) do not @use this file: they hardcode the same values
+// (640 / 900 / pointer: coarse) with a comment pointing here.
+
+$xs: 400px;
+$phone: 640px;
+$tablet: 900px;
+
+@mixin xs {
+  @media (max-width: $xs) { @content; }
+}
+@mixin phone {
+  @media (max-width: $phone) { @content; }
+}
+@mixin tablet {
+  @media (max-width: $tablet) { @content; }
+}
+@mixin desktop {
+  @media (min-width: $tablet + 1px) { @content; }
+}
+@mixin touch {
+  @media (pointer: coarse) { @content; }
+}

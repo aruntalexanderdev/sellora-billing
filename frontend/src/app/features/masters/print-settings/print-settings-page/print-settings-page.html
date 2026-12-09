@@ -91,33 +91,35 @@
 
     <div class="ps-card">
       <h2>Per document type</h2>
-      <table class="ps-table" data-testid="ps-doc-types">
-        <thead><tr><th>Document</th><th>Default format</th><th>Copies</th><th>Copy labels</th></tr></thead>
-        <tbody formArrayName="documentTypes">
-          @for (g of docTypeGroups(); track $index; let i = $index) {
-            <tr [formGroupName]="i">
-              <td>{{ docTypeRows[i].label }}</td>
-              <td>
-                <select class="field-input" formControlName="defaultFormat" [attr.data-testid]="'ps-format-' + docTypeRows[i].type">
-                  <option value="">{{ inheritLabel() }}</option>
-                  @for (f of docTypeRows[i].formats; track f) { <option [value]="f">{{ f }}</option> }
-                </select>
-              </td>
-              <td>
-                <select class="field-input" formControlName="copies" [attr.data-testid]="'ps-copies-' + docTypeRows[i].type">
-                  <option value="">{{ inheritLabel() }}</option>
-                  @for (c of copyOptions; track c) { <option [value]="c">{{ c }}</option> }
-                </select>
-              </td>
-              <td>
-                <select class="field-input" formControlName="copyLabels" [attr.data-testid]="'ps-labels-' + docTypeRows[i].type">
-                  @for (s of triStates; track s) { <option [value]="s">{{ triLabel(s) }}</option> }
-                </select>
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="ps-table" data-testid="ps-doc-types">
+          <thead><tr><th>Document</th><th>Default format</th><th>Copies</th><th>Copy labels</th></tr></thead>
+          <tbody formArrayName="documentTypes">
+            @for (g of docTypeGroups(); track $index; let i = $index) {
+              <tr [formGroupName]="i">
+                <td>{{ docTypeRows[i].label }}</td>
+                <td>
+                  <select class="field-input" formControlName="defaultFormat" [attr.data-testid]="'ps-format-' + docTypeRows[i].type">
+                    <option value="">{{ inheritLabel() }}</option>
+                    @for (f of docTypeRows[i].formats; track f) { <option [value]="f">{{ f }}</option> }
+                  </select>
+                </td>
+                <td>
+                  <select class="field-input" formControlName="copies" [attr.data-testid]="'ps-copies-' + docTypeRows[i].type">
+                    <option value="">{{ inheritLabel() }}</option>
+                    @for (c of copyOptions; track c) { <option [value]="c">{{ c }}</option> }
+                  </select>
+                </td>
+                <td>
+                  <select class="field-input" formControlName="copyLabels" [attr.data-testid]="'ps-labels-' + docTypeRows[i].type">
+                    @for (s of triStates; track s) { <option [value]="s">{{ triLabel(s) }}</option> }
+                  </select>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
       <div class="muted">Copy labels: Original for Recipient, Duplicate for Transporter, Triplicate for Supplier.</div>
     </div>
 

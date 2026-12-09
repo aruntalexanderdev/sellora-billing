@@ -21,19 +21,21 @@
   @if (loading()) {
     <p class="muted">Loading…</p>
   } @else {
-    <table class="cat-table">
-      <tbody>
-        @for (c of categories(); track c.id) {
-          <tr>
-            <td class="strong">{{ c.name }}</td>
-            <td><ui-badge [text]="c.isActive ? 'Active' : 'Inactive'" [tone]="c.isActive ? 'good' : 'mute'" /></td>
-            <td class="row-actions">
-              <a class="link" (click)="startRename(c)">Rename</a>
-              <a class="link" (click)="toggle(c)">{{ c.isActive ? 'Deactivate' : 'Activate' }}</a>
-            </td>
-          </tr>
-        }
-      </tbody>
-    </table>
+    <div class="table-scroll">
+      <table class="cat-table">
+        <tbody>
+          @for (c of categories(); track c.id) {
+            <tr>
+              <td class="strong">{{ c.name }}</td>
+              <td><ui-badge [text]="c.isActive ? 'Active' : 'Inactive'" [tone]="c.isActive ? 'good' : 'mute'" /></td>
+              <td class="row-actions">
+                <a class="link" (click)="startRename(c)">Rename</a>
+                <a class="link" (click)="toggle(c)">{{ c.isActive ? 'Deactivate' : 'Activate' }}</a>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
   }
 </div>

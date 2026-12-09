@@ -88,15 +88,19 @@
               <div class="lines-grid-row" [formGroup]="row" [class.row-error]="previews()[i]?.exceedsStock || !!lineErrors()[i]">
                 <span class="cart-item-name">{{ productName(row.controls.productId.value) }}</span>
 
-                <select formControlName="productUnitId" class="field-input" (change)="onUnitChange(row)">
-                  @for (u of unitsFor(row.controls.productId.value); track u.productUnitId) {
-                    <option [value]="u.productUnitId">{{ u.displayName }}{{ u.currentPrice === null ? ' (no price)' : '' }}</option>
-                  }
-                </select>
+                <div class="pl pl-flat pl-unit" data-label="Unit">
+                  <select formControlName="productUnitId" class="field-input" (change)="onUnitChange(row)">
+                    @for (u of unitsFor(row.controls.productId.value); track u.productUnitId) {
+                      <option [value]="u.productUnitId">{{ u.displayName }}{{ u.currentPrice === null ? ' (no price)' : '' }}</option>
+                    }
+                  </select>
+                </div>
 
-                <input type="number" [step]="stepFor(row)" formControlName="qty" class="field-input" data-testid="line-qty" (input)="onGrossInput(row)" [attr.aria-label]="'Quantity of ' + productName(row.controls.productId.value)" />
-                <div>
-                  <input type="number" step="0.01" formControlName="unitPrice" class="field-input" data-testid="line-price" (input)="onGrossInput(row)" [readOnly]="!canOverridePrice()" [attr.aria-label]="'Unit price of ' + productName(row.controls.productId.value)" />
+                <div class="pl pl-flat pl-qty" data-label="Qty">
+                  <input type="number" inputmode="decimal" [step]="stepFor(row)" formControlName="qty" class="field-input" data-testid="line-qty" (input)="onGrossInput(row)" [attr.aria-label]="'Quantity of ' + productName(row.controls.productId.value)" />
+                </div>
+                <div class="pl pl-price" data-label="Price">
+                  <input type="number" inputmode="decimal" step="0.01" formControlName="unitPrice" class="field-input" data-testid="line-price" (input)="onGrossInput(row)" [readOnly]="!canOverridePrice()" [attr.aria-label]="'Unit price of ' + productName(row.controls.productId.value)" />
                   @if (isFree(row)) {
                     <ui-badge text="Free" tone="good" data-testid="free-badge" />
                   }
@@ -107,7 +111,7 @@
                     <div class="line-total-sub" data-testid="line-list-price">List {{ '₹' + listPriceFor(row)!.toFixed(2) }}</div>
                   }
                 </div>
-                <span class="tax-cell" data-testid="line-tax">
+                <span class="tax-cell pl pl-tax" data-label="Tax" data-testid="line-tax">
                   @if (lineViews()[i]; as view) {
                     @if (view.estimated) {
                       <span class="line-total-sub">—</span>
@@ -124,14 +128,14 @@
                     }
                   }
                 </span>
-                <div>
-                  <input type="number" step="0.01" formControlName="discount" class="field-input" data-testid="line-discount" (input)="onDiscountAmountInput(row)" [readOnly]="!canOverridePrice()" [attr.aria-label]="'Discount on ' + productName(row.controls.productId.value)" />
+                <div class="pl pl-disc" data-label="Discount">
+                  <input type="number" inputmode="decimal" step="0.01" formControlName="discount" class="field-input" data-testid="line-discount" (input)="onDiscountAmountInput(row)" [readOnly]="!canOverridePrice()" [attr.aria-label]="'Discount on ' + productName(row.controls.productId.value)" />
                   @if (canOverridePrice()) {
-                    <input type="number" step="0.01" min="0" max="100" formControlName="discountPercent" class="field-input" placeholder="or %" data-testid="line-discount-percent" (input)="onPercentInput(row)" [attr.aria-label]="'Discount percent on ' + productName(row.controls.productId.value)" />
+                    <input type="number" inputmode="decimal" step="0.01" min="0" max="100" formControlName="discountPercent" class="field-input" placeholder="or %" data-testid="line-discount-percent" (input)="onPercentInput(row)" [attr.aria-label]="'Discount percent on ' + productName(row.controls.productId.value)" />
                   }
                 </div>
 
-                <div class="line-total-cell">
+                <div class="line-total-cell pl pl-total" data-label="Line total">
                   <span data-testid="line-total">{{ money(lineViews()[i]?.lineTotal ?? 0) }}</span>
                   <div class="line-total-sub" [class.stock-warn]="previews()[i]?.exceedsStock">
                     @if (lineErrors()[i]; as lineError) {
@@ -328,6 +332,10 @@
       </div>
 
       <div class="actions">
+        <div class="m-total" aria-hidden="true" [class.stale]="previewPending()">
+          <span>Grand total{{ previewPending() ? ' · updating…' : '' }}</span>
+          <strong>{{ money(totals().grandTotal) }}</strong>
+        </div>
         <ui-button
           type="submit"
           variant="primary"

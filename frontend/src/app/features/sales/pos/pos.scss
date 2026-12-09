@@ -1,5 +1,6 @@
 @use '../../../shared/styles/page-head';
 @use '../../../shared/styles/form-fields';
+@use '../../../shared/styles/breakpoints' as bp;
 
 .form-card {
   background: var(--color-surface);
@@ -209,6 +210,7 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 16px;
 }
@@ -218,7 +220,7 @@
   color: var(--color-text-muted);
 }
 
-@media (max-width: 700px) {
+@include bp.tablet {
   .form-card {
     padding: 16px;
   }
@@ -309,5 +311,136 @@
     align-items: center;
     gap: 8px;
     cursor: pointer;
+  }
+}
+
+/* ---------- Cart line cells ---------- */
+/* Desktop: the wrappers around unit and qty are transparent (display: contents), so the grid is unchanged. */
+.pl-flat {
+  display: contents;
+}
+.m-total {
+  display: none;
+}
+
+/* ---------- Phone: cart lines as cards, sticky pay bar ---------- */
+@include bp.phone {
+  .form-card {
+    padding: 14px;
+  }
+  .cart-grid-scroll {
+    overflow-x: visible;
+  }
+  .lines-grid-head {
+    display: none;
+  }
+  .lines-grid-row {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px;
+    grid-template-areas:
+      'name  name  remove'
+      'unit  qty   qty'
+      'price disc  disc'
+      'tax   total total';
+    gap: 10px;
+    align-items: start;
+    padding: 12px 0;
+  }
+  .cart-item-name {
+    grid-area: name;
+    align-self: center;
+    font-size: 14.5px;
+  }
+  .remove-line-btn {
+    grid-area: remove;
+    width: 40px;
+    height: 40px;
+  }
+  .pl,
+  .pl-flat {
+    display: block;
+    min-width: 0;
+  }
+  .pl::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--color-text-fainter);
+  }
+  .pl-unit { grid-area: unit; }
+  .pl-qty { grid-area: qty; }
+  .pl-price { grid-area: price; }
+  .pl-disc {
+    grid-area: disc;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .pl-disc::before {
+    flex-basis: 100%;
+    margin-bottom: 0;
+  }
+  .pl-disc .field-input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .pl-tax {
+    grid-area: tax;
+    text-align: left;
+  }
+  .pl-total {
+    grid-area: total;
+    text-align: right;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .lines-grid-row .field-input {
+    width: 100%;
+    min-height: 42px;
+    padding: 8px 10px;
+  }
+
+  /* The pay action stays in reach: sticky at the bottom with the grand total. */
+  .actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    margin: 16px -14px -14px;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-border);
+    box-shadow: 0 -6px 16px rgba(12, 32, 36, .08);
+    gap: 10px 14px;
+  }
+  .m-total {
+    display: flex;
+    flex: 1 1 100%;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 13px;
+    color: var(--color-text-muted);
+  }
+  .m-total strong {
+    font-size: 18px;
+    color: var(--color-text);
+  }
+  .m-total.stale strong {
+    opacity: .55;
+  }
+  /* A focused field scrolls clear of the sticky bar. */
+  .field-input {
+    scroll-margin-bottom: 140px;
+  }
+  .actions ui-button {
+    flex: 1 1 auto;
+    display: flex;
+  }
+  .actions ui-button ::ng-deep button {
+    width: 100%;
+    min-height: 44px;
   }
 }

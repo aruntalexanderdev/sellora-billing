@@ -34,7 +34,7 @@ import { UiButton } from '../../shared/ui/button/button';
     </div>
   `,
   styleUrl: './platform.scss',
-  styles: [`.wrap { min-height: 100vh; display: grid; place-items: center; background: var(--color-bg); } .card { width: 360px; margin: 0; }`],
+  styles: [`.wrap { min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--color-bg); } .card { width: min(360px, 100%); margin: 0; }`],
 })
 export class PlatformLogin {
   private readonly fb = inject(FormBuilder);

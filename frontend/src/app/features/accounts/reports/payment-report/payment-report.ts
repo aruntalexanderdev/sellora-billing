@@ -47,7 +47,7 @@ export class PaymentReport implements OnInit {
 
   readonly cols = computed<DataTableColumn[]>(() => [
     { label: 'Date', align: 'left' },
-    { label: 'Entry', align: 'left' },
+    { label: 'Entry', align: 'left', mobile: 'primary' },
     { label: this.purchase ? 'Supplier' : 'Customer', align: 'left' },
     { label: this.purchase ? 'Purchase' : 'Sale', align: 'left' },
     { label: 'Method', align: 'left' },
