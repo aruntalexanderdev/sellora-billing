@@ -31,45 +31,47 @@
   } @else if (visibleCategories().length === 0) {
     <p class="muted">No category or subcategory matches “{{ search() }}”.</p>
   } @else {
-    <table class="cat-table">
-      <tbody>
-        @for (c of visibleCategories(); track c.id) {
-          <tr class="cat-row">
-            <td>
-              <a class="link caret" (click)="toggleExpanded(c.id)" [attr.aria-expanded]="isExpanded(c.id)" [attr.aria-label]="'Toggle subcategories of ' + c.name">{{ isExpanded(c.id) ? '▾' : '▸' }}</a>
-              <span class="strong">{{ c.name }}</span>
-              <span class="muted code">{{ c.code }}</span>
-            </td>
-            <td class="muted">{{ c.productCount }} product{{ c.productCount === 1 ? '' : 's' }}</td>
-            <td><ui-badge [text]="c.isActive ? 'Active' : 'Inactive'" [tone]="c.isActive ? 'good' : 'mute'" /></td>
-            <td class="row-actions">
-              @if (canManage()) {
-                <a class="link" (click)="startSubcategory(c)">Add subcategory</a>
-                <a class="link" (click)="startCategory(c)">Edit</a>
-                <a class="link" (click)="toggleCategory(c)">{{ c.isActive ? 'Deactivate' : 'Activate' }}</a>
+    <div class="table-scroll">
+      <table class="cat-table">
+        <tbody>
+          @for (c of visibleCategories(); track c.id) {
+            <tr class="cat-row">
+              <td>
+                <a class="link caret" (click)="toggleExpanded(c.id)" [attr.aria-expanded]="isExpanded(c.id)" [attr.aria-label]="'Toggle subcategories of ' + c.name">{{ isExpanded(c.id) ? '▾' : '▸' }}</a>
+                <span class="strong">{{ c.name }}</span>
+                <span class="muted code">{{ c.code }}</span>
+              </td>
+              <td class="muted">{{ c.productCount }} product{{ c.productCount === 1 ? '' : 's' }}</td>
+              <td><ui-badge [text]="c.isActive ? 'Active' : 'Inactive'" [tone]="c.isActive ? 'good' : 'mute'" /></td>
+              <td class="row-actions">
+                @if (canManage()) {
+                  <a class="link" (click)="startSubcategory(c)">Add subcategory</a>
+                  <a class="link" (click)="startCategory(c)">Edit</a>
+                  <a class="link" (click)="toggleCategory(c)">{{ c.isActive ? 'Deactivate' : 'Activate' }}</a>
+                }
+              </td>
+            </tr>
+            @if (isExpanded(c.id)) {
+              @for (s of visibleSubcategories(c); track s.id) {
+                <tr class="sub-row">
+                  <td class="indent"><span class="strong">{{ s.name }}</span><span class="muted code">{{ s.code }}</span>@if (s.hsnCode) { <span class="muted code" data-testid="sub-hsn">HSN {{ s.hsnCode }}</span> }</td>
+                  <td class="muted">{{ s.productCount }} product{{ s.productCount === 1 ? '' : 's' }}</td>
+                  <td><ui-badge [text]="s.isActive ? 'Active' : 'Inactive'" [tone]="s.isActive ? 'good' : 'mute'" /></td>
+                  <td class="row-actions">
+                    @if (canManage()) {
+                      <a class="link" (click)="startSubcategory(c, s)">Edit</a>
+                      <a class="link" (click)="toggleSubcategory(c, s)">{{ s.isActive ? 'Deactivate' : 'Activate' }}</a>
+                    }
+                  </td>
+                </tr>
+              } @empty {
+                <tr class="sub-row"><td class="indent muted" colspan="4">No subcategories.</td></tr>
               }
-            </td>
-          </tr>
-          @if (isExpanded(c.id)) {
-            @for (s of visibleSubcategories(c); track s.id) {
-              <tr class="sub-row">
-                <td class="indent"><span class="strong">{{ s.name }}</span><span class="muted code">{{ s.code }}</span>@if (s.hsnCode) { <span class="muted code" data-testid="sub-hsn">HSN {{ s.hsnCode }}</span> }</td>
-                <td class="muted">{{ s.productCount }} product{{ s.productCount === 1 ? '' : 's' }}</td>
-                <td><ui-badge [text]="s.isActive ? 'Active' : 'Inactive'" [tone]="s.isActive ? 'good' : 'mute'" /></td>
-                <td class="row-actions">
-                  @if (canManage()) {
-                    <a class="link" (click)="startSubcategory(c, s)">Edit</a>
-                    <a class="link" (click)="toggleSubcategory(c, s)">{{ s.isActive ? 'Deactivate' : 'Activate' }}</a>
-                  }
-                </td>
-              </tr>
-            } @empty {
-              <tr class="sub-row"><td class="indent muted" colspan="4">No subcategories.</td></tr>
             }
           }
-        }
-      </tbody>
-    </table>
+        </tbody>
+      </table>
+    </div>
   }
 </div>
 

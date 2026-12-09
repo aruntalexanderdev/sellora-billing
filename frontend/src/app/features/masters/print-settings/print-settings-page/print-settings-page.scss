@@ -1,6 +1,7 @@
 @use '../../../../shared/styles/page-head';
 @use '../../../../shared/styles/form-fields';
 @use '../../../../shared/styles/tabs';
+@use '../../../../shared/styles/breakpoints' as bp;
 
 .ps-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); padding: 22px; max-width: 980px; margin-bottom: 16px; }
 .ps-card h2 { margin: 0 0 12px; font-size: 15px; }
@@ -12,11 +13,16 @@
 .toggle { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .ps-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ps-table th, .ps-table td { padding: 6px 8px; border-bottom: 1px solid var(--color-border); text-align: left; }
-.actions { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
-.logo-box { display: flex; align-items: center; gap: 16px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
+.logo-box { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .logo-box img { max-height: 64px; max-width: 200px; border: 1px solid var(--color-border); padding: 4px; background: #fff; }
 .muted { color: var(--color-text-muted); font-size: 12.5px; }
 .effective { display: grid; grid-template-columns: 220px 1fr; gap: 4px 16px; font-size: 13px; }
 .effective dt { color: var(--color-text-muted); }
 .effective dd { margin: 0; white-space: pre-line; }
 .inline-error { color: var(--color-danger-text); font-size: 12.5px; margin-top: 4px; }
+
+@include bp.phone {
+  .effective { grid-template-columns: 1fr; gap: 2px; }
+  .effective dd { margin-bottom: 8px; }
+}
