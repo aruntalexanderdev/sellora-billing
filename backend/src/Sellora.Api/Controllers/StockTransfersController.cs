@@ -225,7 +225,7 @@ public class StockTransfersController(IStockTransferService transfers, SelloraDb
 
         var input = new CreateStockTransferInput(
             request.SourceLocationId!.Value, request.DestinationLocationId!.Value, TrimOrNull(request.Notes), request.Submit,
-            MapLines(request.Lines), key);
+            MapLines(request.Lines), key) { AiAssistedFields = request.AiAssistedFields.ToDomain() };
 
         return await RunAsync<StockTransferDto>(async () =>
         {
@@ -243,7 +243,7 @@ public class StockTransfersController(IStockTransferService transfers, SelloraDb
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
         var input = new UpdateStockTransferInput(
-            request.SourceLocationId!.Value, request.DestinationLocationId!.Value, TrimOrNull(request.Notes), MapLines(request.Lines));
+            request.SourceLocationId!.Value, request.DestinationLocationId!.Value, TrimOrNull(request.Notes), MapLines(request.Lines)) { AiAssistedFields = request.AiAssistedFields.ToDomain() };
 
         return await RunAsync(async () =>
             await RespondAsync(await transfers.UpdateDraftAsync(id, input, UserId(), HttpContext.TraceIdentifier, ct), ct));
@@ -382,7 +382,7 @@ public class StockTransfersController(IStockTransferService transfers, SelloraDb
         var input = new ReceiveStockTransferInput(
             TrimOrNull(request.Notes),
             request.Lines.Select(l => new ReceiveStockTransferLineInput(l.LineId!.Value, l.ProductUnitId!.Value, l.AcceptedQuantity, l.DamagedQuantity)).ToList(),
-            key);
+            key) { AiAssistedFields = request.AiAssistedFields.ToDomain() };
 
         return await RunAsync(async () =>
             await RespondReceiptAsync(id, await transfers.ReceiveAsync(id, input, UserId(), HttpContext.TraceIdentifier, ct), ct));

@@ -26,6 +26,7 @@
   }
   <label class="field-label" for="sb-notes">Notes</label>
   <input id="sb-notes" class="field-input" maxlength="500" [value]="notes()" (input)="notes.set($any($event.target).value)" />
+  <ui-ai-assist field="notes" [(value)]="notes" [maxLength]="500" />
   @if (error(); as e) {
     <div class="server-error" role="alert" data-testid="sb-error">{{ e }}</div>
   }

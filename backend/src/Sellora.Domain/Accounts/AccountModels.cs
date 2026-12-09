@@ -43,6 +43,8 @@ public sealed record TransferInput(
     string? Notes
 )
 {
+    /// <summary>AI-assist audit marker (D7); null when absent.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
     /// <summary>Client-generated Idempotency-Key; a replay with the same key posts nothing more.</summary>
     public string? IdempotencyKey { get; init; }
 }
@@ -60,11 +62,15 @@ public sealed record FundingInput(
     string? Notes
 )
 {
+    /// <summary>AI-assist audit marker (D7); null when absent.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
     public string? IdempotencyKey { get; init; }
 }
 
 /// <summary>Reverses a funding, a transfer (both legs) or an opening balance (FI-D21).</summary>
 public sealed record ReverseTransactionInput(Guid TransactionId, string Reason)
 {
+    /// <summary>AI-assist audit marker (D7); null when absent.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
     public string? IdempotencyKey { get; init; }
 }

@@ -109,12 +109,14 @@ public record CreatePurchaseRequest(
     [Range(0, 999999999)] decimal? BillDiscountAmount = null,
     [Range(0, 999999999)] decimal BillCharges = 0m,
     // Optional reference of the initial payment (Card / BankTransfer only; ignored otherwise).
-    [MaxLength(50)] string? Reference = null
+    [MaxLength(50)] string? Reference = null,
+    [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null
 );
 
 public record UpdatePurchaseHeaderRequest(
     [MaxLength(60)] string? SupplierInvoiceNumber,
-    [MaxLength(500)] string? Notes
+    [MaxLength(500)] string? Notes,
+    [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null
 );
 
 public record AddPurchasePaymentRequest(
@@ -142,7 +144,8 @@ public record CreatePurchaseReturnRequest(
     [MaxLength(300)] string? Reason,
     [MinLength(1)] PurchaseReturnLineRequest[] Lines,
     PurchaseRefundRequest? Refund = null,
-    Guid? StockLocationId = null
+    Guid? StockLocationId = null,
+    [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null
 );
 
 public record AddPurchaseRefundRequest(

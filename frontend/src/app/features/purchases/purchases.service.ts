@@ -1,3 +1,4 @@
+import type { AiAssistedFieldRequest } from '../../shared/ai/ai.models';
 import { HttpClient } from '@angular/common/http';
 import { primaryLoad } from '../../core/http/request-context';
 import { Injectable, inject } from '@angular/core';
@@ -68,8 +69,8 @@ export class PurchasesService {
     return this.http.post<PurchaseDetail>(`${BASE_URL}/${id}/refunds`, request);
   }
 
-  reversePayment(id: string, paymentId: string, reason: string | null): Observable<PurchaseDetail> {
-    return this.http.post<PurchaseDetail>(`${BASE_URL}/${id}/payments/${paymentId}/reverse`, { reason });
+  reversePayment(id: string, paymentId: string, reason: string | null, aiAssistedFields?: AiAssistedFieldRequest[]): Observable<PurchaseDetail> {
+    return this.http.post<PurchaseDetail>(`${BASE_URL}/${id}/payments/${paymentId}/reverse`, { reason, ...(aiAssistedFields?.length ? { aiAssistedFields } : {}) });
   }
 
   createReturn(request: CreatePurchaseReturnRequest, idempotencyKey?: string): Observable<PurchaseReturnDetail> {

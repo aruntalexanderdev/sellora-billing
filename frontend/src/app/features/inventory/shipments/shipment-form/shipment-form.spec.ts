@@ -1,18 +1,23 @@
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { provideScopeStubs } from '../../../../shared/scope/scope-testing';
 import { ShipmentsService } from '../shipments.service';
 import { shipment } from '../shipment-fixtures';
 import { ShipmentForm } from './shipment-form';
 
-function setup(existing: ReturnType<typeof shipment> | null = null) {
-  const create = vi.fn(() => of(shipment()));
-  const update = vi.fn(() => of(shipment()));
+function setup(existing: ReturnType<typeof shipment> | null = null, fail = false) {
+  const create = vi.fn((..._a: unknown[]) => (fail ? throwError(() => new HttpErrorResponse({ status: 400, error: { errors: { notes: ['No.'] } } })) : of(shipment())));
+  const update = vi.fn((..._a: unknown[]) => (fail ? throwError(() => new HttpErrorResponse({ status: 400, error: { errors: { notes: ['No.'] } } })) : of(shipment())));
   TestBed.configureTestingModule({
     imports: [ShipmentForm],
     providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
       provideRouter([]),
       ...provideScopeStubs(),
       { provide: ShipmentsService, useValue: { create, update } },
@@ -34,7 +39,8 @@ function setup(existing: ReturnType<typeof shipment> | null = null) {
     (el.querySelector('[data-testid="save-header"] button') as HTMLButtonElement).click();
     fixture.detectChanges();
   };
-  return { fixture, component: fixture.componentInstance, el, set, save, create, update };
+  const tracker = fixture.debugElement.injector.get(AiAssistTracker);
+  return { fixture, component: fixture.componentInstance, el, set, save, create, update, tracker };
 }
 
 describe('ShipmentForm', () => {
@@ -77,5 +83,64 @@ describe('ShipmentForm', () => {
     save();
     expect(update).toHaveBeenCalledWith('s1', expect.objectContaining({ transportMode: 'Road', transportReference: null }));
     expect(component.editing()).toBe(true);
+  });
+});
+
+describe('ShipmentForm AI assist payload', () => {
+  const createBody = (h: ReturnType<typeof setup>) => h.create.mock.calls[0][0] as Record<string, unknown>;
+  const updateBody = (h: ReturnType<typeof setup>) => h.update.mock.calls[0][1] as Record<string, unknown>;
+
+  it('create_noAcceptedSuggestion_sendsNoAiAssistedFieldsKey', () => {
+    const h = setup();
+    h.component.form.controls.sourceLocationId.setValue('store');
+    h.component.form.controls.notes.setValue('by hand');
+    h.save();
+    expect(h.create).toHaveBeenCalledTimes(1);
+    expect(createBody(h)).not.toHaveProperty('aiAssistedFields');
+    expect(createBody(h)['notes']).toBe('by hand');
+  });
+
+  it('create_notesMarked_sendsMarkerAndResetsTracker', () => {
+    const h = setup();
+    h.component.form.controls.sourceLocationId.setValue('store');
+    h.component.form.controls.notes.setValue('Fragile goods.');
+    h.tracker.mark('notes', 'CorrectEnglish', 'en');
+    h.save();
+    expect(createBody(h)['aiAssistedFields']).toEqual([{ field: 'notes', mode: 'CorrectEnglish', language: 'en' }]);
+    expect(h.tracker.count()).toBe(0);
+  });
+
+  it('create_serverError_keepsTheMarker', () => {
+    const h = setup(null, true);
+    h.component.form.controls.sourceLocationId.setValue('store');
+    h.component.form.controls.notes.setValue('Fragile goods.');
+    h.tracker.mark('notes', 'Shorter');
+    h.save();
+    expect(h.create).toHaveBeenCalledTimes(1);
+    expect(h.tracker.count()).toBe(1);
+  });
+
+  it('update_noAcceptedSuggestion_sendsNoAiAssistedFieldsKey', () => {
+    const h = setup(shipment('Draft'));
+    h.save();
+    expect(updateBody(h)).not.toHaveProperty('aiAssistedFields');
+  });
+
+  it('update_notesMarked_sendsMarkerAndResetsTracker', () => {
+    const h = setup(shipment('Draft'));
+    h.component.form.controls.notes.setValue('Fragile goods.');
+    h.tracker.mark('notes', 'Shorter');
+    h.save();
+    expect(updateBody(h)['aiAssistedFields']).toEqual([{ field: 'notes', mode: 'Shorter' }]);
+    expect(h.tracker.count()).toBe(0);
+  });
+
+  it('update_serverError_keepsTheMarker', () => {
+    const h = setup(shipment('Draft'), true);
+    h.component.form.controls.notes.setValue('Fragile goods.');
+    h.tracker.mark('notes', 'Shorter');
+    h.save();
+    expect(h.update).toHaveBeenCalledTimes(1);
+    expect(h.tracker.count()).toBe(1);
   });
 });

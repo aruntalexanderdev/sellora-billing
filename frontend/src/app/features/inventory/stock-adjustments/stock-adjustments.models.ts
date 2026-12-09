@@ -1,3 +1,4 @@
+import type { AiAssistedFieldRequest } from '../../../shared/ai/ai.models';
 import type { BranchFields, LocationFields } from '../../../shared/scope/scope.models';
 
 /** Mirrors backend `AdjustmentType` (string enum). */
@@ -19,6 +20,8 @@ export interface CreateStockAdjustmentRequest {
   reason?: string | null;
   /** Adjusted location; omitted/null = the working branch's default store. */
   stockLocationId?: string | null;
+  /** Audit marker: the reason was written with an accepted AI suggestion (no text). */
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 /** Mirrors backend `StockAdjustmentListItemDto`. */

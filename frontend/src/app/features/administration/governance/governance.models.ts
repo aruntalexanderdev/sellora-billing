@@ -62,3 +62,11 @@ export interface RemoveAdministratorRequest {
   replacementRoleId: string;
   reason: string | null;
 }
+
+/** `GET /governance/events?action=`: absent = the governance.* trail; the two AI codes select AI events (anything else is a 400). */
+export type GovernanceEventFilter = 'governance' | 'ai.assist_accepted' | 'ai.settings_changed';
+export const GOVERNANCE_EVENT_FILTERS: readonly { value: GovernanceEventFilter; label: string }[] = [
+  { value: 'governance', label: 'Governance' },
+  { value: 'ai.assist_accepted', label: 'AI-assisted entries' },
+  { value: 'ai.settings_changed', label: 'AI settings changes' },
+];

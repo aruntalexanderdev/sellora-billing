@@ -1,3 +1,4 @@
+import type { AiAssistedFieldRequest } from '../../../shared/ai/ai.models';
 export type AccountKind = 'Cash' | 'Bank';
 
 /** Tooltip shown instead of a hidden (null) balance. */
@@ -72,6 +73,7 @@ export interface TransferRequest {
   amount: number;
   transferDate: string;
   notes?: string | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 export type FundingSource = 'OwnerCapital' | 'Loan' | 'CashDeposit' | 'CustomerReceipt' | 'Other';
@@ -99,6 +101,7 @@ export interface FundingRequest {
   customerId?: string | null;
   reason?: string | null;
   notes?: string | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 export interface FundingResult {
@@ -107,6 +110,7 @@ export interface FundingResult {
 
 export interface ReverseRequest {
   reason: string;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 export interface ReverseResult {

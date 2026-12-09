@@ -19,6 +19,7 @@ public class PermissionScopeCatalogueTests
         // Phase 01b (FI-D44): branch user administration
         "Branch.Users.View", "Branch.Users.Create", "Branch.Users.Edit", "Branch.Users.Disable", "Branch.Users.ResetPassword",
         "Notifications.Announce", // NT-D30, N3
+        "Ai.Assist", // AI assist G-API2
     ];
 
     [Fact]

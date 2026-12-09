@@ -52,6 +52,11 @@ public static class PlatformAuditActions
     public const string DbReleaseRetryRequested = "platform.db_release_retry_requested";
     public const string DbReleaseRetryFailed = "platform.db_release_retry_failed";
     public const string CompanyFeatureChanged = "platform.company_feature_changed";
+    // AI assist connections (payloads never carry the API key; apiKeyChanged flag only).
+    public const string AiConnectionCreated = "platform.ai_connection_created";
+    public const string AiConnectionUpdated = "platform.ai_connection_updated";
+    public const string AiConnectionDefaultChanged = "platform.ai_connection_default_changed";
+    public const string AiConnectionTested = "platform.ai_connection_tested";
 }
 
 /// <summary>Values of <see cref="PlatformAuditEvent.TargetType"/>.</summary>
@@ -65,4 +70,5 @@ public static class PlatformAuditTargets
     public const string Country = "Country";
     public const string State = "State";
     public const string DbReleaseRun = "DbReleaseRun";
+    public const string AiProviderConnection = "AiProviderConnection";
 }

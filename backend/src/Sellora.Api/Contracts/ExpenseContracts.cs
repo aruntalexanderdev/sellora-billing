@@ -33,14 +33,16 @@ public record CreateExpenseRequest(
     [MaxLength(60)] string? Reference,
     [MaxLength(500)] string? Notes,
     Guid? AccountId = null,
-    Guid? BranchId = null
+    Guid? BranchId = null,
+    [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null
 );
 
 public record UpdateExpenseRequest(
     [Required] Guid? CategoryId,
     [MaxLength(60)] string? Reference,
     [MaxLength(500)] string? Notes,
-    Guid? BranchId = null
+    Guid? BranchId = null,
+    [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null
 );
 
 public record CancelExpenseRequest([MaxLength(200)] string? Reason);

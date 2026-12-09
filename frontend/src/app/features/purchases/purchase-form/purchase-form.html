@@ -283,7 +283,8 @@
           <div class="due-line">Due ({{ baseCode() }}): {{ baseSymbol() }}{{ dueInBaseCurrency().toFixed(2) }}</div>
 
           <label class="field-label" style="margin-top: 12px">Notes</label>
-          <textarea formControlName="notes" class="field-input" rows="2"></textarea>
+          <textarea formControlName="notes" class="field-input" rows="2" maxlength="500"></textarea>
+          <ui-ai-assist field="notes" [control]="form.controls.notes" [maxLength]="500" />
         </div>
       </div>
 

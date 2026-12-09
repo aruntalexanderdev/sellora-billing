@@ -14,7 +14,8 @@ public record CreateShipmentRequest(
     [MaxLength(120)] string? ProviderContact,
     [MaxLength(100)] string? TransportReference,
     DateOnly? PlannedDispatchDate,
-    [MaxLength(500)] string? Notes);
+    [MaxLength(500)] string? Notes,
+    [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
 /// <summary>Replaces the header (Draft / Loading only); the source location never changes.</summary>
 public record UpdateShipmentRequest(
@@ -24,7 +25,8 @@ public record UpdateShipmentRequest(
     [MaxLength(120)] string? ProviderContact,
     [MaxLength(100)] string? TransportReference,
     DateOnly? PlannedDispatchDate,
-    [MaxLength(500)] string? Notes);
+    [MaxLength(500)] string? Notes,
+    [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
 /// <summary>Own fleet: VehicleId. External provider: ExternalVehicleNumber (+ description). Driver optional in both.</summary>
 public record AddShipmentVehicleRequest(
@@ -92,7 +94,7 @@ public record ReceiptLineRequest(
     [Range(0, 999999999)] decimal MissingQuantity);
 
 /// <summary>Verifies (records) a receipt; moves no stock. Header key: Idempotency-Key.</summary>
-public record RecordReceiptRequest([Required, MinLength(1)] List<ReceiptLineRequest> Lines, [MaxLength(500)] string? Notes);
+public record RecordReceiptRequest([Required, MinLength(1)] List<ReceiptLineRequest> Lines, [MaxLength(500)] string? Notes, [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
 /// <summary>Phase 06 (FI-D39): rejects an unposted receipt for correction. Header key: Idempotency-Key.</summary>
 public record RejectReceiptRequest([Required, MaxLength(500)] string Reason);
@@ -259,7 +261,7 @@ public record ShipmentEligibleVehicleDto(Guid Id, string VehicleNumber, string V
 public record SendBackLineRequest([Required] Guid? ConsignmentLineId, [Required] DispositionBucket? Bucket, [Range(0.000001, 999999999)] decimal Quantity);
 
 /// <summary>Earmarks posted, still-open damaged / rejected goods onto the van's return trip. Header key: Idempotency-Key.</summary>
-public record CreateSendBackRequest([Required, MinLength(1)] List<SendBackLineRequest> Lines, [MaxLength(500)] string? Notes);
+public record CreateSendBackRequest([Required, MinLength(1)] List<SendBackLineRequest> Lines, [MaxLength(500)] string? Notes, [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
 /// <summary>What the warehouse counted per send-back line, in the line's own unit (0 = nothing arrived).</summary>
 public record ReceiveSendBackLineRequest([Required] Guid? SendBackLineId, [Range(0, 999999999)] decimal ReceivedQuantity);

@@ -1,3 +1,5 @@
+import { AiAssistTracker } from '../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../shared/ai/ai-assist/ai-assist';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
@@ -35,11 +37,13 @@ const FORMAT = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits:
 @Component({
   selector: 'app-purchase-detail',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton, UiBadge, DocumentScope, LocationSelect, LineTaxBreakdown, PrintDialog],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, UiBadge, DocumentScope, LocationSelect, LineTaxBreakdown, PrintDialog, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './purchase-detail.html',
   styleUrl: './purchase-detail.scss',
 })
 export class PurchaseDetail implements OnInit {
+  private readonly aiTracker = inject(AiAssistTracker);
   readonly formatQuantity = formatQuantity;
   private readonly fb = inject(FormBuilder);
   private readonly purchasesService = inject(PurchasesService);
@@ -261,9 +265,15 @@ export class PurchaseDetail implements OnInit {
   startReverse(x: PurchasePayment): void {
     this.reverseError.set(null);
     this.reverseReason.reset('');
+    this.aiTracker.unmark('reason');
     this.refunding.set(false);
     this.paying.set(false);
     this.reversing.set(x);
+  }
+
+  cancelReverse(): void {
+    this.aiTracker.unmark('reason');
+    this.reversing.set(null);
   }
 
   submitReverse(): void {
@@ -271,9 +281,10 @@ export class PurchaseDetail implements OnInit {
     if (!x || this.reverseSaving()) return;
     this.reverseError.set(null);
     this.reverseSaving.set(true);
-    this.purchasesService.reversePayment(this.purchase()!.id, x.id, this.reverseReason.value || null).subscribe({
+    this.purchasesService.reversePayment(this.purchase()!.id, x.id, this.reverseReason.value || null, this.aiTracker.fieldsFor({ reason: this.reverseReason.value }, ['reason'])).subscribe({
       next: (updated) => {
         this.reverseSaving.set(false);
+        this.aiTracker.unmark('reason');
         this.purchase.set(updated);
         this.reversing.set(null);
         this.toast.show('Payment reversed.');
@@ -405,6 +416,7 @@ export class PurchaseDetail implements OnInit {
       supplierInvoiceNumber: p.supplierInvoiceNumber ?? '',
       notes: p.notes ?? '',
     });
+    this.aiTracker.unmark('notes');
     this.editing.set(false);
   }
 
@@ -413,9 +425,14 @@ export class PurchaseDetail implements OnInit {
       this.headerForm.markAllAsTouched();
       return;
     }
+    const notesAi = this.aiTracker.fieldsFor({ notes: this.headerForm.getRawValue().notes }, ['notes']);
     this.saving.set(true);
-    this.purchasesService.updateHeader(this.purchase()!.id, this.headerForm.getRawValue()).subscribe({
+    this.purchasesService.updateHeader(this.purchase()!.id, {
+      ...this.headerForm.getRawValue(),
+      ...(notesAi.length ? { aiAssistedFields: notesAi } : {}),
+    }).subscribe({
       next: (p) => {
+        this.aiTracker.unmark('notes');
         this.purchase.set(p);
         this.saving.set(false);
         this.editing.set(false);

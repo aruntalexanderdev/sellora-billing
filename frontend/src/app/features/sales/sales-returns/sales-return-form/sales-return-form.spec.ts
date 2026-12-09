@@ -1,9 +1,12 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { SalesReturnForm } from './sales-return-form';
 import { SalesService } from '../../sales.service';
 import { CashBankService } from '../../../accounts/cash-bank/cash-bank.service';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import type { AccountOption } from '../../../accounts/cash-bank/cash-bank.models';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -23,8 +26,8 @@ const LINE: SalesInvoiceLine = {
   returnUnits: [ru('pu-pc', 'pc', 1, 26), ru('pu-box', 'box', 10, 2, true)],
 };
 
-function setup(line: SalesInvoiceLine = LINE, accounts: AccountOption[] = [], paymentMethod = 'Cash') {
-  const createReturn = vi.fn<(...a: unknown[]) => unknown>(() => of({ id: 'r1', returnNo: 'SR-1' }));
+function setup(line: SalesInvoiceLine = LINE, accounts: AccountOption[] = [], paymentMethod = 'Cash', failCreate = false) {
+  const createReturn = vi.fn<(...a: unknown[]) => unknown>(() => (failCreate ? throwError(() => new HttpErrorResponse({ status: 400, error: { errors: { reason: ['No.'] } } })) : of({ id: 'r1', returnNo: 'SR-1' })));
   const invoice = {
     id: 'inv', invoiceNo: 'INV-1', customerName: 'Walk-in', invoiceDate: '2026-11-01', paymentMethod, paidAmount: 270,
     netTotal: 270, lines: [line],
@@ -32,6 +35,8 @@ function setup(line: SalesInvoiceLine = LINE, accounts: AccountOption[] = [], pa
   TestBed.configureTestingModule({
     imports: [SalesReturnForm],
     providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
       provideRouter([]),
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'inv' }) } } },
       { provide: SalesService, useValue: { get: () => of(invoice), createReturn } },
@@ -42,7 +47,7 @@ function setup(line: SalesInvoiceLine = LINE, accounts: AccountOption[] = [], pa
   vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   const fixture = TestBed.createComponent(SalesReturnForm);
   fixture.detectChanges();
-  return { fixture, c: fixture.componentInstance, createReturn };
+  return { fixture, c: fixture.componentInstance, createReturn, tracker: fixture.debugElement.injector.get(AiAssistTracker) };
 }
 
 describe('SalesReturnForm', () => {
@@ -252,5 +257,47 @@ describe('SalesReturnForm card and bank transfer refund (CB rule 10)', () => {
     c.refundForm.patchValue({ reference: ' NEFT778 ' });
     c.submit();
     expect(createReturn.mock.calls[0][0]).toMatchObject({ refund: { paymentMethod: 'BankTransfer', accountId: 'bank', reference: 'NEFT778' } });
+  });
+});
+
+describe('SalesReturnForm AI assist payload', () => {
+  const body = (fn: ReturnType<typeof vi.fn>) => fn.mock.calls[0][0] as Record<string, unknown>;
+
+  it('submit_noAcceptedSuggestion_sendsNoAiAssistedFieldsKey', () => {
+    const { c, createReturn } = setup();
+    c.setQty('l1', '1');
+    c.form.patchValue({ reason: 'typed' });
+    c.submit();
+    expect(createReturn).toHaveBeenCalledTimes(1);
+    expect(body(createReturn)).not.toHaveProperty('aiAssistedFields');
+    expect(body(createReturn)['reason']).toBe('typed');
+  });
+
+  it('submit_reasonMarked_sendsMarkerAndResetsTracker', () => {
+    const { c, createReturn, tracker } = setup();
+    c.setQty('l1', '1');
+    c.form.patchValue({ reason: 'Damaged goods.' });
+    tracker.mark('reason', 'CorrectEnglish', 'en');
+    c.submit();
+    expect(body(createReturn)['aiAssistedFields']).toEqual([{ field: 'reason', mode: 'CorrectEnglish', language: 'en' }]);
+    expect(tracker.count()).toBe(0);
+  });
+
+  it('submit_markerButReasonBlank_omitsAiAssistedFields', () => {
+    const { c, createReturn, tracker } = setup();
+    c.setQty('l1', '1');
+    tracker.mark('reason', 'Shorter');
+    c.submit();
+    expect(body(createReturn)).not.toHaveProperty('aiAssistedFields');
+  });
+
+  it('submit_serverError_keepsTheMarker', () => {
+    const { c, createReturn, tracker } = setup(LINE, [], 'Cash', true);
+    c.setQty('l1', '1');
+    c.form.patchValue({ reason: 'Damaged goods.' });
+    tracker.mark('reason', 'Shorter');
+    c.submit();
+    expect(createReturn).toHaveBeenCalledTimes(1);
+    expect(tracker.count()).toBe(1);
   });
 });

@@ -85,6 +85,7 @@
     @if (fields().reason) {
       <label class="field-label" for="fund-reason">Reason</label>
       <input id="fund-reason" type="text" formControlName="reason" class="field-input" maxlength="300" />
+      <ui-ai-assist field="reason" [control]="form.controls.reason" [maxLength]="300" />
       @if (form.controls.reason.touched && form.controls.reason.errors?.['required']) {
         <div class="field-error">A reason is required for this source.</div>
       }
@@ -95,6 +96,7 @@
 
     <label class="field-label">Notes</label>
     <textarea formControlName="notes" class="field-input" rows="2" maxlength="500"></textarea>
+    <ui-ai-assist field="notes" [control]="form.controls.notes" [maxLength]="500" />
 
     <div class="actions" style="margin-top: 16px">
       <ui-button type="submit" variant="primary" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Add funds' }}</ui-button>

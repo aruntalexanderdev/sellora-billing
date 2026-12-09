@@ -1,6 +1,8 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Subject, of, throwError } from 'rxjs';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
 import { IdempotentSubmission } from '../../../../core/idempotency';
 import type { ConsignmentDetail, ConsignmentDetailLine, ConsignmentReceipt } from '../../shipments/shipments.models';
 import { ProductUnitsLookup } from '../../stock-transfers/product-units-lookup';
@@ -27,6 +29,8 @@ function setup(recordReceipt: ReturnType<typeof vi.fn>, lines = [line(), line({ 
   TestBed.configureTestingModule({
     imports: [ReceiptDialog],
     providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
       { provide: ConsignmentsService, useValue: { recordReceipt } },
       { provide: ProductUnitsLookup, useValue: { units: () => units$ } },
     ],
@@ -167,5 +171,61 @@ describe('ReceiptDialog', () => {
     fixture.detectChanges();
     expect(component.unitsReady()).toBe(false);
     expect(el.querySelector('[data-testid="units-error"]')).not.toBeNull();
+  });
+});
+
+describe('ReceiptDialog AI assist payload', () => {
+  const bodyOf = (record: ReturnType<typeof vi.fn>) => record.mock.calls[0][1] as Record<string, unknown>;
+  const trackerOf = (h: ReturnType<typeof setup>) => h.fixture.debugElement.injector.get(AiAssistTracker);
+
+  it('submit_noAcceptedSuggestion_sendsNoAiAssistedFieldsKey', () => {
+    const record = vi.fn((_id: string, _body: unknown, _key: string) => of(receipt));
+    const h = setup(record);
+    h.component.set(0, 'accepted', '5');
+    h.component.notes.set('all good');
+    h.component.submit();
+    expect(bodyOf(record)).toEqual({ lines: [{ consignmentLineId: 'cl1', acceptedQuantity: 5, damagedQuantity: 0, rejectedQuantity: 0, missingQuantity: 0 }], notes: 'all good' });
+  });
+
+  it('submit_notesMarked_sendsMarkerAndResetsTracker', () => {
+    const record = vi.fn((_id: string, _body: unknown, _key: string) => of(receipt));
+    const h = setup(record);
+    trackerOf(h).mark('notes', 'CorrectEnglish', 'en');
+    h.component.notes.set('All good.');
+    h.component.set(0, 'accepted', '5');
+    h.component.submit();
+    expect(bodyOf(record)['aiAssistedFields']).toEqual([{ field: 'notes', mode: 'CorrectEnglish', language: 'en' }]);
+    expect(trackerOf(h).count()).toBe(0);
+  });
+
+  it('submit_serverError_keepsTheMarker', () => {
+    const record = vi.fn((_id: string, _body: unknown, _key: string) => throwError(() => new HttpErrorResponse({ status: 400, error: { errors: { status: ['Not in transit.'] } } })));
+    const h = setup(record);
+    trackerOf(h).mark('notes', 'Shorter');
+    h.component.notes.set('Short.');
+    h.component.set(0, 'accepted', '5');
+    h.component.submit();
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(trackerOf(h).count()).toBe(1);
+  });
+
+  it('submit_markerButNotesBlank_omitsAiAssistedFields', () => {
+    const record = vi.fn((_id: string, _body: unknown, _key: string) => of(receipt));
+    const h = setup(record);
+    trackerOf(h).mark('notes', 'Shorter');
+    h.component.set(0, 'accepted', '5');
+    h.component.submit();
+    expect(bodyOf(record)).not.toHaveProperty('aiAssistedFields');
+  });
+
+  it('dialogInstances_haveIndependentTrackers', () => {
+    const h = setup(vi.fn());
+    const second = TestBed.createComponent(ReceiptDialog);
+    second.componentRef.setInput('consignment', consignment([line()]));
+    second.detectChanges();
+    const other = second.debugElement.injector.get(AiAssistTracker);
+    expect(other).not.toBe(trackerOf(h));
+    trackerOf(h).mark('notes', 'Shorter');
+    expect(other.count()).toBe(0);
   });
 });

@@ -86,7 +86,8 @@ public class StockAdjustmentsController(IStockAdjustmentService adjustmentServic
 
         var input = new CreateAdjustmentInput(
             request.ProductId!.Value, request.ProductUnitId!.Value, request.Type, request.Direction,
-            request.Quantity, request.UnitCost, string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim(), key, request.StockLocationId);
+            request.Quantity, request.UnitCost, string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim(), key, request.StockLocationId)
+            { AiAssistedFields = request.AiAssistedFields.ToDomain() };
 
         try
         {

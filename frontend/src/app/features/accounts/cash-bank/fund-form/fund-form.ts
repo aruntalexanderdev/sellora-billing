@@ -1,3 +1,5 @@
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -40,11 +42,13 @@ export function sourceFields(source: FundingSource): SourceFields {
 @Component({
   selector: 'app-fund-form',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './fund-form.html',
   styleUrl: '../../../administration/users/user-form/user-form.scss',
 })
 export class FundForm implements OnInit, HasUnsavedChanges {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(CashBankService);
   private readonly customersService = inject(CustomersService);
@@ -126,12 +130,16 @@ export class FundForm implements OnInit, HasUnsavedChanges {
       reason: f.reason ? this.text(v.reason) : null,
       notes: this.text(v.notes),
     };
+    // Only fields that are actually sent (the reason is hidden for some sources) can carry an AI marker.
+    const aiFields = this.aiTracker.fieldsFor({ reason: body.reason, notes: body.notes });
+    if (aiFields.length > 0) body.aiAssistedFields = aiFields;
     this.saving.set(true);
     this.service.fund(this.accountId, body, this.submission.keyFor(body)).subscribe({
       next: () => {
         this.submission.succeeded();
         this.saving.set(false);
         this.saved = true;
+        this.aiTracker.reset();
         this.toast.show('Funds added.');
         this.router.navigate(['/accounts/cash-bank', this.accountId]);
       },

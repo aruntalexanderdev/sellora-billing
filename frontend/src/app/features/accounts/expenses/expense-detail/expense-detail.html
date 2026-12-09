@@ -82,13 +82,14 @@
 
           <label class="field-label" style="margin-top: 10px">Notes</label>
           <textarea formControlName="notes" class="field-input" rows="2" maxlength="500"></textarea>
+          <ui-ai-assist field="notes" [control]="editForm.controls.notes" [maxLength]="500" />
 
           @if (error()) {
             <div class="field-error">{{ error() }}</div>
           }
           <div class="edit-actions">
             <ui-button type="submit" variant="primary" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save' }}</ui-button>
-            <ui-button variant="secondary" (onClick)="editing.set(false)">Cancel</ui-button>
+            <ui-button variant="secondary" (onClick)="cancelEdit()">Cancel</ui-button>
           </div>
         </form>
       }

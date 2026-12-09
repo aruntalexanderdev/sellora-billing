@@ -1,7 +1,10 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
+import { environment } from '../../../../../environments/environment';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
 import { StockAdjustmentForm } from './stock-adjustment-form';
 import { StockAdjustmentsService } from '../stock-adjustments.service';
 import { StockService } from '../../stock/stock.service';
@@ -66,6 +69,8 @@ function setup(opts: { create?: () => unknown; locations?: StockLocation[]; canV
     imports: [StockAdjustmentForm],
     providers: [
       provideRouter([]),
+      provideHttpClient(),
+      provideHttpClientTesting(),
       { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ productId: 'pen' }) } } },
       {
         provide: ProductsService,
@@ -90,7 +95,7 @@ function setup(opts: { create?: () => unknown; locations?: StockLocation[]; canV
   const component = fixture.componentInstance;
   const el: HTMLElement = fixture.nativeElement;
   const text = (testId: string) => el.querySelector(`[data-testid="${testId}"]`)?.textContent?.trim() ?? null;
-  return { fixture, component, el, text, create, navigate, toast, detail, list };
+  return { fixture, component, el, text, create, navigate, toast, detail, list, http: TestBed.inject(HttpTestingController) };
 }
 
 describe('StockAdjustmentForm', () => {
@@ -187,6 +192,89 @@ describe('StockAdjustmentForm', () => {
     expect(typeof key).toBe('string');
     expect(toast.show).toHaveBeenCalledWith('ADJ-0001 posted · Pen: 0 → 300 pc.');
     expect(navigate).toHaveBeenCalledWith(['/inventory/stock', 'pen']);
+  });
+
+  describe('AI assist audit markers', () => {
+    const CAPS = `${environment.apiBaseUrl}/ai/capabilities`;
+    const IMPROVE = `${environment.apiBaseUrl}/ai/text/improve`;
+    const caps = { textAssist: true, voiceMode: 'Off', languages: ['en'], modes: ['CorrectEnglish', 'Shorter'], maxInputLength: 500, unavailableReason: null };
+
+    /** Types a reason, runs "Correct English" and (optionally) accepts the suggestion through the real ui-ai-assist. */
+    function assist(h: ReturnType<typeof setup>, accept: boolean) {
+      for (const r of h.http.match(CAPS)) r.flush(caps);
+      h.fixture.detectChanges();
+      h.component.form.controls.reason.setValue('damaged gods');
+      h.fixture.detectChanges();
+      const click = (id: string) => {
+        (h.el.querySelector(`[data-testid="${id}"]`) as HTMLElement).click();
+        h.fixture.detectChanges();
+      };
+      click('ai-improve');
+      click('ai-mode-CorrectEnglish');
+      h.http.expectOne(IMPROVE).flush({ suggestion: 'Damaged goods.', changed: true, warnings: [], detectedLanguage: 'en' });
+      h.fixture.detectChanges();
+      click(accept ? 'ai-accept' : 'ai-keep');
+    }
+
+    it('submit_afterAccept_sendsAiAssistedFieldsWithTheAcceptedText', async () => {
+      const h = setup();
+      assist(h, true);
+      expect(h.component.form.controls.reason.value).toBe('Damaged goods.');
+      h.component.form.controls.quantity.setValue(2);
+      await h.component.submit();
+      const payload = (h.create.mock.calls[0] as unknown as [Record<string, unknown>])[0];
+      expect(payload['reason']).toBe('Damaged goods.');
+      expect(payload['aiAssistedFields']).toEqual([{ field: 'reason', mode: 'CorrectEnglish', language: 'en' }]);
+    });
+
+    it('submit_suggestionKeptOriginal_omitsAiAssistedFields', async () => {
+      const h = setup();
+      assist(h, false);
+      h.component.form.controls.quantity.setValue(2);
+      await h.component.submit();
+      const payload = (h.create.mock.calls[0] as unknown as [Record<string, unknown>])[0];
+      expect(payload['reason']).toBe('damaged gods');
+      expect(payload).not.toHaveProperty('aiAssistedFields');
+    });
+
+    it('submit_noAiUsed_omitsAiAssistedFields', async () => {
+      const { component, create } = setup();
+      component.form.controls.reason.setValue('typed by hand');
+      component.form.controls.quantity.setValue(2);
+      await component.submit();
+      expect((create.mock.calls[0] as unknown as [Record<string, unknown>])[0]).not.toHaveProperty('aiAssistedFields');
+    });
+
+    it('submit_afterRevert_omitsAiAssistedFields', async () => {
+      const h = setup();
+      assist(h, true);
+      (h.el.querySelector('[data-testid="ai-revert"]') as HTMLElement).click();
+      h.fixture.detectChanges();
+      h.component.form.controls.quantity.setValue(2);
+      await h.component.submit();
+      const payload = (h.create.mock.calls[0] as unknown as [Record<string, unknown>])[0];
+      expect(payload['reason']).toBe('damaged gods');
+      expect(payload).not.toHaveProperty('aiAssistedFields');
+    });
+
+    it('submit_success_resetsTheTracker', async () => {
+      const h = setup();
+      assist(h, true);
+      const tracker = h.fixture.debugElement.injector.get(AiAssistTracker);
+      expect(tracker.count()).toBe(1);
+      h.component.form.controls.quantity.setValue(2);
+      await h.component.submit();
+      expect(tracker.count()).toBe(0);
+    });
+
+    it('submit_serverError_keepsTheMarkerSoARetryStillReportsIt', async () => {
+      const h = setup({ create: () => throwError(() => new HttpErrorResponse({ status: 400, error: { title: 'bad', errors: { Quantity: ['No.'] } } })) });
+      assist(h, true);
+      const tracker = h.fixture.debugElement.injector.get(AiAssistTracker);
+      h.component.form.controls.quantity.setValue(2);
+      await h.component.submit();
+      expect(tracker.count()).toBe(1);
+    });
   });
 
   it('does not send a unit cost for a decrease', async () => {

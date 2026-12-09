@@ -1,9 +1,11 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { TransferForm } from './transfer-form';
 import { CashBankService } from '../cash-bank.service';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
 import { availableBalance } from '../cash-bank.models';
 
 const acct = (id: string, balance: number | null, overdraftLimit = 0) => ({ id, name: id, kind: 'Bank', reference: null, isActive: true, balance, reconciledBalance: balance, unreconciledCount: 0, overdraftLimit });
@@ -12,6 +14,8 @@ function setup(transfer = vi.fn(() => of(undefined))) {
   TestBed.configureTestingModule({
     imports: [TransferForm],
     providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
       provideRouter([{ path: '**', children: [] }]),
       { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
       { provide: CashBankService, useValue: { list: () => of({ items: [acct('a', 100, 50), acct('b', 0), acct('hidden', null)], baseCurrencySymbol: '₹' }), transfer } },
@@ -19,7 +23,8 @@ function setup(transfer = vi.fn(() => of(undefined))) {
   });
   const fixture = TestBed.createComponent(TransferForm);
   fixture.detectChanges();
-  return { fixture, cmp: fixture.componentInstance, el: fixture.nativeElement as HTMLElement, transfer };
+  const tracker = fixture.debugElement.injector.get(AiAssistTracker);
+  return { fixture, cmp: fixture.componentInstance, el: fixture.nativeElement as HTMLElement, transfer, tracker };
 }
 
 describe('TransferForm', () => {
@@ -61,5 +66,36 @@ describe('TransferForm', () => {
     expect(cmp.form.controls.amount.errors?.['server']).toBe('Overdraft limit exceeded');
     expect(el.textContent).toContain('Not an account of the active branch');
     expect(el.textContent).not.toContain('Enter an amount greater than zero');
+  });
+});
+
+describe('TransferForm AI assist payload', () => {
+  const body = (t: ReturnType<typeof vi.fn>) => (t.mock.calls[0] as unknown as [Record<string, unknown>])[0];
+  const fill = (cmp: ReturnType<typeof setup>['cmp']) => cmp.form.patchValue({ fromAccountId: 'a', toAccountId: 'b', amount: 10, notes: 'Moved cash' });
+
+  it('submit_noAcceptedSuggestion_sendsNoAiAssistedFieldsKey', () => {
+    const { cmp, transfer } = setup();
+    fill(cmp);
+    cmp.submit();
+    expect(body(transfer)).not.toHaveProperty('aiAssistedFields');
+    expect(body(transfer)).toMatchObject({ fromAccountId: 'a', toAccountId: 'b', amount: 10, notes: 'Moved cash' });
+  });
+
+  it('submit_notesMarked_sendsMarkerAndResetsTracker', () => {
+    const { cmp, transfer, tracker } = setup();
+    fill(cmp);
+    tracker.mark('notes', 'CorrectEnglish', 'en');
+    cmp.submit();
+    expect(body(transfer)['aiAssistedFields']).toEqual([{ field: 'notes', mode: 'CorrectEnglish', language: 'en' }]);
+    expect(tracker.count()).toBe(0);
+  });
+
+  it('submit_serverError_keepsTheMarker', () => {
+    const transfer = vi.fn(() => throwError(() => new HttpErrorResponse({ status: 400, error: { errors: { amount: ['No'] } } })));
+    const { cmp, tracker } = setup(transfer);
+    fill(cmp);
+    tracker.mark('notes', 'Shorter');
+    cmp.submit();
+    expect(tracker.count()).toBe(1);
   });
 });

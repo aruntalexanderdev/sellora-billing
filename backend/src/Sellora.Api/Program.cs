@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -49,6 +50,39 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 builder.Services.AddInfrastructure(builder.Configuration);
+
+// AI assist (D15): the Data Protection key ring (protects the stored provider API keys) lives in the database. The ring itself is encrypted outside the
+// database with an Azure Key Vault key (DataProtection:KeyVaultKeyId, managed identity) or a certificate (DataProtection:CertificatePath/-Password or
+// DataProtection:CertificateThumbprint). The key manager runs in its own DI scope, where CompanyContext has no company: DataProtectionKeys is not
+// company-owned, so the query filter does not apply. Never delete key rows (losing the ring only means re-entering provider keys).
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("Sellora").PersistKeysToDbContext<SelloraDbContext>();
+var keyVaultKeyId = builder.Configuration["DataProtection:KeyVaultKeyId"];
+var certificatePath = builder.Configuration["DataProtection:CertificatePath"];
+var certificateThumbprint = builder.Configuration["DataProtection:CertificateThumbprint"];
+var keyRingProtected = false;
+if (!string.IsNullOrWhiteSpace(keyVaultKeyId))
+{
+    dataProtection.ProtectKeysWithAzureKeyVault(new Uri(keyVaultKeyId), new Azure.Identity.DefaultAzureCredential());
+    keyRingProtected = true;
+}
+else if (!string.IsNullOrWhiteSpace(certificatePath))
+{
+    var certificate = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12FromFile(
+        certificatePath, builder.Configuration["DataProtection:CertificatePassword"]);
+    dataProtection.ProtectKeysWithCertificate(certificate);
+    keyRingProtected = true;
+}
+else if (!string.IsNullOrWhiteSpace(certificateThumbprint))
+{
+    using var store = new System.Security.Cryptography.X509Certificates.X509Store(
+        System.Security.Cryptography.X509Certificates.StoreName.My, System.Security.Cryptography.X509Certificates.StoreLocation.CurrentUser);
+    store.Open(System.Security.Cryptography.X509Certificates.OpenFlags.ReadOnly);
+    var found = store.Certificates.Find(System.Security.Cryptography.X509Certificates.X509FindType.FindByThumbprint, certificateThumbprint, validOnly: false);
+    if (found.Count == 0) throw new InvalidOperationException("DataProtection:CertificateThumbprint matches no certificate in CurrentUser/My.");
+    dataProtection.ProtectKeysWithCertificate(found[0]);
+    keyRingProtected = true;
+}
+builder.Services.AddSingleton(new Sellora.Infrastructure.Ai.AiKeyRingInfo(keyRingProtected));
 
 var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
     ?? throw new InvalidOperationException("Jwt configuration section is missing.");
@@ -115,7 +149,8 @@ builder.Services.AddRateLimiter(limiter =>
 {
     limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     limiter.AddPolicy(Sellora.Api.Search.SearchRateLimit.PolicyName, Sellora.Api.Search.SearchRateLimit.Partition);
-    limiter.OnRejected = Sellora.Api.Search.SearchRateLimit.WriteRejectionAsync;
+    limiter.AddPolicy(Sellora.Api.Ai.AiRateLimit.PolicyName, Sellora.Api.Ai.AiRateLimit.Partition);
+    limiter.OnRejected = Sellora.Api.Ai.RateLimitRejections.WriteAsync; // picks the per-policy body/code (search, ai-assist)
 });
 // Platform Console data reset: inert unless Platform:DataResetEnabled is true (development and delivery checks only).
 builder.Services.AddScoped<IDataResetService, DataResetService>();
@@ -170,6 +205,12 @@ builder.Services.AddScoped<IVehicleService, VehicleService>();
 var app = builder.Build();
 if (!Sellora.Infrastructure.Services.Printing.Pdf.PdfFonts.FontsRegistered)
     app.Logger.LogWarning("PDF fonts (Noto Sans / Noto Sans Malayalam) are not all embedded; PDFs fall back to the default font and Malayalam text will not render.");
+
+if (!keyRingProtected && !app.Environment.IsDevelopment())
+{
+    app.Logger.LogWarning(
+        "The Data Protection key ring is not protected (set DataProtection:KeyVaultKeyId or a certificate). Stored AI provider API keys are only as safe as the database; /platform/ai/status reports keyRingProtected=false.");
+}
 
 if (corsOrigins.Length == 0)
 {

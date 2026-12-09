@@ -1,0 +1,57 @@
+@if (canView() && !loading()) {
+  <div class="form-card" data-testid="ai-settings" style="margin-top: 16px">
+    <h2 class="section-title">AI assist</h2>
+    @if (failed()) {
+      <div class="server-error">AI settings could not be loaded.</div>
+    } @else if (settings(); as s) {
+      <p class="field-hint">Lets users improve, translate or shorten free-text reasons and notes with AI. The user always reviews and accepts the suggestion. Off by default.</p>
+      @if (serverError()) {
+        <div class="server-error" role="alert">{{ serverError() }}</div>
+      }
+      @if (!s.deploymentEnabled) {
+        <div class="field-hint" data-testid="ai-deployment-off">AI assist is switched off for this deployment by the platform administrator.</div>
+      } @else if (!s.providerConfigured) {
+        <div class="field-hint" data-testid="ai-no-provider">No AI provider is configured yet. Ask the platform administrator to add one; AI assist stays unavailable until then.</div>
+      }
+
+      <form [formGroup]="form" (ngSubmit)="save()">
+        <label class="check" style="display: flex; gap: 8px; align-items: center; margin-top: 12px">
+          <input type="checkbox" formControlName="isEnabled" data-testid="ai-enabled" (change)="onToggle($any($event.target).checked)" />
+          Turn on AI assist for this company
+        </label>
+        @if (form.controls.isEnabled.errors?.['server']) {
+          <div class="field-error">{{ form.controls.isEnabled.errors?.['server'] }}</div>
+        }
+        @if (s.enabledAt) {
+          <div class="field-hint" data-testid="ai-enabled-at">Switched on {{ s.enabledAt | date: 'medium' }}{{ s.enabledByName ? ' by ' + s.enabledByName : '' }}.</div>
+        }
+
+        <div class="grid-2" style="margin-top: 16px">
+          <div>
+            <label class="field-label" for="ai-request-cap">Monthly request cap</label>
+            <input id="ai-request-cap" type="number" min="1" step="1" formControlName="monthlyRequestCap" class="field-input" placeholder="No cap" />
+            <div class="field-hint">When reached, AI is unavailable until next month or until the cap is raised.</div>
+            @if (form.controls.monthlyRequestCap.errors?.['min'] || form.controls.monthlyRequestCap.errors?.['pattern']) { <div class="field-error">Enter a whole number, 1 or more.</div> }
+            @if (form.controls.monthlyRequestCap.errors?.['server']) { <div class="field-error">{{ form.controls.monthlyRequestCap.errors?.['server'] }}</div> }
+          </div>
+          <div>
+            <label class="field-label" for="ai-token-cap">Monthly token cap</label>
+            <input id="ai-token-cap" type="number" min="1" step="1" formControlName="monthlyTokenCap" class="field-input" placeholder="No cap" />
+            <div class="field-hint">A soft cap: the request that crosses it still completes.</div>
+            @if (form.controls.monthlyTokenCap.errors?.['min'] || form.controls.monthlyTokenCap.errors?.['pattern']) { <div class="field-error">Enter a whole number, 1 or more.</div> }
+            @if (form.controls.monthlyTokenCap.errors?.['server']) { <div class="field-error">{{ form.controls.monthlyTokenCap.errors?.['server'] }}</div> }
+          </div>
+        </div>
+
+        <div class="field-hint" data-testid="ai-usage">Used this month: {{ s.requestsThisMonth }} request(s) (UTC month).</div>
+        <div class="field-hint">Voice input: Off (not available yet).</div>
+
+        @if (canEdit()) {
+          <div class="actions">
+            <ui-button type="submit" variant="primary" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save AI settings' }}</ui-button>
+          </div>
+        }
+      </form>
+    }
+  </div>
+}

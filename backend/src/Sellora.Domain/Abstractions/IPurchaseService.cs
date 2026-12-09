@@ -14,7 +14,7 @@ public interface IPurchaseService
     /// <summary>Updates a purchase's non-structural header fields (supplier invoice number and notes). Payments
     /// are never changed here; they go through <see cref="AddPaymentAsync"/>. Returns null if the purchase does
     /// not exist; throws <see cref="DomainValidationException"/> if it is cancelled.</summary>
-    Task<PurchaseOrder?> UpdateHeaderAsync(Guid purchaseOrderId, UpdatePurchaseHeaderInput input, CancellationToken ct = default);
+    Task<PurchaseOrder?> UpdateHeaderAsync(Guid purchaseOrderId, UpdatePurchaseHeaderInput input, Guid userId, CancellationToken ct = default);
 
     /// <summary>Appends a payment to the purchase's ledger against its outstanding due, in the purchase's
     /// transaction currency, converting it at the purchase's captured rate. Runs under a row lock so

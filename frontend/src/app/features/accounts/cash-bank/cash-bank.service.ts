@@ -1,3 +1,4 @@
+import type { AiAssistedFieldRequest } from '../../../shared/ai/ai.models';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
@@ -87,8 +88,8 @@ export class CashBankService {
     return this.http.post<FundingResult>(`${BASE_URL}/${accountId}/fundings`, request, { headers: idempotencyHeaders(idempotencyKey) });
   }
 
-  reverse(transactionId: string, reason: string, idempotencyKey: string): Observable<ReverseResult> {
-    return this.http.post<ReverseResult>(`${TXN_URL}/${transactionId}/reverse`, { reason }, { headers: idempotencyHeaders(idempotencyKey) });
+  reverse(transactionId: string, reason: string, idempotencyKey: string, aiAssistedFields?: AiAssistedFieldRequest[]): Observable<ReverseResult> {
+    return this.http.post<ReverseResult>(`${TXN_URL}/${transactionId}/reverse`, { reason, ...(aiAssistedFields?.length ? { aiAssistedFields } : {}) }, { headers: idempotencyHeaders(idempotencyKey) });
   }
 
   statement(accountId: string, from: string, to: string): Observable<AccountStatement> {

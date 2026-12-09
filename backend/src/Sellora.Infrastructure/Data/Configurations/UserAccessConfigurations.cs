@@ -61,6 +61,8 @@ public class AuditEventConfiguration : IEntityTypeConfiguration<AuditEvent>
 
         builder.HasIndex(e => new { e.CompanyId, e.TargetType, e.TargetId, e.OccurredAt }, "IX_AuditEvents_Target");
         builder.HasIndex(e => new { e.CompanyId, e.SubjectUserId, e.OccurredAt }, "IX_AuditEvents_Subject");
+        // AI assist (D13): the governance events list filters by action within a company.
+        builder.HasIndex(e => new { e.CompanyId, e.Action, e.OccurredAt }, "IX_AuditEvents_Company_Action_OccurredAt").IsDescending(false, false, true);
 
         builder.ToTable(t =>
         {

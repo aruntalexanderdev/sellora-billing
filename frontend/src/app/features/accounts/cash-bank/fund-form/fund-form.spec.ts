@@ -1,15 +1,19 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { FundForm, sourceFields } from './fund-form';
 import { CashBankService } from '../cash-bank.service';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
 import { CustomersService } from '../../../sales/customers/customers.service';
 
 function setup(fund = vi.fn(() => of({ transactionId: 't1' }))) {
   TestBed.configureTestingModule({
     imports: [FundForm],
     providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
       provideRouter([{ path: '**', children: [] }]),
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'a1' }) } } },
       { provide: CashBankService, useValue: { get: () => of({ id: 'a1', name: 'Main Cash' }), fund } },
@@ -18,7 +22,8 @@ function setup(fund = vi.fn(() => of({ transactionId: 't1' }))) {
   });
   const fixture = TestBed.createComponent(FundForm);
   fixture.detectChanges();
-  return { fixture, cmp: fixture.componentInstance, el: fixture.nativeElement as HTMLElement, fund };
+  const tracker = fixture.debugElement.injector.get(AiAssistTracker);
+  return { fixture, cmp: fixture.componentInstance, el: fixture.nativeElement as HTMLElement, fund, tracker };
 }
 
 describe('FundForm', () => {
@@ -58,5 +63,47 @@ describe('FundForm', () => {
     cmp.submit();
     expect(cmp.form.controls.amount.errors?.['server']).toBe('Too big');
     expect(cmp.form.controls.fundingDate.errors?.['server']).toBe('Future');
+  });
+});
+
+describe('FundForm AI assist payload', () => {
+  const body = (fund: ReturnType<typeof vi.fn>) => (fund.mock.calls[0] as unknown as [string, Record<string, unknown>, string])[1];
+
+  it('submit_noAcceptedSuggestion_sendsNoAiAssistedFieldsKey', () => {
+    const { cmp, fund } = setup();
+    cmp.form.patchValue({ source: 'Other', amount: 5, reason: 'typed', notes: 'by hand' });
+    cmp.submit();
+    expect(body(fund)).not.toHaveProperty('aiAssistedFields');
+    expect(body(fund)).toMatchObject({ reason: 'typed', notes: 'by hand' });
+  });
+
+  it('submit_reasonAndNotesMarked_sendsBothFieldMarkersAndResetsTracker', () => {
+    const { cmp, fund, tracker } = setup();
+    cmp.form.patchValue({ source: 'Other', amount: 5, reason: 'Fixed reason', notes: 'Fixed notes' });
+    tracker.mark('reason', 'CorrectEnglish', 'en');
+    tracker.mark('notes', 'Shorter');
+    cmp.submit();
+    expect(body(fund)['aiAssistedFields']).toEqual([{ field: 'reason', mode: 'CorrectEnglish', language: 'en' }, { field: 'notes', mode: 'Shorter' }]);
+    expect(tracker.count()).toBe(0);
+  });
+
+  it('submit_reasonHidden_sendsOnlyTheNotesMarker', () => {
+    const { cmp, fund, tracker } = setup();
+    cmp.form.patchValue({ source: 'Loan', amount: 5, notes: 'Loan note' });
+    tracker.mark('reason', 'CorrectEnglish');
+    tracker.mark('notes', 'CorrectEnglish');
+    cmp.submit();
+    expect(body(fund)['reason']).toBeNull();
+    expect(body(fund)['aiAssistedFields']).toEqual([{ field: 'notes', mode: 'CorrectEnglish' }]);
+  });
+
+  it('submit_serverError_keepsTheMarkers', () => {
+    const fund = vi.fn(() => throwError(() => new HttpErrorResponse({ status: 400, error: { errors: { amount: ['Too big'] } } })));
+    const { cmp, tracker } = setup(fund);
+    cmp.form.patchValue({ source: 'Other', amount: 5, reason: 'r', notes: 'n' });
+    tracker.mark('reason', 'CorrectEnglish');
+    cmp.submit();
+    expect(tracker.count()).toBe(1);
+    expect(tracker.has('reason')).toBe(true);
   });
 });

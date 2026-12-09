@@ -122,7 +122,7 @@ public class FinancialTransactionsController(SelloraDbContext db, IFinancialAcco
         try
         {
             var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")!);
-            var ids = await accountService.ReverseAsync(new ReverseTransactionInput(id, request.Reason) { IdempotencyKey = key }, userId, HttpContext.TraceIdentifier, ct);
+            var ids = await accountService.ReverseAsync(new ReverseTransactionInput(id, request.Reason) { IdempotencyKey = key, AiAssistedFields = request.AiAssistedFields.ToDomain() }, userId, HttpContext.TraceIdentifier, ct);
             return ids is null ? NotFound() : StatusCode(StatusCodes.Status201Created, new ReversalResultDto(ids));
         }
         catch (DomainValidationException ex)

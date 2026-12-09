@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Sellora.Domain.Abstractions;
+using Sellora.Infrastructure.Ai;
 using Sellora.Infrastructure.Data;
 using Sellora.Infrastructure.Security;
 using Sellora.Infrastructure.Services;
@@ -100,6 +101,41 @@ public static class DependencyInjection
         services.AddScoped<IRoleService, RoleService>();
         services.AddScoped<IRoleAssignmentService, RoleAssignmentService>();
 
+        AddAi(services, configuration);
+
         return services;
+    }
+
+    /// <summary>
+    /// AI assist (docs/features/ai-assist.md). The host registers Data Protection (key ring in the database, protected outside it) and may replace
+    /// <see cref="AiKeyRingInfo"/>. Tests replace <see cref="IAiClientFactory"/> to inject a fake chat client; CI never calls a provider.
+    /// </summary>
+    private static void AddAi(IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
+        services.AddSingleton<AiEndpointGuard>();
+        services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
+        services.TryAddSingleton(new AiKeyRingInfo(Protected: false));
+        services.AddSingleton<IAiClientFactory, AiClientFactory>();
+        services.AddSingleton<AiConcurrencyGate>();
+
+        // Named client "ai": no redirects, no cookies, no system proxy (the SSRF guard needs to see the real target address), HTTPS only,
+        // per-request timeout from the connection (so no client-wide timeout), connect-time IP check.
+        services.AddHttpClient(AiClientFactory.HttpClientName, client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .ConfigurePrimaryHttpMessageHandler(sp => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                UseProxy = false,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+                ConnectCallback = sp.GetRequiredService<AiEndpointGuard>().ConnectAsync,
+            })
+            .AddHttpMessageHandler(() => new HttpsOnlyHandler())
+            .SetHandlerLifetime(Timeout.InfiniteTimeSpan);
+
+        services.AddScoped<AiUsageMeter>();
+        services.AddScoped<IAiAssistService, AiAssistService>();
+        services.AddScoped<IAiConnectionService, AiConnectionService>();
+        services.AddScoped<IAiSettingsService, AiSettingsService>();
     }
 }

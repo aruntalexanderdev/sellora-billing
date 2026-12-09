@@ -26,6 +26,7 @@ public static class PermissionCatalog
         BranchRolesView, BranchRolesManage, BranchUsersAssignRoles,
         BranchUsersView, BranchUsersCreate, BranchUsersEdit, BranchUsersDisable, BranchUsersResetPassword, // Phase 01b, FI-D44
         "Notifications.Announce", // NT-D30: branch-eligible per the notifications spec (announcement targets are validated against the sender in the service layer)
+        "Ai.Assist", // AI assist G-API2: branch cashiers write reasons and notes too (granted per role, D9)
     };
 
     public const string CompanyUsersAssignRoles = "Company.Users.AssignRoles";
@@ -113,6 +114,7 @@ public static class PermissionCatalog
         new("Masters.Edit", "Administration", "Edit", "Edit units, taxes, currencies, exchange rates and business settings."),
         new(PrintSettingsManage, "Administration", "Manage", "Manage print settings, templates defaults and the company logo."),
         new("Notifications.Announce", "Administration", "Send announcements", "Send, schedule and recall announcements to branches and roles."),
+        new("Ai.Assist", "Administration", "Use AI assist", "Improve and translate reasons and notes with AI (the company must also switch AI on)."),
 
         // Inventory
         new("Inventory.View", "Inventory", "View", "View stock overview, details and movement."),

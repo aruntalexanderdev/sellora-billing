@@ -1,3 +1,4 @@
+import type { AiAssistedFieldRequest } from '../../shared/ai/ai.models';
 import type { BranchFields, LocationFields } from '../../shared/scope/scope.models';
 import type { CardNetwork } from '../../shared/payments/payment-references';
 import type { PlaceOfSupply, TaxRegime, TaxRowView } from '../../shared/tax/tax-preview.models';
@@ -314,6 +315,7 @@ export interface CreateSaleReturnRequest {
   reason?: string | null;
   lines: { salesInvoiceLineId: string; productUnitId?: string | null; qty: number }[];
   refund?: RefundDetails | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 export interface SalesReturnListItem extends BranchFields, LocationFields {

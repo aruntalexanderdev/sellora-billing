@@ -144,12 +144,13 @@
       </p>
       <label class="field-label">Reason (optional)</label>
       <input type="text" [formControl]="reverseReason" class="field-input" maxlength="200" />
+      <ui-ai-assist field="reason" [control]="reverseReason" [maxLength]="200" />
       @if (reverseError()) {
         <div class="field-error">{{ reverseError() }}</div>
       }
       <div class="edit-actions">
         <ui-button variant="destructive" [disabled]="reverseSaving()" (onClick)="submitReverse()">{{ reverseSaving() ? 'Reversing…' : 'Reverse payment' }}</ui-button>
-        <ui-button variant="secondary" (onClick)="reversing.set(null)">Keep payment</ui-button>
+        <ui-button variant="secondary" (onClick)="cancelReverse()">Keep payment</ui-button>
       </div>
     </div>
   }

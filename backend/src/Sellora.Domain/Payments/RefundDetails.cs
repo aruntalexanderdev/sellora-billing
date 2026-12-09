@@ -8,4 +8,8 @@ namespace Sellora.Domain.Payments;
 public sealed record RefundDetails(decimal Amount, PaymentMethod PaymentMethod, Guid? AccountId = null, string? Reason = null, string? Reference = null);
 
 /// <summary>Undoes one earlier payment that was entered in error.</summary>
-public sealed record ReversePaymentInput(string? Reason);
+public sealed record ReversePaymentInput(string? Reason)
+{
+    /// <summary>AI-assist audit marker (D7); null when absent.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}

@@ -1,7 +1,9 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { provideScopeStubs } from '../../../../shared/scope/scope-testing';
 import { ProductsService } from '../../products/products.service';
@@ -18,6 +20,8 @@ function setup(options: { id?: string; query?: Record<string, string>; service?:
   TestBed.configureTestingModule({
     imports: [StockTransferForm],
     providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
       provideRouter([]),
       ...provideScopeStubs(),
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap(options.id ? { id: options.id } : {}), queryParamMap: convertToParamMap(options.query ?? {}) } } },
@@ -42,7 +46,8 @@ function setup(options: { id?: string; query?: Record<string, string>; service?:
     row.patchValue({ productId: 'pen', productUnitId: 'box', quantity: over.qty === undefined ? 2 : over.qty });
     fixture.detectChanges();
   };
-  return { fixture, component, el: fixture.nativeElement as HTMLElement, service, navigate, fill };
+  const tracker = fixture.debugElement.injector.get(AiAssistTracker);
+  return { fixture, component, el: fixture.nativeElement as HTMLElement, service, navigate, fill, tracker };
 }
 
 const http = (status: number, errors?: Record<string, string[]>, extra: object = {}) => new HttpErrorResponse({ status, error: errors ? { errors, ...extra } : extra });
@@ -159,5 +164,71 @@ describe('StockTransferForm (edit draft)', () => {
   it('refuses to edit a transfer that is no longer a draft', () => {
     const { component } = setup({ id: 't1', service: { get: () => of(transfer('Requested')) } });
     expect(component.loadError()).toMatch(/only a draft/i);
+  });
+});
+
+describe('StockTransferForm AI assist payload', () => {
+  const body = (fn: ReturnType<typeof vi.fn>) => fn.mock.calls[0][fn.mock.calls[0].length === 2 ? 0 : 1] as Record<string, unknown>;
+
+  it('create_noAcceptedSuggestion_sendsNoAiAssistedFieldsKey', () => {
+    const { component, service, fill } = setup();
+    fill();
+    component.submit();
+    expect((service.create.mock.calls[0] as unknown as [Record<string, unknown>])[0]).not.toHaveProperty('aiAssistedFields');
+  });
+
+  it('create_notesMarked_sendsMarkerAndResetsTracker', () => {
+    const { component, service, fill, tracker } = setup();
+    fill();
+    tracker.mark('notes', 'CorrectEnglish', 'en');
+    component.submit();
+    expect((service.create.mock.calls[0] as unknown as [Record<string, unknown>])[0]['aiAssistedFields']).toEqual([{ field: 'notes', mode: 'CorrectEnglish', language: 'en' }]);
+    expect(tracker.count()).toBe(0);
+  });
+
+  it('create_serverError_keepsTheMarker', () => {
+    const create = vi.fn(() => throwError(() => http(400, { destinationLocationId: ['Destination is inactive.'] })));
+    const { component, fill, tracker } = setup({ service: { create } });
+    fill();
+    tracker.mark('notes', 'Shorter');
+    component.submit();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(tracker.count()).toBe(1);
+  });
+
+  it('create_markerButNotesBlank_omitsAiAssistedFields', () => {
+    const { component, service, fill, tracker } = setup();
+    fill();
+    component.form.patchValue({ notes: '   ' });
+    tracker.mark('notes', 'Shorter');
+    component.submit();
+    expect((service.create.mock.calls[0] as unknown as [Record<string, unknown>])[0]).not.toHaveProperty('aiAssistedFields');
+  });
+
+  it('draftUpdate_notesMarked_sendsMarkerAndResetsTracker', () => {
+    const { component, service, fill, tracker } = setup({ id: 't1' });
+    fill();
+    tracker.mark('notes', 'Shorter');
+    component.submit();
+    expect(service.update).toHaveBeenCalledTimes(1);
+    expect((service.update.mock.calls[0] as unknown as [string, Record<string, unknown>])[1]['aiAssistedFields']).toEqual([{ field: 'notes', mode: 'Shorter' }]);
+    expect(tracker.count()).toBe(0);
+  });
+
+  it('draftUpdate_noAcceptedSuggestion_sendsNoAiAssistedFieldsKey', () => {
+    const { component, service, fill } = setup({ id: 't1' });
+    fill();
+    component.submit();
+    expect((service.update.mock.calls[0] as unknown as [string, Record<string, unknown>])[1]).not.toHaveProperty('aiAssistedFields');
+  });
+
+  it('draftUpdate_serverError_keepsTheMarker', () => {
+    const update = vi.fn(() => throwError(() => http(400, { destinationLocationId: ['Destination is inactive.'] })));
+    const { component, fill, tracker } = setup({ id: 't1', service: { update } });
+    fill();
+    tracker.mark('notes', 'Shorter');
+    component.submit();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(tracker.count()).toBe(1);
   });
 });

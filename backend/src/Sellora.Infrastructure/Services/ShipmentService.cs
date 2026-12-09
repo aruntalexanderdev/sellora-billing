@@ -30,6 +30,7 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
 
     public async Task<Shipment> CreateAsync(CreateShipmentInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Notes);
         var header = NormalizeHeader(input.TransportMode, input.TransportVia, input.ProviderName, input.ProviderContact, input.TransportReference, input.Notes);
 
         await using var transaction = await StockLocks.BeginAsync(db, ct);
@@ -70,6 +71,7 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
             [shipment.BranchId], shipment.BranchId, new NotificationDocument(NotificationDocumentTypes.Shipment, shipment.Id, shipment.ShipmentNo),
             new { shipmentNo = shipment.ShipmentNo, sourceBranchId = shipment.BranchId }), ct);
 
+        AiAssistAudit.Append(db, userId, correlationId, input.AiAssistedFields, AuditTargets.Shipment, shipment.Id, _ => shipment.Notes);
         Idempotency.Record(db, userId, Idempotency.Shipment, input.IdempotencyKey, shipment.Id);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
@@ -78,6 +80,7 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
 
     public async Task<Shipment?> UpdateAsync(Guid id, UpdateShipmentInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Notes);
         var header = NormalizeHeader(input.TransportMode, input.TransportVia, input.ProviderName, input.ProviderContact, input.TransportReference, input.Notes);
 
         await using var transaction = await StockLocks.BeginAsync(db, ct);
@@ -105,6 +108,7 @@ public class ShipmentService(SelloraDbContext db, IEffectivePermissionService? p
         Touch(shipment, userId, now);
         RecomputeShipment(shipment, userId, now);
         Audit(userId, correlationId, AuditActions.ShipmentUpdated, AuditTargets.Shipment, shipment.Id, null, before, Snapshot(shipment));
+        AiAssistAudit.Append(db, userId, correlationId, input.AiAssistedFields, AuditTargets.Shipment, shipment.Id, _ => shipment.Notes);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return Finish(shipment);

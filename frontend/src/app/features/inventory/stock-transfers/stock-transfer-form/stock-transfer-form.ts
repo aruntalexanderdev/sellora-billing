@@ -1,3 +1,5 @@
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormArray, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -17,11 +19,13 @@ import type { CreateStockTransferRequest, StockTransfer, StockTransferLineReques
 @Component({
   selector: 'app-stock-transfer-form',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton, LocationSelect, TransferLinesEditor],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, LocationSelect, TransferLinesEditor, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './stock-transfer-form.html',
   styleUrl: './stock-transfer-form.scss',
 })
 export class StockTransferForm implements OnInit, HasUnsavedChanges {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(StockTransfersService);
   private readonly auth = inject(AuthService);
@@ -119,11 +123,13 @@ export class StockTransferForm implements OnInit, HasUnsavedChanges {
       this.form.markAllAsTouched();
       return;
     }
+    const aiList = this.aiTracker.fieldsFor({ notes: v.notes });
     const base = {
       sourceLocationId: v.sourceLocationId,
       destinationLocationId: v.destinationLocationId,
       notes: v.notes.trim() ? v.notes.trim() : null,
       lines: this.buildLines(),
+      ...(aiList.length ? { aiAssistedFields: aiList } : {}),
     };
     const id = this.editingId();
     this.saving.set(true);
@@ -160,6 +166,7 @@ export class StockTransferForm implements OnInit, HasUnsavedChanges {
   private finish(t: StockTransfer, message: string): void {
     this.saving.set(false);
     this.saved = true;
+    this.aiTracker.reset();
     this.toast.show(message);
     this.router.navigate(['/inventory/stock-transfers', t.id]);
   }

@@ -42,6 +42,7 @@
 
       <label class="field-label" style="margin-top: 16px">Notes</label>
       <textarea formControlName="notes" class="field-input" rows="2" maxlength="500"></textarea>
+      <ui-ai-assist field="notes" [control]="form.controls.notes" [maxLength]="500" />
       @if (form.controls.notes.errors?.['server']; as e) {
         <div class="field-error">{{ e }}</div>
       }

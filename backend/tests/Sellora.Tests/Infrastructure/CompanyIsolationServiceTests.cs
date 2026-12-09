@@ -204,7 +204,7 @@ public class CompanyIsolationServiceTests
         await using var dbA = w.Db(A);
         var service = Purchases(dbA);
 
-        var header = await service.UpdateHeaderAsync(purchaseB.Id, new UpdatePurchaseHeaderInput("X", "Y"));
+        var header = await service.UpdateHeaderAsync(purchaseB.Id, new UpdatePurchaseHeaderInput("X", "Y"), w.UserId);
         var payment = await service.AddPaymentAsync(purchaseB.Id, new AddPurchasePaymentInput(10m, PaymentMethod.Cash, 0m), w.UserId);
         await Assert.ThrowsAsync<DomainValidationException>(() => service.CancelPurchaseAsync(purchaseB.Id, w.UserId));
         await Assert.ThrowsAsync<DomainValidationException>(() => service.CreateReturnAsync(
@@ -352,7 +352,7 @@ public class CompanyIsolationServiceTests
             new CreateExpenseInput(w.TenantB.CategoryId, new DateOnly(2026, 11, 1), w.InrId, 50m, PaymentMethod.Cash, null, null), w.UserId));
         await Assert.ThrowsAnyAsync<DomainValidationException>(() => serviceA.CreateAsync(
             new CreateExpenseInput(w.TenantA.CategoryId, new DateOnly(2026, 11, 1), w.InrId, 50m, PaymentMethod.Cash, null, null, w.TenantB.AccountId), w.UserId));
-        var update = await serviceA.UpdateAsync(expenseB.Id, new UpdateExpenseInput(w.TenantA.CategoryId, "x", "y"));
+        var update = await serviceA.UpdateAsync(expenseB.Id, new UpdateExpenseInput(w.TenantA.CategoryId, "x", "y"), w.UserId);
         var cancel = await serviceA.CancelAsync(expenseB.Id, "no", w.UserId);
 
         Assert.Equal(created.ExpenseNo, expenseB.ExpenseNo);

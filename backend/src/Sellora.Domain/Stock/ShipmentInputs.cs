@@ -12,7 +12,11 @@ public sealed record CreateShipmentInput(
     string? TransportReference,
     DateOnly? PlannedDispatchDate,
     string? Notes,
-    string? IdempotencyKey = null);
+    string? IdempotencyKey = null)
+{
+    /// <summary>AI-assist audit marker (D7); null when absent.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
 /// <summary>Replaces the editable header fields (Draft / Loading only). The source location never changes.</summary>
 public sealed record UpdateShipmentInput(
@@ -22,7 +26,11 @@ public sealed record UpdateShipmentInput(
     string? ProviderContact,
     string? TransportReference,
     DateOnly? PlannedDispatchDate,
-    string? Notes);
+    string? Notes)
+{
+    /// <summary>AI-assist audit marker (D7); null when absent.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
 /// <summary>A vehicle leg: exactly one of <paramref name="VehicleId"/> (own fleet) or <paramref name="ExternalVehicleNumber"/> (external provider).</summary>
 public sealed record ShipmentVehicleInput(
@@ -57,7 +65,11 @@ public sealed record DispatchShipmentInput(string? IdempotencyKey = null);
 /// <summary>FI-D35: quantities of one consignment line, entered in the line's own unit. Accepted + damaged + rejected + missing of all receipts must not exceed what was dispatched.</summary>
 public sealed record ReceiptLineInput(Guid ConsignmentLineId, decimal AcceptedQuantity, decimal DamagedQuantity, decimal RejectedQuantity, decimal MissingQuantity);
 
-public sealed record RecordReceiptInput(IReadOnlyList<ReceiptLineInput> Lines, string? Notes, string? IdempotencyKey = null);
+public sealed record RecordReceiptInput(IReadOnlyList<ReceiptLineInput> Lines, string? Notes, string? IdempotencyKey = null)
+{
+    /// <summary>AI-assist audit marker (D7); null when absent.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
 public sealed record PostReceiptInput(string? IdempotencyKey = null);
 
@@ -75,7 +87,11 @@ public sealed record RecordDispositionInput(string? Reason, IReadOnlyList<Dispos
 /// <summary>FI-D58: quantity (consignment line's own unit) of one line's Damaged or Rejected bucket to send back on the van.</summary>
 public sealed record SendBackLineInput(Guid ConsignmentLineId, DispositionBucket Bucket, decimal Quantity);
 
-public sealed record CreateSendBackInput(IReadOnlyList<SendBackLineInput> Lines, string? Notes, string? IdempotencyKey = null);
+public sealed record CreateSendBackInput(IReadOnlyList<SendBackLineInput> Lines, string? Notes, string? IdempotencyKey = null)
+{
+    /// <summary>AI-assist audit marker (D7); null when absent.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
 /// <summary>FI-D58: what the warehouse counted for one send-back line, in the line's own unit (0 = nothing arrived).</summary>
 public sealed record ReceiveSendBackLineInput(Guid SendBackLineId, decimal ReceivedQuantity);

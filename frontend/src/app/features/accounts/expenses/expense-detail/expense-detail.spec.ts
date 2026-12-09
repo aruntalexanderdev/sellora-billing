@@ -1,10 +1,11 @@
-import { HttpContext, HttpErrorResponse } from '@angular/common/http';
+import { HttpContext, HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { HttpTestingController } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Observable, of, throwError } from 'rxjs';
 import { ExpenseDetail } from './expense-detail';
 import { ExpensesService } from '../expenses.service';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { provideScopeStubs } from '../../../../shared/scope/scope-testing';
 import type { ExpenseDetail as Detail } from '../expenses.models';
@@ -71,5 +72,60 @@ describe('ExpensesService.get', () => {
     expect(req.request.context).toBeInstanceOf(HttpContext);
     expect([...req.request.context.keys()].length).toBeGreaterThan(0);
     req.flush(detail());
+  });
+});
+
+describe('ExpenseDetail AI assist payload', () => {
+  function setupEdit(update: ReturnType<typeof vi.fn>) {
+    TestBed.configureTestingModule({
+      imports: [ExpenseDetail],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        ...provideScopeStubs(),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'e1' }) } } },
+        { provide: ExpensesService, useValue: { get: () => of(detail()), categories: () => of([]), update } },
+        { provide: AuthService, useValue: { hasPermission: () => true } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ExpenseDetail);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+    cmp.startEdit();
+    cmp.editForm.patchValue({ categoryId: 'c1', notes: 'Paid rent.' });
+    return { cmp, tracker: fixture.debugElement.injector.get(AiAssistTracker) };
+  }
+  const bodyOf = (update: ReturnType<typeof vi.fn>) => (update.mock.calls[0] as unknown as [string, Record<string, unknown>])[1];
+
+  it('saveEdit_noAcceptedSuggestion_sendsNoAiAssistedFieldsKey', () => {
+    const update = vi.fn(() => of(detail()));
+    const { cmp } = setupEdit(update);
+    cmp.saveEdit();
+    expect(bodyOf(update)).toEqual({ categoryId: 'c1', reference: null, notes: 'Paid rent.' });
+  });
+
+  it('saveEdit_notesMarked_sendsMarkerAndResetsTracker', () => {
+    const update = vi.fn(() => of(detail()));
+    const { cmp, tracker } = setupEdit(update);
+    tracker.mark('notes', 'CorrectEnglish', 'en');
+    cmp.saveEdit();
+    expect(bodyOf(update)['aiAssistedFields']).toEqual([{ field: 'notes', mode: 'CorrectEnglish', language: 'en' }]);
+    expect(tracker.count()).toBe(0);
+  });
+
+  it('saveEdit_serverError_keepsTheMarker', () => {
+    const update = vi.fn(() => throwError(() => new HttpErrorResponse({ status: 400, error: { errors: { notes: ['No'] } } })));
+    const { cmp, tracker } = setupEdit(update);
+    tracker.mark('notes', 'Shorter');
+    cmp.saveEdit();
+    expect(tracker.count()).toBe(1);
+  });
+
+  it('startEdit_afterAbandonedEditWithMarker_dropsTheStaleMarker', () => {
+    const { cmp, tracker } = setupEdit(vi.fn());
+    tracker.mark('notes', 'Shorter');
+    cmp.startEdit();
+    expect(tracker.count()).toBe(0);
   });
 });

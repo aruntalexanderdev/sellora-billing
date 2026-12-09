@@ -78,6 +78,7 @@
         <div>
           <label class="field-label">Reason</label>
           <input type="text" formControlName="reason" class="field-input" maxlength="300" placeholder="Damaged, wrong item…" />
+          <ui-ai-assist field="reason" [control]="form.controls.reason" [maxLength]="300" />
         </div>
       </div>
 

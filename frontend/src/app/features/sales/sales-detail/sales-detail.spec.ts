@@ -1,7 +1,9 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { Observable, of, throwError } from 'rxjs';
+import { AiAssistTracker } from '../../../shared/ai/ai-assist-tracker';
 import { AuthService } from '../../../core/auth/auth.service';
 import { provideScopeStubs } from '../../../shared/scope/scope-testing';
 import { SalesService } from '../sales.service';
@@ -586,5 +588,74 @@ describe('SalesDetail card and bank transfer refund (CB rule 10)', () => {
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="refund-account-error"]')?.textContent).toContain('A card refund must use a bank account.');
     expect(c.refundError()).toBeNull();
+  });
+});
+
+describe('SalesDetail AI assist payload (payment reversal)', () => {
+  const payment = { id: 'pay1', kind: 'Payment', amount: 100, isReversed: false } as unknown as Detail['payments'][number];
+
+  function aiSetup(fail = false) {
+    const reversePayment = vi.fn((..._a: unknown[]) => (fail ? throwError(() => new HttpErrorResponse({ status: 400, error: { errors: { reason: ['No.'] } } })) : of(invoice())));
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        ...provideScopeStubs(),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 's1' }), queryParamMap: convertToParamMap({}) } } },
+        { provide: SalesService, useValue: { get: () => of(invoice()), reversePayment } },
+        { provide: CashBankService, useValue: { options: () => of([]) } },
+        { provide: AuthService, useValue: { hasPermission: () => true } },
+        { provide: SettingsService, useValue: { get: () => of(undefined) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(SalesDetail);
+    fixture.detectChanges();
+    return { c: fixture.componentInstance, reversePayment, tracker: fixture.debugElement.injector.get(AiAssistTracker) };
+  }
+  const markers = (fn: ReturnType<typeof vi.fn>) => fn.mock.calls[0][3] as unknown[] | undefined;
+
+  it('submitReverse_noAcceptedSuggestion_sendsNoMarkers', () => {
+    const { c, reversePayment } = aiSetup();
+    c.startReverse(payment);
+    c.reverseReason.setValue('Wrong tender');
+    c.submitReverse();
+    expect(reversePayment.mock.calls[0].slice(0, 3)).toEqual(['s1', 'pay1', 'Wrong tender']);
+    expect(markers(reversePayment) ?? []).toEqual([]);
+  });
+
+  it('submitReverse_reasonMarked_sendsMarkerAndResetsTracker', () => {
+    const { c, reversePayment, tracker } = aiSetup();
+    c.startReverse(payment);
+    c.reverseReason.setValue('Wrong tender.');
+    tracker.mark('reason', 'CorrectEnglish', 'en');
+    c.submitReverse();
+    expect(markers(reversePayment)).toEqual([{ field: 'reason', mode: 'CorrectEnglish', language: 'en' }]);
+    expect(tracker.count()).toBe(0);
+  });
+
+  it('submitReverse_markerButReasonBlank_sendsNoMarkers', () => {
+    const { c, reversePayment, tracker } = aiSetup();
+    c.startReverse(payment);
+    tracker.mark('reason', 'Shorter');
+    c.submitReverse();
+    expect(markers(reversePayment) ?? []).toEqual([]);
+  });
+
+  it('submitReverse_serverError_keepsTheMarker', () => {
+    const { c, tracker } = aiSetup(true);
+    c.startReverse(payment);
+    c.reverseReason.setValue('Wrong tender.');
+    tracker.mark('reason', 'Shorter');
+    c.submitReverse();
+    expect(tracker.count()).toBe(1);
+  });
+
+  it('cancelReverse_afterMarker_dropsTheMarker', () => {
+    const { c, tracker } = aiSetup();
+    c.startReverse(payment);
+    tracker.mark('reason', 'Shorter');
+    c.cancelReverse();
+    expect(tracker.count()).toBe(0);
   });
 });

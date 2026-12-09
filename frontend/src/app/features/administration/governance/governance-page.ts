@@ -6,6 +6,7 @@ import type { Observable } from 'rxjs';
 import type { PagedResult } from '../../../core/api.models';
 import { ContextService } from '../../../core/context/context.service';
 import { applyProblem, toProblem } from '../../../core/http/api-errors';
+import { AI_MODE_LABELS, type AiAssistMode } from '../../../shared/ai/ai.models';
 import { UiButton } from '../../../shared/ui/button/button';
 import { UiDataTable } from '../../../shared/ui/data-table/data-table';
 import type { DataTableColumn, DataTableRow, DataTableState } from '../../../shared/ui/data-table/data-table.types';
@@ -17,7 +18,7 @@ import type { AuditEvent } from '../users/user-access/user-access.models';
 import type { UserListItem } from '../users/users.models';
 import { UsersService } from '../users/users.service';
 import { governanceCapabilities, grantableCodes, memberActions, titleChoices, type MemberAction } from './governance.logic';
-import type { GovernanceMember, GovernancePermission, GovernanceTitle } from './governance.models';
+import { GOVERNANCE_EVENT_FILTERS, type GovernanceEventFilter, type GovernanceMember, type GovernancePermission, type GovernanceTitle } from './governance.models';
 import { GovernanceService } from './governance.service';
 
 type Tab = 'members' | 'administrators' | 'events';
@@ -69,6 +70,8 @@ export class GovernancePage implements OnInit {
   readonly includeEnded = signal(false);
   readonly events = signal<PagedResult<AuditEvent> | null>(null);
   readonly eventsPage = signal(1);
+  readonly eventFilters = GOVERNANCE_EVENT_FILTERS;
+  readonly eventFilter = signal<GovernanceEventFilter>('governance');
   readonly userOptions = signal<UserListItem[]>([]);
   readonly roles = signal<RoleListItem[]>([]);
 
@@ -135,7 +138,27 @@ export class GovernancePage implements OnInit {
 
   loadEvents(page: number): void {
     this.eventsPage.set(page);
-    this.service.events(page).subscribe({ next: (e) => this.events.set(e), error: () => this.events.set(null) });
+    this.service.events(page, 20, this.eventFilter()).subscribe({ next: (e) => this.events.set(e), error: () => this.events.set(null) });
+  }
+
+  setEventFilter(value: string): void {
+    this.eventFilter.set(GOVERNANCE_EVENT_FILTERS.find((f) => f.value === value)?.value ?? 'governance');
+    this.loadEvents(1);
+  }
+
+  /** Readable After for `ai.*` rows: `{field, mode}` -> "Reason, Correct English"; null for anything else. */
+  aiSummary(e: AuditEvent): string | null {
+    if (!e.action.startsWith('ai.assist')) return null;
+    const after = e.after as { field?: unknown; mode?: unknown } | null;
+    if (!after || typeof after !== 'object') return null;
+    const field = typeof after.field === 'string' ? after.field : '';
+    const mode = typeof after.mode === 'string' ? (AI_MODE_LABELS[after.mode as AiAssistMode] ?? after.mode) : '';
+    const label = field ? field.charAt(0).toUpperCase() + field.slice(1) : '';
+    return [label, mode].filter(Boolean).join(' · ') || null;
+  }
+
+  eventTitle(action: string): string {
+    return action === 'ai.assist_accepted' ? 'AI-assisted entry' : action === 'ai.settings_changed' ? 'AI settings changed' : action;
   }
 
   eventJson(value: unknown): string {
