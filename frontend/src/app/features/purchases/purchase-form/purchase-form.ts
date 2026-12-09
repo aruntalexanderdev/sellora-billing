@@ -1,3 +1,5 @@
+import { AiAssistTracker } from '../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../shared/ai/ai-assist/ai-assist';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
@@ -85,11 +87,13 @@ const roundTo = (n: number, places: number) => {
 @Component({
   selector: 'app-purchase-form',
   standalone: true,
-  imports: [LineTaxBreakdown, LocationSelect, ReactiveFormsModule, RouterLink, UiBadge, UiButton],
+  imports: [LineTaxBreakdown, LocationSelect, ReactiveFormsModule, RouterLink, UiBadge, UiButton, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './purchase-form.html',
   styleUrl: './purchase-form.scss',
 })
 export class PurchaseForm implements OnInit, HasUnsavedChanges {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly fb = inject(FormBuilder);
   // One key per form, so a double-click or retry can't receive stock twice.
   private readonly submission = new IdempotentSubmission();
@@ -484,6 +488,7 @@ export class PurchaseForm implements OnInit, HasUnsavedChanges {
         purchaseDate: v.purchaseDate,
         supplierInvoiceNumber: v.supplierInvoiceNumber || null,
         notes: v.notes || null,
+        ...(this.aiTracker.count() > 0 ? { aiAssistedFields: this.aiTracker.fields() } : {}),
         paymentMethod: v.paymentMethod,
         paidAmount: v.paidAmount,
         accountId: v.accountId || null,
@@ -508,6 +513,7 @@ export class PurchaseForm implements OnInit, HasUnsavedChanges {
         next: (purchase) => {
           this.saving.set(false);
           this.saved = true;
+          this.aiTracker.reset();
           const warnings = (purchase.warnings ?? []).map((w: PurchaseWarning) => warningLabel(w.field, w.message));
           this.saveWarnings.set(warnings);
           this.toast.show(`${purchase.purchaseNo} received · stock updated.`);

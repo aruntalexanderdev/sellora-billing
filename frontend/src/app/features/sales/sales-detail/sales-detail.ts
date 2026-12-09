@@ -1,3 +1,5 @@
+import { AiAssistTracker } from '../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../shared/ai/ai-assist/ai-assist';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
@@ -34,11 +36,13 @@ const INR = (n: number) => '₹' + n.toLocaleString('en-IN', { minimumFractionDi
 @Component({
   selector: 'app-sales-detail',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton, UiBadge, DocumentScope, UpiQrDialog, PrintDialog],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, UiBadge, DocumentScope, UpiQrDialog, PrintDialog, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './sales-detail.html',
   styleUrls: ['../../purchases/purchase-detail/purchase-detail.scss'],
 })
 export class SalesDetail implements OnInit {
+  private readonly aiTracker = inject(AiAssistTracker);
   readonly formatQuantity = formatQuantity;
   private readonly fb = inject(FormBuilder);
   private readonly salesService = inject(SalesService);
@@ -289,6 +293,7 @@ export class SalesDetail implements OnInit {
   startReverse(p: SalesPayment): void {
     this.reverseError.set(null);
     this.reverseReason.reset('');
+    this.aiTracker.unmark('reason');
     this.refunding.set(false);
     this.paying.set(false);
     this.reversing.set(p);
@@ -299,9 +304,10 @@ export class SalesDetail implements OnInit {
     if (!p || this.reverseSaving()) return;
     this.reverseError.set(null);
     this.reverseSaving.set(true);
-    this.salesService.reversePayment(this.invoice()!.id, p.id, this.reverseReason.value || null).subscribe({
+    this.salesService.reversePayment(this.invoice()!.id, p.id, this.reverseReason.value || null, this.aiTracker.fields()).subscribe({
       next: (updated) => {
         this.reverseSaving.set(false);
+        this.aiTracker.reset();
         this.invoice.set(updated);
         this.reversing.set(null);
         this.toast.show('Payment reversed.');

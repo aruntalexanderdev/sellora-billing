@@ -1,3 +1,4 @@
+import type { AiAssistedFieldRequest } from '../../../shared/ai/ai.models';
 import type { OptionalBranchFields } from '../../../shared/scope/scope.models';
 import type { PaymentMethod } from '../../purchases/purchases.models';
 
@@ -60,10 +61,12 @@ export interface CreateExpenseRequest {
   accountId?: string | null;
   reference?: string | null;
   notes?: string | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 export interface UpdateExpenseRequest {
   categoryId: string;
   reference?: string | null;
   notes?: string | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }

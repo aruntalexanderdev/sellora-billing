@@ -1,3 +1,4 @@
+import type { AiAssistedFieldRequest } from '../../../shared/ai/ai.models';
 /** Mirrors Domain/Entities/StockTransferStatus.cs (string enum). */
 export type StockTransferStatus =
   | 'Draft'
@@ -54,6 +55,7 @@ export interface CreateStockTransferRequest {
   notes: string | null;
   submit: boolean;
   lines: StockTransferLineRequest[];
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 export interface UpdateStockTransferRequest {
@@ -61,6 +63,7 @@ export interface UpdateStockTransferRequest {
   destinationLocationId: string;
   notes: string | null;
   lines: StockTransferLineRequest[];
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 export interface StockTransferReasonRequest {
@@ -77,6 +80,7 @@ export interface ReceiveStockTransferLineRequest {
 export interface ReceiveStockTransferRequest {
   notes: string | null;
   lines: ReceiveStockTransferLineRequest[];
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 export interface ResolveStockTransferLineRequest {

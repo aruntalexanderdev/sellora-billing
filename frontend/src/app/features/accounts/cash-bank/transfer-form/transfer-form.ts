@@ -1,3 +1,5 @@
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -19,11 +21,13 @@ type Preset = 'deposit' | 'withdrawal' | 'transfer';
 @Component({
   selector: 'app-transfer-form',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './transfer-form.html',
   styleUrl: '../../../administration/users/user-form/user-form.scss',
 })
 export class TransferForm implements OnInit, HasUnsavedChanges {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(CashBankService);
   private readonly toast = inject(ToastService);
@@ -106,7 +110,8 @@ export class TransferForm implements OnInit, HasUnsavedChanges {
     }
 
     const v = this.form.getRawValue();
-    const body = { fromAccountId: v.fromAccountId, toAccountId: v.toAccountId, amount: v.amount!, transferDate: v.transferDate, notes: v.notes || null };
+    const body = { fromAccountId: v.fromAccountId, toAccountId: v.toAccountId, amount: v.amount!, transferDate: v.transferDate, notes: v.notes || null,
+      ...(this.aiTracker.count() > 0 ? { aiAssistedFields: this.aiTracker.fields() } : {}) };
     this.saving.set(true);
     this.service
       .transfer(body, this.submission.keyFor(body))
@@ -115,6 +120,7 @@ export class TransferForm implements OnInit, HasUnsavedChanges {
           this.submission.succeeded();
           this.saving.set(false);
           this.saved = true;
+          this.aiTracker.reset();
           this.toast.show('Transfer recorded.');
           this.router.navigateByUrl('/accounts/cash-bank');
         },

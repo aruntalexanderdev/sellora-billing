@@ -1,3 +1,5 @@
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { toProblem } from '../../../../core/http/api-errors';
 import { IdempotentSubmission } from '../../../../core/idempotency';
@@ -23,11 +25,13 @@ interface Row extends ReceiptRow {
 @Component({
   selector: 'app-receipt-dialog',
   standalone: true,
-  imports: [UiButton],
+  imports: [UiButton, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './receipt-dialog.html',
   styleUrl: './receipt-dialog.scss',
 })
 export class ReceiptDialog implements OnInit {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly service = inject(ConsignmentsService);
   private readonly lookup = inject(ProductUnitsLookup);
   private readonly ownSubmission = new IdempotentSubmission();
@@ -116,11 +120,12 @@ export class ReceiptDialog implements OnInit {
     if (hasLoadErrors(validateReceipt(this.rows()))) return;
     this.busy.set(true);
     this.server.set({ rows: {}, form: null });
-    const body = buildReceiptRequest(this.rows(), this.notes());
+    const body = { ...buildReceiptRequest(this.rows(), this.notes()), ...(this.aiTracker.count() > 0 ? { aiAssistedFields: this.aiTracker.fields() } : {}) };
     this.service.recordReceipt(this.consignment().id, body, this.submission.keyFor(body)).subscribe({
       next: (receipt) => {
         this.busy.set(false);
         this.submission.succeeded();
+        this.aiTracker.reset();
         this.done.emit(receipt);
       },
       error: (err) => {

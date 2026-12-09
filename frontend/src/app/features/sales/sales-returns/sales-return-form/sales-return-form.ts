@@ -1,3 +1,5 @@
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { BANK_REFUND_ACCOUNT_MESSAGE, NO_BANK_ACCOUNT_MESSAGE, isBankOnlyMethod, isCardOrTransfer } from '../../../../shared/payments/payment-references';
 import { MAX_DECIMALS_MESSAGE, UPI_REFUND_ACCOUNT_MESSAGE, defaultRefundAccountId, maxTwoDecimalsValidator, refundAccounts, serverFieldError } from '../../../../shared/upi/upi-rules';
 import { IdempotentSubmission } from '../../../../core/idempotency';
@@ -26,11 +28,13 @@ const cents = (n: number) => Math.round(n * 100);
 @Component({
   selector: 'app-sales-return-form',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './sales-return-form.html',
   styleUrl: '../../../purchases/purchase-detail/purchase-detail.scss',
 })
 export class SalesReturnForm implements OnInit, HasUnsavedChanges {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly fb = inject(FormBuilder);
   private readonly salesService = inject(SalesService);
   private readonly cashBank = inject(CashBankService);
@@ -236,6 +240,7 @@ export class SalesReturnForm implements OnInit, HasUnsavedChanges {
         reason: v.reason || null,
         lines: this.chosen().map((l) => ({ salesInvoiceLineId: l.id, productUnitId: this.unitFor(l)?.productUnitId ?? null, qty: this.qty()[l.id]! })),
         refund: this.refundNow() ? { amount: r.amount!, paymentMethod: r.paymentMethod, accountId: r.accountId || null, reference: r.reference.trim() || null } : null,
+        ...(this.aiTracker.count() > 0 ? { aiAssistedFields: this.aiTracker.fields() } : {}),
       };
     this.salesService
       .createReturn(body, this.submission.keyFor(body))
@@ -243,6 +248,7 @@ export class SalesReturnForm implements OnInit, HasUnsavedChanges {
         next: (created) => {
           this.saving.set(false);
           this.saved = true;
+          this.aiTracker.reset();
           this.toast.show(`${created.returnNo} recorded — stock restored.`);
           this.router.navigate(['/sales/returns', created.id]);
         },

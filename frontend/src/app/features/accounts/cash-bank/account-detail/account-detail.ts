@@ -1,3 +1,5 @@
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -43,11 +45,13 @@ const ROUTE: Record<RelatedType, string> = { Purchase: '/purchases', Sale: '/sal
 @Component({
   selector: 'app-account-detail',
   standalone: true,
-  imports: [FormsModule, RouterLink, UiButton, UiBadge],
+  imports: [FormsModule, RouterLink, UiButton, UiBadge, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './account-detail.html',
   styleUrl: './account-detail.scss',
 })
 export class AccountDetail implements OnInit {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly service = inject(CashBankService);
   private readonly transactionsService = inject(FinancialTransactionsService);
   private readonly toast = inject(ToastService);
@@ -236,6 +240,7 @@ export class AccountDetail implements OnInit {
   startReverse(t: FinancialTransaction): void {
     this.reversing.set(t);
     this.reverseReason.set('');
+    this.aiTracker.reset();
     this.reverseError.set(null);
   }
 
@@ -253,9 +258,10 @@ export class AccountDetail implements OnInit {
     }
     this.working.set(true);
     this.reverseError.set(null);
-    this.service.reverse(t.id, reason, this.reverseSubmission.keyFor({ id: t.id, reason })).subscribe({
+    this.service.reverse(t.id, reason, this.reverseSubmission.keyFor({ id: t.id, reason }), this.aiTracker.count() > 0 ? this.aiTracker.fields() : undefined).subscribe({
       next: () => {
         this.reverseSubmission.succeeded();
+        this.aiTracker.reset();
         this.working.set(false);
         this.reversing.set(null);
         this.toast.show('Transaction reversed.');

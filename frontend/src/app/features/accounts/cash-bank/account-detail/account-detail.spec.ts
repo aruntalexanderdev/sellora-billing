@@ -76,7 +76,7 @@ describe('AccountDetail', () => {
     expect(cmp.reverseError()).toBe('A reason is required.');
     cmp.reverseReason.set('Entered twice');
     cmp.confirmReverse();
-    expect(svc.reverse).toHaveBeenCalledWith('t1', 'Entered twice', expect.any(String));
+    expect(svc.reverse).toHaveBeenCalledWith('t1', 'Entered twice', expect.any(String), undefined);
     expect(cmp.reversing()).toBeNull();
   });
 

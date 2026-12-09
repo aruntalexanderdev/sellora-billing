@@ -33,6 +33,7 @@
   </table>
   <label class="field-label" for="receive-notes">Notes (optional)</label>
   <textarea id="receive-notes" class="field-input" rows="2" maxlength="500" [value]="notes()" (input)="notes.set($any($event.target).value)"></textarea>
+  <ui-ai-assist field="notes" [(value)]="notes" [maxLength]="500" />
   <div class="actions">
     <ui-button variant="primary" [disabled]="busy()" (onClick)="submit()">{{ busy() ? 'Receiving…' : 'Receive' }}</ui-button>
     <ui-button (onClick)="cancelled.emit()">Cancel</ui-button>

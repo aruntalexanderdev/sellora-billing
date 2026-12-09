@@ -1,3 +1,5 @@
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -26,11 +28,13 @@ const roundTo = (n: number, places: number) => {
 @Component({
   selector: 'app-expense-form',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './expense-form.html',
   styleUrl: '../../../administration/users/user-form/user-form.scss',
 })
 export class ExpenseForm implements OnInit, HasUnsavedChanges {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly fb = inject(FormBuilder);
   private readonly expensesService = inject(ExpensesService);
   private readonly currenciesService = inject(CurrenciesService);
@@ -147,11 +151,13 @@ export class ExpenseForm implements OnInit, HasUnsavedChanges {
         accountId: v.accountId || null,
         reference: v.reference || null,
         notes: v.notes || null,
+        ...(this.aiTracker.count() > 0 ? { aiAssistedFields: this.aiTracker.fields() } : {}),
       })
       .subscribe({
         next: (e) => {
           this.saving.set(false);
           this.saved = true;
+          this.aiTracker.reset();
           this.toast.show(`${e.expenseNo} recorded.`);
           this.router.navigate(['/accounts/expenses', e.id]);
         },

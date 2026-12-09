@@ -144,6 +144,7 @@
       </p>
       <label class="field-label">Reason (optional)</label>
       <input type="text" [formControl]="reverseReason" class="field-input" maxlength="200" />
+      <ui-ai-assist field="reason" [control]="reverseReason" [maxLength]="200" />
       @if (reverseError()) {
         <div class="field-error">{{ reverseError() }}</div>
       }

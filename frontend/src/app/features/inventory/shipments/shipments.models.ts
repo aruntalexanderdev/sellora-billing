@@ -1,3 +1,4 @@
+import type { AiAssistedFieldRequest } from '../../../shared/ai/ai.models';
 import type { StockTransferActor, StockTransferBranch, StockTransferLocation } from '../stock-transfers/stock-transfers.models';
 
 /** Mirrors Domain/Entities/ShipmentEnums.cs (string enums). */
@@ -28,6 +29,7 @@ export interface CreateShipmentRequest {
   transportReference: string | null;
   plannedDispatchDate: string | null;
   notes: string | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 export type UpdateShipmentRequest = Omit<CreateShipmentRequest, 'sourceLocationId'>;
@@ -351,6 +353,7 @@ export interface ReceiptLineRequest {
 export interface RecordReceiptRequest {
   lines: ReceiptLineRequest[];
   notes?: string | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 export interface ConsignmentReceiptLine {
@@ -618,6 +621,7 @@ export interface SendBack {
 export interface CreateSendBackRequest {
   lines: { consignmentLineId: string; bucket: DispositionBucket; quantity: number }[];
   notes: string | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 export interface ReceiveSendBackRequest {

@@ -1,3 +1,5 @@
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { toProblem } from '../../../../core/http/api-errors';
 import { IdempotentSubmission } from '../../../../core/idempotency';
@@ -23,11 +25,13 @@ interface Row {
 @Component({
   selector: 'app-send-back-dialog',
   standalone: true,
-  imports: [UiButton],
+  imports: [UiButton, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './send-back-dialog.html',
   styleUrl: './send-back-dialog.scss',
 })
 export class SendBackDialog implements OnInit {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly service = inject(ConsignmentsService);
   private readonly submission = new IdempotentSubmission();
 
@@ -77,12 +81,14 @@ export class SendBackDialog implements OnInit {
     const body = {
       lines: checked.filter((r) => (r.quantity ?? 0) > 0).map((r) => ({ consignmentLineId: r.line.id, bucket: r.bucket, quantity: r.quantity! })),
       notes: this.notes().trim() || null,
+      ...(this.aiTracker.count() > 0 ? { aiAssistedFields: this.aiTracker.fields() } : {}),
     };
     this.busy.set(true);
     this.error.set(null);
     this.service.createSendBack(this.consignment().id, body, this.submission.keyFor(body)).subscribe({
       next: (sb) => {
         this.submission.succeeded();
+        this.aiTracker.reset();
         this.busy.set(false);
         this.done.emit(sb);
       },

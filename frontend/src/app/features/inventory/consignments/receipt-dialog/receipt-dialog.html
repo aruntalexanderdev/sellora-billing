@@ -36,6 +36,7 @@
   <label class="notes-label">Notes (optional)
     <textarea class="field-input" rows="2" maxlength="500" data-testid="receipt-notes" [value]="notes()" (input)="notes.set($any($event.target).value)"></textarea>
   </label>
+  <ui-ai-assist field="notes" [(value)]="notes" [maxLength]="500" />
   <div class="actions">
     <ui-button variant="primary" data-testid="receipt-submit" [disabled]="busy() || !unitsReady() || rows().length === 0" (onClick)="submit()">{{ busy() ? 'Saving…' : 'Record receipt' }}</ui-button>
     <ui-button data-testid="receipt-accept-all" [disabled]="!unitsReady()" (onClick)="acceptAll()">Accept all remaining</ui-button>

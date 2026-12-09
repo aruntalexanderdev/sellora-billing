@@ -1,3 +1,5 @@
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -28,11 +30,13 @@ const roundTo = (n: number, places: number) => {
 @Component({
   selector: 'app-purchase-return-form',
   standalone: true,
-  imports: [LineTaxBreakdown, ReactiveFormsModule, RouterLink, UiButton],
+  imports: [LineTaxBreakdown, ReactiveFormsModule, RouterLink, UiButton, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './purchase-return-form.html',
   styleUrl: '../../purchase-detail/purchase-detail.scss',
 })
 export class PurchaseReturnForm implements OnInit, HasUnsavedChanges {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly fb = inject(FormBuilder);
   private readonly purchasesService = inject(PurchasesService);
   private readonly cashBank = inject(CashBankService);
@@ -246,6 +250,7 @@ export class PurchaseReturnForm implements OnInit, HasUnsavedChanges {
         stockLocationId: this.returnLocationId(),
         lines: this.chosen().map((l) => ({ purchaseOrderLineId: l.id, productUnitId: this.unitFor(l)?.productUnitId ?? null, qty: this.qty()[l.id]! })),
         refund: this.refundNow() ? { amount: r.amount!, paymentMethod: r.paymentMethod, accountId: r.accountId || null } : null,
+        ...(this.aiTracker.count() > 0 ? { aiAssistedFields: this.aiTracker.fields() } : {}),
       };
     this.purchasesService
       .createReturn(body, this.submission.keyFor(body))
@@ -253,6 +258,7 @@ export class PurchaseReturnForm implements OnInit, HasUnsavedChanges {
         next: (created) => {
           this.saving.set(false);
           this.saved = true;
+          this.aiTracker.reset();
           this.toast.show(`${created.returnNo} recorded — stock removed.`);
           this.router.navigate(['/purchases/returns', created.id]);
         },

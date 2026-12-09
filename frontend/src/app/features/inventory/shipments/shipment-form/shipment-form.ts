@@ -1,3 +1,5 @@
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule, Validators } from '@angular/forms';
@@ -22,11 +24,13 @@ import { ShipmentsService } from '../shipments.service';
 @Component({
   selector: 'app-shipment-form',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton, LocationSelect],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, LocationSelect, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './shipment-form.html',
   styleUrl: './shipment-form.scss',
 })
 export class ShipmentForm implements OnInit, HasUnsavedChanges {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(ShipmentsService);
   private readonly auth = inject(AuthService);
@@ -125,6 +129,7 @@ export class ShipmentForm implements OnInit, HasUnsavedChanges {
       transportReference: v.transportReference.trim() || null,
       plannedDispatchDate: v.plannedDispatchDate || null,
       notes: v.notes.trim() || null,
+      ...(this.aiTracker.count() > 0 ? { aiAssistedFields: this.aiTracker.fields() } : {}),
     };
     this.saving.set(true);
     const current = this.shipment();
@@ -133,6 +138,7 @@ export class ShipmentForm implements OnInit, HasUnsavedChanges {
         next: (s) => {
           this.saving.set(false);
           this.done = true;
+          this.aiTracker.reset();
           this.toast.show('Shipment updated.');
           this.saved.emit(s);
         },
@@ -146,6 +152,7 @@ export class ShipmentForm implements OnInit, HasUnsavedChanges {
         this.saving.set(false);
         this.submission.succeeded();
         this.done = true;
+        this.aiTracker.reset();
         this.toast.show(`${s.shipmentNo} created.`);
         this.saved.emit(s);
         this.router.navigate(['/inventory/shipments', s.id]);
