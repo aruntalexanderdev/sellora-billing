@@ -1,0 +1,50 @@
+@if (visible()) {
+  <div class="ai" (keydown.escape)="phase() === 'menu' ? toggleMenu() : null">
+    <div class="bar">
+      <button type="button" class="spark" [disabled]="!canImprove() && phase() !== 'menu'" [attr.aria-label]="'Improve ' + field() + ' with AI'"
+        [attr.title]="hint()" aria-haspopup="menu" [attr.aria-expanded]="phase() === 'menu'" data-testid="ai-improve" (click)="toggleMenu()">
+        <span aria-hidden="true">✨</span> Improve
+      </button>
+      @if (showRevert()) {
+        <button type="button" class="revert" aria-label="Revert to the text before AI changes" data-testid="ai-revert" (click)="revert()">
+          <span aria-hidden="true">↶</span> Revert
+        </button>
+      }
+      @if (phase() === 'loading') {
+        <span class="busy" role="status"><span class="spinner" aria-hidden="true"></span> Improving…</span>
+      }
+    </div>
+
+    @if (phase() === 'menu') {
+      <div class="menu" role="menu" aria-label="AI assist mode">
+        @for (m of availableModes(); track m) {
+          <button type="button" role="menuitem" class="item" [attr.data-testid]="'ai-mode-' + m" (click)="run(m)">{{ modeLabels[m] }}</button>
+        }
+      </div>
+    }
+
+    @if (error(); as e) {
+      <div class="error" role="alert" data-testid="ai-error">{{ e }}</div>
+    }
+
+    @if (phase() === 'preview') {
+      <div class="preview" role="region" aria-label="AI suggestion" data-testid="ai-preview">
+        @if (changed()) {
+          <div class="label">Suggestion ({{ modeLabels[activeMode()] }})</div>
+          <div class="suggestion" data-testid="ai-suggestion">{{ suggestion() }}</div>
+        } @else {
+          <div class="nochange" data-testid="ai-no-change">No changes suggested.</div>
+        }
+        @for (w of warnings(); track w) {
+          <div class="warn" role="alert">{{ warningText(w) }}</div>
+        }
+        <div class="actions">
+          @if (changed()) {
+            <button type="button" class="accept" aria-label="Accept the AI suggestion" data-testid="ai-accept" (click)="accept()">Accept</button>
+          }
+          <button type="button" class="keep" aria-label="Keep the original text" data-testid="ai-keep" (click)="keepOriginal()">Keep original</button>
+        </div>
+      </div>
+    }
+  </div>
+}

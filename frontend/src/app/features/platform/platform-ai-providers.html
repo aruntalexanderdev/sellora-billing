@@ -1,0 +1,94 @@
+<div class="page-head">
+  <div>
+    <h1>AI providers</h1>
+    <p>Connections companies use for AI text assist (correct, translate, shorten). Each client brings their own provider account and key.</p>
+  </div>
+  <ui-button variant="primary" (onClick)="startCreate()">+ New connection</ui-button>
+</div>
+
+@if (status(); as s) {
+  @if (!s.deploymentEnabled) {
+    <div class="server-error" role="alert" data-testid="banner-deployment">AI is switched off for this deployment (Ai:Enabled). Companies cannot use AI assist until it is switched on.</div>
+  }
+  @if (!s.keyRingProtected) {
+    <div class="server-error" role="alert" data-testid="banner-keyring">{{ keyRingWarning }}</div>
+  }
+}
+
+<ui-data-table [cols]="cols" [rows]="rows()" [state]="state()" emptyTitle="No AI providers yet" emptyBody="Add a provider connection to let companies use AI assist." (retry)="load()" />
+
+@if (open()) {
+  <ui-modal [title]="editing() ? 'Edit AI provider' : 'New AI provider'" (closed)="close()">
+    <form id="ai-provider-form" [formGroup]="form" (ngSubmit)="save()" autocomplete="off">
+      @if (banner()) {
+        <div class="server-error" role="alert" data-testid="ai-banner">
+          {{ banner() }}
+          @if (conflict()) { <ui-button (onClick)="reload()">Reload</ui-button> }
+        </div>
+      }
+      <div class="grid-2">
+        <div>
+          <label class="field-label" for="ai-name">Name</label>
+          <input id="ai-name" class="field-input" formControlName="name" maxlength="100" />
+          @if (form.controls.name.touched && form.controls.name.errors?.['required']) { <div class="field-error">Enter a name.</div> }
+          @if (form.controls.name.errors?.['server']) { <div class="field-error">{{ form.controls.name.errors?.['server'] }}</div> }
+        </div>
+        <div>
+          <label class="field-label" for="ai-provider">Provider</label>
+          <select id="ai-provider" class="field-input" formControlName="providerType" (change)="onProvider()">
+            @for (p of providerOptions(); track p) { <option [value]="p">{{ providerLabels[p] }}</option> }
+          </select>
+          @if (form.controls.providerType.errors?.['server']) { <div class="field-error">{{ form.controls.providerType.errors?.['server'] }}</div> }
+        </div>
+        <div>
+          <label class="field-label" for="ai-capability">Capability</label>
+          <select id="ai-capability" class="field-input" formControlName="capability">
+            <option value="Text">Text</option>
+            <option value="Speech" disabled>Speech (coming later)</option>
+          </select>
+          @if (form.controls.capability.errors?.['server']) { <div class="field-error">{{ form.controls.capability.errors?.['server'] }}</div> }
+        </div>
+        <div>
+          <label class="field-label" for="ai-model">Model / deployment</label>
+          <input id="ai-model" class="field-input" formControlName="modelName" maxlength="100" />
+          @if (form.controls.modelName.touched && form.controls.modelName.errors?.['required']) { <div class="field-error">Enter the model name.</div> }
+          @if (form.controls.modelName.errors?.['server']) { <div class="field-error">{{ form.controls.modelName.errors?.['server'] }}</div> }
+        </div>
+      </div>
+
+      @if (showEndpoint()) {
+        <label class="field-label" for="ai-endpoint">Endpoint URL</label>
+        <input id="ai-endpoint" class="field-input" formControlName="endpointUrl" placeholder="https://…" />
+        <div class="field-hint">HTTPS only.</div>
+        @if (form.controls.endpointUrl.touched && form.controls.endpointUrl.errors?.['required']) { <div class="field-error">Enter the endpoint URL.</div> }
+        @if (form.controls.endpointUrl.errors?.['server']) { <div class="field-error">{{ form.controls.endpointUrl.errors?.['server'] }}</div> }
+      }
+
+      <label class="field-label" for="ai-key">API key</label>
+      <input id="ai-key" type="password" class="field-input" formControlName="apiKey" autocomplete="new-password" [placeholder]="keyPlaceholder()" data-testid="ai-key" />
+      <div class="field-hint">Stored encrypted and never shown again.</div>
+      @if (form.controls.apiKey.touched && form.controls.apiKey.errors?.['required']) { <div class="field-error">Enter the API key.</div> }
+      @if (form.controls.apiKey.errors?.['server']) { <div class="field-error">{{ form.controls.apiKey.errors?.['server'] }}</div> }
+
+      <div class="grid-2">
+        <div>
+          <label class="field-label" for="ai-timeout">Timeout (seconds)</label>
+          <input id="ai-timeout" type="number" min="1" max="120" step="1" class="field-input" formControlName="timeoutSeconds" />
+          @if (form.controls.timeoutSeconds.errors?.['server']) { <div class="field-error">{{ form.controls.timeoutSeconds.errors?.['server'] }}</div> }
+        </div>
+        <div>
+          <label class="field-label" for="ai-concurrency">Max concurrent requests</label>
+          <input id="ai-concurrency" type="number" min="1" max="100" step="1" class="field-input" formControlName="maxConcurrentRequests" />
+          @if (form.controls.maxConcurrentRequests.errors?.['server']) { <div class="field-error">{{ form.controls.maxConcurrentRequests.errors?.['server'] }}</div> }
+        </div>
+      </div>
+
+      <label class="check"><input type="checkbox" formControlName="isEnabled" /> Enabled</label>
+      <label class="check"><input type="checkbox" formControlName="isDefault" /> Default connection for text</label>
+    </form>
+    <div modal-footer>
+      <ui-button (onClick)="close()">Cancel</ui-button>
+      <ui-button variant="primary" [disabled]="saving()" (onClick)="save()">{{ saving() ? 'Saving…' : 'Save' }}</ui-button>
+    </div>
+  </ui-modal>
+}

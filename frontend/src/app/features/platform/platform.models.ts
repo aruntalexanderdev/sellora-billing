@@ -211,3 +211,7 @@ export interface DataResetReport {
   keptMasters: string[];
   tables: DataResetTable[];
 }
+
+export type {
+  AiConnection, AiConnectionTest, AiPlatformStatus, CreateAiConnectionRequest, UpdateAiConnectionRequest,
+} from '../../shared/ai/ai.models';

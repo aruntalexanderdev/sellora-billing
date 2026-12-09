@@ -6,7 +6,7 @@ import type { PagedResult } from '../../../core/api.models';
 import type { AuditEvent } from '../users/user-access/user-access.models';
 import type {
   AddGovernanceMemberRequest, ChangeGovernanceTitleRequest, EndGovernanceMemberRequest, GovernanceMember, GovernancePermission,
-  GrantAdministratorRequest, RemoveAdministratorRequest, SetGovernancePermissionsRequest,
+  GovernanceEventFilter, GrantAdministratorRequest, RemoveAdministratorRequest, SetGovernancePermissionsRequest,
 } from './governance.models';
 
 const BASE_URL = `${environment.apiBaseUrl}/governance`;
@@ -47,7 +47,10 @@ export class GovernanceService {
     return this.http.post<void>(`${BASE_URL}/administrators/${userId}/remove`, request);
   }
 
-  events(page: number, pageSize = 20): Observable<PagedResult<AuditEvent>> {
-    return this.http.get<PagedResult<AuditEvent>>(`${BASE_URL}/events`, { params: { page, pageSize } });
+  /** `filter` 'governance' (default) sends no `action`, so the list is unchanged; an `ai.*` code selects the AI events. */
+  events(page: number, pageSize = 20, filter: GovernanceEventFilter = 'governance'): Observable<PagedResult<AuditEvent>> {
+    const params: Record<string, string | number> = { page, pageSize };
+    if (filter !== 'governance') params['action'] = filter;
+    return this.http.get<PagedResult<AuditEvent>>(`${BASE_URL}/events`, { params });
   }
 }

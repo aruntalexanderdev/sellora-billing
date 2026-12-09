@@ -1,0 +1,22 @@
+:host { display: block; }
+.ai { margin-top: 6px; }
+.bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+button { font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; border-radius: var(--radius-control); padding: 4px 10px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.spark { border-color: var(--color-accent-border); color: var(--color-accent-soft-fg); background: var(--color-accent-soft-bg); }
+.revert { background: none; }
+.busy { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--color-text-muted); }
+.spinner { width: 12px; height: 12px; border: 2px solid var(--color-border-strong); border-top-color: var(--color-accent); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.menu { display: inline-flex; flex-direction: column; margin-top: 6px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface); overflow: hidden; }
+.item { border: 0; border-radius: 0; text-align: left; padding: 7px 14px; font-weight: 500; }
+.item:hover { background: var(--color-surface-subtle); }
+.error { margin-top: 6px; font-size: 12.5px; color: var(--color-danger-text); }
+.preview { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--color-accent-border); border-radius: var(--radius-card); background: var(--color-surface-subtle); }
+.label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; color: var(--color-text-muted); margin-bottom: 4px; }
+.suggestion { white-space: pre-wrap; font-size: 13.5px; color: var(--color-text); }
+.nochange { font-size: 13px; color: var(--color-text-muted); }
+.warn { margin-top: 6px; font-size: 12.5px; color: var(--color-danger-text); background: var(--color-danger-bg); border: 1px solid var(--color-danger-border); border-radius: var(--radius-sm); padding: 4px 8px; }
+.actions { display: flex; gap: 8px; margin-top: 10px; }
+.accept { background: var(--color-accent); border-color: var(--color-accent); color: #fff; }

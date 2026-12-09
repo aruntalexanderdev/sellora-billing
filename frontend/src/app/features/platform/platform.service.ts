@@ -6,6 +6,7 @@ import type {
   CountryDto, CountryListDto, CountryLookupDto, CreateCountryRequest, CreateStateRequest, GeoLookup, GeographyApi, StateDto, StateListDto, StateLookupDto,
   UpdateCountryRequest, UpdateStateRequest,
 } from '../../shared/geo/geo.models';
+import type { AiConnection, AiConnectionTest, AiPlatformStatus, CreateAiConnectionRequest, UpdateAiConnectionRequest } from '../../shared/ai/ai.models';
 import type {
   CompanyFeature, CreatePlatformCompanyRequest, CreatedPlatformCompany, CurrencyItem, DataResetOptions, DataResetReport, DataResetStatus, DbReleaseRetryResponse, DbReleaseRunDetailDto, DbReleasesOverviewDto, DbScriptDetailDto, PlatformCompany, PlatformCurrencyOption,
   RetryDbReleaseRequest, SetCompanyFeatureRequest, SetPlatformCompanyStatusRequest, UnitItem, UpsertCurrencyRequest, UpsertUnitRequest,
@@ -152,5 +153,27 @@ export class PlatformService implements GeographyApi, GeoLookup {
 
   dataReset(confirmDatabase: string, options: DataResetOptions): Observable<DataResetReport> {
     return this.http.post<DataResetReport>(`${BASE_URL}/data-reset`, { confirmDatabase, ...options });
+  }
+
+  // ---- AI providers (docs/features/ai-assist.md; the API key is write-only, never returned) ----
+
+  aiStatus(): Observable<AiPlatformStatus> {
+    return this.http.get<AiPlatformStatus>(`${BASE_URL}/ai/status`);
+  }
+
+  aiConnections(): Observable<AiConnection[]> {
+    return this.http.get<AiConnection[]>(`${BASE_URL}/ai/connections`);
+  }
+
+  createAiConnection(request: CreateAiConnectionRequest): Observable<AiConnection> {
+    return this.http.post<AiConnection>(`${BASE_URL}/ai/connections`, request);
+  }
+
+  updateAiConnection(id: string, request: UpdateAiConnectionRequest): Observable<AiConnection> {
+    return this.http.put<AiConnection>(`${BASE_URL}/ai/connections/${id}`, request);
+  }
+
+  testAiConnection(id: string): Observable<AiConnectionTest> {
+    return this.http.post<AiConnectionTest>(`${BASE_URL}/ai/connections/${id}/test`, {});
   }
 }

@@ -5,6 +5,8 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { ContextService } from '../../../../core/context/context.service';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { LocationSelect } from '../../../../shared/locations/location-select';
 import { StockLocationsService } from '../../../../shared/locations/stock-locations.service';
 import { splitLocationError } from '../../../../shared/locations/location-errors';
@@ -44,12 +46,14 @@ const money = (n: number, maxDecimals = 2) =>
 @Component({
   selector: 'app-stock-adjustment-form',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton, LocationSelect],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, LocationSelect, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './stock-adjustment-form.html',
   styleUrl: './stock-adjustment-form.scss',
 })
 export class StockAdjustmentForm implements OnInit, HasUnsavedChanges {
   private readonly fb = inject(FormBuilder);
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly destroyRef = inject(DestroyRef);
   // One key per adjustment, so a double-click can't post it twice.
   private readonly submission = new IdempotentSubmission();
@@ -328,6 +332,8 @@ export class StockAdjustmentForm implements OnInit, HasUnsavedChanges {
           unitCost: direction === 'Increase' ? v.unitCost : null,
           reason: v.reason || null,
           stockLocationId: this.locationId(),
+          // Only present when a suggestion was accepted (a plain save keeps the payload unchanged).
+          ...(this.aiTracker.count() > 0 ? { aiAssistedFields: this.aiTracker.fields() } : {}),
 };
     this.adjustmentsService
       .create(body, this.submission.keyFor(body))
@@ -335,6 +341,7 @@ export class StockAdjustmentForm implements OnInit, HasUnsavedChanges {
         next: (result) => {
           this.saving.set(false);
           this.saved = true;
+          this.aiTracker.reset();
           const fmt = (n: number) => formatQuantity(n, result.baseDecimalPlaces);
           this.toast.show(`${result.adjustmentNo} posted · ${result.productName}: ${fmt(result.beforeQty)} → ${fmt(result.afterQty)} ${result.baseUnitCode}.`);
           this.router.navigate(['/inventory/stock', result.productId]);
