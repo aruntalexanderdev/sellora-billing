@@ -20,8 +20,11 @@ on:
 permissions:
   contents: read
 
+# One group per event and branch: a newer run of the same kind replaces an older one, but a PR whose head is a
+# branch (e.g. analyse_copy -> claude_dev) no longer cancels that branch's own push run, which left a red
+# "Backend build and test" (integration: cancelled) on the shared commit.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 env:
