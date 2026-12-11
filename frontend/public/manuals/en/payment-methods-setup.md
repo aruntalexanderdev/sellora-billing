@@ -32,8 +32,9 @@ Create one Cash account per drawer or counter you want to balance separately.
 2. **Account name**: for example `Counter 1 Cash`. Names are unique across the company.
 3. **Type**: **Cash**.
 4. **Location**: for example `Front counter` (optional).
-5. **Opening balance** and **As of**: the cash in the drawer today and today's date. This is recorded as the account's first transaction.
-6. Click **Save**.
+5. **Branch**: the branch the drawer is in (see [Step 7](#branches)).
+6. **Opening balance** and **As of**: the cash in the drawer today and today's date. This is recorded as the account's first transaction.
+7. Click **Save**.
 
 The type and opening balance cannot be changed after saving. If you made a mistake, click **Deactivate** on the account in the list and create a new one.
 
@@ -45,9 +46,10 @@ Create one Bank account for each real bank account that receives money: UPI, car
 2. **Account name**: for example `HDFC Current A/c`.
 3. **Type**: **Bank**.
 4. **Bank / account number**: for example `HDFC, ending 1234`. This is a label for your staff. Do not enter the full account number if you don't need it.
-5. **Overdraft limit**: how far below zero this account may go. Use `0` unless the bank gives you an overdraft. Payments, transfers and reversals that would go beyond it are refused.
-6. **Opening balance** and **As of**: the balance on your bank statement on that date.
-7. Leave **UPI VPA** empty for now (see Step 3), and click **Save**.
+5. **Branch**: the branch whose bills use this account, or **Company-level (all branches)** (see [Step 7](#branches)).
+6. **Overdraft limit**: how far below zero this account may go. Use `0` unless the bank gives you an overdraft. Payments, transfers and reversals that would go beyond it are refused.
+7. **Opening balance** and **As of**: the balance on your bank statement on that date.
+8. Leave **UPI VPA** empty for now (see Step 3), and click **Save**.
 
 > **Tip:** If card payments settle into a different account than UPI, create both accounts. The cashier picks the account per payment, and each method shows only the accounts it can use.
 
@@ -93,8 +95,18 @@ Credit needs no setup. The bill is saved as due. When the customer pays later, o
 
 ## Step 7: Branches and who can use which account {#branches}
 
-- Accounts created on the Cash & Bank page are **company-level**. Only users whose access covers **every branch** can take payments into them.
-- A user who works in only some branches can take payments only into accounts of the branch of the bill. If such a user gets *"… is a company-level account; only members covering every branch can use it."*, the account must be assigned to that branch. Ask your Sellora administrator or support to do this.
+Every account has a **Branch** setting on its form:
+
+| Branch setting | Who can take payments into it |
+|---|---|
+| A branch, for example *North Branch* | Bills of that branch only, by users who work in that branch |
+| **Company-level (all branches)** | Bills of any branch, but only by users whose access covers **every branch** |
+
+- Give each branch its own cash drawers and the bank account its UPI and card money goes into. Use company-level only for head-office accounts.
+- A new account starts on your working branch if you work in only some branches, and as company-level if you reach every branch. Change it before saving if needed.
+- Editing an account keeps its branch. To move it, choose another branch; the form warns that this changes which bills can use it from now on. Past transactions stay as they are.
+- The Cash & Bank list shows each account's branch, or *Company-level*.
+- If a cashier gets *"… is a company-level account; only members covering every branch can use it."*, open the account, set its **Branch** to their branch, and save.
 - Branch balances are visible only to people who may see that branch.
 
 ## Step 8: Test before going live {#test}
