@@ -83,6 +83,8 @@ public static class IsolationCases
         new("PrintController.Logs", i => $"/api/v1/print/logs?docType=sales-invoice&documentId={i.SaleId}", Detail: true, ShowsRowIds: false),
         new("PrintSettingsController.Get", _ => "/api/v1/print-settings", ShowsRowIds: false),
         new("PrintSettingsController.Effective", i => $"/api/v1/print-settings/effective?branchId={i.BranchId}", Detail: true, ShowsRowIds: false),
+        // PD-D59: what a branch inherits (the company's effective settings) - the other company's branch is 404.
+        new("PrintSettingsController.Inherited", i => $"/api/v1/print-settings/inherited?branchId={i.BranchId}", Detail: true, ShowsRowIds: false),
         new("DashboardController.Get", _ => "/api/v1/dashboard", ShowsRowIds: false),
         new("ReportsController.CurrentStock", _ => "/api/v1/reports/current-stock"),
         new("ReportsController.CurrentStockCategories", _ => "/api/v1/reports/current-stock/categories", ShowsRowIds: false),
@@ -299,6 +301,11 @@ public static class IsolationCases
             ($"/api/v1/print-settings/branches/{other.BranchId}", new { footerText = "x" })),
         new("PrintSettingsController.DeleteBranch", "other company's branch", HttpMethod.Delete, (own, other) =>
             ($"/api/v1/print-settings/branches/{other.BranchId}", null)),
+        // PD-D57: previewing a draft for the other company's branch is 404 (no sample, no header of that branch); nothing is written either way.
+        new("PrintSettingsController.Preview", "other company's branch", Post, (own, other) =>
+            ("/api/v1/print-settings/preview", new { branchId = other.BranchId, documentType = "SalesInvoice", format = "A4", settings = new { footerText = "x" } })),
+        new("PrintSettingsController.PreviewPdf", "other company's branch", Post, (own, other) =>
+            ("/api/v1/print-settings/preview/pdf", new { branchId = other.BranchId, documentType = "SalesInvoice", format = "A4", settings = new { footerText = "x" } })),
         new("PrintSettingsController.DeleteLogo", "other company's branch", HttpMethod.Delete, (own, other) =>
             ($"/api/v1/print-settings/logo?branchId={other.BranchId}", null)),
         new("SalesController.CreateUpiAttempt", "other company's account", Post, (own, other) =>
