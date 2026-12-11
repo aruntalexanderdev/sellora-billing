@@ -13,6 +13,8 @@ import { RolesService } from '../../roles/roles.service';
 import type { RoleListItem } from '../../roles/roles.models';
 import { userAdminMode } from '../users.logic';
 import type { UserListItem } from '../users.models';
+import { HelpLink } from '../../../../shared/ui/help-link/help-link';
+import { HELP_TARGETS } from '../../../manuals/manuals.catalog';
 
 const COLS: DataTableColumn[] = [
   { label: 'User', align: 'left' },
@@ -25,11 +27,12 @@ const COLS: DataTableColumn[] = [
 @Component({
   selector: 'app-user-list',
   standalone: true,
-  imports: [UiDataTable, UiButton],
+  imports: [UiDataTable, UiButton, HelpLink],
   templateUrl: './user-list.html',
   styleUrl: './user-list.scss',
 })
 export class UserList implements OnInit {
+  readonly help = HELP_TARGETS.usersAccess;
   private readonly usersService = inject(UsersService);
   private readonly rolesService = inject(RolesService);
   private readonly toast = inject(ToastService);

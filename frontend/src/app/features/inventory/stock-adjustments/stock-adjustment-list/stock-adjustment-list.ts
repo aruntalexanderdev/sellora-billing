@@ -12,6 +12,8 @@ import { formatQuantity } from '../../../../shared/units/unit-conversion';
 import { ProductsService } from '../../products/products.service';
 import { StockAdjustmentsService } from '../stock-adjustments.service';
 import type { AdjustmentDirection, AdjustmentType, StockAdjustmentListItem } from '../stock-adjustments.models';
+import { HelpLink } from '../../../../shared/ui/help-link/help-link';
+import { HELP_TARGETS } from '../../../manuals/manuals.catalog';
 
 const HEAD_COLS: DataTableColumn[] = [
   { label: 'No', align: 'left' },
@@ -37,11 +39,12 @@ const money = (n: number) => '₹' + n.toLocaleString('en-IN', { minimumFraction
 @Component({
   selector: 'app-stock-adjustment-list',
   standalone: true,
-  imports: [UiDataTable, UiButton, ScopeFilters, LoadError],
+  imports: [UiDataTable, UiButton, ScopeFilters, LoadError, HelpLink],
   templateUrl: './stock-adjustment-list.html',
   styleUrl: './stock-adjustment-list.scss',
 })
 export class StockAdjustmentList implements OnInit {
+  readonly help = HELP_TARGETS.stockAdjustments;
   private readonly adjustmentsService = inject(StockAdjustmentsService);
   private readonly productsService = inject(ProductsService);
   private readonly auth = inject(AuthService);

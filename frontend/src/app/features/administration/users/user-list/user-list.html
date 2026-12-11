@@ -1,7 +1,7 @@
 <div class="page-head">
   <div>
     <h1>Users</h1>
-    <p>Staff accounts, their assigned role and last sign-in.</p>
+    <p>Staff accounts, their assigned role and last sign-in. <app-help-link [target]="help" label="How access works" /></p>
   </div>
   @if (canCreate()) {
     <ui-button variant="primary" (onClick)="goToCreate()">+ Invite user</ui-button>

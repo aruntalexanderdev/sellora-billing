@@ -12,6 +12,8 @@ import { StockTransfersService } from '../stock-transfers.service';
 import { STOCK_TRANSFER_STATUSES } from '../stock-transfers.models';
 import type { StockTransferDirection, StockTransferListItem, StockTransferStatus } from '../stock-transfers.models';
 import { useRouteSearch } from '../../../../shared/scope/route-search';
+import { HelpLink } from '../../../../shared/ui/help-link/help-link';
+import { HELP_TARGETS } from '../../../manuals/manuals.catalog';
 
 const COLS: DataTableColumn[] = [
   { label: 'No', align: 'left' },
@@ -32,7 +34,7 @@ const branchLabel = (b: { code: string | null; name: string | null }) => b.code 
 @Component({
   selector: 'app-stock-transfer-list',
   standalone: true,
-  imports: [RouterLink, UiDataTable, UiButton, LoadError, LocationSelect],
+  imports: [RouterLink, UiDataTable, UiButton, LoadError, LocationSelect, HelpLink],
   templateUrl: './stock-transfer-list.html',
   styleUrl: './stock-transfer-list.scss',
 })
@@ -42,6 +44,7 @@ export class StockTransferList implements OnInit {
   private readonly router = inject(Router);
 
   readonly cols = COLS;
+  readonly help = HELP_TARGETS.stockTransfers;
   readonly errorMessage = signal<string | null>(null);
   readonly status = signal<StockTransferStatus | typeof ALL_STATUSES>(ALL_STATUSES);
   readonly search = signal('');

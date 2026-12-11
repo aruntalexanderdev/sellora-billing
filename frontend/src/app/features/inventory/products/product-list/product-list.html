@@ -1,7 +1,7 @@
 <div class="page-head">
   <div>
     <h1>Products</h1>
-    <p>The master list. Every product has one base unit and one or more units it can be sold in.</p>
+    <p>The master list. Every product has one base unit and one or more units it can be sold in. <app-help-link [target]="help" label="How units and packs work" /></p>
   </div>
   @if (canCreate()) {
     <ui-button variant="primary" (onClick)="goToCreate()">+ New product</ui-button>

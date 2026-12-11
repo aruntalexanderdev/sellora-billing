@@ -11,6 +11,8 @@ import { injectBranchColumnVisible, scopeCells, scopeColumns } from '../../../sh
 import { PurchasesService } from '../purchases.service';
 import type { PurchaseListItem } from '../purchases.models';
 import { useRouteSearch } from '../../../shared/scope/route-search';
+import { HelpLink } from '../../../shared/ui/help-link/help-link';
+import { HELP_TARGETS } from '../../manuals/manuals.catalog';
 
 const HEAD_COLS: DataTableColumn[] = [
   { label: 'Purchase No', align: 'left' },
@@ -27,11 +29,12 @@ const INR = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
 @Component({
   selector: 'app-purchase-list',
   standalone: true,
-  imports: [UiDataTable, UiButton, ScopeFilters, LoadError],
+  imports: [UiDataTable, UiButton, ScopeFilters, LoadError, HelpLink],
   templateUrl: './purchase-list.html',
   styleUrl: '../../../shared/scope/scope-list.scss',
 })
 export class PurchaseList implements OnInit {
+  readonly help = HELP_TARGETS.purchases;
   private readonly purchasesService = inject(PurchasesService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);

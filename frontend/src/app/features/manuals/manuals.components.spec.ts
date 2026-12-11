@@ -32,19 +32,19 @@ function setup(perms: string[]) {
 const cardSlugs = (el: HTMLElement) => Array.from(el.querySelectorAll('[data-testid^="ml-"].ml-card')).map((a) => a.getAttribute('data-testid'));
 
 describe('ManualList', () => {
-  it('lists only the daily printing manual for a user without PrintSettings.Manage (AC2)', () => {
+  it('lists only the ungated manuals for a user without permissions (AC2)', () => {
     setup([]);
     const fixture = TestBed.createComponent(ManualList);
     fixture.detectChanges();
-    expect(cardSlugs(fixture.nativeElement)).toEqual(['ml-printing-daily']);
+    expect(cardSlugs(fixture.nativeElement)).toEqual(['ml-printing-daily', 'ml-users-roles-access']);
   });
 
-  it('lists all manuals for an administrator and filters by title, description and topics', () => {
+  it('lists the printing manuals for a print administrator and filters by title, description and topics', () => {
     setup(['PrintSettings.Manage']);
     const fixture = TestBed.createComponent(ManualList);
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    expect(cardSlugs(el)).toEqual(['ml-printing-daily', 'ml-printing-setup', 'ml-printer-test-checklist']);
+    expect(cardSlugs(el)).toEqual(['ml-printing-daily', 'ml-printing-setup', 'ml-printer-test-checklist', 'ml-users-roles-access']);
 
     const input = el.querySelector('[data-testid="ml-filter"]') as HTMLInputElement;
     input.value = 'branch override';

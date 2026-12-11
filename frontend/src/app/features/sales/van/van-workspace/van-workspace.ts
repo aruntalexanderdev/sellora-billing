@@ -10,6 +10,8 @@ import { formatQuantity } from '../../../../shared/units/unit-conversion';
 import { StockService } from '../../../inventory/stock/stock.service';
 import type { StockOverviewItem } from '../../../inventory/stock/stock.models';
 import { VanTransferWizard, type VanTransferMode } from '../van-transfer-wizard/van-transfer-wizard';
+import { HelpLink } from '../../../../shared/ui/help-link/help-link';
+import { HELP_TARGETS } from '../../../manuals/manuals.catalog';
 
 const STOCK_PAGE = 50;
 
@@ -17,11 +19,12 @@ const STOCK_PAGE = 50;
 @Component({
   selector: 'app-van-workspace',
   standalone: true,
-  imports: [RouterLink, UiButton, VanTransferWizard],
+  imports: [RouterLink, UiButton, VanTransferWizard, HelpLink],
   templateUrl: './van-workspace.html',
   styleUrl: './van-workspace.scss',
 })
 export class VanWorkspace implements OnInit {
+  readonly help = HELP_TARGETS.vanWorkspace;
   private readonly locations = inject(StockLocationsService);
   private readonly stock = inject(StockService);
   private readonly auth = inject(AuthService);
