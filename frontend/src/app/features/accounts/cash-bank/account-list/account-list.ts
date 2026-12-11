@@ -9,13 +9,15 @@ import { ConfirmDialogService } from '../../../../shared/ui/confirm-dialog/confi
 import { AuthService } from '../../../../core/auth/auth.service';
 import { CashBankService } from '../cash-bank.service';
 import { HIDDEN_BALANCE_HINT, type FinancialAccount, type FinancialAccountList } from '../cash-bank.models';
+import { HelpLink } from '../../../../shared/ui/help-link/help-link';
+import { HELP_TARGETS } from '../../../manuals/manuals.catalog';
 
 const money = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 @Component({
   selector: 'app-account-list',
   standalone: true,
-  imports: [RouterLink, UiButton, UiBadge],
+  imports: [RouterLink, UiButton, UiBadge, HelpLink],
   templateUrl: './account-list.html',
   styleUrl: './account-list.scss',
 })
@@ -31,6 +33,7 @@ export class AccountList implements OnInit {
   readonly failed = signal(false);
 
   readonly canManage = computed(() => this.auth.hasPermission('CashBank.Manage'));
+  readonly help = HELP_TARGETS.paymentSetup;
   readonly canFund = computed(() => this.auth.hasPermission('CashBank.Fund'));
   readonly canTransfer = computed(() => this.auth.hasPermission('CashBank.Transfer'));
   readonly fmt = (n: number | null) => (n === null ? '—' : (this.data()?.baseCurrencySymbol ?? '₹') + money(n));

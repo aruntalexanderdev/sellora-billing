@@ -1,7 +1,7 @@
 <div class="page-head">
   <div>
     <h1>Stock adjustments</h1>
-    <p>Opening stock, damage, loss, expiry and corrections. Entered in any unit of the product; stock is kept in base units.</p>
+    <p>Opening stock, damage, loss, expiry and corrections. Entered in any unit of the product; stock is kept in base units. <app-help-link [target]="help" label="When to use an adjustment" /></p>
   </div>
   @if (canAdjust()) {
     <ui-button variant="primary" (onClick)="goToCreate()">+ New adjustment</ui-button>

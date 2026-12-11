@@ -14,6 +14,8 @@ import { FUNDING_SOURCE_LABEL, HIDDEN_BALANCE_HINT, type AccountStatement, type 
 import { IdempotentSubmission } from '../../../../core/idempotency';
 import type { FinancialTransaction, RelatedType } from '../../financial-transactions/financial-transactions.models';
 import type { ApiProblem } from '../../../../core/auth/auth.models';
+import { HelpLink } from '../../../../shared/ui/help-link/help-link';
+import { HELP_TARGETS } from '../../../manuals/manuals.catalog';
 
 const PAGE_SIZE = 50;
 const money = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -45,12 +47,13 @@ const ROUTE: Record<RelatedType, string> = { Purchase: '/purchases', Sale: '/sal
 @Component({
   selector: 'app-account-detail',
   standalone: true,
-  imports: [FormsModule, RouterLink, UiButton, UiBadge, UiAiAssist],
+  imports: [FormsModule, RouterLink, UiButton, UiBadge, UiAiAssist, HelpLink],
   providers: [AiAssistTracker],
   templateUrl: './account-detail.html',
   styleUrl: './account-detail.scss',
 })
 export class AccountDetail implements OnInit {
+  readonly help = HELP_TARGETS.dayEnd;
   private readonly aiTracker = inject(AiAssistTracker);
   private readonly service = inject(CashBankService);
   private readonly transactionsService = inject(FinancialTransactionsService);

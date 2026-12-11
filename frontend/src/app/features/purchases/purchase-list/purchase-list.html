@@ -1,7 +1,7 @@
 <div class="page-head">
   <div>
     <h1>Purchases</h1>
-    <p>Stock received from suppliers, with payment status.</p>
+    <p>Stock received from suppliers, with payment status. <app-help-link [target]="help" label="How purchases work" /></p>
   </div>
   @if (canCreate()) {
     <ui-button variant="primary" (onClick)="goToCreate()">+ New purchase</ui-button>

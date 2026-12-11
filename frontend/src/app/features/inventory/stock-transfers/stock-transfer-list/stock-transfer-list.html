@@ -4,6 +4,7 @@
     <p>Move stock between stores, warehouses and vehicles. Dispatched goods are held in transit until received.</p>
   </div>
   <div class="head-actions">
+    <app-help-link [target]="help" label="How transfers work" />
     @if (canViewQueue()) {
       <a routerLink="/inventory/stock-transfers/ready-for-shipment" data-testid="queue-link">Ready for shipment</a>
     }

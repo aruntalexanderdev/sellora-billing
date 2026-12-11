@@ -37,6 +37,22 @@
       </div>
     </div>
 
+    <label class="field-label" style="margin-top: 16px" for="account-branch">Branch</label>
+    <select id="account-branch" formControlName="branchId" class="field-input" data-testid="account-branch">
+      <option value="">Company-level (all branches)</option>
+      @for (b of branches(); track b.id) {
+        <option [value]="b.id">{{ b.name }}{{ b.code ? ' (' + b.code + ')' : '' }}</option>
+      }
+    </select>
+    <div class="field-hint">
+      {{ branchId() ? 'Only documents of this branch can use the account.' : 'Any branch can use it, but only users who reach every branch can take payments into it.' }}
+    </div>
+    @if (form.controls.branchId.errors?.['server']) {
+      <div class="field-error">{{ form.controls.branchId.errors?.['server'] }}</div>
+    }
+    @if (branchMoved()) {
+      <div class="field-hint" data-testid="branch-moved">Moving the account changes which documents can use it from now on. Past transactions stay as they are.</div>
+    }
     @if (kind() === 'Bank') {
       <label class="field-label" style="margin-top: 16px">Overdraft limit</label>
       <input type="number" step="0.01" min="0" formControlName="overdraftLimit" class="field-input" data-testid="overdraft-limit" />
