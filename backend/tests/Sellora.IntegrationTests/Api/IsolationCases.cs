@@ -383,6 +383,9 @@ public static class IsolationCases
         "PlatformAiConnectionsController.Create", "PlatformAiConnectionsController.Get", "PlatformAiConnectionsController.List",
         "PlatformAiConnectionsController.Status", "PlatformAiConnectionsController.Test", "PlatformAiConnectionsController.Update",
         "AuthController.Login", "AuthController.Refresh", "AuthController.SwitchCompany", "AuthController.Logout", "AuthController.Me",
+        // Forgot-password step 1: anonymous like Login; it resolves the requester's single company and stamps the notification there
+        // (PasswordResetRequestTests: shared accounts get nothing, the audience is that company only).
+        "AuthController.ForgotPassword",
     ];
 
     /// <summary>Company-scoped actions exercised by other tests: users (AuthCompanyApiTests, L1), settings update and the create-only endpoints
