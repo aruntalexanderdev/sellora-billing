@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -25,7 +24,7 @@ namespace Sellora.Api.Search;
 [EnableRateLimiting(SearchRateLimit.PolicyName)]
 public class SearchController(
     IEnumerable<ISearchProvider> providers, IEffectivePermissionService effectivePermissions, BranchContext branchContext,
-    IOptions<SearchOptions> options, ILogger<SearchController> logger) : ControllerBase
+    IOptions<SearchOptions> options, ILogger<SearchController> logger, TimeProvider clock) : ControllerBase
 {
     public const string TypesDeniedCode = "search_types_denied";
 
@@ -33,7 +32,7 @@ public class SearchController(
     public async Task<ActionResult<SearchResponse>> Search(
         [FromQuery] string? q, [FromQuery] string? types, [FromQuery] string? scope, CancellationToken ct)
     {
-        var started = Stopwatch.GetTimestamp();
+        var started = clock.GetTimestamp();
 
         if (!SearchQuery.TryCreate(q, out var query, out var queryError))
         {
@@ -108,7 +107,7 @@ public class SearchController(
 
         foreach (var provider in allowed)
         {
-            var remaining = budget - Stopwatch.GetElapsedTime(started);
+            var remaining = budget - clock.GetElapsedTime(started);
             if (remaining <= TimeSpan.Zero)
             {
                 groups.Add(new SearchGroupDto(provider.Type, [], false, true));
@@ -116,8 +115,9 @@ public class SearchController(
                 continue;
             }
 
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(remaining < perProvider ? remaining : perProvider);
+            // Budget and timeout run on the same clock, so the remaining-budget check and the cut-off always agree.
+            using var timeout = new CancellationTokenSource(remaining < perProvider ? remaining : perProvider, clock);
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
             try
             {
                 var group = await provider.SearchAsync(query!, searchScope, cts.Token);
@@ -136,7 +136,7 @@ public class SearchController(
         logger.LogInformation(
             "Global search: queryLength={QueryLength} companyView={CompanyView} types={Types} counts={Counts} partial={Partial} elapsedMs={ElapsedMs}",
             query!.Length, companyView, string.Join(',', allowed.Select(p => p.Type)),
-            string.Join(',', groups.Select(g => $"{g.Type}:{g.Items.Length}")), partial, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            string.Join(',', groups.Select(g => $"{g.Type}:{g.Items.Length}")), partial, (long)clock.GetElapsedTime(started).TotalMilliseconds);
 
         return Ok(new SearchResponse(groups.ToArray(), partial, barcodeProductId));
     }
