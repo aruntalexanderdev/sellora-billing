@@ -13,17 +13,40 @@ namespace Sellora.Api.Controllers;
 [ApiController]
 [Route("api/v1/print-settings")]
 [Authorize(Policy = "PrintSettings.Manage")]
-public class PrintSettingsController(SelloraDbContext db, IPrintSettingsService settings, IPrintSettingsResolver resolver) : ControllerBase
+public class PrintSettingsController(SelloraDbContext db, IPrintSettingsService settings, IPrintSettingsResolver resolver, IPrintPreviewService preview) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<PrintSettingsListDto>> Get(CancellationToken ct)
     {
         var rows = await db.PrintSettings.AsNoTracking().Include(p => p.DocumentTypes).ToListAsync(ct);
         var logoHashes = await LogoHashesAsync(rows, ct);
+        var editors = await EditorNamesAsync(rows, ct);
         var company = rows.FirstOrDefault(r => r.BranchId == null);
         return Ok(new PrintSettingsListDto(
-            company is null ? EmptyRow(null) : ToDto(company, logoHashes),
-            rows.Where(r => r.BranchId != null).OrderBy(r => r.BranchId).Select(r => ToDto(r, logoHashes)).ToList()));
+            company is null ? EmptyRow(null) : ToDto(company, logoHashes, editors),
+            rows.Where(r => r.BranchId != null).OrderBy(r => r.BranchId).Select(r => ToDto(r, logoHashes, editors)).ToList()));
+    }
+
+    /// <summary>What the level inherits: system defaults for the company (no branchId), the company's effective settings for a branch. Labels "Default (A4)" on the page.</summary>
+    [HttpGet("inherited")]
+    public async Task<ActionResult<EffectivePrintSettings>> Inherited([FromQuery] Guid? branchId, CancellationToken ct) =>
+        await preview.InheritedAsync(branchId, ct) is { } inherited ? Ok(inherited) : NotFound();
+
+    /// <summary>The unsaved settings applied to a built-in sample document (browser print model). Saves nothing, logs nothing, reads no real document.</summary>
+    [HttpPost("preview")]
+    public async Task<ActionResult<PrintDocumentDto>> Preview(PrintSettingsPreviewRequest request, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+        return await preview.BuildAsync(ToPreviewInput(request), ct) is { } document ? Ok(document) : NotFound();
+    }
+
+    /// <summary>The same sample rendered server-side as PDF (the PDF templates differ slightly from the browser ones).</summary>
+    [HttpPost("preview/pdf")]
+    public async Task<IActionResult> PreviewPdf(PrintSettingsPreviewRequest request, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+        var result = await preview.PdfAsync(ToPreviewInput(request), ct);
+        return result is null ? NotFound() : File(result.Content, "application/pdf", result.FileName);
     }
 
     [HttpGet("effective")]
@@ -73,12 +96,24 @@ public class PrintSettingsController(SelloraDbContext db, IPrintSettingsService 
     private async Task<ActionResult<PrintSettingsDto>> Upsert(Guid? branchId, PrintSettingsRequest r, CancellationToken ct)
     {
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
-        var input = new PrintSettingsInput(r.HeaderLines, r.FooterText, r.TermsText, r.SignatureLabel, r.BankAccountName, r.BankName, r.BankAccountNumber, r.BankIfsc, r.BankBranchName,
-            r.UpiFinancialAccountId, r.ShowLogo, r.ShowBankDetails, r.ShowUpiQr, r.ShowHsn, r.ShowDiscount, r.ShowYouSaved, r.ShowSignature, r.ShowTerms, r.ChallanShowValue,
-            r.DocumentTypes?.Select(t => new PrintDocumentTypeSettingInput(t.DocumentType, t.DefaultFormat, t.Copies, t.CopyLabelsEnabled)).ToList());
-        var row = await settings.UpsertAsync(branchId, input, CurrentUserId(), ct);
+        var row = await settings.UpsertAsync(branchId, ToInput(r), CurrentUserId(), ct);
         if (row is null) return NotFound();
-        return Ok(ToDto(row, await LogoHashesAsync([row], ct)));
+        return Ok(ToDto(row, await LogoHashesAsync([row], ct), await EditorNamesAsync([row], ct)));
+    }
+
+    private static PrintSettingsInput ToInput(PrintSettingsRequest r) =>
+        new(r.HeaderLines, r.FooterText, r.TermsText, r.SignatureLabel, r.BankAccountName, r.BankName, r.BankAccountNumber, r.BankIfsc, r.BankBranchName,
+            r.UpiFinancialAccountId, r.ShowLogo, r.ShowBankDetails, r.ShowUpiQr, r.ShowHsn, r.ShowDiscount, r.ShowYouSaved, r.ShowSignature, r.ShowTerms, r.ChallanShowValue,
+            r.DocumentTypes?.Select(t => new PrintDocumentTypeSettingInput(t.DocumentType, t.DefaultFormat, t.Copies, t.CopyLabelsEnabled)).ToList(), r.ShowPoweredBy);
+
+    private static PrintPreviewInput ToPreviewInput(PrintSettingsPreviewRequest r) =>
+        new(r.BranchId, r.DocumentType!.Value, r.Format!.Value, ToInput(r.Settings!));
+
+    private async Task<Dictionary<Guid, string>> EditorNamesAsync(IEnumerable<PrintSettings> rows, CancellationToken ct)
+    {
+        var ids = rows.Where(r => r.UpdatedByUserId != null).Select(r => r.UpdatedByUserId!.Value).Distinct().ToList();
+        if (ids.Count == 0) return [];
+        return await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => (u.FirstName + " " + u.LastName).Trim(), ct);
     }
 
     private async Task<Dictionary<Guid, string>> LogoHashesAsync(IEnumerable<PrintSettings> rows, CancellationToken ct)
@@ -90,11 +125,12 @@ public class PrintSettingsController(SelloraDbContext db, IPrintSettingsService 
     private static PrintSettingsDto EmptyRow(Guid? branchId) =>
         new(null, branchId, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, []);
 
-    private static PrintSettingsDto ToDto(PrintSettings p, IReadOnlyDictionary<Guid, string> hashes) =>
+    private static PrintSettingsDto ToDto(PrintSettings p, IReadOnlyDictionary<Guid, string> hashes, IReadOnlyDictionary<Guid, string> editors) =>
         new(p.Id, p.BranchId, p.HeaderLines, p.FooterText, p.TermsText, p.SignatureLabel, p.BankAccountName, p.BankName, p.BankAccountNumber, p.BankIfsc, p.BankBranchName,
             p.UpiFinancialAccountId, p.LogoId, p.LogoId is { } l && hashes.TryGetValue(l, out var h) ? h : null,
             p.ShowLogo, p.ShowBankDetails, p.ShowUpiQr, p.ShowHsn, p.ShowDiscount, p.ShowYouSaved, p.ShowSignature, p.ShowTerms, p.ChallanShowValue, p.UpdatedAt,
-            p.DocumentTypes.OrderBy(d => d.DocumentType).Select(d => new PrintDocumentTypeSettingDto(d.DocumentType, d.DefaultFormat, d.Copies, d.CopyLabelsEnabled)).ToList());
+            p.DocumentTypes.OrderBy(d => d.DocumentType).Select(d => new PrintDocumentTypeSettingDto(d.DocumentType, d.DefaultFormat, d.Copies, d.CopyLabelsEnabled)).ToList(),
+            p.ShowPoweredBy, p.UpdatedByUserId is { } u && editors.TryGetValue(u, out var name) ? name : null);
 
     private Guid CurrentUserId() => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")!);
 }

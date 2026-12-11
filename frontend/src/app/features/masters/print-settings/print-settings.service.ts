@@ -2,7 +2,8 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
-import type { EffectivePrintSettings, PrintLogoResult, PrintSettingsList, PrintSettingsRequest, PrintSettingsRow } from './print-settings.models';
+import type { PrintDocumentDto } from '../../print/print.models';
+import type { EffectivePrintSettings, PrintLogoResult, PrintSettingsList, PrintSettingsPreviewRequest, PrintSettingsRequest, PrintSettingsRow } from './print-settings.models';
 
 const BASE_URL = `${environment.apiBaseUrl}/print-settings`;
 
@@ -17,6 +18,21 @@ export class PrintSettingsService {
 
   effective(branchId: string | null): Observable<EffectivePrintSettings> {
     return this.http.get<EffectivePrintSettings>(`${BASE_URL}/effective`, { params: this.params(branchId) });
+  }
+
+  /** What the level inherits: system defaults for the company, the company's effective settings for a branch. */
+  inherited(branchId: string | null): Observable<EffectivePrintSettings> {
+    return this.http.get<EffectivePrintSettings>(`${BASE_URL}/inherited`, { params: this.params(branchId) });
+  }
+
+  /** The unsaved settings on a built-in sample document; saves and logs nothing. */
+  preview(body: PrintSettingsPreviewRequest): Observable<PrintDocumentDto> {
+    return this.http.post<PrintDocumentDto>(`${BASE_URL}/preview`, body);
+  }
+
+  /** The same sample as a server-rendered PDF. */
+  previewPdf(body: PrintSettingsPreviewRequest): Observable<Blob> {
+    return this.http.post(`${BASE_URL}/preview/pdf`, body, { responseType: 'blob' });
   }
 
   save(branchId: string | null, body: PrintSettingsRequest): Observable<PrintSettingsRow> {

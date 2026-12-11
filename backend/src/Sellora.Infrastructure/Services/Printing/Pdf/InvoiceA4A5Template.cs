@@ -232,7 +232,17 @@ internal sealed class InvoiceA4A5Template(PdfData d)
         if (doc.Terms is { } terms) foot.Item().Text($"Terms: {terms}").FontSize(7.5f);
         if (doc.Footer is { } footer) foot.Item().AlignCenter().Text(footer).FontSize(8);
         if (doc.SignatureLabel is { } sig) foot.Item().PaddingTop(24).AlignRight().Text(sig);
+        if (doc.PoweredBy) PoweredBy(foot.Item().PaddingTop(4), SelloraMark.Colour, 6.5f);
     }
+
+    /// <summary>Small "Powered by Sellora" line with the S mark (print setting ShowPoweredBy).</summary>
+    internal static void PoweredBy(IContainer container, string markSvg, float fontSize) =>
+        container.AlignCenter().Row(row =>
+        {
+            row.Spacing(3);
+            row.AutoItem().Width(fontSize * 1.3f).Height(fontSize * 1.3f).Svg(markSvg);
+            row.AutoItem().AlignMiddle().Text(SelloraMark.PoweredByText).FontSize(fontSize).FontColor(Colors.Grey.Darken2);
+        });
 
     // ---- Challan layout (delivery challans, manifest, adjustment note; PD-D42): # | Item | HSN? | Qty | Rate | Value, no tax block, no quantity total ----
 

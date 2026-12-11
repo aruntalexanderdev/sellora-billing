@@ -189,7 +189,7 @@ public class PrintDocumentTests
     public async Task SalesInvoiceDto_SerializedJson_MatchesTheP1Golden()
     {
         // PD-D39 regression: extracting PrintBuilderCommon must not change the sales invoice output. The golden was captured from the P1 builder and
-        // only gained the intended new fields (party.label, meta.references, currency.decimals/baseCode).
+        // only gained the intended new fields (party.label, meta.references, currency.decimals/baseCode; poweredBy for the print footer).
         var f = await SeedAsync();
         var sale = await SellAsync(f, qty: 2, unit: f.Bag);
         var doc = (await NewService(f.Db, "Sales.View").PrintAsync(PrintDocumentType.SalesInvoice, sale.Id, Browser(preview: true), f.UserId))!;
@@ -658,7 +658,7 @@ public class PrintDocumentTests
     }
 
     private static PrintSettingsController SettingsController(Fixture f) =>
-        new(f.Db, new PrintSettingsService(f.Db), new PrintSettingsResolver(f.Db)) { ControllerContext = Context(f.UserId) };
+        new(f.Db, new PrintSettingsService(f.Db), new PrintSettingsResolver(f.Db), new PrintPreviewService(f.Db, new PrintPdfRenderer())) { ControllerContext = Context(f.UserId) };
 
     private static PrintSettingsRequest Request(string? footer = null, params PrintDocumentTypeSettingDto[] types) =>
         new(HeaderLines: null, FooterText: footer, TermsText: null, SignatureLabel: null, BankAccountName: null, BankName: null, BankAccountNumber: null, BankIfsc: null, BankBranchName: null,
@@ -698,6 +698,34 @@ public class PrintDocumentTests
         Assert.IsType<NoContentResult>(await controller.DeleteBranch(branchId, default));
         Assert.Equal("Company footer", Assert.IsType<EffectivePrintSettings>(Assert.IsType<OkObjectResult>((await controller.Effective(branchId, default)).Result).Value).FooterText);
         Assert.IsType<NotFoundResult>(await controller.DeleteBranch(branchId, default)); // nothing left to remove
+    }
+
+    [Fact]
+    public async Task Print_CarriesPoweredBy_OnByDefault_AndOffOnceTheSettingIsOff()
+    {
+        var f = await SeedAsync();
+        var sale = await SellAsync(f);
+        var service = NewService(f.Db, "Sales.View");
+
+        Assert.True((await service.PrintAsync(PrintDocumentType.SalesInvoice, sale.Id, Browser(preview: true), f.UserId))!.PoweredBy);
+
+        await SettingsController(f).PutCompany(Request() with { ShowPoweredBy = false }, default);
+        f.Db.ChangeTracker.Clear();
+        Assert.False((await service.PrintAsync(PrintDocumentType.SalesInvoice, sale.Id, Browser(preview: true), f.UserId))!.PoweredBy);
+        Assert.False((await service.PrintAsync(PrintDocumentType.SalesInvoice, sale.Id, Browser(PrintFormat.A4), f.UserId))!.PoweredBy);
+    }
+
+    [Fact]
+    public async Task SettingsList_ShowsWhoLastChangedTheRow()
+    {
+        var f = await SeedAsync();
+        var controller = SettingsController(f);
+        await controller.PutCompany(Request("Footer") with { ShowPoweredBy = false }, default);
+
+        var list = Assert.IsType<PrintSettingsListDto>(Assert.IsType<OkObjectResult>((await controller.Get(default)).Result).Value);
+        Assert.Equal("Ravi Krishnan", list.Company.UpdatedByName);
+        Assert.NotNull(list.Company.UpdatedAt);
+        Assert.False(list.Company.ShowPoweredBy);
     }
 
     [Fact]

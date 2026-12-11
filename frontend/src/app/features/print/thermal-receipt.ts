@@ -1,12 +1,14 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ViewEncapsulation, computed, effect, inject, input } from '@angular/core';
 import { applyPageStyle, copyPages, ddMMyyyy, exchangeRateLine, money, qtyWithUnit, referenceLine, showPaidDue, upiIntent } from './print.format';
 import type { PrintDocumentDto } from './print.models';
+import { PoweredBy } from './powered-by';
 import { qrDrawing } from '../../shared/upi/qr-matrix';
 
 /** Thermal roll receipt; paper width is a parameter (80 / 112 mm, PD-D8). Content width ~72 / ~104 mm. */
 @Component({
   selector: 'app-thermal-receipt',
   standalone: true,
+  imports: [PoweredBy],
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   template: `
@@ -87,6 +89,7 @@ import { qrDrawing } from '../../shared/upi/qr-matrix';
         }
         @if (doc().footer) { <div class="center footer">{{ doc().footer }}</div> }
         @if (doc().terms) { <div class="terms">{{ doc().terms }}</div> }
+        @if (doc().poweredBy) { <app-powered-by [mono]="true" /> }
       </section>
     }
   `,

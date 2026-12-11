@@ -11,6 +11,7 @@
 .tab.on { border-color: var(--color-primary, #2563eb); color: var(--color-primary, #2563eb); }
 .toggles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px 16px; }
 .toggle { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.toggle label { font-weight: inherit; }
 .ps-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ps-table th, .ps-table td { padding: 6px 8px; border-bottom: 1px solid var(--color-border); text-align: left; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
@@ -26,3 +27,24 @@
   .effective { grid-template-columns: 1fr; gap: 2px; }
   .effective dd { margin-bottom: 8px; }
 }
+
+// Form on the left, live preview on the right (sticky); stacked below 1280 px with the preview after the form.
+.ps-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(380px, 480px); gap: 16px; align-items: start; }
+.ps-main .ps-card { max-width: none; }
+.ps-side { position: sticky; top: 12px; }
+@media (max-width: 1279px) {
+  .ps-layout { grid-template-columns: minmax(0, 1fr); }
+  .ps-side { position: static; }
+}
+.level-meta { margin: -6px 0 14px; }
+.badge { padding: 3px 9px; border-radius: 999px; background: var(--color-surface-muted, #f3f4f6); border: 1px solid var(--color-border); font-size: 12px; color: var(--color-text-muted); }
+.field-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.reset-link { border: 0; background: none; padding: 0; color: var(--color-primary, #2563eb); font-size: 12px; cursor: pointer; }
+.reset-link:hover { text-decoration: underline; }
+.toggle.overridden select, tr.overridden select { border-color: var(--color-primary, #2563eb); }
+.logo-check { display: flex; flex-direction: column; gap: 10px; }
+.logo-mock { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px dashed var(--color-border-strong); border-radius: 8px; background: #fff; }
+.logo-mock img { max-width: 28mm; max-height: 20mm; }
+.logo-mock-thermal img { filter: grayscale(1); max-width: 40mm; max-height: 14mm; }
+.mock-name { font-weight: 700; font-size: 16px; }
+.warn { padding: 8px 10px; border-radius: 6px; background: var(--color-warning-bg, #fffbeb); border: 1px solid var(--color-warning-border, #fcd34d); color: var(--color-warning-text, #92400e); font-size: 12.5px; }

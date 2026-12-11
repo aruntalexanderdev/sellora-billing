@@ -38,25 +38,7 @@ public sealed class PrintSettingsService(SelloraDbContext db) : IPrintSettingsSe
             db.PrintSettings.Add(row);
         }
 
-        row.HeaderLines = Clean(input.HeaderLines);
-        row.FooterText = Clean(input.FooterText);
-        row.TermsText = Clean(input.TermsText);
-        row.SignatureLabel = Clean(input.SignatureLabel);
-        row.BankAccountName = Clean(input.BankAccountName);
-        row.BankName = Clean(input.BankName);
-        row.BankAccountNumber = Clean(input.BankAccountNumber);
-        row.BankIfsc = Clean(input.BankIfsc)?.ToUpperInvariant();
-        row.BankBranchName = Clean(input.BankBranchName);
-        row.UpiFinancialAccountId = input.UpiFinancialAccountId;
-        row.ShowLogo = input.ShowLogo;
-        row.ShowBankDetails = input.ShowBankDetails;
-        row.ShowUpiQr = input.ShowUpiQr;
-        row.ShowHsn = input.ShowHsn;
-        row.ShowDiscount = input.ShowDiscount;
-        row.ShowYouSaved = input.ShowYouSaved;
-        row.ShowSignature = input.ShowSignature;
-        row.ShowTerms = input.ShowTerms;
-        row.ChallanShowValue = input.ChallanShowValue;
+        ApplyFields(row, input);
         row.UpdatedAt = DateTimeOffset.UtcNow;
         row.UpdatedByUserId = userId;
 
@@ -81,6 +63,31 @@ public sealed class PrintSettingsService(SelloraDbContext db) : IPrintSettingsSe
 
         await db.SaveChangesAsync(ct);
         return row;
+    }
+
+    /// <summary>Copies the scalar settings of <paramref name="input"/> onto <paramref name="row"/>, trimmed (blank = inherit). Shared with the preview's unsaved draft row.</summary>
+    internal static void ApplyFields(PrintSettings row, PrintSettingsInput input)
+    {
+        row.HeaderLines = Clean(input.HeaderLines);
+        row.FooterText = Clean(input.FooterText);
+        row.TermsText = Clean(input.TermsText);
+        row.SignatureLabel = Clean(input.SignatureLabel);
+        row.BankAccountName = Clean(input.BankAccountName);
+        row.BankName = Clean(input.BankName);
+        row.BankAccountNumber = Clean(input.BankAccountNumber);
+        row.BankIfsc = Clean(input.BankIfsc)?.ToUpperInvariant();
+        row.BankBranchName = Clean(input.BankBranchName);
+        row.UpiFinancialAccountId = input.UpiFinancialAccountId;
+        row.ShowLogo = input.ShowLogo;
+        row.ShowBankDetails = input.ShowBankDetails;
+        row.ShowUpiQr = input.ShowUpiQr;
+        row.ShowHsn = input.ShowHsn;
+        row.ShowDiscount = input.ShowDiscount;
+        row.ShowYouSaved = input.ShowYouSaved;
+        row.ShowSignature = input.ShowSignature;
+        row.ShowTerms = input.ShowTerms;
+        row.ChallanShowValue = input.ChallanShowValue;
+        row.ShowPoweredBy = input.ShowPoweredBy;
     }
 
     public async Task<bool> DeleteBranchAsync(Guid branchId, CancellationToken ct = default)

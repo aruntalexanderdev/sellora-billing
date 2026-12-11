@@ -1,4 +1,4 @@
-import { DOC_TYPE_ROWS, formValueFromRow, fromTri, requestFromFormValue, textOrNull, toTri, validateLogoFile } from './print-settings.mapping';
+import { DOC_TYPE_ROWS, borderLuminance, formValueFromRow, fromTri, inheritPlaceholder, logoWarnings, requestFromFormValue, textOrNull, toTri, validateLogoFile } from './print-settings.mapping';
 import type { PrintSettingsRow } from './print-settings.models';
 
 const row = (o: Partial<PrintSettingsRow> = {}): PrintSettingsRow => ({
@@ -51,5 +51,42 @@ describe('print settings tri-state mapping (PD-D19)', () => {
     expect(validateLogoFile({ name: 'a.jpg', type: 'image/jpeg', size: 512 * 1024 })).toBeNull();
     expect(validateLogoFile({ name: 'a.png', type: 'image/png', size: 512 * 1024 + 1 })).toContain('512 KB');
     expect(validateLogoFile({ name: 'a.gif', type: 'image/gif', size: 10 })).toContain('PNG or JPG');
+  });
+});
+
+describe('print settings: Powered by, copy labels and logo checks', () => {
+  it('round-trips showPoweredBy as a tri-state', () => {
+    const v = formValueFromRow({ showPoweredBy: false } as never);
+    expect(v.showPoweredBy).toBe('off');
+    expect(requestFromFormValue(v).showPoweredBy).toBe(false);
+    expect(requestFromFormValue(formValueFromRow(null)).showPoweredBy).toBeNull();
+  });
+
+  it('keeps the copy-labels toggle at inherit for types that print no labels, even if a stale value was stored', () => {
+    const v = formValueFromRow({ documentTypes: [{ documentType: 'Shipment', defaultFormat: null, copies: null, copyLabelsEnabled: true }] } as never);
+    expect(v.documentTypes.find((d) => d.documentType === 'Shipment')?.copyLabels).toBe('inherit');
+    expect(DOC_TYPE_ROWS.filter((d) => !d.hasCopyLabels).map((d) => d.type)).toEqual(['Shipment', 'StockAdjustment', 'Expense']);
+  });
+
+  it('warns about wide, small and dark-background logos', () => {
+    expect(logoWarnings({ width: 600, height: 300, borderLuminance: 0.95 })).toEqual([]);
+    expect(logoWarnings({ width: 1000, height: 200, borderLuminance: null })[0]).toContain('Very wide');
+    expect(logoWarnings({ width: 100, height: 80, borderLuminance: null })[0]).toContain('Low resolution');
+    expect(logoWarnings({ width: 400, height: 400, borderLuminance: 0.1 })[0]).toContain('Dark background');
+  });
+
+  it('measures the border luminance of opaque pixels and ignores a transparent edge', () => {
+    const px = (w: number, h: number, rgba: number[]) => new Uint8ClampedArray(Array.from({ length: w * h }, () => rgba).flat());
+    expect(borderLuminance(px(4, 4, [255, 255, 255, 255]), 4, 4)).toBeCloseTo(1);
+    expect(borderLuminance(px(4, 4, [0, 0, 0, 255]), 4, 4)).toBeCloseTo(0);
+    expect(borderLuminance(px(4, 4, [0, 0, 0, 0]), 4, 4)).toBeNull();
+  });
+
+  it('describes what a blank text field prints', () => {
+    expect(inheritPlaceholder(null, false)).toBe('Blank = none');
+    expect(inheritPlaceholder(null, true)).toBe('Blank = inherit (company has none)');
+    expect(inheritPlaceholder('Line 1\nLine 2', true)).toBe('Blank = inherit: Line 1 / Line 2');
+    expect(inheritPlaceholder(null, false, 'Authorised Signatory')).toBe('Blank = default: Authorised Signatory');
+    expect(inheritPlaceholder('x'.repeat(80), false).endsWith('…')).toBe(true);
   });
 });

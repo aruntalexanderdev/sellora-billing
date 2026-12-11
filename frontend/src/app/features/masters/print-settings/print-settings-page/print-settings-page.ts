@@ -1,5 +1,8 @@
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
-import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { DatePipe } from '@angular/common';
+import { Component, DestroyRef, HostListener, OnInit, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { AbstractControl, FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { map } from 'rxjs';
 import { ContextService } from '../../../../core/context/context.service';
 import { toProblem } from '../../../../core/http/api-errors';
 import type { HasUnsavedChanges } from '../../../../core/unsaved-changes.guard';
@@ -11,23 +14,36 @@ import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import { problemText } from '../../../../shared/scope/problem-text';
 import { CashBankService } from '../../../accounts/cash-bank/cash-bank.service';
 import type { AccountOption } from '../../../accounts/cash-bank/cash-bank.models';
+import type { PrintFormat } from '../../../print/print.models';
 import { PrintService } from '../../../print/print.service';
 import type { EffectivePrintSettings, PrintSettingsList, PrintSettingsRow } from '../print-settings.models';
 import {
-  DOC_TYPE_ROWS, MAX_LOGO_BYTES, TEXT_LIMITS, formValueFromRow, requestFromFormValue, validateLogoFile, type PrintSettingsFormValue, type TriState,
+  DOC_TYPE_ROWS, MAX_LOGO_BYTES, TEXT_LIMITS, borderLuminance, formValueFromRow, inheritPlaceholder, logoWarnings, requestFromFormValue, validateLogoFile,
+  type LogoMeasure, type PrintSettingsFormValue, type TriState,
 } from '../print-settings.mapping';
+import { PrintSettingsPreview } from '../print-settings-preview/print-settings-preview';
 import { PrintSettingsService } from '../print-settings.service';
 
-type ToggleKey = 'showLogo' | 'showBankDetails' | 'showUpiQr' | 'showSignature' | 'showTerms' | 'showHsn' | 'showDiscount' | 'showYouSaved' | 'challanShowValue';
+type ToggleKey = 'showLogo' | 'showBankDetails' | 'showUpiQr' | 'showSignature' | 'showTerms' | 'showHsn' | 'showDiscount' | 'showYouSaved' | 'challanShowValue' | 'showPoweredBy';
+type TextKey = 'headerLines' | 'footerText' | 'termsText' | 'signatureLabel' | 'bankAccountName' | 'bankName' | 'bankAccountNumber' | 'bankIfsc' | 'bankBranchName';
+type FieldKey = ToggleKey | TextKey | 'upiFinancialAccountId';
+
+/** A picked logo waiting for confirmation: shown in a header mock-up with advisory warnings before it is uploaded. */
+interface PendingLogo {
+  file: File;
+  url: string;
+  warnings: string[];
+}
 
 /**
  * Print settings (PD-D4): its own page and permission (`PrintSettings.Manage`, company-only). One form edits either the
  * company defaults or one branch's overrides; every field is Inherit / On / Off (booleans) or blank = inherit (text).
+ * The inherited value is shown in every "Default" / "Inherit" option, and the live preview applies the unsaved form to a sample document.
  */
 @Component({
   selector: 'app-print-settings-page',
   standalone: true,
-  imports: [ReactiveFormsModule, UiButton, HelpLink],
+  imports: [ReactiveFormsModule, UiButton, HelpLink, DatePipe, PrintSettingsPreview],
   templateUrl: './print-settings-page.html',
   styleUrl: './print-settings-page.scss',
 })
@@ -53,6 +69,7 @@ export class PrintSettingsPage implements OnInit, HasUnsavedChanges {
     { key: 'showUpiQr', label: 'Show UPI QR' },
     { key: 'showSignature', label: 'Show signature box' },
     { key: 'showTerms', label: 'Show terms' },
+    { key: 'showPoweredBy', label: 'Show "Powered by Sellora"' },
   ];
   // No MRP toggle: the product has no MRP field (OP-005).
   readonly columnToggles: { key: ToggleKey; label: string }[] = [
@@ -81,12 +98,26 @@ export class PrintSettingsPage implements OnInit, HasUnsavedChanges {
     showSignature: ['inherit' as TriState],
     showTerms: ['inherit' as TriState],
     challanShowValue: ['inherit' as TriState],
+    showPoweredBy: ['inherit' as TriState],
     documentTypes: this.fb.nonNullable.array(
-      DOC_TYPE_ROWS.map((d) => this.fb.nonNullable.group({ documentType: [d.type as string], defaultFormat: ['' as string], copies: [''], copyLabels: ['inherit' as TriState] })),
+      DOC_TYPE_ROWS.map((d) => this.fb.nonNullable.group({
+        documentType: [d.type as string], defaultFormat: ['' as string], copies: [''],
+        // Types without copy labels (shipment, adjustment, expense) keep the toggle disabled at inherit.
+        copyLabels: [{ value: 'inherit' as TriState, disabled: !d.hasCopyLabels }],
+      })),
     ),
   });
 
   readonly docTypeGroups = (): FormGroup[] => (this.form.controls.documentTypes as FormArray).controls as FormGroup[];
+
+  /** The whole form (disabled controls included) as a signal: feeds the preview and the override markers. */
+  private readonly formValue = toSignal(
+    this.form.valueChanges.pipe(map(() => this.form.getRawValue() as PrintSettingsFormValue)),
+    { initialValue: this.form.getRawValue() as PrintSettingsFormValue },
+  );
+  readonly previewSettings = computed(() => requestFromFormValue(this.formValue()));
+  /** Bumped after a logo change so the preview picks up the new logo. */
+  readonly previewRevision = signal(0);
 
   readonly loading = signal(true);
   readonly saving = signal(false);
@@ -100,9 +131,12 @@ export class PrintSettingsPage implements OnInit, HasUnsavedChanges {
   /** Bank accounts holding a VPA: the only ones a UPI QR can use (PD-D25). */
   readonly upiAccounts = computed(() => this.accounts().filter((a) => a.hasUpiVpa === true));
   readonly effective = signal<EffectivePrintSettings | null>(null);
+  /** What the level inherits (system defaults for the company, the company for a branch): labels every Default / Inherit option. */
+  readonly inherited = signal<EffectivePrintSettings | null>(null);
   readonly logoUrl = signal<string | null>(null);
   readonly logoError = signal<string | null>(null);
   readonly logoBusy = signal(false);
+  readonly pendingLogo = signal<PendingLogo | null>(null);
   private objectUrl: string | null = null;
 
   /** The stored row of the level being edited (a level without a row = null). */
@@ -117,12 +151,45 @@ export class PrintSettingsPage implements OnInit, HasUnsavedChanges {
   readonly canResetBranch = computed(() => this.isBranch() && !!this.row()?.id);
   readonly inheritLabel = computed(() => (this.isBranch() ? 'Inherit (company)' : 'Default'));
 
+  /** Number of fields this level sets itself (branch tab: the overrides). */
+  readonly overrideCount = computed(() => {
+    const v = this.formValue();
+    const fields = (Object.keys(v) as (keyof PrintSettingsFormValue)[]).filter((k) => k !== 'documentTypes' && isSet(v[k] as string));
+    const types = v.documentTypes.reduce((n, d) => n + [d.defaultFormat, d.copies].filter((x) => x !== '').length + (d.copyLabels !== 'inherit' ? 1 : 0), 0);
+    return fields.length + types;
+  });
+
+  /** Default format per type for the preview: the form value, else what the level inherits. */
+  readonly defaultFormats = computed<Record<string, PrintFormat>>(() => {
+    const inherited = this.inherited();
+    const out: Record<string, PrintFormat> = {};
+    for (const d of this.formValue().documentTypes) {
+      const own = d.defaultFormat as PrintFormat | '';
+      const fallback = inherited?.documentTypes.find((t) => t.documentType === d.documentType)?.defaultFormat;
+      if (own || fallback) out[d.documentType] = (own || fallback) as PrintFormat;
+    }
+    return out;
+  });
+
+  readonly lastChanged = computed(() => {
+    const r = this.row();
+    return r?.id && r.updatedAt ? { at: r.updatedAt, by: r.updatedByName ?? null } : null;
+  });
+
   hasUnsavedChanges(): boolean {
     return this.form.dirty;
   }
 
+  /** Closing or reloading the tab with unsaved edits asks the browser to confirm (the route guard covers in-app navigation). */
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (!this.hasUnsavedChanges()) return;
+    event.preventDefault();
+    event.returnValue = ''; // older browsers
+  }
+
   ngOnInit(): void {
-    this.destroyRef.onDestroy(() => this.revokeLogo());
+    this.destroyRef.onDestroy(() => { this.revokeLogo(); this.clearPendingLogo(); });
     this.cashBank.options().subscribe({ next: (o) => this.accounts.set(o), error: () => undefined });
     this.reload();
   }
@@ -142,15 +209,17 @@ export class PrintSettingsPage implements OnInit, HasUnsavedChanges {
     });
   }
 
-  /** Puts the stored row of the current level into the form and refreshes the logo and the effective panel. */
+  /** Puts the stored row of the current level into the form and refreshes the logo, the effective panel and the inherited values. */
   private applyRow(): void {
     const v: PrintSettingsFormValue = formValueFromRow(this.row());
     this.form.reset(v);
     this.form.markAsPristine();
     this.serverError.set(null);
     this.logoError.set(null);
+    this.clearPendingLogo();
     this.loadLogo(this.row()?.logoId ?? null);
     this.loadEffective();
+    this.service.inherited(this.branchId()).subscribe({ next: (e) => this.inherited.set(e), error: () => this.inherited.set(null) });
   }
 
   private loadEffective(): void {
@@ -240,6 +309,72 @@ export class PrintSettingsPage implements OnInit, HasUnsavedChanges {
     });
   }
 
+  // ---- Inherited values (item: show what "Default" means) ----
+
+  triLabel(t: TriState, key?: ToggleKey): string {
+    if (t !== 'inherit') return t === 'on' ? 'On' : 'Off';
+    const value = key ? this.inherited()?.[key] : undefined;
+    return typeof value === 'boolean' ? this.withInherited(value ? 'On' : 'Off') : this.inheritLabel();
+  }
+
+  formatInheritLabel(type: string): string {
+    const f = this.inheritedType(type)?.defaultFormat;
+    return f ? this.withInherited(f) : this.inheritLabel();
+  }
+
+  copiesInheritLabel(type: string): string {
+    const c = this.inheritedType(type)?.copies;
+    return c ? this.withInherited(String(c)) : this.inheritLabel();
+  }
+
+  copyLabelsInheritLabel(type: string): string {
+    const l = this.inheritedType(type)?.copyLabelsEnabled;
+    return typeof l === 'boolean' ? this.withInherited(l ? 'On' : 'Off') : this.inheritLabel();
+  }
+
+  placeholder(key: TextKey): string {
+    return inheritPlaceholder(this.inherited()?.[key] ?? null, this.isBranch(), key === 'signatureLabel' ? 'Authorised Signatory' : undefined);
+  }
+
+  upiInheritLabel(): string {
+    const id = this.inherited()?.upiFinancialAccountId;
+    return id ? this.withInherited(this.accountLabel(id)) : `${this.inheritLabel()} (none)`;
+  }
+
+  /** "Default (A4)" on the company tab, "Inherit (company: A4)" on a branch. */
+  private withInherited(value: string): string {
+    return this.isBranch() ? `Inherit (company: ${value})` : `Default (${value})`;
+  }
+
+  private inheritedType(type: string) {
+    return this.inherited()?.documentTypes.find((d) => d.documentType === type);
+  }
+
+  // ---- Override markers and per-field reset (branch tab) ----
+
+  isOverridden(key: FieldKey): boolean {
+    return isSet(this.formValue()[key] as string);
+  }
+
+  resetField(key: FieldKey): void {
+    const control = this.form.controls[key] as AbstractControl<string>;
+    control.setValue(key.startsWith('show') || key === 'challanShowValue' ? 'inherit' : '');
+    control.markAsDirty();
+  }
+
+  isRowOverridden(index: number): boolean {
+    const d = this.formValue().documentTypes[index];
+    return !!d && (d.defaultFormat !== '' || d.copies !== '' || d.copyLabels !== 'inherit');
+  }
+
+  resetRow(index: number): void {
+    const group = this.docTypeGroups()[index];
+    group.patchValue({ defaultFormat: '', copies: '', copyLabels: 'inherit' });
+    group.markAsDirty();
+  }
+
+  // ---- Logo: pick → check in a header mock-up with warnings → confirm upload ----
+
   onLogoPicked(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -248,15 +383,37 @@ export class PrintSettingsPage implements OnInit, HasUnsavedChanges {
     if (!file) return;
     const problem = validateLogoFile(file);
     if (problem) { this.logoError.set(problem); return; }
+    this.clearPendingLogo();
+    const url = URL.createObjectURL(file);
+    this.pendingLogo.set({ file, url, warnings: [] });
+    void measureLogo(url).then((m) => {
+      const pending = this.pendingLogo();
+      if (m && pending?.url === url) this.pendingLogo.set({ ...pending, warnings: logoWarnings(m) });
+    });
+  }
+
+  confirmLogo(): void {
+    const pending = this.pendingLogo();
+    if (!pending || this.logoBusy()) return;
     this.logoBusy.set(true);
-    this.service.uploadLogo(this.branchId(), file).subscribe({
-      next: () => { this.logoBusy.set(false); this.refreshAfterLogo('Logo saved.'); },
+    this.service.uploadLogo(this.branchId(), pending.file).subscribe({
+      next: () => { this.logoBusy.set(false); this.clearPendingLogo(); this.refreshAfterLogo('Logo saved.'); },
       error: (err) => {
         this.logoBusy.set(false);
         const first = Object.values(toProblem(err)?.errors ?? {})[0]?.[0];
         this.logoError.set(first ?? (toProblem(err)?.status === 413 ? 'The logo must be 512 KB or smaller.' : problemText(err, 'Could not upload the logo.')));
       },
     });
+  }
+
+  cancelLogo(): void {
+    this.clearPendingLogo();
+  }
+
+  private clearPendingLogo(): void {
+    const pending = this.pendingLogo();
+    if (pending) URL.revokeObjectURL(pending.url);
+    this.pendingLogo.set(null);
   }
 
   async removeLogo(): Promise<void> {
@@ -270,20 +427,17 @@ export class PrintSettingsPage implements OnInit, HasUnsavedChanges {
     });
   }
 
-  /** The logo is its own call; reload the list and the effective panel but keep unsaved form edits. */
+  /** The logo is its own call; reload the list, the effective panel and the preview but keep unsaved form edits. */
   private refreshAfterLogo(message: string): void {
     this.service.list().subscribe({
       next: (l) => {
         this.list.set(l);
         this.loadLogo(this.row()?.logoId ?? null);
         this.loadEffective();
+        this.previewRevision.update((n) => n + 1);
         this.toast.show(message);
       },
     });
-  }
-
-  triLabel(t: TriState): string {
-    return t === 'inherit' ? this.inheritLabel() : t === 'on' ? 'On' : 'Off';
   }
 
   yesNo(v: boolean): string {
@@ -293,4 +447,35 @@ export class PrintSettingsPage implements OnInit, HasUnsavedChanges {
   accountLabel(id: string | null): string {
     return id ? this.accounts().find((a) => a.id === id)?.name ?? 'Selected account' : 'None';
   }
+}
+
+/** A text field is set when not blank; a tri-state when not Inherit. */
+function isSet(value: string | undefined): boolean {
+  return value !== undefined && value !== '' && value !== 'inherit';
+}
+
+/** Pixel size and border luminance of an image URL; null when it cannot be read (or after 2 s). */
+function measureLogo(url: string): Promise<LogoMeasure | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), 2000);
+    const img = new Image();
+    img.onerror = () => { clearTimeout(timer); resolve(null); };
+    img.onload = () => {
+      clearTimeout(timer);
+      let luminance: number | null = null;
+      try {
+        const size = 48;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, size, size);
+          luminance = borderLuminance(ctx.getImageData(0, 0, size, size).data, size, size);
+        }
+      } catch { luminance = null; }
+      resolve({ width: img.naturalWidth, height: img.naturalHeight, borderLuminance: luminance });
+    };
+    img.src = url;
+  });
 }

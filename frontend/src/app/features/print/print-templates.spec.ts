@@ -32,6 +32,17 @@ function thermal(doc: PrintDocumentDto, widthMm: 80 | 112) {
 }
 
 describe('print templates', () => {
+  it('prints the Powered by Sellora line only when poweredBy is set (teal mark on A4, black on thermal)', () => {
+    const on = a4(fixture_({ poweredBy: true }));
+    expect(on.querySelector('[data-testid="powered-by"]')?.textContent).toContain('Powered by Sellora');
+    expect(on.querySelector('[data-testid="powered-by"] rect')?.getAttribute('fill')).toBe('#0d7f8c');
+    TestBed.resetTestingModule();
+    expect(a4(fixture_()).querySelector('[data-testid="powered-by"]')).toBeNull();
+    TestBed.resetTestingModule();
+    const roll = thermal(fixture_({ format: 'T80', poweredBy: true }), 80);
+    expect(roll.querySelector('[data-testid="powered-by"] rect')?.getAttribute('fill')).toBe('#000');
+  });
+
   it('shows entered qty with unit code (AC2) on A4 and thermal', () => {
     expect(a4(fixture_()).querySelector('.inv-lines tbody')?.textContent).toContain('2 BOX');
     TestBed.resetTestingModule();
