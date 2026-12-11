@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using Sellora.Api.Authorization;
 using Sellora.Api.Contracts;
 using Sellora.Api.Search;
@@ -84,11 +85,12 @@ public class SearchControllerTests
 
     private static (SearchController Controller, BranchContext Branch) Build(
         IEnumerable<ISearchProvider> providers, IEffectivePermissionService permissions, Guid? active = null, string query = "",
-        SearchOptions? options = null, ILogger<SearchController>? logger = null)
+        SearchOptions? options = null, ILogger<SearchController>? logger = null, TimeProvider? clock = null)
     {
         var branch = new BranchContext();
         branch.Set(active, null);
-        var controller = new SearchController(providers, permissions, branch, Options.Create(options ?? new SearchOptions()), logger ?? new CaptureLogger())
+        var controller = new SearchController(providers, permissions, branch, Options.Create(options ?? new SearchOptions()), logger ?? new CaptureLogger(),
+            clock ?? TimeProvider.System)
         {
             ProblemDetailsFactory = new TestProblemFactory(),
         };
@@ -322,13 +324,16 @@ public class SearchControllerTests
     [Fact]
     public async Task ASlowProvider_IsCancelledAtItsBudget_AndFlaggedFailed()
     {
+        // Simulated time (no wall clock): the slow provider uses just over its 50 ms, far inside the 1.5 s total budget.
+        var clock = new FakeTimeProvider();
         var providers = new List<ISearchProvider>
         {
             new FakeProvider(SearchTypes.Invoices, ["Sales.View"], SearchPermissionScope.BranchScoped,
-                run: async ct => { await Task.Delay(Timeout.Infinite, ct); return SearchGroup.Empty; }),
+                run: async ct => { clock.Advance(TimeSpan.FromMilliseconds(51)); await Task.Delay(Timeout.Infinite, ct); return SearchGroup.Empty; }),
             new FakeProvider(SearchTypes.Products, ["Inventory.View"], SearchPermissionScope.CompanyWide),
         };
-        var (controller, _) = Build(providers, new FakeEffectivePermissions("Sales.View", "Inventory.View"), BranchA, options: new SearchOptions { ProviderTimeoutMs = 50 });
+        var (controller, _) = Build(providers, new FakeEffectivePermissions("Sales.View", "Inventory.View"), BranchA,
+            options: new SearchOptions { ProviderTimeoutMs = 50 }, clock: clock);
 
         var response = Ok(await controller.Search("x1", null, null, default));
 
@@ -340,14 +345,16 @@ public class SearchControllerTests
     [Fact]
     public async Task TheTotalBudget_SkipsLaterProviders_AsFailed()
     {
+        // Simulated time: the first provider uses exactly the 60 ms total budget, so none is left for the second.
+        var clock = new FakeTimeProvider();
         var providers = new List<ISearchProvider>
         {
             new FakeProvider(SearchTypes.Invoices, ["Sales.View"], SearchPermissionScope.BranchScoped,
-                run: async ct => { await Task.Delay(Timeout.Infinite, ct); return SearchGroup.Empty; }),
+                run: async ct => { clock.Advance(TimeSpan.FromMilliseconds(60)); await Task.Delay(Timeout.Infinite, ct); return SearchGroup.Empty; }),
             new FakeProvider(SearchTypes.Products, ["Inventory.View"], SearchPermissionScope.CompanyWide),
         };
         var (controller, _) = Build(providers, new FakeEffectivePermissions("Sales.View", "Inventory.View"), BranchA,
-            options: new SearchOptions { ProviderTimeoutMs = 5_000, TotalBudgetMs = 60 });
+            options: new SearchOptions { ProviderTimeoutMs = 5_000, TotalBudgetMs = 60 }, clock: clock);
 
         var response = Ok(await controller.Search("x1", null, null, default));
 
