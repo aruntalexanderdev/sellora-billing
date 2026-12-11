@@ -70,7 +70,8 @@ public class AccessManagementConcurrencyTests(PostgresFixture postgres)
         new Sellora.Infrastructure.Services.RoleAssignmentService(db, new Sellora.Infrastructure.Services.UserAccessService(db)),
         // Writes read the caller's permissions inside AccessManagementScope; the injected service is only used by GET list/detail.
         new Sellora.Infrastructure.Services.EffectivePermissionService(db,
-            new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions { SizeLimit = 1024 }), new MembershipContext()))
+            new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions { SizeLimit = 1024 }), new MembershipContext()),
+        new Sellora.Infrastructure.Services.NotificationPublisher(db, new MembershipContext(), new BranchContext()))
     {
         ControllerContext = new ControllerContext
         {

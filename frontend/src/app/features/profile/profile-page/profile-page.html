@@ -41,6 +41,11 @@
       </div>
 
       <div class="profile-kv">
+        @if (mustChangePassword()) {
+          <div class="server-error" role="alert" data-testid="must-change-password">
+            Your password was reset by an administrator. Enter the temporary password as the current password and choose a new one to continue.
+          </div>
+        }
         @if (!changingPassword()) {
           <button type="button" class="link-btn link-btn-block" (click)="startChangePassword()">Change password</button>
         } @else {
@@ -71,7 +76,9 @@
 
             <div class="inline-edit-actions">
               <ui-button type="submit" variant="primary" [disabled]="savingPassword()">{{ savingPassword() ? 'Saving…' : 'Update password' }}</ui-button>
-              <ui-button type="button" variant="secondary" (onClick)="cancelChangePassword()">Cancel</ui-button>
+              @if (!mustChangePassword()) {
+                <ui-button type="button" variant="secondary" (onClick)="cancelChangePassword()">Cancel</ui-button>
+              }
             </div>
           </form>
         }

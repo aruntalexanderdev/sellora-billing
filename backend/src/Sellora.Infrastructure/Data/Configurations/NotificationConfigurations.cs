@@ -42,7 +42,7 @@ public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
 
         builder.ToTable(t =>
         {
-            t.HasCheckConstraint("CK_Notifications_Category", "\"Category\" IN ('Stock', 'Purchase', 'Masters', 'Announcements')");
+            t.HasCheckConstraint("CK_Notifications_Category", "\"Category\" IN ('Stock', 'Purchase', 'Masters', 'Announcements', 'Administration')");
             t.HasCheckConstraint("CK_Notifications_Kind", "\"Kind\" IN ('Action', 'Info')");
             t.HasCheckConstraint("CK_Notifications_Priority", "\"Priority\" IN ('Action', 'Warning', 'Info')");
             t.HasCheckConstraint("CK_Notifications_ActionType_Kind", "(\"Kind\" = 'Action') = (\"ActionType\" IS NOT NULL)");

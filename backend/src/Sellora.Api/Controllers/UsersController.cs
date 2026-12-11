@@ -9,6 +9,7 @@ using Sellora.Api.Validation;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Auth;
 using Sellora.Domain.Entities;
+using Sellora.Domain.Notifications;
 using Sellora.Domain.Permissions;
 using Sellora.Domain.Roles;
 using Sellora.Infrastructure.Data;
@@ -19,7 +20,8 @@ namespace Sellora.Api.Controllers;
 [ApiController]
 [Route("api/v1/users")]
 public class UsersController(
-    SelloraDbContext db, IPasswordHasher passwordHasher, IUserAccessService userAccess, IRoleAssignmentService roleAssignments, IEffectivePermissionService effective)
+    SelloraDbContext db, IPasswordHasher passwordHasher, IUserAccessService userAccess, IRoleAssignmentService roleAssignments, IEffectivePermissionService effective,
+    INotificationPublisher notifications)
     : ControllerBase
 {
     [HttpGet]
@@ -95,6 +97,7 @@ public class UsersController(
     /// admin-only Users.ResetPassword flow, which resets another user's password to a temporary one.</summary>
     [HttpPost("me/change-password")]
     [AllowWithoutBranch]
+    [AllowWhilePasswordChangeRequired]
     [Authorize]
     public async Task<IActionResult> ChangeOwnPassword(ChangeOwnPasswordRequest request, CancellationToken ct)
     {
@@ -120,6 +123,7 @@ public class UsersController(
         }
 
         user.PasswordHash = passwordHasher.Hash(request.NewPassword);
+        user.MustChangePassword = false; // forgot-password BR8
         await db.SaveChangesAsync(ct);
 
         return NoContent();
@@ -369,6 +373,9 @@ public class UsersController(
 
         var temporaryPassword = GenerateTemporaryPassword();
         user.PasswordHash = passwordHasher.Hash(temporaryPassword);
+        user.MustChangePassword = true; // forgot-password BR7: the temporary password works only for changing it
+        // Forgot-password BR6: an open "password reset requested" action closes for everyone.
+        await notifications.CloseActionsAsync(user.Id, [NotificationActionTypes.UserResetPassword], ct);
         // Never the password or hash: the event only records that a reset happened.
         AppendAudit(actor, AuditActions.UserPasswordReset, user.Id, null, new { PasswordReset = true });
         await db.SaveChangesAsync(ct);

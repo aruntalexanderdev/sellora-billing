@@ -80,4 +80,5 @@ public static class NotificationCategories
     public const string Purchase = "Purchase";
     public const string Masters = "Masters";
     public const string Announcements = "Announcements";
+    public const string Administration = "Administration";
 }

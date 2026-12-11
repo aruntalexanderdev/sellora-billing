@@ -2385,7 +2385,7 @@ namespace Sellora.Infrastructure.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_Notifications_ActionType_Kind", "(\"Kind\" = 'Action') = (\"ActionType\" IS NOT NULL)");
 
-                            t.HasCheckConstraint("CK_Notifications_Category", "\"Category\" IN ('Stock', 'Purchase', 'Masters', 'Announcements')");
+                            t.HasCheckConstraint("CK_Notifications_Category", "\"Category\" IN ('Stock', 'Purchase', 'Masters', 'Announcements', 'Administration')");
 
                             t.HasCheckConstraint("CK_Notifications_IsOpen_Kind", "NOT \"IsOpen\" OR \"Kind\" = 'Action'");
 
@@ -6648,6 +6648,9 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
+
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()

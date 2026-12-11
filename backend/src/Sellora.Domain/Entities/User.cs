@@ -16,6 +16,9 @@ public class User
 
     public UserStatus Status { get; set; } = UserStatus.Active;
     public DateTimeOffset? LastLoginAt { get; set; }
+
+    /// <summary>Set by an admin password reset; while true the API only allows /auth/me and change-password (forgot-password FP-D4, BR7).</summary>
+    public bool MustChangePassword { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();

@@ -213,7 +213,7 @@ public class AuthService(SelloraDbContext db, IPasswordHasher passwordHasher, IT
 
         var summary = new AuthenticatedUserSummary(
             user.Id, user.FirstName, user.LastName, user.Username, user.Email, PrimaryRoleName(roles), codes, companyId, membership.Name,
-            membership.Scope, primary, branches, roles);
+            membership.Scope, primary, branches, roles, user.MustChangePassword);
 
         return new AuthResult(accessToken, accessExpiresAt, rawRefreshToken, refreshExpiresAt, summary);
     }

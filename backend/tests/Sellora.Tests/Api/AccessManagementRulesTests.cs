@@ -77,7 +77,7 @@ public class AccessManagementRulesTests
         f.Db.ChangeTracker.Clear();
         var access = new Sellora.Infrastructure.Services.UserAccessService(f.Db);
         return new UsersController(f.Db, new FakeHasher(), access, new Sellora.Infrastructure.Services.RoleAssignmentService(f.Db, access),
-            Rbac.Effective(f.Db, Rbac.ContextOf(f.Db, actor.Id))) { ControllerContext = As(actor) };
+            Rbac.Effective(f.Db, Rbac.ContextOf(f.Db, actor.Id)), new Sellora.Infrastructure.Services.NotificationPublisher(f.Db, new MembershipContext(), new BranchContext())) { ControllerContext = As(actor) };
     }
 
     private static RolesController Roles(Fixture f, User actor)
@@ -200,6 +200,8 @@ public class AccessManagementRulesTests
 
         Assert.IsType<OkObjectResult>(reset.Result);
         Assert.IsType<NoContentResult>(disable);
+        // Forgot-password BR7: the temporary password only allows changing it.
+        Assert.True((await f.Db.Users.AsNoTracking().SingleAsync(u => u.Id == f.CashierUser.Id)).MustChangePassword);
     }
 
     [Fact]

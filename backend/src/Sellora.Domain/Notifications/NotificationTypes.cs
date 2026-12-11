@@ -62,6 +62,9 @@ public static class NotificationTypes
 
     // Announcements (N3)
     public const string Announcement = "announcement";
+
+    // Administration (forgot-password step 1)
+    public const string PasswordResetRequested = "user.password-reset-requested";
 }
 
 /// <summary>Action-needed item types (<c>Notifications.ActionType</c>); an open action is unique per (ActionType, SubjectId) and closes for everyone (NT-D10).</summary>
@@ -74,6 +77,7 @@ public static class NotificationActionTypes
     public const string ReceiptApprove = "receipt.approve";
     public const string ShortageResolve = "shortage.resolve";
     public const string SendBackReceive = "sendback.receive";
+    public const string UserResetPassword = "user.reset-password";
 }
 
 /// <summary>Document types a notification deep-links to (<c>Notifications.DocumentType</c>).</summary>
@@ -87,6 +91,7 @@ public static class NotificationDocumentTypes
     public const string TaxProfile = "TaxProfile";
     public const string Product = "Product";
     public const string ProductCategory = "ProductCategory";
+    public const string User = "User";
 }
 
 /// <summary>Permission codes the notification catalogue references; the access service evaluates exactly these.</summary>
@@ -100,5 +105,6 @@ public static class NotificationPermissionCodes
         "Purchase.View", "Purchase.Pay", "Purchase.Refund", "Purchase.Return",
         "Tax.View", "Tax.Manage",
         "Sales.View", "Inventory.Price", "Inventory.View",
+        "Users.ResetPassword", "Branch.Users.ResetPassword",
     ];
 }

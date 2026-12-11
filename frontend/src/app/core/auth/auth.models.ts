@@ -46,6 +46,8 @@ export interface AuthenticatedUser {
   primaryBranchId: string | null;
   allowedBranches: AllowedBranch[];
   roles?: AuthRole[] | null;
+  /** Forgot-password BR7: an admin reset the password; only change-password works until it is changed. Absent on older servers = false. */
+  mustChangePassword?: boolean;
 }
 
 /** Mirrors MeResponse: UserSummaryDto + companies + governance; permissions are those at the working branch. */

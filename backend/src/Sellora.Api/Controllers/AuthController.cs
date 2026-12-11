@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Sellora.Api.Authorization;
 using Sellora.Api.Contracts;
@@ -34,6 +35,31 @@ public class AuthController(IAuthService authService, SelloraDbContext db, IEffe
         }
 
         return Ok(AuthResponse.From(result.Auth!));
+    }
+
+    /// <summary>Forgot-password step 1: raises a "password reset requested" action for the user's admins. Always the same 202 reply
+    /// (BR1) - unknown, disabled, shared and duplicate requests are indistinguishable to the caller.</summary>
+    [HttpPost("forgot-password")]
+    [AllowAnonymous]
+    [EnableRateLimiting(ForgotPasswordRateLimit.PolicyName)]
+    public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest request, [FromServices] IPasswordResetRequestService resetRequests,
+        [FromServices] ILogger<AuthController> logger, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            await resetRequests.RequestAsync(request.Email, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Still the generic reply: a failure must not reveal that the account exists.
+            logger.LogError(ex, "Forgot-password request failed.");
+        }
+        // BR1: pad to a fixed minimum so the latency of a real account matches an unknown one.
+        var remaining = ForgotPasswordRateLimit.MinimumReplyTime - started.Elapsed;
+        if (remaining > TimeSpan.Zero) await Task.Delay(remaining, ct);
+        return Accepted(new ForgotPasswordResponse(ForgotPasswordRateLimit.GenericReply));
     }
 
     [HttpPost("refresh")]
@@ -92,6 +118,7 @@ public class AuthController(IAuthService authService, SelloraDbContext db, IEffe
     [HttpGet("me")]
     [Authorize]
     [AllowWithoutBranch]
+    [AllowWhilePasswordChangeRequired]
     public async Task<IActionResult> Me(CancellationToken ct)
     {
         var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")!);
@@ -169,6 +196,6 @@ public class AuthController(IAuthService authService, SelloraDbContext db, IEffe
 
         return Ok(new MeResponse(summary.Id, summary.FirstName, summary.LastName, summary.Username, summary.Email,
             summary.RoleName, summary.Permissions, summary.CompanyId, summary.CompanyName,
-            scope, primaryId, allowedBranches, companies, governance, summary.Roles, permissionsAnyBranch, companyPermissions, enabledFeatures));
+            scope, primaryId, allowedBranches, companies, governance, summary.Roles, permissionsAnyBranch, companyPermissions, enabledFeatures, user.MustChangePassword));
     }
 }
