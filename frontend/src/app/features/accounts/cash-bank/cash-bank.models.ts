@@ -19,6 +19,10 @@ export interface FinancialAccount {
   /** UPI QR payments: VPA and payee name of a Bank account; null when not set up. */
   upiVpa?: string | null;
   upiPayeeName?: string | null;
+  /** Null = company-level account (usable for any branch); otherwise only documents of that branch. */
+  branchId?: string | null;
+  branchCode?: string | null;
+  branchName?: string | null;
 }
 
 export interface FinancialAccountList {
@@ -51,6 +55,8 @@ export interface CreateAccountRequest {
   reference?: string | null;
   openingBalance: number;
   openingDate?: string | null;
+  /** Null = company-level account. */
+  branchId: string | null;
   /** Bank only; cash is always 0. */
   overdraftLimit: number;
   /** Bank only; both or neither. */
@@ -61,6 +67,8 @@ export interface CreateAccountRequest {
 export interface UpdateAccountRequest {
   name: string;
   reference?: string | null;
+  /** PUT replaces it: always send the account's branch (null = company-level), or the server moves the account. */
+  branchId: string | null;
   overdraftLimit: number;
   /** PUT replaces them: null for both clears the VPA. */
   upiVpa?: string | null;
