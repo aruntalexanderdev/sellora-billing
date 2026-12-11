@@ -30,14 +30,16 @@ public record UserSummaryDto(
     CompanyAccessScope AccessScope,
     Guid? PrimaryBranchId,
     AllowedBranchDto[] AllowedBranches,
-    AuthRoleDto[]? Roles = null
+    AuthRoleDto[]? Roles = null,
+    bool MustChangePassword = false
 )
 {
     public static UserSummaryDto From(AuthenticatedUserSummary s) =>
         new(s.Id, s.FirstName, s.LastName, s.Username, s.Email, s.RoleName, s.Permissions.ToArray(), s.CompanyId, s.CompanyName,
             s.AccessScope, s.PrimaryBranchId,
             (s.AllowedBranches ?? []).Select(b => new AllowedBranchDto(b.Id, b.Code, b.Name, b.IsPrimary, b.IsDefault)).ToArray(),
-            (s.Roles ?? []).Select(r => new AuthRoleDto(r.Id, r.Name, r.ScopeType, r.BranchId)).ToArray());
+            (s.Roles ?? []).Select(r => new AuthRoleDto(r.Id, r.Name, r.ScopeType, r.BranchId)).ToArray(),
+            s.MustChangePassword);
 }
 
 public record CompanyOptionDto(Guid Id, string Name);
@@ -64,8 +66,10 @@ public record MeResponse(
     // Phase 01 (FI-D11): codes held company-level (Administrator = full catalogue).
     string[]? CompanyPermissions = null,
     // GS-D15: codes of the optional features enabled for the current company (CompanyFeatureCatalog), e.g. "GlobalSearch".
-    string[]? EnabledFeatures = null
-) : UserSummaryDto(Id, FirstName, LastName, Username, Email, RoleName, Permissions, CompanyId, CompanyName, AccessScope, PrimaryBranchId, AllowedBranches, Roles);
+    string[]? EnabledFeatures = null,
+    // Forgot-password BR7: an admin reset the password; the SPA keeps the user on change-password until it is cleared.
+    bool MustChangePassword = false
+) : UserSummaryDto(Id, FirstName, LastName, Username, Email, RoleName, Permissions, CompanyId, CompanyName, AccessScope, PrimaryBranchId, AllowedBranches, Roles, MustChangePassword);
 
 public record SwitchCompanyRequest(
     [Required] Guid CompanyId,
@@ -87,3 +91,8 @@ public record AuthResponse(
 /// <summary>The caller's governance membership in the current company (a UI hint only — every governance endpoint re-checks
 /// the database). Null when the caller is not an active governance member.</summary>
 public record GovernanceHintDto(Guid MemberId, string Title, string[] Permissions);
+
+/// <summary>Forgot-password step 1 (anonymous). The reply never says whether the account exists (BR1).</summary>
+public record ForgotPasswordRequest([Required, EmailAddress, MaxLength(200)] string Email);
+
+public record ForgotPasswordResponse(string Message);

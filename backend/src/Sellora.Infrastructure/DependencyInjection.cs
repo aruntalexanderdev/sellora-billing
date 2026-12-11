@@ -30,6 +30,7 @@ public static class DependencyInjection
         // Notifications N1: the publisher stages rows in the caller's unit of work; the access/read services serve the bell. (Hub, commit interceptor, dispatch: N2.)
         services.AddScoped<INotificationAccessService, NotificationAccessService>();
         services.AddScoped<INotificationPublisher, NotificationPublisher>();
+        services.AddScoped<IPasswordResetRequestService, PasswordResetRequestService>();
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<IAnnouncementService, AnnouncementService>();
         // Notifications N2: the commit interceptor (one per scope) posts company ids to the singleton queue after commit; the API's hosted dispatch service reads it.

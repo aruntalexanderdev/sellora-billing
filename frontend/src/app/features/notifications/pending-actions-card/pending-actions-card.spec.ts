@@ -62,7 +62,7 @@ describe('PendingActionsCard (AC23)', () => {
 
     el.querySelector<HTMLButtonElement>('.pa-link')!.click();
 
-    expect(open).toHaveBeenCalledWith({ id: 'n9' });
+    expect(open).toHaveBeenCalledWith({ id: 'n9', documentNo: 'TR-009' }); // documentNo feeds deep links such as the users list (forgot-password AC8)
   });
 
   it('uses a generic label for an action type the client does not know', () => {

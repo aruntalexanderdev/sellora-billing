@@ -28,7 +28,7 @@ public class UserAdministrationProtectionTests
     {
         w.Db.ChangeTracker.Clear();
         return new UsersController(w.Db, new FakeHasher(), new UserAccessService(w.Db), new RoleAssignmentService(w.Db, new UserAccessService(w.Db)),
-            Rbac.Effective(w.Db, Rbac.ContextOf(w.Db, actor.Id)))
+            Rbac.Effective(w.Db, Rbac.ContextOf(w.Db, actor.Id)), new Sellora.Infrastructure.Services.NotificationPublisher(w.Db, new Sellora.Infrastructure.Data.MembershipContext(), new Sellora.Infrastructure.Data.BranchContext()))
         {
             ControllerContext = new ControllerContext
             {

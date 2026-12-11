@@ -150,6 +150,7 @@ builder.Services.AddRateLimiter(limiter =>
     limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     limiter.AddPolicy(Sellora.Api.Search.SearchRateLimit.PolicyName, Sellora.Api.Search.SearchRateLimit.Partition);
     limiter.AddPolicy(Sellora.Api.Ai.AiRateLimit.PolicyName, Sellora.Api.Ai.AiRateLimit.Partition);
+    limiter.AddPolicy(Sellora.Api.Authorization.ForgotPasswordRateLimit.PolicyName, Sellora.Api.Authorization.ForgotPasswordRateLimit.Partition);
     limiter.OnRejected = Sellora.Api.Ai.RateLimitRejections.WriteAsync; // picks the per-policy body/code (search, ai-assist)
 });
 // Platform Console data reset: inert unless Platform:DataResetEnabled is true (development and delivery checks only).
@@ -339,7 +340,7 @@ app.UseMiddleware<NotificationMaintenancePokeMiddleware>(); // N4: non-blocking,
 app.MapControllers();
 // After UseAuthorization so CompanyContextMiddleware runs on negotiate/connect. The hub needs the company only: X-Branch-Id is optional in the
 // middleware (a WebSocket cannot send it), and [AllowWithoutBranch] metadata keeps a member without a branch allocation connected (the REST fetch filters).
-app.MapHub<NotificationsHub>(NotificationsHub.Route).WithMetadata(new AllowWithoutBranchAttribute());
+app.MapHub<NotificationsHub>(NotificationsHub.Route).WithMetadata(new AllowWithoutBranchAttribute(), new AllowWhilePasswordChangeRequiredAttribute());
 
 app.MapGet("/health", async (SelloraDbContext db) =>
 {

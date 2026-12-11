@@ -338,6 +338,18 @@ public sealed class NotificationService(SelloraDbContext db, INotificationAccess
                 return (await db.Products.AsNoTracking().AnyAsync(x => x.Id == id, ct), []);
             case NotificationDocumentTypes.ProductCategory:
                 return (await db.ProductCategories.AsNoTracking().AnyAsync(x => x.Id == id, ct), []);
+            case NotificationDocumentTypes.User:
+            {
+                // Users are global; the document exists here while the user is a member of the current company. Branches = its active allocations.
+                var companyId = db.CompanyContext.RequireCompanyId();
+                var membershipId = await db.UserCompanyMemberships.AsNoTracking()
+                    .Where(m => m.UserId == id && m.CompanyId == companyId).Select(m => (Guid?)m.Id).FirstOrDefaultAsync(ct);
+                if (membershipId is null) return (false, []);
+                var branchIds = await db.UserBranchAssignments.AsNoTracking()
+                    .Where(a => a.UserCompanyMembershipId == membershipId && a.Status == AssignmentStatus.Active)
+                    .Select(a => a.BranchId).Distinct().ToListAsync(ct);
+                return (true, branchIds);
+            }
             default:
                 return (false, []);
         }

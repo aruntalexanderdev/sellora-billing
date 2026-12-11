@@ -1,6 +1,6 @@
 import { problemMessage, toProblem } from '../../../../core/http/api-errors';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { UiDataTable } from '../../../../shared/ui/data-table/data-table';
 import { UiButton } from '../../../../shared/ui/button/button';
 import type { DataTableColumn, DataTableRow, DataTableState } from '../../../../shared/ui/data-table/data-table.types';
@@ -40,6 +40,7 @@ export class UserList implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly context = inject(ContextService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   readonly cols = COLS;
   readonly search = signal('');
@@ -83,6 +84,8 @@ export class UserList implements OnInit {
     const branchMode = userAdminMode((c) => this.auth.hasPermission(c), 'Users.View', 'Branch.Users.View') === 'branch';
     const roles$ = branchMode ? this.rolesService.list({ scope: 'Branch', branchId }) : this.rolesService.list();
     roles$.subscribe({ next: (roles) => this.roles.set(roles) });
+    // Deep link from a "password reset requested" notification (forgot-password AC8).
+    this.search.set(this.route.snapshot.queryParamMap.get('search') ?? '');
     this.load();
   }
 

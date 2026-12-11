@@ -1,7 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
+import { ContextService } from '../../../core/context/context.service';
 import { UsersService } from '../../administration/users/users.service';
 import { ToastService } from '../../../shared/ui/toast/toast.service';
 import { UiCard } from '../../../shared/ui/card/card';
@@ -21,8 +23,16 @@ export class ProfilePage {
   private readonly auth = inject(AuthService);
   private readonly usersService = inject(UsersService);
   private readonly toast = inject(ToastService);
+  private readonly context = inject(ContextService);
+  private readonly router = inject(Router);
 
   readonly user = this.auth.currentUser;
+  /** Forgot-password BR7: the password was reset by an admin; the change form stays open until it is changed. */
+  readonly mustChangePassword = this.context.mustChangePassword;
+
+  constructor() {
+    if (this.mustChangePassword()) this.startChangePassword();
+  }
   readonly initials = computed(() => {
     const u = this.user();
     return u ? `${u.firstName[0] ?? ''}${u.lastName[0] ?? ''}` : '';
@@ -98,6 +108,7 @@ export class ProfilePage {
   }
 
   cancelChangePassword(): void {
+    if (this.mustChangePassword()) return;
     this.changingPassword.set(false);
   }
 
@@ -119,6 +130,11 @@ export class ProfilePage {
         this.savingPassword.set(false);
         this.changingPassword.set(false);
         this.toast.show('Password updated.');
+        if (this.mustChangePassword()) {
+          this.context.markPasswordChanged();
+          // Calls blocked while the change was pending (menu, notifications) load again with a fresh context.
+          void this.context.hydrate().then(() => this.router.navigateByUrl('/'));
+        }
       },
       error: (err: HttpErrorResponse) => {
         this.savingPassword.set(false);

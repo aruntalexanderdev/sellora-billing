@@ -250,7 +250,7 @@ export class NotificationsStore {
   }
 
   /** Click: resolve the target, switch the working branch if needed, then navigate. Never shows an error page (BR17). */
-  async open(n: Pick<NotificationDto, 'id'>): Promise<OpenResult> {
+  async open(n: Pick<NotificationDto, 'id'> & Partial<Pick<NotificationDto, 'documentNo'>>): Promise<OpenResult> {
     let target: NotificationTargetDto;
     try {
       target = await firstValueFrom(this.api.target(n.id));
@@ -267,7 +267,7 @@ export class NotificationsStore {
       this.toast.warning("You don't have access to this item any more.");
       return 'no-access';
     }
-    const route = documentRoute(target.documentType, target.documentId, this.context.hasPermission('Inventory.Edit'));
+    const route = documentRoute(target.documentType, target.documentId, this.context.hasPermission('Inventory.Edit'), n.documentNo ?? null);
     if (!route) {
       this.toast.warning('This notification has no page to open.');
       return 'failed';

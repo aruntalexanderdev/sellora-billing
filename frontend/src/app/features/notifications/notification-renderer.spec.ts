@@ -3,6 +3,14 @@ import { actionTypeLabel, formatEffective, relativeTime, renderNotification } fr
 import { documentRoute } from './notification-routes';
 
 describe('renderNotification', () => {
+  it('renders a password reset request with the user name (forgot-password)', () => {
+    const r = renderNotification(notif({
+      type: 'user.password-reset-requested', documentNo: 'ravi.k', actorName: 'Ravi K', payload: { displayName: 'Ravi K', username: 'ravi.k' },
+    }));
+    expect(r.text).toBe('Ravi K asked for a password reset');
+    expect(actionTypeLabel('user.reset-password', 2)).toBe('2 password reset requests waiting');
+  });
+
   it('renders a transfer request with actor and branch (AC1)', () => {
     expect(renderNotification(notif()).text).toBe('Transfer TR-0042 requested by usr_2 (Branch A)');
   });
@@ -66,6 +74,8 @@ describe('helpers', () => {
     expect(documentRoute('Product', 'x', false)).toBe('/inventory/products');
     expect(documentRoute('TaxProfile', 'x')).toBe('/inventory/tax-setup');
     expect(documentRoute('Mystery', 'x')).toBeNull();
+    expect(documentRoute('User', 'x', false, 'ravi.k')).toBe('/administration/users?search=ravi.k'); // forgot-password AC8
+    expect(documentRoute('User', 'x')).toBe('/administration/users');
   });
 });
 

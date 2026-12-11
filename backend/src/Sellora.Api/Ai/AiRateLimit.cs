@@ -49,8 +49,11 @@ public static class RateLimitRejections
     public static ValueTask WriteAsync(OnRejectedContext context, CancellationToken ct)
     {
         var policy = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName;
-        return policy == AiRateLimit.PolicyName
-            ? AiRateLimit.WriteRejectionAsync(context, ct)
-            : SearchRateLimit.WriteRejectionAsync(context, ct);
+        return policy switch
+        {
+            AiRateLimit.PolicyName => AiRateLimit.WriteRejectionAsync(context, ct),
+            Sellora.Api.Authorization.ForgotPasswordRateLimit.PolicyName => Sellora.Api.Authorization.ForgotPasswordRateLimit.WriteRejectionAsync(context, ct),
+            _ => SearchRateLimit.WriteRejectionAsync(context, ct),
+        };
     }
 }
