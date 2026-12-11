@@ -32,6 +32,10 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           if (status === 401 && path !== '/auth/platform/login') void router.navigate(['/platform/login']);
         } else if (status === 401) {
           // Session end (expired / revoked / invalid_refresh_token) is owned by the auth interceptor.
+        } else if (status === 403 && code === 'password_change_required') {
+          // Forgot-password BR7: an admin reset the password during (or before) this session.
+          context.markPasswordChangeRequired();
+          if (!router.url.startsWith('/profile')) void router.navigate(['/profile'], { queryParams: { changePassword: 1 } });
         } else if (status === 403 && (code === 'branch_required' || code === 'no_branch_access')) {
           // At login / company switch the form shows the message; otherwise the user has no usable branch.
           if (path !== '/auth/login' && path !== '/auth/switch-company') {

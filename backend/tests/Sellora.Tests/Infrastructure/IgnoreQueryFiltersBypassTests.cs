@@ -36,7 +36,8 @@ public class IgnoreQueryFiltersBypassTests
 
     // Phase 5: auth/middleware read assignments/branches before a company context exists; they bypass "Company" with explicit CompanyId predicates.
     // Phase 7: effective permissions are loaded by membership id before/outside the request company (login/refresh/switch) and the handler resolves the company's default branch.
-    private static readonly string[] CompanyBypassWithPredicate = ["AuthService.cs", "CompanyContextMiddleware.cs", "EffectivePermissionService.cs", "PermissionAuthorizationHandler.cs"];
+    private static readonly string[] CompanyBypassWithPredicate = ["AuthService.cs", "CompanyContextMiddleware.cs", "EffectivePermissionService.cs", "PermissionAuthorizationHandler.cs",
+        "PasswordResetRequestService.cs"];
 
     // Phase 6: platform sessions carry no company context; PlatformService reads company-owned rows with explicit CompanyId grouping/predicates.
     // Phase 7: platform reference-data endpoints (units/currencies) read in-use flags across every company's BusinessSettings; CurrencyService refuses deactivating any company's base currency.

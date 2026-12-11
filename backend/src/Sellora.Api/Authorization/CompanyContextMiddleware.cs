@@ -27,11 +27,12 @@ public sealed class CompanyContextMiddleware(RequestDelegate next)
     public const string BranchHeaderInvalidCode = "branch_header_invalid";
     public const string BranchAccessDeniedCode = "branch_access_denied";
     public const string BranchRequiredCode = "branch_required";
+    public const string PasswordChangeRequiredCode = "password_change_required";
 
     private static readonly string[] CompanyFilter = [CompanyQueryFilter.Name];
 
     private sealed record AssignmentRow(Guid BranchId, bool IsPrimary);
-    private sealed record MembershipAccess(Guid MembershipId, long AccessVersion, CompanyAccessScope Scope, List<AssignmentRow> Assignments);
+    private sealed record MembershipAccess(Guid MembershipId, long AccessVersion, CompanyAccessScope Scope, List<AssignmentRow> Assignments, bool MustChangePassword);
 
     public async Task InvokeAsync(HttpContext context, SelloraDbContext db, CompanyContext companyContext, BranchContext branchContext, MembershipContext membershipContext)
     {
@@ -80,6 +81,18 @@ public sealed class CompanyContextMiddleware(RequestDelegate next)
                 statusCode: StatusCodes.Status401Unauthorized,
                 title: "Your company session is no longer valid. Please sign in again.",
                 extensions: new Dictionary<string, object?> { ["code"] = ErrorCode })
+                .ExecuteAsync(context);
+            return;
+        }
+
+        // Forgot-password BR7 / FP-D4: after an admin reset only the endpoints that let the user change the password stay open.
+        if (access.MustChangePassword
+            && context.GetEndpoint()?.Metadata.GetMetadata<AllowWhilePasswordChangeRequiredAttribute>() is null)
+        {
+            await Results.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "Your password was reset. Change it before continuing.",
+                extensions: new Dictionary<string, object?> { ["code"] = PasswordChangeRequiredCode })
                 .ExecuteAsync(context);
             return;
         }
@@ -172,6 +185,7 @@ public sealed class CompanyContextMiddleware(RequestDelegate next)
                 m.Id,
                 m.AccessVersion,
                 m.AccessScope,
+                m.User.MustChangePassword,
                 // Documented Company-filter bypass: the company context is not established until this check passes, so the
                 // allocations are matched by explicit membership + company predicates instead (single round-trip).
                 Assignments = db.UserBranchAssignments.IgnoreQueryFilters(CompanyFilter)
@@ -180,6 +194,6 @@ public sealed class CompanyContextMiddleware(RequestDelegate next)
                     .ToList(),
             })
             .FirstOrDefaultAsync(ct);
-        return membership is null ? null : new MembershipAccess(membership.Id, membership.AccessVersion, membership.AccessScope, membership.Assignments);
+        return membership is null ? null : new MembershipAccess(membership.Id, membership.AccessVersion, membership.AccessScope, membership.Assignments, membership.MustChangePassword);
     }
 }

@@ -21,7 +21,7 @@ import { NotificationsStore } from '../notifications.store';
               <ul>
                 @for (i of g.items; track i.notificationId) {
                   <li>
-                    <button type="button" class="pa-link" (click)="open(i.notificationId)">
+                    <button type="button" class="pa-link" (click)="open(i.notificationId, i.documentNo)">
                       {{ i.documentNo || 'Open' }}
                       @if (i.branchName) { <span class="pa-meta">{{ i.branchName }}</span> }
                       <span class="pa-meta">{{ when(i.publishedAt) }}</span>
@@ -64,7 +64,7 @@ export class PendingActionsCard implements OnInit {
     return relativeTime(iso);
   }
 
-  open(notificationId: string): void {
-    void this.store.open({ id: notificationId });
+  open(notificationId: string, documentNo: string | null = null): void {
+    void this.store.open({ id: notificationId, documentNo });
   }
 }

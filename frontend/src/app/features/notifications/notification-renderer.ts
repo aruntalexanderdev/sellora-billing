@@ -159,6 +159,7 @@ const TEMPLATES: Record<string, Template> = {
   'category.created': entity('Category', 'created'),
   'category.updated': entity('Category', 'updated'),
   'category.status-changed': (n, p) => entity('Category', p['isActive'] === false ? 'deactivated' : 'activated')(n, p),
+  'user.password-reset-requested': (_n, p) => `${str(p, 'displayName', 'username') ?? 'A user'} asked for a password reset`,
   // Title is the headline; the (possibly multi-line) message goes to the expandable details (see renderNotification).
   announcement: (n, p) => str(p, 'title') ?? str(p, 'message') ?? `Announcement${by(n)}`,
 };
@@ -238,6 +239,7 @@ export const ACTION_TYPE_LABELS: Record<string, (count: number) => string> = {
   'receipt.approve': (c) => `${c} ${c === 1 ? 'receipt' : 'receipts'} to approve`,
   'shortage.resolve': (c) => `${c} ${c === 1 ? 'shortage' : 'shortages'} to resolve`,
   'sendback.receive': (c) => `${c} ${c === 1 ? 'send-back' : 'send-backs'} waiting to be received`,
+  'user.reset-password': (c) => `${c} password ${c === 1 ? 'reset request' : 'reset requests'} waiting`,
 };
 
 export function actionTypeLabel(actionType: string, count: number): string {

@@ -110,6 +110,11 @@ export class AuthService {
     return this.refreshInFlight;
   }
 
+  /** Forgot-password step 1: asks the user's administrators to reset the password. The reply is the same whether or not the account exists. */
+  requestPasswordReset(email: string): Observable<{ message: string }> {
+    return this.http.post<{ message: string }>(`${environment.apiBaseUrl}/auth/forgot-password`, { email });
+  }
+
   logout(): void {
     const refreshToken = this.session()?.refreshToken;
     try {

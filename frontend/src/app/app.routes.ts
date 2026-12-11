@@ -23,6 +23,7 @@ export const routes: Routes = [
     path: '',
     component: Shell,
     canActivate: [authGuard],
+    canActivateChild: [authGuard], // forgot-password BR7: re-checked on every in-shell navigation
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       {

@@ -80,6 +80,8 @@ export class ContextService {
   /** FI-D11: the explicit, per-session "Company view" toggle. Off by default; reset on every context change. */
   readonly companyView = this._companyView.asReadonly();
   readonly governance = computed(() => this.me()?.governance ?? null);
+  /** Forgot-password BR7: the session may only change the password (from /auth/me, else the login response). */
+  readonly mustChangePassword = computed(() => this.me()?.mustChangePassword ?? this.auth.currentUser()?.mustChangePassword ?? false);
   /** Bumped after a branch switch; the shell re-creates the routed component (so it re-fetches) when it changes. */
   readonly contextVersion = this._contextVersion.asReadonly();
 
@@ -257,6 +259,22 @@ export class ContextService {
     if (this._workingBranchId() === before) return 'resource';
     this.bumpContext();
     return 'revoked';
+  }
+
+  /** 403 password_change_required: the server says the password must be changed first. */
+  markPasswordChangeRequired(): void {
+    this.setMustChangePassword(true);
+  }
+
+  /** After a successful self-service change: the server cleared the flag. */
+  markPasswordChanged(): void {
+    this.setMustChangePassword(false);
+  }
+
+  private setMustChangePassword(value: boolean): void {
+    const me = this.me();
+    if (me) this.me.set({ ...me, mustChangePassword: value });
+    this.auth.updateCurrentUser({ mustChangePassword: value });
   }
 
   /** D5: the user has no usable branch (403 branch_required / no_branch_access on an authenticated call). */

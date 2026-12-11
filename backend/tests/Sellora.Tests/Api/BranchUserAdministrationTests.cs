@@ -77,7 +77,8 @@ public class BranchUserAdministrationTests
     private static UsersController Users(SelloraDbContext db, User actor)
     {
         var access = new UserAccessService(db);
-        return new UsersController(db, new FakeHasher(), access, new RoleAssignmentService(db, access), Rbac.Effective(db, Rbac.ContextOf(db, actor.Id)))
+        return new UsersController(db, new FakeHasher(), access, new RoleAssignmentService(db, access), Rbac.Effective(db, Rbac.ContextOf(db, actor.Id)),
+            new Sellora.Infrastructure.Services.NotificationPublisher(db, new MembershipContext(), new BranchContext()))
         {
             ControllerContext = new ControllerContext
             {

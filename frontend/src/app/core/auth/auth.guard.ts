@@ -14,8 +14,16 @@ export const authGuard: CanActivateFn = async (_route, state) => {
   }
   // Users without any branch allocation only ever see the no-branch page.
   if ((await context.whenSettled()) === 'noBranch') return router.createUrlTree(['/no-branch-access']);
+  // Forgot-password BR7: after an admin reset only My Profile (change password) is reachable.
+  if (context.mustChangePassword() && !isProfileUrl(state.url)) {
+    return router.createUrlTree(['/profile'], { queryParams: { changePassword: 1 } });
+  }
   return true;
 };
+
+function isProfileUrl(url: string): boolean {
+  return url === '/profile' || url.startsWith('/profile?') || url.startsWith('/profile/');
+}
 
 /** Accepts one code, or a list meaning any-of. */
 export function permissionGuard(permission: string | readonly string[]): CanActivateFn {

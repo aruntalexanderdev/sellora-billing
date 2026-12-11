@@ -47,6 +47,21 @@ describe('route guards', () => {
     expect(asUrl(await pending, router)).toBe('/no-branch-access');
   });
 
+  it('authGuard keeps a user whose password was reset on My Profile until it is changed (forgot-password BR7)', async () => {
+    const { ctx, http, router } = setup();
+    const done = ctx.hydrate();
+    http.expectOne(ME_URL).flush({ ...me(), mustChangePassword: true });
+    await done;
+
+    const toSales = await (TestBed.runInInjectionContext(() => authGuard(route, state('/sales'))) as Promise<boolean | UrlTree>);
+    const toProfile = await (TestBed.runInInjectionContext(() => authGuard(route, state('/profile?changePassword=1'))) as Promise<boolean | UrlTree>);
+    expect(asUrl(toSales, router)).toBe('/profile?changePassword=1');
+    expect(toProfile).toBe(true);
+
+    ctx.markPasswordChanged();
+    expect(await (TestBed.runInInjectionContext(() => authGuard(route, state('/sales'))) as Promise<boolean | UrlTree>)).toBe(true);
+  });
+
   it('permissionGuard waits until the context is ready, then allows a held permission', async () => {
     const { ctx, http } = setup();
     const pending = run(permissionGuard('Sales.View'));

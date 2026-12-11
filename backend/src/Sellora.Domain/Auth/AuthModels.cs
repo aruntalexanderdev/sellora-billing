@@ -24,7 +24,8 @@ public sealed record AuthenticatedUserSummary(
     CompanyAccessScope AccessScope = CompanyAccessScope.CompanyWide,
     Guid? PrimaryBranchId = null,
     IReadOnlyCollection<AllowedBranchSummary>? AllowedBranches = null,
-    IReadOnlyCollection<AuthRoleSummary>? Roles = null
+    IReadOnlyCollection<AuthRoleSummary>? Roles = null,
+    bool MustChangePassword = false
 );
 
 public sealed record AuthResult(
