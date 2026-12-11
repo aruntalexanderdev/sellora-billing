@@ -43,4 +43,24 @@ describe('manual content', () => {
     expect(findManual('printing-setup')!.permission).toBe('PrintSettings.Manage');
     expect(findManual('printer-test-checklist')!.permission).toBe('PrintSettings.Manage');
   });
+
+  it('the stock transfer guide is for transfer readers, the payment setup guide for account managers', () => {
+    expect(findManual('stock-transfers')!.permission).toBe('StockTransfers.View');
+    expect(findManual('payment-methods-setup')!.permission).toBe('CashBank.Manage');
+  });
+
+  it('gates each operational manual by the permission of the screens it describes; the access guide is for everyone', () => {
+    const expected: Record<string, string> = {
+      'pos-billing': 'Sales.Create',
+      'sales-returns': 'Sales.View',
+      'day-end-cash-bank': 'CashBank.View',
+      purchases: 'Purchase.View',
+      'vehicles-van-trips': 'StockTransfers.View',
+      'stock-adjustments': 'Inventory.View',
+      'products-units': 'Inventory.View',
+      'users-roles-access': '',
+      'new-branch-go-live': 'Company.Branches.View',
+    };
+    for (const [slug, permission] of Object.entries(expected)) expect(findManual(slug)?.permission, slug).toBe(permission);
+  });
 });

@@ -4,6 +4,9 @@
     <p>Where the business's money sits. Balances are worked out from recorded transactions, in the base currency.</p>
   </div>
   <div class="head-actions">
+    @if (canManage()) {
+      <app-help-link [target]="help" label="How to set up payment methods" />
+    }
     @if (canTransfer()) {
       <ui-button variant="secondary" (onClick)="router.navigate(['/accounts/cash-bank/transfer'])">Transfer</ui-button>
     }

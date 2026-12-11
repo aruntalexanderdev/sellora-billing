@@ -13,6 +13,8 @@ import { ProductsService } from '../products.service';
 import type { ProductListItem } from '../products.models';
 import { problemText } from '../../../../shared/scope/problem-text';
 import { useRouteSearch } from '../../../../shared/scope/route-search';
+import { HelpLink } from '../../../../shared/ui/help-link/help-link';
+import { HELP_TARGETS } from '../../../manuals/manuals.catalog';
 
 const COLS: DataTableColumn[] = [
   { label: 'Product', align: 'left' },
@@ -29,11 +31,12 @@ const PAGE_SIZE = 20;
 @Component({
   selector: 'app-product-list',
   standalone: true,
-  imports: [UiDataTable, UiButton, CategoryFilter],
+  imports: [UiDataTable, UiButton, CategoryFilter, HelpLink],
   templateUrl: './product-list.html',
   styleUrl: '../../../administration/users/user-list/user-list.scss',
 })
 export class ProductList implements OnInit {
+  readonly help = HELP_TARGETS.productUnits;
   private readonly productsService = inject(ProductsService);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmDialogService);

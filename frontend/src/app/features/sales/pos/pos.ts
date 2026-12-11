@@ -46,6 +46,8 @@ import type { AccountOption } from '../../accounts/cash-bank/cash-bank.models';
 
 import type { HasUnsavedChanges } from '../../../core/unsaved-changes.guard';
 import { localDate } from '../../../shared/dates/local-date';
+import { HelpLink } from '../../../shared/ui/help-link/help-link';
+import { HELP_TARGETS } from '../../manuals/manuals.catalog';
 
 type LineGroup = FormGroup<{
   productId: FormControl<string>;
@@ -88,11 +90,12 @@ interface LineView {
 @Component({
   selector: 'app-pos',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton, UiBadge, LocationSelect, LineTaxBreakdown, UpiQrDialog],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, UiBadge, LocationSelect, LineTaxBreakdown, UpiQrDialog, HelpLink],
   templateUrl: './pos.html',
   styleUrl: './pos.scss',
 })
 export class Pos implements OnInit, HasUnsavedChanges {
+  readonly help = HELP_TARGETS.posBilling;
   private readonly fb = inject(FormBuilder);
   // One key per sale, so a double-tap on Complete can't sell the stock twice.
   private readonly submission = new IdempotentSubmission();
