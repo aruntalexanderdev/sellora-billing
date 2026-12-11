@@ -95,4 +95,4 @@ A branch administrator:
 
 **A user sees the wrong branch at sign-in.** Change their **Primary branch**.
 
-**A user can't take payments into an account.** Company-level accounts are for users who reach every branch. See [Payment methods: setup](/manuals/payment-methods-setup#branches).
+**A user can't take payments into an account.** Company-level accounts are for users who reach every branch; set the account's **Branch** to their branch. See [Payment methods: setup](/manuals/payment-methods-setup#branches).

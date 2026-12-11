@@ -20,10 +20,10 @@ This checklist is for administrators opening a new branch (or starting a company
 
 ## 3. Money {#money}
 
-- [ ] A **Cash** account per drawer, with the opening float. See [Payment methods: setup](/manuals/payment-methods-setup#cash-account).
-- [ ] The **Bank** account(s) the branch's UPI, card and bank transfer money goes into.
+- [ ] A **Cash** account per drawer, with **Branch** set to the new branch and the opening float. See [Payment methods: setup](/manuals/payment-methods-setup#cash-account).
+- [ ] The **Bank** account(s) the branch's UPI, card and bank transfer money goes into, with **Branch** set to the new branch.
 - [ ] **UPI VPA** and payee name on the bank account used for the QR.
-- [ ] Check that the branch staff can use these accounts: branch users can only use accounts of their branch. See [branch rules](/manuals/payment-methods-setup#branches).
+- [ ] Check in the Cash & Bank list that these accounts show the new branch, not *Company-level*: branch users can only use accounts of their branch. See [branch rules](/manuals/payment-methods-setup#branches).
 
 ## 4. Printing {#printing}
 
