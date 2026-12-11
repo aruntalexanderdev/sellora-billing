@@ -1,0 +1,41 @@
+<div class="pv" data-testid="ps-preview">
+  <div class="pv-head">
+    <h2>Preview</h2>
+    <span class="muted" aria-live="polite" data-testid="ps-preview-loading">{{ loading() ? 'Updating…' : '' }}</span>
+  </div>
+  <div class="pv-controls">
+    <label class="pv-field">Document
+      <select class="field-input" data-testid="ps-preview-type" [value]="docType()" (change)="selectType($any($event.target).value)">
+        @for (d of docTypes; track d.type) { <option [value]="d.type" [selected]="d.type === docType()">{{ d.label }}</option> }
+      </select>
+    </label>
+    <label class="pv-field">Format
+      <select class="field-input" data-testid="ps-preview-format" [value]="format()" (change)="selectFormat($any($event.target).value)">
+        @for (f of formats(); track f) { <option [value]="f" [selected]="f === format()">{{ f }}</option> }
+      </select>
+    </label>
+  </div>
+  <div class="pv-actions">
+    <button type="button" class="pv-btn" data-testid="ps-preview-pdf" [disabled]="pdfBusy()" (click)="openPdf()">{{ pdfBusy() ? 'Preparing PDF…' : 'Preview PDF' }}</button>
+    <button type="button" class="pv-btn" data-testid="ps-print-test" (click)="printTest()">Print test page</button>
+  </div>
+  @if (docType() === 'StockTransfer') { <div class="muted">Shows the delivery challan. A transfer request prints without copy labels or values.</div> }
+  @if (error()) { <div class="inline-error" role="alert" data-testid="ps-preview-error">{{ error() }}</div> }
+
+  <div class="pv-stage" [class.pv-busy]="loading()">
+    @if (doc(); as d) {
+      @if (isThermal()) {
+        <div class="paper paper-thermal">
+          <app-thermal-receipt [doc]="d" [widthMm]="d.format === 'T112' ? 112 : 80" [logoUrl]="logoUrl()" />
+        </div>
+      } @else {
+        <div class="paper" [class.paper-a5]="d.format === 'A5'">
+          <app-a4-invoice [doc]="d" [size]="d.format === 'A5' ? 'A5' : 'A4'" [logoUrl]="logoUrl()" />
+        </div>
+      }
+    } @else if (!error()) {
+      <div class="muted pv-empty">Building the preview…</div>
+    }
+  </div>
+  <div class="muted">Sample data with your business header and the settings above, unsaved changes included. Nothing is saved or logged.</div>
+</div>

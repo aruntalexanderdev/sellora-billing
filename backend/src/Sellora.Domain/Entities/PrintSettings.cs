@@ -35,6 +35,8 @@ public class PrintSettings : ICompanyOwned
     public bool? ShowSignature { get; set; }
     public bool? ShowTerms { get; set; }
     public bool? ChallanShowValue { get; set; }
+    /// <summary>"Powered by Sellora" line at the foot of every print (default on).</summary>
+    public bool? ShowPoweredBy { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? UpdatedByUserId { get; set; }

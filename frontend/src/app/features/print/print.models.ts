@@ -168,6 +168,8 @@ export interface PrintDocumentDto {
   signatureLabel?: string | null;
   columns: PrintColumns;
   layout?: PrintLayout;
+  /** Mirrors PrintDocumentDto.PoweredBy: print the "Powered by Sellora" footer line. */
+  poweredBy?: boolean;
 }
 
 /** Mirrors PrintBankDto. */

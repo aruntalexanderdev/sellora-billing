@@ -14,7 +14,7 @@ public record PrintSettingsDto(
     string? BankAccountName, string? BankName, string? BankAccountNumber, string? BankIfsc, string? BankBranchName,
     Guid? UpiFinancialAccountId, Guid? LogoId, string? LogoSha256,
     bool? ShowLogo, bool? ShowBankDetails, bool? ShowUpiQr, bool? ShowHsn, bool? ShowDiscount, bool? ShowYouSaved, bool? ShowSignature, bool? ShowTerms, bool? ChallanShowValue,
-    DateTimeOffset? UpdatedAt, IReadOnlyList<PrintDocumentTypeSettingDto> DocumentTypes);
+    DateTimeOffset? UpdatedAt, IReadOnlyList<PrintDocumentTypeSettingDto> DocumentTypes, bool? ShowPoweredBy = null, string? UpdatedByName = null);
 
 public record PrintSettingsListDto(PrintSettingsDto Company, IReadOnlyList<PrintSettingsDto> Branches);
 
@@ -23,6 +23,9 @@ public record PrintSettingsRequest(
     [MaxLength(150)] string? BankAccountName, [MaxLength(100)] string? BankName, [MaxLength(40)] string? BankAccountNumber, [MaxLength(20)] string? BankIfsc, [MaxLength(100)] string? BankBranchName,
     Guid? UpiFinancialAccountId,
     bool? ShowLogo, bool? ShowBankDetails, bool? ShowUpiQr, bool? ShowHsn, bool? ShowDiscount, bool? ShowYouSaved, bool? ShowSignature, bool? ShowTerms, bool? ChallanShowValue,
-    IReadOnlyList<PrintDocumentTypeSettingDto>? DocumentTypes);
+    IReadOnlyList<PrintDocumentTypeSettingDto>? DocumentTypes, bool? ShowPoweredBy = null);
+
+/// <summary>Preview of the unsaved settings of one level (<c>BranchId</c> null = company) on a built-in sample document. Nothing is saved or logged.</summary>
+public record PrintSettingsPreviewRequest(Guid? BranchId, [Required] PrintDocumentType? DocumentType, [Required] PrintFormat? Format, [Required] PrintSettingsRequest? Settings);
 
 public record PrintLogoDto(Guid LogoId, string Sha256);

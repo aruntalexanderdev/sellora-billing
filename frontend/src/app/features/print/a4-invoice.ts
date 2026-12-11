@@ -1,11 +1,13 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ViewEncapsulation, computed, effect, inject, input } from '@angular/core';
 import { applyPageStyle, copyPages, ddMMyyyy, exchangeRateLine, money, qtyWithUnit, referenceLine, showPaidDue } from './print.format';
 import type { PrintDocumentDto } from './print.models';
+import { PoweredBy } from './powered-by';
 
 /** A4 / A5 tax invoice. One page-block per copy label (CGST Rule 48), `break-after: page` between copies. */
 @Component({
   selector: 'app-a4-invoice',
   standalone: true,
+  imports: [PoweredBy],
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   template: `
@@ -163,6 +165,7 @@ import type { PrintDocumentDto } from './print.models';
           </div>
         }
         <footer class="inv-foot">{{ doc().footer }}</footer>
+        @if (doc().poweredBy) { <app-powered-by /> }
       </section>
     }
   `,

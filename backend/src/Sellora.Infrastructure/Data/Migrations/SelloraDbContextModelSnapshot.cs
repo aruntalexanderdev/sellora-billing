@@ -2869,6 +2869,9 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<bool?>("ShowLogo")
                         .HasColumnType("boolean");
 
+                    b.Property<bool?>("ShowPoweredBy")
+                        .HasColumnType("boolean");
+
                     b.Property<bool?>("ShowSignature")
                         .HasColumnType("boolean");
 

@@ -8,7 +8,7 @@ public sealed record PrintSettingsInput(
     string? BankAccountName, string? BankName, string? BankAccountNumber, string? BankIfsc, string? BankBranchName,
     Guid? UpiFinancialAccountId,
     bool? ShowLogo, bool? ShowBankDetails, bool? ShowUpiQr, bool? ShowHsn, bool? ShowDiscount, bool? ShowYouSaved, bool? ShowSignature, bool? ShowTerms, bool? ChallanShowValue,
-    IReadOnlyList<PrintDocumentTypeSettingInput>? DocumentTypes);
+    IReadOnlyList<PrintDocumentTypeSettingInput>? DocumentTypes, bool? ShowPoweredBy = null);
 
 public sealed record PrintDocumentTypeSettingInput(PrintDocumentType DocumentType, PrintFormat? DefaultFormat, short? Copies, bool? CopyLabelsEnabled);
 
@@ -27,4 +27,21 @@ public interface IPrintSettingsService
 
     /// <summary>False when the level has no logo.</summary>
     Task<bool> RemoveLogoAsync(Guid? branchId, CancellationToken ct = default);
+}
+
+/// <summary>Unsaved settings of one level (<paramref name="BranchId"/> null = company) previewed on a built-in sample document of <paramref name="DocumentType"/>.</summary>
+public sealed record PrintPreviewInput(Guid? BranchId, PrintDocumentType DocumentType, PrintFormat Format, PrintSettingsInput Settings);
+
+/// <summary>Print settings preview: the draft is merged with the stored levels the same way as a real print, then a fixed sample document is built through the same
+/// builder helpers. Nothing is saved and no print log row is written; no real document data is read.</summary>
+public interface IPrintPreviewService
+{
+    /// <summary>Null = branch not found (404). Throws <see cref="DomainValidationException"/> for a type that cannot be previewed or a format it does not allow.</summary>
+    Task<PrintDocumentDto?> BuildAsync(PrintPreviewInput input, CancellationToken ct = default);
+
+    /// <summary>The same sample rendered to PDF. Null = branch not found.</summary>
+    Task<PrintPdfResult?> PdfAsync(PrintPreviewInput input, CancellationToken ct = default);
+
+    /// <summary>What a level inherits: the system defaults for the company level, the company's effective settings for a branch. Null = branch not found.</summary>
+    Task<EffectivePrintSettings?> InheritedAsync(Guid? branchId, CancellationToken ct = default);
 }

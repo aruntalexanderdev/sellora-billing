@@ -21,6 +21,19 @@ Each setting is resolved branch first, then company, then the system default. So
 
 Save each tab separately. The **Effective settings** panel at the bottom shows what will actually print, after inheritance. It updates when you save.
 
+Every **Default** or **Inherit** choice shows the value it stands for, for example **Default (A4)** or **Inherit (company: On)**, and blank text fields show what they print as grey placeholder text. Under the tabs you see who last changed the settings and when.
+
+On the **Branch override** tab, a badge counts this branch's overrides. Each overridden field has a **Reset** link that sends just that field back to the company value (save to keep it).
+
+### Preview {#preview}
+
+The **Preview** panel on the right shows a sample document with your business header and the settings on the page, **including changes you have not saved yet**. Pick the document and the format to check. The sample uses made-up customers and items; nothing is saved or logged.
+
+- **Preview PDF** opens the same sample as a PDF (the PDF layout differs slightly from the browser print).
+- **Print test page** opens the sample in a new tab and starts printing. Use it to check paper width, alignment and the logo on a real printer.
+
+Leaving the page, closing the tab or switching tabs with unsaved changes asks you to confirm first.
+
 > **Tip:** Set everything on the **Company** tab first. Use **Branch override** only for what really differs per branch, such as a branch address line, a branch bank account or a different default printer format.
 
 ### Reset a branch {#reset-branch}
@@ -42,7 +55,8 @@ The invoice title follows the GST registration type on **Business Settings**: Re
 
 ## Logo {#logo}
 
-- Upload a PNG or JPG of up to 512 KB in the **Logo** card.
+- Upload a PNG or JPG of up to 512 KB in the **Logo** card. Before it is saved, the logo is shown in a header mock-up (normal and thermal grayscale), with a warning if it is very wide, low resolution or has a dark background. Choose **Use this logo** to upload it, or **Cancel**.
+- Without a logo, documents print with no logo. Sellora does not put its own logo in your header.
 - A branch logo replaces the company logo for that branch; with no branch logo the company logo is used.
 - On thermal paper the logo prints in grayscale. A simple, high-contrast logo works best.
 - The logo prints only when **Show logo** is on.
@@ -64,6 +78,7 @@ Each option is **On**, **Off** or **Inherit (company)** (on the Company tab: **D
 | Discount column | Line discount |
 | You saved | "You saved" line on the bill |
 | Delivery challan shows value | Value on stock transfer, shipment and consignment challans (shown by default) |
+| Show "Powered by Sellora" | A small "Powered by Sellora" line with the Sellora mark at the very bottom of every document (on by default) |
 
 ## Default format and copies per document {#per-document}
 
@@ -71,7 +86,7 @@ The **Per document type** table sets, for each document:
 
 - **Default format**: preselected in the print window (and used by POS auto-print for sales invoices). Thermal is offered only for sales invoices and sales returns.
 - **Copies**: 1 to 3, preselected in the print window.
-- **Copy labels**: prints "Original for Recipient", "Duplicate for Transporter", "Triplicate for Supplier" on the copies. On by default for tax invoices and delivery challans.
+- **Copy labels**: prints "Original for Recipient", "Duplicate for Transporter", "Triplicate for Supplier" on the copies. On by default for tax invoices and delivery challans. Shipments, stock adjustments and expenses print no copy labels, so the table shows **Not used** for them.
 
 > **Note:** A POS counter with a thermal printer usually wants **Sales invoice → Thermal 80 mm** (or 112 mm) on that branch's override, while head office keeps A4.
 

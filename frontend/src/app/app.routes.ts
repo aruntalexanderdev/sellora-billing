@@ -2,7 +2,7 @@ import { Routes } from '@angular/router';
 import { Shell } from './layout/shell/shell';
 import { Login } from './features/auth/login/login';
 import { ForgotPassword } from './features/auth/forgot-password/forgot-password';
-import { authGuard } from './core/auth/auth.guard';
+import { authGuard, permissionGuard } from './core/auth/auth.guard';
 
 // D8: login / forgot-password / no-branch-access and the shell are eager; every feature area is a lazy `loadChildren`
 // tree in features/<area>/<area>.routes.ts (URL paths are unchanged from before the split).
@@ -18,6 +18,12 @@ export const routes: Routes = [
   // Shell-less print route (PD-D6): no nav/sidebar.
   // Report print (P4): literal `report` segment, declared before the document route so `print/report/x` never reads as docType=report.
   { path: 'print/report/:key', canActivate: [authGuard], loadComponent: () => import('./features/print/report-print-page').then((m) => m.ReportPrintPage) },
+  // Print settings test page: literal segment, declared before the document route for the same reason.
+  {
+    path: 'print/settings-test/:key',
+    canActivate: [authGuard, permissionGuard('PrintSettings.Manage')],
+    loadComponent: () => import('./features/masters/print-settings/print-test-page/print-test-page').then((m) => m.PrintTestPage),
+  },
   { path: 'print/:docType/:id', canActivate: [authGuard], loadComponent: () => import('./features/print/print-page').then((m) => m.PrintPage) },
   {
     path: '',

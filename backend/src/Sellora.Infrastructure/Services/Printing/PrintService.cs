@@ -100,7 +100,7 @@ public sealed class PrintService(
         if (input.Preview)
         {
             var next = await NextCopyNoAsync(type, documentId, ct);
-            return new Run(await builder.BuildAsync(documentId, new PrintBuildContext(input.Format, next, labels, settings), ct));
+            return new Run(await builder.BuildAsync(documentId, new PrintBuildContext(input.Format, next, labels, settings), ct) with { PoweredBy = settings.ShowPoweredBy });
         }
 
         for (var attempt = 1; ; attempt++)
@@ -123,7 +123,7 @@ public sealed class PrintService(
                 await db.SaveChangesAsync(ct);
                 var document = await builder.BuildAsync(documentId, new PrintBuildContext(input.Format, copyNo, labels, settings), ct);
                 if (tx is not null) await tx.CommitAsync(ct);
-                return new Run(document);
+                return new Run(document with { PoweredBy = settings.ShowPoweredBy });
             }
             catch (DbUpdateException ex) when (attempt == 1 && ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             {
