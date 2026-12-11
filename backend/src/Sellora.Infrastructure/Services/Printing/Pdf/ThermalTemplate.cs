@@ -104,6 +104,7 @@ internal sealed class ThermalTemplate(PdfData d, float widthMm)
         if (doc.Terms is { } terms) { Rule(col); col.Item().Text(terms).FontSize(7); }
         if (doc.Footer is { } footer) col.Item().AlignCenter().Text(footer).FontSize(7.5f);
         if (doc.SignatureLabel is { } sig) col.Item().PaddingTop(14).AlignRight().Text(sig).FontSize(7);
+        if (doc.PoweredBy) InvoiceA4A5Template.PoweredBy(col.Item().PaddingTop(3), SelloraMark.Mono, 6f);
     }
 
     private void Pair(ColumnDescriptor col, string label, decimal value) =>

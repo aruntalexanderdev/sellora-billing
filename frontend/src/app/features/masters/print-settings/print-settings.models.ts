@@ -1,4 +1,4 @@
-import type { PrintFormat } from '../../print/print.models';
+import type { PrintDocType, PrintFormat } from '../../print/print.models';
 
 /** Mirrors Domain PrintDocumentType (string enum, PascalCase). */
 export type PrintSettingsDocType =
@@ -40,6 +40,9 @@ export interface PrintSettingsRow {
   challanShowValue: boolean | null;
   updatedAt: string | null;
   documentTypes: PrintDocumentTypeSetting[];
+  showPoweredBy?: boolean | null;
+  /** Who saved the row last (null for a level without a row). */
+  updatedByName?: string | null;
 }
 
 /** Mirrors PrintSettingsListDto. */
@@ -70,6 +73,7 @@ export interface PrintSettingsRequest {
   showTerms: boolean | null;
   challanShowValue: boolean | null;
   documentTypes: PrintDocumentTypeSetting[];
+  showPoweredBy: boolean | null;
 }
 
 export interface EffectiveDocumentTypeSettings {
@@ -102,6 +106,15 @@ export interface EffectivePrintSettings {
   showTerms: boolean;
   challanShowValue: boolean;
   documentTypes: EffectiveDocumentTypeSettings[];
+  showPoweredBy: boolean;
+}
+
+/** Mirrors PrintSettingsPreviewRequest: the unsaved form of one level applied to a built-in sample document. */
+export interface PrintSettingsPreviewRequest {
+  branchId: string | null;
+  documentType: PrintSettingsDocType | PrintDocType | string;
+  format: PrintFormat;
+  settings: PrintSettingsRequest;
 }
 
 /** Mirrors PrintLogoDto. */

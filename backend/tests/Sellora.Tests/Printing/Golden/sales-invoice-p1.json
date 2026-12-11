@@ -103,5 +103,6 @@
     "youSaved": false,
     "value": true
   },
-  "layout": "Invoice"
+  "layout": "Invoice",
+  "poweredBy": true
 }

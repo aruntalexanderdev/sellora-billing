@@ -15,6 +15,7 @@ public static class PrintDefaults
     public const bool ShowSignature = false;
     public const bool ShowTerms = true;
     public const bool ChallanShowValue = true;
+    public const bool ShowPoweredBy = true;
     public const short Copies = 1;
     public const short MaxCopies = 3;
 

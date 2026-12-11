@@ -10,6 +10,9 @@ public sealed record PrintDocumentDto(
 {
     /// <summary>PD-D42: Invoice for P1/P2 documents (the default), Challan / Voucher for the P3 types.</summary>
     public PrintLayout Layout { get; init; } = PrintLayout.Invoice;
+
+    /// <summary>Prints the "Powered by Sellora" line at the foot (print setting ShowPoweredBy). Set by the print flow, not by the builders.</summary>
+    public bool PoweredBy { get; init; }
 }
 
 public sealed record PrintSellerDto(string Name, IReadOnlyList<string> AddressLines, string? Gstin, string? Phone, string? Email, string RegistrationType, Guid? LogoId);
@@ -80,7 +83,7 @@ public sealed record EffectivePrintSettings(
     string? BankAccountName, string? BankName, string? BankAccountNumber, string? BankIfsc, string? BankBranchName,
     Guid? UpiFinancialAccountId, Guid? LogoId,
     bool ShowLogo, bool ShowBankDetails, bool ShowUpiQr, bool ShowHsn, bool ShowDiscount, bool ShowYouSaved, bool ShowSignature, bool ShowTerms, bool ChallanShowValue,
-    IReadOnlyList<EffectiveDocumentTypeSettings> DocumentTypes)
+    IReadOnlyList<EffectiveDocumentTypeSettings> DocumentTypes, bool ShowPoweredBy = PrintDefaults.ShowPoweredBy)
 {
     public EffectiveDocumentTypeSettings For(PrintDocumentType type) =>
         DocumentTypes.FirstOrDefault(d => d.DocumentType == type)

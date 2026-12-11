@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { NEVER, of, throwError } from 'rxjs';
 import { ContextService } from '../../../../core/context/context.service';
 import { ConfirmDialogService } from '../../../../shared/ui/confirm-dialog/confirm-dialog.service';
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
@@ -16,11 +16,19 @@ const row = (o: Partial<PrintSettingsRow> = {}): PrintSettingsRow => ({
   showDiscount: null, showYouSaved: null, showSignature: null, showTerms: null, challanShowValue: null, updatedAt: null, documentTypes: [], ...o,
 });
 const EFFECTIVE = { footerText: 'Thanks', showHsn: true, documentTypes: [{ documentType: 'SalesInvoice', defaultFormat: 'T80', copies: 1, copyLabelsEnabled: true }] } as unknown as EffectivePrintSettings;
+/** System defaults (company tab) / company effective (branch tab) as the inherited endpoint returns them. */
+const INHERITED = {
+  footerText: null, signatureLabel: null, upiFinancialAccountId: null, showLogo: true, showHsn: true, showYouSaved: false, showPoweredBy: true, challanShowValue: true,
+  documentTypes: [{ documentType: 'SalesInvoice', defaultFormat: 'T80', copies: 1, copyLabelsEnabled: true }, { documentType: 'Purchase', defaultFormat: 'A4', copies: 2, copyLabelsEnabled: false }],
+} as unknown as EffectivePrintSettings;
 
 function setup(list: PrintSettingsList = { company: row({ id: 'c', footerText: 'Thanks', showYouSaved: false }), branches: [] }, over: { save?: () => unknown; upload?: () => unknown } = {}) {
   const svc = {
     list: vi.fn(() => of(list)),
     effective: vi.fn(() => of(EFFECTIVE)),
+    inherited: vi.fn((branchId: string | null) => of(branchId ? { ...INHERITED, footerText: 'Company footer', showHsn: false } : INHERITED)),
+    preview: vi.fn(() => NEVER),
+    previewPdf: vi.fn(() => NEVER),
     save: vi.fn(over.save ?? (() => of(row({ id: 'c' })))),
     resetBranch: vi.fn(() => of(undefined)),
     uploadLogo: vi.fn(over.upload ?? (() => of({ logoId: 'l1', sha256: 'x' }))),
@@ -97,7 +105,7 @@ describe('PrintSettingsPage', () => {
     expect(c.branchId()).toBe('b1');
     expect(c.form.controls.footerText.value).toBe('North footer');
     expect(svc.effective).toHaveBeenLastCalledWith('b1');
-    expect(sel(el, 'ps-showHsn').options[0].textContent).toContain('Inherit (company)');
+    expect(sel(el, 'ps-showHsn').options[0].textContent).toContain('Inherit (company: Off)');
     c.submit();
     expect((svc.save.mock.calls[0] as unknown[])[0]).toBe('b1');
     await c.resetBranch();
@@ -116,7 +124,104 @@ describe('PrintSettingsPage', () => {
     expect(svc.uploadLogo).not.toHaveBeenCalled();
     expect(c.logoError()).toContain('512 KB');
     pick(new File([new Uint8Array(10)], 'ok.png', { type: 'image/png' }));
+    // Item 4: a valid pick is shown in the header mock-up first; nothing is uploaded until confirmed.
+    expect(svc.uploadLogo).not.toHaveBeenCalled();
+    expect(el.querySelector('[data-testid="ps-logo-pending-img"]')).not.toBeNull();
+    c.confirmLogo();
     expect(svc.uploadLogo).toHaveBeenCalledWith(null, expect.any(File));
+    expect(c.pendingLogo()).toBeNull();
+  });
+
+  it('cancelling a picked logo uploads nothing and frees the preview URL', () => {
+    const { c, svc } = setup();
+    const input = document.createElement('input');
+    Object.defineProperty(input, 'files', { value: [new File([new Uint8Array(10)], 'ok.png', { type: 'image/png' })] });
+    c.onLogoPicked({ target: input } as unknown as Event);
+    expect(c.pendingLogo()).not.toBeNull();
+    c.cancelLogo();
+    expect(c.pendingLogo()).toBeNull();
+    expect(svc.uploadLogo).not.toHaveBeenCalled();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:x');
+  });
+
+  it('labels every Default option with the value it stands for (company: system defaults)', () => {
+    const { el } = setup();
+    expect(sel(el, 'ps-showYouSaved').options[0].textContent?.trim()).toBe('Default (Off)');
+    expect(sel(el, 'ps-showPoweredBy').options[0].textContent?.trim()).toBe('Default (On)');
+    expect(sel(el, 'ps-format-SalesInvoice').options[0].textContent?.trim()).toBe('Default (T80)');
+    expect(sel(el, 'ps-copies-Purchase').options[0].textContent?.trim()).toBe('Default (2)');
+    expect(sel(el, 'ps-labels-SalesInvoice').options[0].textContent?.trim()).toBe('Default (On)');
+    expect((el.querySelector('#ps-signature') as HTMLInputElement).placeholder).toBe('Blank = default: Authorised Signatory');
+    expect((el.querySelector('#ps-header') as HTMLTextAreaElement).placeholder).toBe('Blank = none');
+  });
+
+  it('branch tab shows the company value in placeholders, marks overrides and resets one field', async () => {
+    const list: PrintSettingsList = { company: row({ id: 'c' }), branches: [row({ id: 'r', branchId: 'b1', footerText: 'North footer', showHsn: true })] };
+    const { c, fixture, el } = setup(list);
+    await c.selectTab('branch');
+    fixture.detectChanges();
+    expect((el.querySelector('#ps-header') as HTMLTextAreaElement).placeholder).toBe('Blank = inherit (company has none)');
+    expect(el.querySelector('[data-testid="ps-override-count"]')?.textContent).toContain('2 overrides');
+    (el.querySelector('[data-testid="ps-reset-footerText"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(c.form.controls.footerText.value).toBe('');
+    expect(c.form.dirty).toBe(true);
+    expect((el.querySelector('#ps-footer') as HTMLTextAreaElement).placeholder).toBe('Blank = inherit: Company footer');
+    expect(el.querySelector('[data-testid="ps-reset-footerText"]')).toBeNull();
+    c.resetField('showHsn');
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="ps-override-count"]')?.textContent).toContain('0 overrides');
+  });
+
+  it('resets one document type row on the branch tab', async () => {
+    const list: PrintSettingsList = { company: row({ id: 'c' }), branches: [row({ id: 'r', branchId: 'b1', documentTypes: [{ documentType: 'Purchase', defaultFormat: 'A5', copies: 2, copyLabelsEnabled: null }] })] };
+    const { c, fixture, el } = setup(list);
+    await c.selectTab('branch');
+    fixture.detectChanges();
+    (el.querySelector('[data-testid="ps-reset-row-Purchase"]') as HTMLButtonElement).click();
+    expect(c.form.getRawValue().documentTypes.find((d) => d.documentType === 'Purchase')).toMatchObject({ defaultFormat: '', copies: '', copyLabels: 'inherit' });
+  });
+
+  it('shows Not used for document types without copy labels and never sends their toggle', () => {
+    const { c, el, svc } = setup();
+    for (const type of ['Shipment', 'StockAdjustment', 'Expense']) {
+      expect(sel(el, 'ps-labels-' + type)).toBeNull();
+      expect(el.querySelector(`[data-testid="ps-labels-${type}-na"]`)?.textContent).toContain('Not used');
+    }
+    expect(sel(el, 'ps-labels-Consignment')).not.toBeNull();
+    c.submit();
+    const body = (svc.save.mock.calls[0] as unknown as [string | null, { documentTypes: { documentType: string }[] }])[1];
+    expect(body.documentTypes.map((d) => d.documentType)).not.toContain('Shipment');
+  });
+
+  it('shows who changed the level last, and a hint for a level that was never saved', async () => {
+    const list: PrintSettingsList = { company: row({ id: 'c', updatedAt: '2026-12-10T09:15:00Z', updatedByName: 'Ravi Krishnan' }), branches: [] };
+    const { c, fixture, el } = setup(list);
+    expect(el.querySelector('[data-testid="ps-last-changed"]')?.textContent).toMatch(/Last changed by Ravi Krishnan on \d\d-12-2026/);
+    await c.selectTab('branch');
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="ps-last-changed"]')?.textContent).toContain('no overrides yet');
+  });
+
+  it('sends Powered by Sellora as a tri-state like the other toggles', () => {
+    const { c, svc } = setup(undefined);
+    c.form.controls.showPoweredBy.setValue('off');
+    c.submit();
+    expect((svc.save.mock.calls[0] as unknown as [null, Record<string, unknown>])[1]).toMatchObject({ showPoweredBy: false });
+  });
+
+  it('feeds the unsaved form to the preview and warns before the tab closes with unsaved edits', () => {
+    const { c } = setup();
+    c.form.controls.footerText.setValue('Draft');
+    c.form.markAsDirty();
+    expect(c.previewSettings().footerText).toBe('Draft');
+    const event = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
+    c.onBeforeUnload(event);
+    expect(event.defaultPrevented).toBe(true);
+    const clean = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
+    c.form.markAsPristine();
+    c.onBeforeUnload(clean);
+    expect(clean.defaultPrevented).toBe(false);
   });
   it('switching tab with unsaved edits asks first: Cancel keeps the tab and the edits, Discard switches', async () => {
     const list: PrintSettingsList = { company: row({ id: 'c', footerText: 'Thanks' }), branches: [row({ id: 'r', branchId: 'b1', footerText: 'North footer' })] };
