@@ -5,6 +5,7 @@ import { Observable } from 'rxjs';
 import { idempotencyHeaders } from '../../../core/idempotency';
 import { environment } from '../../../../environments/environment';
 import type { PaymentMethod } from '../../purchases/purchases.models';
+import type { AccessibleBranch } from '../../../shared/branches/branch-select';
 import type {
   AccountOption,
   AccountStatement,
@@ -66,6 +67,11 @@ export class CashBankService {
   /** Active accounts a payment can be recorded against; open to any signed-in user. */
   options(): Observable<AccountOption[]> {
     return this.http.get<AccountOption[]>(`${BASE_URL}/options`);
+  }
+
+  /** Branches the caller may use (GET /branches/accessible, no permission needed); offered as an account's branch. */
+  accessibleBranches(): Observable<AccessibleBranch[]> {
+    return this.http.get<AccessibleBranch[]>(`${environment.apiBaseUrl}/branches/accessible`);
   }
 
   create(request: CreateAccountRequest): Observable<FinancialAccount> {

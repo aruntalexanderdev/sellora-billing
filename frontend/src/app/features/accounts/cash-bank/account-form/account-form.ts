@@ -10,6 +10,8 @@ import { UPI_PAYEE_MAX, UPI_VPA_MAX, validateUpiFields, type UpiFieldErrors } fr
 import type { ApiProblem } from '../../../../core/auth/auth.models';
 import type { HasUnsavedChanges } from '../../../../core/unsaved-changes.guard';
 import { localDate } from '../../../../shared/dates/local-date';
+import { ContextService } from '../../../../core/context/context.service';
+import type { AccessibleBranch } from '../../../../shared/branches/branch-select';
 
 @Component({
   selector: 'app-account-form',
@@ -24,6 +26,7 @@ export class AccountForm implements OnInit, HasUnsavedChanges {
   private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly context = inject(ContextService);
 
   readonly accountId = this.route.snapshot.paramMap.get('id');
   readonly isEdit = computed(() => this.accountId !== null);
@@ -35,6 +38,8 @@ export class AccountForm implements OnInit, HasUnsavedChanges {
     name: ['', [Validators.required, Validators.maxLength(60)]],
     kind: ['Cash' as AccountKind, Validators.required],
     reference: [''],
+    // '' = company-level account. PUT replaces the branch, so an edit always sends the account's current one.
+    branchId: [''],
     openingBalance: [0, [Validators.required, Validators.min(0)]],
     openingDate: [localDate(), Validators.required],
     overdraftLimit: [0, [Validators.required, Validators.min(0)]],
@@ -52,6 +57,15 @@ export class AccountForm implements OnInit, HasUnsavedChanges {
   }
 
   readonly kind = signal<AccountKind>('Cash');
+  /** Branches offered for the account; on edit, the account's own branch is kept as an option even if the caller can't pick it now. */
+  readonly branches = signal<AccessibleBranch[]>([]);
+  /** The branch the account had when the edit page opened; null = company-level, undefined = creating. */
+  readonly originalBranchId = signal<string | null | undefined>(undefined);
+  readonly branchId = signal('');
+  readonly branchMoved = computed(() => {
+    const original = this.originalBranchId();
+    return original !== undefined && (this.branchId() || null) !== original;
+  });
   readonly saving = signal(false);
   readonly serverError = signal<string | null>(null);
   private saved = false;
@@ -61,18 +75,33 @@ export class AccountForm implements OnInit, HasUnsavedChanges {
   }
 
   ngOnInit(): void {
+    this.form.controls.branchId.valueChanges.subscribe((id) => this.branchId.set(id));
+    this.service.accessibleBranches().subscribe({
+      next: (items) => this.branches.update((current) => [...current.filter((c) => !items.some((i) => i.id === c.id)), ...items]),
+      error: () => undefined,
+    });
     if (this.isEdit()) {
       this.service.get(this.accountId!).subscribe({
         next: (a) => {
+          const branchId = a.branchId ?? null;
+          if (branchId && !this.branches().some((b) => b.id === branchId)) {
+            this.branches.update((list) => [{ id: branchId, code: a.branchCode ?? '', name: a.branchName ?? 'Current branch', isDefault: false }, ...list]);
+          }
+          this.originalBranchId.set(branchId);
           this.form.patchValue({
             name: a.name, kind: a.kind, reference: a.reference ?? '', overdraftLimit: a.overdraftLimit ?? 0,
-            upiVpa: a.upiVpa ?? '', upiPayeeName: a.upiPayeeName ?? '',
+            upiVpa: a.upiVpa ?? '', upiPayeeName: a.upiPayeeName ?? '', branchId: branchId ?? '',
           });
           this.kind.set(a.kind);
           this.form.controls.kind.disable();
           this.form.markAsPristine();
         },
       });
+    } else if (this.context.accessScope() !== 'CompanyWide') {
+      // A branch-limited user can't use a company-level account (FI-D59), so a new account starts on their working branch.
+      const working = this.context.workingBranch()?.id ?? '';
+      this.form.controls.branchId.setValue(working);
+      this.form.markAsPristine();
     }
     this.form.controls.kind.valueChanges.subscribe((k) => {
       this.kind.set(k);
@@ -98,10 +127,11 @@ export class AccountForm implements OnInit, HasUnsavedChanges {
     // Both or neither; PUT replaces them, so an edit always sends the pair (null clears the VPA).
     const upiVpa = v.kind === 'Bank' ? v.upiVpa.trim() || null : null;
     const upiPayeeName = v.kind === 'Bank' ? v.upiPayeeName.trim() || null : null;
+    const branchId = v.branchId || null;
     this.saving.set(true);
     const request$ = this.isEdit()
-      ? this.service.update(this.accountId!, { name: v.name, reference: v.reference || null, overdraftLimit, upiVpa, upiPayeeName })
-      : this.service.create({ name: v.name, kind: v.kind, reference: v.reference || null, openingBalance: v.openingBalance, openingDate: v.openingDate, overdraftLimit, upiVpa, upiPayeeName });
+      ? this.service.update(this.accountId!, { name: v.name, reference: v.reference || null, branchId, overdraftLimit, upiVpa, upiPayeeName })
+      : this.service.create({ name: v.name, kind: v.kind, reference: v.reference || null, branchId, openingBalance: v.openingBalance, openingDate: v.openingDate, overdraftLimit, upiVpa, upiPayeeName });
 
     request$.subscribe({
       next: () => {
