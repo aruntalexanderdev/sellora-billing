@@ -71,6 +71,7 @@ public sealed partial class AnnouncementService(
 
     public async Task<AnnouncementItem> CreateAsync(CreateAnnouncementInput input, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Title, AiAssistAudit.Message); // D16, before any write
         var (sender, _) = await CallerAsync(ct);
 
         await using var tx = await StockLocks.BeginAsync(db, ct);
@@ -128,6 +129,8 @@ public sealed partial class AnnouncementService(
             Payload = new { title, message },
         }, ct);
 
+        AiAssistAudit.Append(db, sender.UserId, input.CorrelationId, input.AiAssistedFields, AuditTargets.Announcement, announcement.Id,
+            f => f == AiAssistAudit.Title ? title : f == AiAssistAudit.Message ? message : null);
         Idempotency.Record(db, sender.UserId, Idempotency.Announcement, input.IdempotencyKey, announcement.Id);
         await db.SaveChangesAsync(ct);
         if (tx is not null) await tx.CommitAsync(ct);

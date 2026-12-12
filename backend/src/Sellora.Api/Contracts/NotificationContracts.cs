@@ -36,7 +36,8 @@ public record AnnouncementTargetsRequest(Guid[]? BranchIds, Guid[]? RoleIds);
 public record AnnouncementPreviewDto(int RecipientCount);
 
 public record CreateAnnouncementRequest(
-    string? Title, string? Message, string? Priority, Guid[]? BranchIds, Guid[]? RoleIds, DateTimeOffset? ScheduledAt, DateTimeOffset? ExpiresAt);
+    string? Title, string? Message, string? Priority, Guid[]? BranchIds, Guid[]? RoleIds, DateTimeOffset? ScheduledAt, DateTimeOffset? ExpiresAt,
+    [property: System.ComponentModel.DataAnnotations.MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
 public record RecallRequest(string? Reason);
 

@@ -12,6 +12,8 @@ internal static class AiAssistAudit
 {
     public const string Reason = "reason";
     public const string Notes = "notes";
+    public const string Title = "title";     // D16: announcements
+    public const string Message = "message"; // D16: announcements
 
     private static readonly string[] Languages = ["en", "ml", "ml-Latn"];
 

@@ -1,3 +1,4 @@
+import type { AiAssistedFieldRequest } from '../../../shared/ai/ai.models';
 // Mirrors the Sellora.Api announcement DTO records (camelCase). Spec: docs/features/notifications.md "API contract" (N3).
 
 export type AnnouncementPriority = 'Info' | 'Warning';
@@ -40,6 +41,7 @@ export interface CreateAnnouncementRequest {
   roleIds: string[];
   scheduledAt?: string | null;
   expiresAt?: string | null;
+  aiAssistedFields?: AiAssistedFieldRequest[]; // D16
 }
 
 export interface RecallRequest {

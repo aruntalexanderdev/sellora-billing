@@ -1,6 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { AiAssistTracker } from '../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../shared/ai/ai-assist/ai-assist';
 import { Router, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { environment } from '../../../../environments/environment';
@@ -83,9 +86,12 @@ describe('AnnouncementForm', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
+        // ui-ai-assist (D16) loads AI capabilities over HTTP and follows the company context version.
+        provideHttpClient(),
+        provideHttpClientTesting(),
         { provide: AnnouncementsService, useValue: svc },
         { provide: RolesService, useValue: { list: () => of([{ id: 'r1', name: 'Cashier', isActive: true }]) } },
-        { provide: ContextService, useValue: { allowedBranches: () => BRANCHES } },
+        { provide: ContextService, useValue: { allowedBranches: () => BRANCHES, contextVersion: () => 0 } },
       ],
     });
     const f = TestBed.createComponent(AnnouncementForm);
@@ -178,6 +184,53 @@ describe('AnnouncementForm', () => {
     expect(svc.create.mock.calls[1][1]).toBe(key1);
     expect(c.form.controls.title.errors?.['server']).toBe('Title is invalid.');
     expect(c.serverError()).toContain('No recipients.');
+  });
+
+  describe('AI assist on title and message (D16)', () => {
+    const ready = (c: AnnouncementForm) => {
+      vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true); // a successful send navigates to the list
+      fill(c);
+      c.toggleBranch('b1', true);
+      vi.advanceTimersByTime(PREVIEW_DEBOUNCE_MS + 1);
+    };
+
+    it('renders one assist per field: title and message', () => {
+      const { f } = setup();
+      const assists = f.debugElement.queryAll(By.directive(UiAiAssist)).map((d) => (d.componentInstance as UiAiAssist).field());
+      expect(assists).toEqual(['title', 'message']);
+    });
+
+    it('sends no aiAssistedFields without an accepted suggestion', () => {
+      const { c } = setup();
+      ready(c);
+      c.submit();
+      expect(svc.create.mock.calls[0][0]).not.toHaveProperty('aiAssistedFields');
+    });
+
+    it('sends the accepted fields, then resets the tracker after a successful send', () => {
+      const { f, c } = setup();
+      const tracker = f.debugElement.injector.get(AiAssistTracker);
+      ready(c);
+      tracker.mark('title', 'CorrectEnglish', 'en');
+      tracker.mark('message', 'TranslateToEnglish', 'ml-Latn');
+      c.submit();
+      expect(svc.create.mock.calls[0][0].aiAssistedFields).toEqual([
+        { field: 'title', mode: 'CorrectEnglish', language: 'en' },
+        { field: 'message', mode: 'TranslateToEnglish', language: 'ml-Latn' },
+      ]);
+      expect(tracker.count()).toBe(0);
+    });
+
+    it('keeps the marker when the send fails', () => {
+      const { f, c } = setup();
+      const tracker = f.debugElement.injector.get(AiAssistTracker);
+      ready(c);
+      tracker.mark('message', 'Shorter');
+      svc.create.mockReturnValueOnce(throwError(() => Object.assign(new Error('x'), { status: 0 })));
+      c.submit();
+      expect(svc.create.mock.calls[0][0].aiAssistedFields).toEqual([{ field: 'message', mode: 'Shorter' }]);
+      expect(tracker.count()).toBe(1);
+    });
   });
 });
 

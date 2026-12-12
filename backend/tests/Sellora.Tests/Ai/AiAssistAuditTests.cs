@@ -166,7 +166,7 @@ public class AiAssistAuditTests
     }
 
     [Fact]
-    public void Controllers_EveryAiAssistedFieldsReference_IsMappedWithToDomain_InElevenControllers()
+    public void Controllers_EveryAiAssistedFieldsReference_IsMappedWithToDomain_InTwelveControllers()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "Sellora.Api"))) dir = dir.Parent;
@@ -182,9 +182,10 @@ public class AiAssistAuditTests
             perFile[Path.GetFileName(file)] = hits.Count;
         }
 
-        // 18 request records (ReversePaymentRequest is shared by the sales and purchases controllers) = 19 mapping sites.
-        Assert.Equal(11, perFile.Count);
-        Assert.Equal(19, perFile.Values.Sum());
+        // 18 request records (ReversePaymentRequest is shared by the sales and purchases controllers) = 19 mapping sites,
+        // + CreateAnnouncementRequest (D16: announcement title and message) = 20 sites in 12 controllers.
+        Assert.Equal(12, perFile.Count);
+        Assert.Equal(20, perFile.Values.Sum());
     }
 
     // ---------------------------------------------------------------- governance

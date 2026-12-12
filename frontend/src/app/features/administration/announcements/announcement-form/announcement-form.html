@@ -13,6 +13,7 @@
   <form [formGroup]="form" (ngSubmit)="submit()">
     <label class="field-label" for="ann-title">Title</label>
     <input id="ann-title" type="text" formControlName="title" class="field-input" [attr.maxlength]="null" />
+    <ui-ai-assist field="title" [control]="form.controls.title" [maxLength]="titleMax" />
     @let t = form.controls.title;
     @if (t.touched && t.errors?.['required']) { <div class="field-error">Enter a title.</div> }
     @if (t.errors?.['maxlength']) { <div class="field-error">Title must be at most {{ titleMax }} characters.</div> }
@@ -21,6 +22,7 @@
 
     <label class="field-label" for="ann-message" style="margin-top: 16px">Message</label>
     <textarea id="ann-message" rows="5" formControlName="message" class="field-input"></textarea>
+    <ui-ai-assist field="message" [control]="form.controls.message" [maxLength]="messageMax" />
     <div class="hint">{{ messageLength() }} / {{ messageMax }}</div>
     @let m = form.controls.message;
     @if (m.touched && m.errors?.['required']) { <div class="field-error">Enter a message.</div> }

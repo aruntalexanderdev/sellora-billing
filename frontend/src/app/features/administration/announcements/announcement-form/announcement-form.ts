@@ -7,6 +7,8 @@ import { ContextService } from '../../../../core/context/context.service';
 import { applyProblem, toProblem } from '../../../../core/http/api-errors';
 import { IdempotentSubmission } from '../../../../core/idempotency';
 import type { HasUnsavedChanges } from '../../../../core/unsaved-changes.guard';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { UiButton } from '../../../../shared/ui/button/button';
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import { RolesService } from '../../roles/roles.service';
@@ -28,7 +30,8 @@ export const PREVIEW_DEBOUNCE_MS = 300;
 @Component({
   selector: 'app-announcement-form',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './announcement-form.html',
   styleUrl: '../../users/user-form/user-form.scss',
 })
@@ -39,6 +42,7 @@ export class AnnouncementForm implements OnInit, OnDestroy, HasUnsavedChanges {
   private readonly context = inject(ContextService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly aiTracker = inject(AiAssistTracker);
 
   readonly titleMax = TITLE_MAX;
   readonly messageMax = MESSAGE_MAX;
@@ -172,10 +176,12 @@ export class AnnouncementForm implements OnInit, OnDestroy, HasUnsavedChanges {
       scheduledAt: toIso(v.scheduledAt),
       expiresAt: toIso(v.expiresAt),
     };
+    const aiList = this.aiTracker.fieldsFor({ title: request.title, message: request.message });
     this.saving.set(true);
-    this.service.create(request, this.submission.keyFor(request)).subscribe({
+    this.service.create({ ...request, ...(aiList.length ? { aiAssistedFields: aiList } : {}) }, this.submission.keyFor(request)).subscribe({
       next: () => {
         this.submission.succeeded();
+        this.aiTracker.reset();
         this.saving.set(false);
         this.saved = true;
         this.toast.show(request.scheduledAt ? 'Announcement scheduled.' : 'Announcement sent.');

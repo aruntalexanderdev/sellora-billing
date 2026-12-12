@@ -108,6 +108,7 @@ Reasons and notes (one shared `<sl-ai-assist>` component, switched on per field)
 | Shipment | Notes | Shipment |
 | ConsignmentReceipt | Notes | Consignment receiving |
 | ConsignmentSendBack | Notes | Consignment send-back |
+| Announcement | Title, Message | Administration → Announcements (D16) |
 
 Not included: platform/admin and audit reasons (AuditEvent, PlatformAuditEvent, PlatformAdministrator),
 Role description, and StockMovement notes (system-written).
@@ -413,6 +414,8 @@ Design approved. Q8 decided as D15. All recommendations accepted:
   (`ProtectKeysWithAzureKeyVault`, App Service managed identity).** On-premises protection (certificate) is
   decided later. Outside Development the API logs a startup warning if the ring is unprotected. Losing the ring
   only means re-entering provider keys.
+- D16 (owner, 2026-12-12): **Announcements are added to the release-1 fields: Title and Message.** Same component,
+  same audit marker (`ai.assist_accepted`, fields `title`/`message`, no text), on create only.
 
 ## Phase 1 completion (2026-12-09)
 Branch `feature/ai-assist`. Commits: DB `db64a36` · backend `7e5cbde`, review fixes `3ee5678` · frontend `c6c56a5`,

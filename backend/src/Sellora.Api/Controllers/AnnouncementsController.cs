@@ -37,7 +37,8 @@ public class AnnouncementsController(IAnnouncementService announcements) : Contr
     {
         if (!IdempotencyHeader.TryRead(Request, out var key)) return IdempotencyHeader.Invalid(this);
         var item = await announcements.CreateAsync(new CreateAnnouncementInput(
-            request.Title, request.Message, request.Priority, request.BranchIds, request.RoleIds, request.ScheduledAt, request.ExpiresAt, key, HttpContext.TraceIdentifier), ct);
+            request.Title, request.Message, request.Priority, request.BranchIds, request.RoleIds, request.ScheduledAt, request.ExpiresAt, key, HttpContext.TraceIdentifier)
+            { AiAssistedFields = request.AiAssistedFields.ToDomain() }, ct);
         return CreatedAtAction(nameof(Get), new { id = item.Id }, ToDto(item));
     }
 

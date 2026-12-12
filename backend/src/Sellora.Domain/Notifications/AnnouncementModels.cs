@@ -14,7 +14,11 @@ public sealed record CreateAnnouncementInput(
     string? Title, string? Message, string? Priority,
     IReadOnlyList<Guid>? BranchIds, IReadOnlyList<Guid>? RoleIds,
     DateTimeOffset? ScheduledAt, DateTimeOffset? ExpiresAt,
-    string? IdempotencyKey = null, string? CorrelationId = null);
+    string? IdempotencyKey = null, string? CorrelationId = null)
+{
+    /// <summary>AI assist D16: title and/or message came from an accepted AI suggestion (audit marker only).</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
 public sealed record AnnouncementItem(
     Guid Id, string Title, string Message, string Priority, string SenderName,
