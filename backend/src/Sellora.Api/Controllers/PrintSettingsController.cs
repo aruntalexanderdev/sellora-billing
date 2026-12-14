@@ -96,7 +96,7 @@ public class PrintSettingsController(SelloraDbContext db, IPrintSettingsService 
     private async Task<ActionResult<PrintSettingsDto>> Upsert(Guid? branchId, PrintSettingsRequest r, CancellationToken ct)
     {
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
-        var row = await settings.UpsertAsync(branchId, ToInput(r), CurrentUserId(), ct);
+        var row = await settings.UpsertAsync(branchId, ToInput(r), CurrentUserId(), r.AiAssistedFields.ToDomain(), HttpContext.TraceIdentifier, ct);
         if (row is null) return NotFound();
         return Ok(ToDto(row, await LogoHashesAsync([row], ct), await EditorNamesAsync([row], ct)));
     }

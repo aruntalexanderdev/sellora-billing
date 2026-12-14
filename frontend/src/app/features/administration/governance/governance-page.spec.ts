@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import type { AuditEvent } from '../users/user-access/user-access.models';
+import { AiAssistTracker } from '../../../shared/ai/ai-assist-tracker';
 import { ContextService } from '../../../core/context/context.service';
 import { RolesService } from '../roles/roles.service';
 import { UsersService } from '../users/users.service';
@@ -170,5 +171,65 @@ describe('GovernanceService events query', () => {
     expect(req.request.params.get('action')).toBe('ai.settings_changed');
     req.flush({ items: [], total: 0, page: 1, pageSize: 20 });
     http.verify();
+  });
+});
+
+describe('GovernancePage AI assist payloads', () => {
+  function mount() {
+    const write = () => vi.fn((..._a: unknown[]) => of(undefined));
+    const svc = {
+      members: () => of(members), permissions: () => of([]), events: () => of({ items: [], total: 0, page: 1, pageSize: 20 }),
+      addMember: write(), changeTitle: write(), setPermissions: write(), endMember: write(), grantAdministrator: write(), removeAdministrator: write(),
+    };
+    TestBed.configureTestingModule({
+      imports: [GovernancePage],
+      providers: [
+        provideRouter([]),
+        { provide: ContextService, useValue: { hasGovernance: () => true } },
+        { provide: GovernanceService, useValue: svc },
+        { provide: UsersService, useValue: { list: () => of({ items: [], total: 0, page: 1, pageSize: 10 }) } },
+        { provide: RolesService, useValue: { list: () => of([]) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(GovernancePage);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    const tracker = fixture.debugElement.injector.get(AiAssistTracker);
+    return { page, tracker, svc };
+  }
+  const m = members[0];
+  const cases: { name: string; open: () => Parameters<GovernancePage['open']>[0]; method: 'addMember' | 'changeTitle' | 'setPermissions' | 'endMember' | 'grantAdministrator' | 'removeAdministrator'; arg: number; patch: Record<string, string> }[] = [
+    { name: 'add', open: () => ({ kind: 'add' }), method: 'addMember', arg: 0, patch: { userId: 'u9' } },
+    { name: 'title', open: () => ({ kind: 'title', m }), method: 'changeTitle', arg: 1, patch: {} },
+    { name: 'permissions', open: () => ({ kind: 'permissions', m }), method: 'setPermissions', arg: 1, patch: {} },
+    { name: 'end', open: () => ({ kind: 'end', m }), method: 'endMember', arg: 1, patch: {} },
+    { name: 'grant', open: () => ({ kind: 'grant' }), method: 'grantAdministrator', arg: 0, patch: { userId: 'u9' } },
+    { name: 'remove', open: () => ({ kind: 'remove' }), method: 'removeAdministrator', arg: 1, patch: { userId: 'u9', replacementRoleId: 'r1' } },
+  ];
+
+  it.each(cases)('$name: sends aiAssistedFields after an accepted suggestion and omits it when none', (c) => {
+    const { page, tracker, svc } = mount();
+    page.open(c.open());
+    page.form.patchValue({ reason: 'Left the company', ...c.patch });
+    page.submit();
+    expect(svc[c.method].mock.calls[0][c.arg]).not.toHaveProperty('aiAssistedFields');
+
+    page.open(c.open());
+    page.form.patchValue({ reason: 'Left the company', ...c.patch });
+    tracker.mark('reason', 'CorrectEnglish', 'en');
+    page.submit();
+    expect((svc[c.method].mock.calls[1][c.arg] as Record<string, unknown>)['aiAssistedFields']).toEqual([{ field: 'reason', mode: 'CorrectEnglish', language: 'en' }]);
+    expect(tracker.count()).toBe(0);
+  });
+
+  it('opening or closing a panel clears a stale marker', () => {
+    const { page, tracker } = mount();
+    page.open({ kind: 'end', m });
+    tracker.mark('reason', 'Shorter');
+    page.closePanel();
+    expect(tracker.count()).toBe(0);
+    tracker.mark('reason', 'Shorter');
+    page.open({ kind: 'add' });
+    expect(tracker.count()).toBe(0);
   });
 });

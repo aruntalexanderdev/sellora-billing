@@ -40,17 +40,20 @@
             @if (isBranch() && isOverridden('headerLines')) { <button type="button" class="reset-link" data-testid="ps-reset-headerLines" (click)="resetField('headerLines')">Reset to company</button> }
           </div>
           <textarea id="ps-header" rows="3" class="field-input" formControlName="headerLines" [attr.maxlength]="limits.headerLines" [placeholder]="placeholder('headerLines')"></textarea>
+          <ui-ai-assist field="headerLines" [control]="form.controls.headerLines" [maxLength]="limits.headerLines" />
           <div class="field-head">
             <label class="field-label" for="ps-footer">Footer</label>
             @if (isBranch() && isOverridden('footerText')) { <button type="button" class="reset-link" data-testid="ps-reset-footerText" (click)="resetField('footerText')">Reset to company</button> }
           </div>
           <textarea id="ps-footer" rows="2" class="field-input" formControlName="footerText" [attr.maxlength]="limits.footerText" [placeholder]="placeholder('footerText')" data-testid="ps-footer"></textarea>
+          <ui-ai-assist field="footerText" [control]="form.controls.footerText" [maxLength]="limits.footerText" />
           @if (form.controls.footerText.errors?.['server']) { <div class="inline-error">{{ form.controls.footerText.errors?.['server'] }}</div> }
           <div class="field-head">
             <label class="field-label" for="ps-terms">Terms and conditions</label>
             @if (isBranch() && isOverridden('termsText')) { <button type="button" class="reset-link" (click)="resetField('termsText')">Reset to company</button> }
           </div>
           <textarea id="ps-terms" rows="3" class="field-input" formControlName="termsText" [attr.maxlength]="limits.termsText" [placeholder]="placeholder('termsText')"></textarea>
+          <ui-ai-assist field="termsText" [control]="form.controls.termsText" [maxLength]="limits.termsText" />
           @if (form.controls.termsText.errors?.['maxlength']) { <div class="inline-error" data-testid="ps-terms-error">Terms can be at most {{ limits.termsText }} characters.</div> }
           @if (form.controls.termsText.errors?.['server']) { <div class="inline-error">{{ form.controls.termsText.errors?.['server'] }}</div> }
           <div class="field-head">

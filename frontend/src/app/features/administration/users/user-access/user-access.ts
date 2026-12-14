@@ -4,6 +4,8 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import type { Observable } from 'rxjs';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import type { CompanyAccessScope, RoleScope } from '../../../../core/auth/auth.models';
 import { applyProblem, toProblem } from '../../../../core/http/api-errors';
 import { ContextService } from '../../../../core/context/context.service';
@@ -75,11 +77,13 @@ const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : 'â€
 @Component({
   selector: 'app-user-access',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, DatePipe, UiButton, UiBadge, UiDataTable],
+  imports: [ReactiveFormsModule, RouterLink, DatePipe, UiButton, UiBadge, UiDataTable, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './user-access.html',
   styleUrl: '../../access-ui/access-ui.scss',
 })
 export class UserAccessPage implements OnInit {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(UserAccessService);
   private readonly usersService = inject(UsersService);
@@ -234,6 +238,7 @@ export class UserAccessPage implements OnInit {
 
   open(panel: Panel): void {
     this.banner.set(null);
+    this.aiTracker.reset();
     this.form.reset({ accessScope: panel.kind === 'scope' ? this.otherScope() : 'AssignedBranches', roleScope: this.companyAssign() ? 'Company' : 'Branch' });
     this.selectedBranchIds.set(new Set());
     this.panel.set(panel);
@@ -243,6 +248,7 @@ export class UserAccessPage implements OnInit {
   closePanel(): void {
     this.panel.set(null);
     this.banner.set(null);
+    this.aiTracker.reset();
   }
 
   panelTitle(): string {
@@ -304,6 +310,8 @@ export class UserAccessPage implements OnInit {
       this.form.controls.reason.markAsTouched();
       return;
     }
+    const aiList = this.aiTracker.fieldsFor({ reason });
+    const ai = aiList.length ? { aiAssistedFields: aiList } : {};
     const missing = (name: 'branchId' | 'roleId') => {
       this.form.controls[name].setErrors({ required: true });
       this.form.controls[name].markAsTouched();
@@ -314,40 +322,40 @@ export class UserAccessPage implements OnInit {
     switch (p.kind) {
       case 'add':
         if (!v.branchId) return missing('branchId');
-        call = this.service.addAssignment(this.userId, addAssignmentRequest(v.branchId, v.isPrimary, reason));
+        call = this.service.addAssignment(this.userId, { ...addAssignmentRequest(v.branchId, v.isPrimary, reason), ...ai });
         done = 'Allocation added.';
         break;
       case 'primary':
-        call = this.service.setPrimary(this.userId, setPrimaryRequest(p.a.branchId, reason));
+        call = this.service.setPrimary(this.userId, { ...setPrimaryRequest(p.a.branchId, reason), ...ai });
         done = 'Primary branch changed.';
         break;
       case 'reassign':
         if (!v.branchId) return missing('branchId');
-        call = this.service.reassign(this.userId, reassignRequest(p.a.id, v.branchId, v.makePrimary || p.a.isPrimary, reason));
+        call = this.service.reassign(this.userId, { ...reassignRequest(p.a.id, v.branchId, v.makePrimary || p.a.isPrimary, reason), ...ai });
         done = 'Allocation reassigned.';
         break;
       case 'end':
-        call = this.service.endAssignment(this.userId, p.a.id, endAssignmentRequest(reason));
+        call = this.service.endAssignment(this.userId, p.a.id, { ...endAssignmentRequest(reason), ...ai });
         done = 'Allocation ended.';
         break;
       case 'scope':
-        call = this.service.setScope(this.userId, scopeRequest(v.accessScope, [...this.selectedBranchIds()], v.primaryBranchId || null, reason));
+        call = this.service.setScope(this.userId, { ...scopeRequest(v.accessScope, [...this.selectedBranchIds()], v.primaryBranchId || null, reason), ...ai });
         done = 'Access scope changed.';
         break;
       case 'status':
         call = this.service.setStatus(
           this.userId,
-          statusRequest(p.action, reason, p.action === 'reinstate' ? { accessScope: v.accessScope, branchIds: [...this.selectedBranchIds()], primaryBranchId: v.primaryBranchId || null } : undefined),
+          { ...statusRequest(p.action, reason, p.action === 'reinstate' ? { accessScope: v.accessScope, branchIds: [...this.selectedBranchIds()], primaryBranchId: v.primaryBranchId || null } : undefined), ...ai },
         );
         done = 'Membership updated.';
         break;
       case 'assignRole':
         if (!v.roleId) return missing('roleId');
-        call = this.service.assignRole(this.userId, assignRoleRequest(v.roleId, reason));
+        call = this.service.assignRole(this.userId, { ...assignRoleRequest(v.roleId, reason), ...ai });
         done = 'Role assigned.';
         break;
       case 'endRole':
-        call = this.service.endRole(this.userId, p.r.id, endRoleRequest(reason ?? ''));
+        call = this.service.endRole(this.userId, p.r.id, { ...endRoleRequest(reason ?? ''), ...ai });
         done = 'Role assignment ended.';
         break;
     }
@@ -363,6 +371,7 @@ export class UserAccessPage implements OnInit {
           this.access.set(view as UserAccess);
         }
         this.toast.show(done);
+        this.aiTracker.reset();
         this.panel.set(null);
         if (this.events() && this.canManage()) this.loadEvents(1); // keep the audit tab fresh
       },

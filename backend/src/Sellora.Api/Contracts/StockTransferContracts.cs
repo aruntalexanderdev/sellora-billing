@@ -36,7 +36,8 @@ public record StockTransferReasonRequest([Required, MaxLength(300)] string Reaso
 public record ApproveStockTransferLineRequest([Required] Guid? LineId, [Required] decimal? Quantity);
 
 /// <summary>Optional body of POST approve: approve some lines at less than requested; Reason (≤500) is required when any line is reduced.</summary>
-public record ApproveStockTransferRequest(IReadOnlyList<ApproveStockTransferLineRequest>? Lines = null, [MaxLength(500)] string? Reason = null);
+public record ApproveStockTransferRequest(IReadOnlyList<ApproveStockTransferLineRequest>? Lines = null, [MaxLength(500)] string? Reason = null,
+    [MaxLength(1)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
 /// <summary>Close the remainder of an approved request (FI-D26).</summary>
 public record CloseStockTransferRequest([Required, MaxLength(500)] string Reason);
@@ -64,7 +65,8 @@ public record ResolveStockTransferLineRequest([Required] Guid? LineId, StockTran
 
 public record ResolveStockTransferRequest(
     [Required, MaxLength(300)] string Reason,
-    [Required, MinLength(1)] List<ResolveStockTransferLineRequest> Lines);
+    [Required, MinLength(1)] List<ResolveStockTransferLineRequest> Lines,
+    [MaxLength(1)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
 // ---- Responses ----
 

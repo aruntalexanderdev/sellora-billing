@@ -45,6 +45,7 @@
   <label class="notes-label">Reason
     <textarea class="field-input" rows="2" [attr.maxlength]="reasonMax" data-testid="disposition-reason" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea>
   </label>
+  <ui-ai-assist field="reason" [(value)]="reason" [maxLength]="reasonMax" />
   <div class="actions">
     <ui-button variant="primary" data-testid="disposition-submit" [disabled]="busy() || !unitsReady() || rows().length === 0" (onClick)="submit()">{{ busy() ? 'Saving…' : 'Resolve' }}</ui-button>
     <ui-button (onClick)="cancelled.emit()">Cancel</ui-button>

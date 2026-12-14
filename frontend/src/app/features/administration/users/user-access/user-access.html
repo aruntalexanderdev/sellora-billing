@@ -103,6 +103,7 @@
 
     <label class="field-label" for="panel-reason">Reason{{ reasonRequired() ? '' : ' (optional)' }}</label>
     <textarea id="panel-reason" formControlName="reason" class="field-input" rows="2" maxlength="500"></textarea>
+    <ui-ai-assist field="reason" [control]="form.controls.reason" [maxLength]="500" />
     @if (form.controls.reason.touched && form.controls.reason.errors?.['required']) {
       <div class="field-error">A reason is required.</div>
     }

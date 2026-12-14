@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -43,7 +44,7 @@ function render(d: ConsignmentDetail, permissions: string[], receipts: Consignme
       provideRouter([]),
       { provide: ConsignmentsService, useValue: service },
       { provide: AuthService, useValue: { hasPermission: (c: string) => permissions.includes(c), currentUser: () => ({ id: opts.userId ?? 'me' }) } },
-      { provide: ContextService, useValue: { canCompanyView: (c: string) => (opts.companyPermissions ?? permissions).includes(c) } },
+      { provide: ContextService, useValue: { contextVersion: signal(0).asReadonly(), canCompanyView: (c: string) => (opts.companyPermissions ?? permissions).includes(c) } },
       { provide: ConfirmDialogService, useValue: { ask } },
       { provide: ToastService, useValue: { show: vi.fn() } },
       { provide: ProductUnitsLookup, useValue: { units: () => of([{ id: 'box', decimalPlaces: 0 }]) } },

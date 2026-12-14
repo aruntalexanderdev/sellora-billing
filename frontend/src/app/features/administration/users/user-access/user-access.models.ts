@@ -1,3 +1,4 @@
+import type { AiAssistedFieldRequest } from '../../../../shared/ai/ai.models';
 import type { CompanyAccessScope, RoleScope } from '../../../../core/auth/auth.models';
 
 export type AssignmentStatus = 'Active' | 'Ended';
@@ -51,21 +52,25 @@ export interface SetAccessScopeRequest {
   branchIds: string[] | null;
   primaryBranchId: string | null;
   reason: string | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 /** Mirrors AddAssignmentRequest. */
 export interface AddAssignmentRequest {
   branchId: string;
   isPrimary: boolean;
   reason: string | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 /** Mirrors EndAssignmentRequest. */
 export interface EndAssignmentRequest {
   reason: string | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 /** Mirrors SetPrimaryBranchRequest. */
 export interface SetPrimaryBranchRequest {
   branchId: string;
   reason: string | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 /** Mirrors ReassignRequest. */
 export interface ReassignRequest {
@@ -73,6 +78,7 @@ export interface ReassignRequest {
   toBranchId: string;
   makePrimary: boolean;
   reason: string | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 /** Mirrors SetMembershipStatusRequest (accessScope/branchIds/primaryBranchId only when reactivating a revoked membership). */
 export interface SetMembershipStatusRequest {
@@ -81,6 +87,7 @@ export interface SetMembershipStatusRequest {
   accessScope: CompanyAccessScope | null;
   branchIds: string[] | null;
   primaryBranchId: string | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 /** Mirrors RoleContracts.cs RoleAssignmentDto. */
@@ -113,8 +120,10 @@ export interface UserRoleAssignments {
 export interface AssignRoleRequest {
   roleId: string;
   reason: string | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 /** Mirrors EndRoleAssignmentRequest (reason required). */
 export interface EndRoleAssignmentRequest {
   reason: string;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }

@@ -82,6 +82,7 @@
 
     <label class="field-label" for="gov-reason">Reason (optional)</label>
     <textarea id="gov-reason" formControlName="reason" class="field-input" rows="2" maxlength="500"></textarea>
+    <ui-ai-assist field="reason" [control]="form.controls.reason" [maxLength]="500" />
     @if (form.controls.reason.errors?.['server']) {
       <div class="field-error">{{ form.controls.reason.errors?.['server'] }}</div>
     }

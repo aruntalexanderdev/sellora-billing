@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { NEVER, of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
 import { ProductUnitsLookup } from '../../stock-transfers/product-units-lookup';
 import type { ConsignmentDetail, ConsignmentReceipt } from '../../shipments/shipments.models';
 import { ConsignmentsService } from '../consignments.service';
@@ -117,5 +118,29 @@ describe('DispositionDialog', () => {
     type('disposition-reason', 'broken');
     submit();
     expect(text(el, 'disposition-row-error-0')).toBe('Only 1 pc is posted and open.');
+  });
+});
+
+describe('DispositionDialog AI assist payload', () => {
+  const run = (mark: boolean) => {
+    const record = vi.fn((..._a: unknown[]) => of({ id: 'd1' }));
+    const h = setup(record);
+    h.type('disposition-qty-0', '2');
+    h.type('disposition-reason', 'broken');
+    const tracker = h.fixture.debugElement.injector.get(AiAssistTracker);
+    if (mark) tracker.mark('reason', 'CorrectEnglish', 'en');
+    h.submit();
+    return { record, tracker };
+  };
+
+  it('submit_acceptedSuggestion_sendsAiAssistedFieldsAndResetsTracker', () => {
+    const { record, tracker } = run(true);
+    expect((record.mock.calls[0][1] as Record<string, unknown>)['aiAssistedFields']).toEqual([{ field: 'reason', mode: 'CorrectEnglish', language: 'en' }]);
+    expect(tracker.count()).toBe(0);
+  });
+
+  it('submit_noSuggestion_omitsAiAssistedFields', () => {
+    const { record } = run(false);
+    expect(record.mock.calls[0][1]).not.toHaveProperty('aiAssistedFields');
   });
 });

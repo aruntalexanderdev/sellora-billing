@@ -1,9 +1,11 @@
+import { signal } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { environment } from '../../../../environments/environment';
+import { AiAssistTracker } from '../../../shared/ai/ai-assist-tracker';
 import { ContextService } from '../../../core/context/context.service';
 import { NAV_DEF, filterNav } from '../../../layout/shell/nav-def';
 import { ADMINISTRATION_ROUTES } from '../administration.routes';
@@ -85,7 +87,7 @@ describe('AnnouncementForm', () => {
         provideRouter([]),
         { provide: AnnouncementsService, useValue: svc },
         { provide: RolesService, useValue: { list: () => of([{ id: 'r1', name: 'Cashier', isActive: true }]) } },
-        { provide: ContextService, useValue: { allowedBranches: () => BRANCHES } },
+        { provide: ContextService, useValue: { allowedBranches: () => BRANCHES, contextVersion: signal(0).asReadonly() } },
       ],
     });
     const f = TestBed.createComponent(AnnouncementForm);
@@ -240,5 +242,64 @@ describe('announcement routes and menu (AC34)', () => {
       filterNav(NAV_DEF, { hasPermission: (c) => perms.includes(c), hasGovernance: () => false }).flatMap((g) => g.items.map((i) => i.routerLink));
     expect(links([])).not.toContain('/administration/announcements');
     expect(links(['Notifications.Announce'])).toContain('/administration/announcements');
+  });
+});
+
+describe('Announcement AI assist payloads', () => {
+  it('form: sends aiAssistedFields after an accepted suggestion and omits it when none', () => {
+    vi.useFakeTimers();
+    try {
+      const create = vi.fn((..._a: unknown[]) => of(dto()));
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: AnnouncementsService, useValue: { preview: () => of({ recipientCount: 5 }), create } },
+          { provide: RolesService, useValue: { list: () => of([]) } },
+          { provide: ContextService, useValue: { allowedBranches: () => BRANCHES, contextVersion: signal(0).asReadonly() } },
+        ],
+      });
+      vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      const f = TestBed.createComponent(AnnouncementForm);
+      f.detectChanges();
+      const c = f.componentInstance;
+      const tracker = f.debugElement.injector.get(AiAssistTracker);
+      c.form.patchValue({ title: 'Closed', message: 'We are closed.' });
+      c.toggleBranch('b1', true);
+      vi.advanceTimersByTime(PREVIEW_DEBOUNCE_MS + 1);
+      c.submit();
+      expect(create.mock.calls[0][0]).not.toHaveProperty('aiAssistedFields');
+
+      tracker.mark('message', 'CorrectEnglish', 'en');
+      c.submit();
+      expect((create.mock.calls[1][0] as Record<string, unknown>)['aiAssistedFields']).toEqual([{ field: 'message', mode: 'CorrectEnglish', language: 'en' }]);
+      expect(tracker.count()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('recall: sends aiAssistedFields after an accepted suggestion, omits it when none, and a reopened modal starts clean', () => {
+    const recall = vi.fn((id: string, _r: unknown) => of(dto({ id, status: 'Recalled' })));
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: AnnouncementsService, useValue: { list: () => of({ items: [dto({ id: '1' })], total: 1, page: 1, pageSize: 25 }), recall } }],
+    });
+    const f = TestBed.createComponent(AnnouncementList);
+    f.detectChanges();
+    const c = f.componentInstance;
+    const tracker = f.debugElement.injector.get(AiAssistTracker);
+    c.openRecall(c.items()[0]);
+    c.reason.setValue('Wrong branch');
+    c.confirmRecall();
+    expect(recall.mock.calls[0][1]).toEqual({ reason: 'Wrong branch' });
+
+    c.openRecall(c.items()[0]);
+    c.reason.setValue('Wrong branch');
+    tracker.mark('reason', 'Shorter');
+    c.confirmRecall();
+    expect(recall.mock.calls[1][1]).toEqual({ reason: 'Wrong branch', aiAssistedFields: [{ field: 'reason', mode: 'Shorter' }] });
+
+    tracker.mark('reason', 'Shorter');
+    c.openRecall(c.items()[0]);
+    expect(tracker.count()).toBe(0);
   });
 });

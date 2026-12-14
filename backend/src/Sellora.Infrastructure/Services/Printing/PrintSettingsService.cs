@@ -12,8 +12,9 @@ public sealed class PrintSettingsService(SelloraDbContext db) : IPrintSettingsSe
 {
     public const int MaxLogoBytes = 524_288;
 
-    public async Task<PrintSettings?> UpsertAsync(Guid? branchId, PrintSettingsInput input, Guid userId, CancellationToken ct = default)
+    public async Task<PrintSettings?> UpsertAsync(Guid? branchId, PrintSettingsInput input, Guid userId, IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, string? correlationId = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(aiAssistedFields, AiAssistAudit.HeaderLines, AiAssistAudit.FooterText, AiAssistAudit.TermsText);
         if (!await BranchUsableAsync(branchId, ct)) return null;
         var companyId = db.CompanyContext.RequireCompanyId();
 
@@ -61,6 +62,13 @@ public sealed class PrintSettingsService(SelloraDbContext db) : IPrintSettingsSe
             current.CopyLabelsEnabled = t.CopyLabelsEnabled;
         }
 
+        // Branch override: a null (inherited) value is blank and writes no row.
+        AiAssistAudit.Append(db, userId, correlationId, aiAssistedFields, AuditTargets.PrintSettings, row.Id, f => f switch
+        {
+            AiAssistAudit.HeaderLines => row.HeaderLines,
+            AiAssistAudit.FooterText => row.FooterText,
+            _ => row.TermsText,
+        });
         await db.SaveChangesAsync(ct);
         return row;
     }

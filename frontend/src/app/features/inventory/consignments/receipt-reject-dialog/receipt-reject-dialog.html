@@ -7,6 +7,7 @@
   <label class="notes-label">Reason
     <textarea class="field-input" rows="2" [attr.maxlength]="reasonMax" data-testid="reject-reason" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea>
   </label>
+  <ui-ai-assist field="reason" [(value)]="reason" [maxLength]="reasonMax" />
   @if (error(); as msg) {
     <div class="field-error" data-testid="reject-reason-error">{{ msg }}</div>
   }

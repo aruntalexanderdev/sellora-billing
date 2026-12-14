@@ -6,6 +6,8 @@ import type { Observable } from 'rxjs';
 import type { PagedResult } from '../../../core/api.models';
 import { ContextService } from '../../../core/context/context.service';
 import { applyProblem, toProblem } from '../../../core/http/api-errors';
+import { AiAssistTracker } from '../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../shared/ai/ai-assist/ai-assist';
 import { AI_MODE_LABELS, type AiAssistMode } from '../../../shared/ai/ai.models';
 import { UiButton } from '../../../shared/ui/button/button';
 import { UiDataTable } from '../../../shared/ui/data-table/data-table';
@@ -49,11 +51,13 @@ const shortCode = (code: string) => code.replace('Company.Governance.', '');
 @Component({
   selector: 'app-governance-page',
   standalone: true,
-  imports: [ReactiveFormsModule, DatePipe, UiButton, UiDataTable],
+  imports: [ReactiveFormsModule, DatePipe, UiButton, UiDataTable, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './governance-page.html',
   styleUrl: '../access-ui/access-ui.scss',
 })
 export class GovernancePage implements OnInit {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(GovernanceService);
   private readonly usersService = inject(UsersService);
@@ -167,6 +171,7 @@ export class GovernancePage implements OnInit {
 
   open(panel: Panel): void {
     this.banner.set(null);
+    this.aiTracker.reset();
     this.form.reset({ title: panel.kind === 'title' ? panel.m.title : (this.addableTitles()[0] ?? 'BoardMember') });
     this.selectedCodes.set(new Set(panel.kind === 'permissions' ? panel.m.permissions : []));
     this.userOptions.set([]);
@@ -179,6 +184,7 @@ export class GovernancePage implements OnInit {
   closePanel(): void {
     this.panel.set(null);
     this.banner.set(null);
+    this.aiTracker.reset();
   }
 
   panelTitle(): string {
@@ -228,6 +234,8 @@ export class GovernancePage implements OnInit {
     const v = this.form.getRawValue();
     const reason = normalizeReason(v.reason);
     const codes = [...this.selectedCodes()];
+    const aiList = this.aiTracker.fieldsFor({ reason });
+    const ai = aiList.length ? { aiAssistedFields: aiList } : {};
     const need = (name: 'userId' | 'replacementRoleId') => {
       this.form.controls[name].setErrors({ required: true });
       this.form.controls[name].markAsTouched();
@@ -238,30 +246,30 @@ export class GovernancePage implements OnInit {
     switch (p.kind) {
       case 'add':
         if (!v.userId) return need('userId');
-        call = this.service.addMember({ userId: v.userId, title: v.title, permissionCodes: codes, reason });
+        call = this.service.addMember({ userId: v.userId, title: v.title, permissionCodes: codes, reason, ...ai });
         done = 'Governance member added.';
         break;
       case 'title':
-        call = this.service.changeTitle(p.m.id, { title: v.title, reason });
+        call = this.service.changeTitle(p.m.id, { title: v.title, reason, ...ai });
         done = 'Title changed.';
         break;
       case 'permissions':
-        call = this.service.setPermissions(p.m.id, { permissionCodes: codes, reason });
+        call = this.service.setPermissions(p.m.id, { permissionCodes: codes, reason, ...ai });
         done = 'Governance permissions updated.';
         break;
       case 'end':
-        call = this.service.endMember(p.m.id, { reason });
+        call = this.service.endMember(p.m.id, { reason, ...ai });
         done = 'Governance membership ended.';
         break;
       case 'grant':
         if (!v.userId) return need('userId');
-        call = this.service.grantAdministrator({ userId: v.userId, reason });
+        call = this.service.grantAdministrator({ userId: v.userId, reason, ...ai });
         done = 'Administrator role granted.';
         break;
       case 'remove':
         if (!v.userId) return need('userId');
         if (!v.replacementRoleId) return need('replacementRoleId');
-        call = this.service.removeAdministrator(v.userId, { replacementRoleId: v.replacementRoleId, reason });
+        call = this.service.removeAdministrator(v.userId, { replacementRoleId: v.replacementRoleId, reason, ...ai });
         done = 'Administrator role removed.';
         break;
     }
@@ -272,6 +280,7 @@ export class GovernancePage implements OnInit {
       next: () => {
         this.busy.set(false);
         this.toast.show(done);
+        this.aiTracker.reset();
         this.panel.set(null);
         this.loadMembers();
         if (this.events()) this.loadEvents(1);

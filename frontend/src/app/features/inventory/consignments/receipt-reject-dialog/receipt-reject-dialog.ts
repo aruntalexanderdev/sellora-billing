@@ -1,6 +1,8 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { toProblem } from '../../../../core/http/api-errors';
 import { IdempotentSubmission } from '../../../../core/idempotency';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { UiButton } from '../../../../shared/ui/button/button';
 import { RECEIPT_REJECT_REASON_MAX, plannerProblemMessage, validateRejectReason } from '../../shipments/shipment-rules';
 import type { ConsignmentReceipt } from '../../shipments/shipments.models';
@@ -10,11 +12,13 @@ import { ConsignmentsService } from '../consignments.service';
 @Component({
   selector: 'app-receipt-reject-dialog',
   standalone: true,
-  imports: [UiButton],
+  imports: [UiButton, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './receipt-reject-dialog.html',
   styleUrl: './receipt-reject-dialog.scss',
 })
 export class ReceiptRejectDialog {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly service = inject(ConsignmentsService);
   private readonly ownSubmission = new IdempotentSubmission();
 
@@ -40,12 +44,16 @@ export class ReceiptRejectDialog {
     if (validateRejectReason(this.reason())) return;
     const r = this.receipt();
     const reason = this.reason().trim();
+    const aiList = this.aiTracker.fieldsFor({ reason });
     this.busy.set(true);
     this.serverError.set(null);
-    this.service.rejectReceipt(r.consignmentId, r.id, reason, this.submission.keyFor({ id: r.id, reason })).subscribe({
+    const key = this.submission.keyFor({ id: r.id, reason });
+    const call$ = aiList.length ? this.service.rejectReceipt(r.consignmentId, r.id, reason, key, aiList) : this.service.rejectReceipt(r.consignmentId, r.id, reason, key);
+    call$.subscribe({
       next: (updated) => {
         this.busy.set(false);
         this.submission.succeeded();
+        this.aiTracker.reset();
         this.done.emit(updated);
       },
       error: (err) => {

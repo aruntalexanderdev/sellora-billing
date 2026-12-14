@@ -153,4 +153,6 @@ public static class AuditTargets
     public const string StockTransferReceipt = "StockTransferReceipt";
     public const string ConsignmentReceipt = "ConsignmentReceipt";
     public const string ConsignmentSendBack = "ConsignmentSendBack";
+    public const string PrintSettings = "PrintSettings";
+    public const string Role = "Role";
 }

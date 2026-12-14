@@ -18,6 +18,7 @@ public sealed class GovernanceService(SelloraDbContext db, IUserAccessService us
 
     public async Task<Guid> AddMemberAsync(GovernanceActor actor, AddGovernanceMemberInput input, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Reason);
         var note = Reason(input.Reason);
         if (!Enum.IsDefined(input.Title)) throw new DomainValidationException("title", "Select a valid title.");
         var held = await GovernanceRules.HeldCodesAsync(db, actor.UserId, ct);
@@ -65,13 +66,15 @@ public sealed class GovernanceService(SelloraDbContext db, IUserAccessService us
         Bump(membership, actor);
         AuditLog.Append(db, ToAccess(actor), AuditActions.GovernanceMemberAdded, AuditTargets.GovernanceMember, member.Id, input.UserId, note,
             null, Snap(member, codes));
+        AiAssistAudit.Append(db, actor.UserId, actor.CorrelationId, input.AiAssistedFields, AuditTargets.GovernanceMember, member.Id, _ => note);
         await db.SaveChangesAsync(ct);
         await GovernanceRules.EnsureRootOwnerRemainsAsync(db, ct);
         return member.Id;
     }
 
-    public async Task ChangeTitleAsync(GovernanceActor actor, Guid memberId, GovernanceTitle title, string? reason, CancellationToken ct = default)
+    public async Task ChangeTitleAsync(GovernanceActor actor, Guid memberId, GovernanceTitle title, string? reason, IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(aiAssistedFields, AiAssistAudit.Reason);
         var note = Reason(reason);
         if (!Enum.IsDefined(title)) throw new DomainValidationException("title", "Select a valid title.");
         var held = await GovernanceRules.HeldCodesAsync(db, actor.UserId, ct);
@@ -89,12 +92,14 @@ public sealed class GovernanceService(SelloraDbContext db, IUserAccessService us
         Bump(member.Membership, actor);
         AuditLog.Append(db, ToAccess(actor), AuditActions.GovernanceMemberTitleChanged, AuditTargets.GovernanceMember, member.Id,
             member.Membership.UserId, note, before, Snap(member, codes));
+        AiAssistAudit.Append(db, actor.UserId, actor.CorrelationId, aiAssistedFields, AuditTargets.GovernanceMember, member.Id, _ => note);
         await db.SaveChangesAsync(ct);
         await GovernanceRules.EnsureRootOwnerRemainsAsync(db, ct);
     }
 
-    public async Task SetPermissionsAsync(GovernanceActor actor, Guid memberId, IReadOnlyList<string>? permissionCodes, string? reason, CancellationToken ct = default)
+    public async Task SetPermissionsAsync(GovernanceActor actor, Guid memberId, IReadOnlyList<string>? permissionCodes, string? reason, IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(aiAssistedFields, AiAssistAudit.Reason);
         var note = Reason(reason);
         var held = await GovernanceRules.HeldCodesAsync(db, actor.UserId, ct);
         RequireCode(held, GovernancePermissionCatalog.AssignPermissions);
@@ -129,12 +134,14 @@ public sealed class GovernanceService(SelloraDbContext db, IUserAccessService us
         Bump(member.Membership, actor);
         AuditLog.Append(db, ToAccess(actor), AuditActions.GovernanceMemberPermissionsChanged, AuditTargets.GovernanceMember, member.Id,
             member.Membership.UserId, note, Snap(member, current), Snap(member, desired));
+        AiAssistAudit.Append(db, actor.UserId, actor.CorrelationId, aiAssistedFields, AuditTargets.GovernanceMember, member.Id, _ => note);
         await db.SaveChangesAsync(ct);
         await GovernanceRules.EnsureRootOwnerRemainsAsync(db, ct);
     }
 
-    public async Task EndMemberAsync(GovernanceActor actor, Guid memberId, string? reason, CancellationToken ct = default)
+    public async Task EndMemberAsync(GovernanceActor actor, Guid memberId, string? reason, IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(aiAssistedFields, AiAssistAudit.Reason);
         var note = Reason(reason);
         var held = await GovernanceRules.HeldCodesAsync(db, actor.UserId, ct);
         var member = await LoadActiveMemberAsync(memberId, ct);
@@ -160,12 +167,14 @@ public sealed class GovernanceService(SelloraDbContext db, IUserAccessService us
         Bump(member.Membership, actor);
         AuditLog.Append(db, ToAccess(actor), AuditActions.GovernanceMemberEnded, AuditTargets.GovernanceMember, member.Id,
             member.Membership.UserId, note, before, Snap(member, []));
+        AiAssistAudit.Append(db, actor.UserId, actor.CorrelationId, aiAssistedFields, AuditTargets.GovernanceMember, member.Id, _ => note);
         await db.SaveChangesAsync(ct);
         await GovernanceRules.EnsureRootOwnerRemainsAsync(db, ct);
     }
 
-    public async Task GrantAdministratorAsync(GovernanceActor actor, Guid userId, string? reason, CancellationToken ct = default)
+    public async Task GrantAdministratorAsync(GovernanceActor actor, Guid userId, string? reason, IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(aiAssistedFields, AiAssistAudit.Reason);
         var note = Reason(reason);
         var held = await GovernanceRules.HeldCodesAsync(db, actor.UserId, ct);
         RequireCode(held, GovernancePermissionCatalog.ManageAdministrators);
@@ -192,11 +201,13 @@ public sealed class GovernanceService(SelloraDbContext db, IUserAccessService us
         Bump(membership, actor);
         AuditLog.Append(db, access, AuditActions.GovernanceAdministratorGranted, AuditTargets.Membership, membership.Id, userId, note,
             before, new { roleId = admin.Id, role = admin.Name, accessScope = CompanyAccessScope.CompanyWide.ToString() });
+        AiAssistAudit.Append(db, actor.UserId, actor.CorrelationId, aiAssistedFields, AuditTargets.Membership, membership.Id, _ => note);
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task RemoveAdministratorAsync(GovernanceActor actor, Guid userId, Guid replacementRoleId, string? reason, CancellationToken ct = default)
+    public async Task RemoveAdministratorAsync(GovernanceActor actor, Guid userId, Guid replacementRoleId, string? reason, IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(aiAssistedFields, AiAssistAudit.Reason);
         var note = Reason(reason);
         var held = await GovernanceRules.HeldCodesAsync(db, actor.UserId, ct);
         RequireCode(held, GovernancePermissionCatalog.ManageAdministrators);
@@ -235,6 +246,7 @@ public sealed class GovernanceService(SelloraDbContext db, IUserAccessService us
         Bump(membership, actor);
         AuditLog.Append(db, access, AuditActions.GovernanceAdministratorRemoved, AuditTargets.Membership, membership.Id, userId, note,
             before, new { roleId = role.Id, role = role.Name });
+        AiAssistAudit.Append(db, actor.UserId, actor.CorrelationId, aiAssistedFields, AuditTargets.Membership, membership.Id, _ => note);
         await db.SaveChangesAsync(ct);
 
         await RoleRules.EnsureAdministratorRemainsAsync(db, ct);

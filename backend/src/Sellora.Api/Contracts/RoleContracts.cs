@@ -19,7 +19,8 @@ public record CreateRoleRequest(
     [MaxLength(400)] string? Description,
     string[] PermissionCodes,
     RoleScope? ScopeType = null,
-    Guid? BranchId = null
+    Guid? BranchId = null,
+    [MaxLength(1)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null
 );
 
 /// <summary>Scope fields are immutable: when present and different from the stored values the request is rejected (400 scopeType / branchId).</summary>
@@ -28,14 +29,15 @@ public record UpdateRoleRequest(
     [MaxLength(400)] string? Description,
     string[] PermissionCodes,
     RoleScope? ScopeType = null,
-    Guid? BranchId = null
+    Guid? BranchId = null,
+    [MaxLength(1)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null
 );
 
 public record SetRoleActiveRequest(bool IsActive);
 
-public record AssignRoleRequest([Required] Guid? RoleId, [MaxLength(500)] string? Reason = null);
+public record AssignRoleRequest([Required] Guid? RoleId, [MaxLength(500)] string? Reason = null, [MaxLength(1)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
-public record EndRoleAssignmentRequest([Required, MaxLength(500)] string Reason);
+public record EndRoleAssignmentRequest([Required, MaxLength(500)] string Reason, [MaxLength(1)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
 public record RoleAssignmentDto(
     Guid Id, Guid RoleId, string RoleName, RoleScope ScopeType, Guid? BranchId, string? BranchName, bool IsSystem,

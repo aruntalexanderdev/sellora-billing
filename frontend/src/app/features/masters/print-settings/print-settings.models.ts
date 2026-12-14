@@ -1,3 +1,4 @@
+import type { AiAssistedFieldRequest } from '../../../shared/ai/ai.models';
 import type { PrintDocType, PrintFormat } from '../../print/print.models';
 
 /** Mirrors Domain PrintDocumentType (string enum, PascalCase). */
@@ -74,6 +75,8 @@ export interface PrintSettingsRequest {
   challanShowValue: boolean | null;
   documentTypes: PrintDocumentTypeSetting[];
   showPoweredBy: boolean | null;
+  /** Optional trailing audit markers for headerLines / footerText / termsText (no text). */
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 export interface EffectiveDocumentTypeSettings {

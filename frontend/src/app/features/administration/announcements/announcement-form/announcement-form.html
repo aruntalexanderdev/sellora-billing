@@ -21,6 +21,7 @@
 
     <label class="field-label" for="ann-message" style="margin-top: 16px">Message</label>
     <textarea id="ann-message" rows="5" formControlName="message" class="field-input"></textarea>
+    <ui-ai-assist field="message" [control]="form.controls.message" [maxLength]="messageMax" />
     <div class="hint">{{ messageLength() }} / {{ messageMax }}</div>
     @let m = form.controls.message;
     @if (m.touched && m.errors?.['required']) { <div class="field-error">Enter a message.</div> }
