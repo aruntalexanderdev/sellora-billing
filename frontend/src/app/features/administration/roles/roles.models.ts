@@ -1,3 +1,4 @@
+import type { AiAssistedFieldRequest } from '../../../shared/ai/ai.models';
 import type { RoleScope } from '../../../core/auth/auth.models';
 
 export type { RoleScope };
@@ -37,6 +38,7 @@ export interface CreateRoleRequest {
   permissionCodes: string[];
   scopeType?: RoleScope;
   branchId?: string | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 /** Mirrors UpdateRoleRequest. Scope fields are immutable: the client never sends them on update. */
@@ -44,6 +46,7 @@ export interface UpdateRoleRequest {
   name: string;
   description?: string | null;
   permissionCodes: string[];
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 /** Mirrors RoleContracts.cs BranchMemberDto. */

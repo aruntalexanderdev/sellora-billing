@@ -1,6 +1,6 @@
 # AI assist: text improvement, translation and voice input
 
-status: reviewed (2026-12-09) · phase 1 (text assist) complete; release 1b (D16) in progress on `feature/ai-assist-more-fields`; phase 2 (voice) not started
+status: reviewed (2026-12-09) · phase 1 (text assist) complete; release 1b (D16) implemented + reviewed on `feature/ai-assist-more-fields` (2026-12-14, Postgres integration tests not run); phase 2 (voice) not started
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -109,8 +109,9 @@ Reasons and notes (one shared `<sl-ai-assist>` component, switched on per field)
 | ConsignmentReceipt | Notes | Consignment receiving |
 | ConsignmentSendBack | Notes | Consignment send-back |
 
-Not included: platform/admin and audit reasons (AuditEvent, PlatformAuditEvent, PlatformAdministrator),
-Role description, and StockMovement notes (system-written).
+Not included in release 1: platform/admin and audit reasons (AuditEvent, PlatformAuditEvent, PlatformAdministrator),
+Role description, and StockMovement notes (system-written). Release 1b (D16) adds the company-side ones; platform
+screens and StockMovement notes stay out.
 
 ## Fields in release 1b (D16)
 | Save method | Allowed field(s) | Screen |

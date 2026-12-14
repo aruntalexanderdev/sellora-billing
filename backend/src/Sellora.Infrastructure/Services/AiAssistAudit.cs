@@ -12,14 +12,20 @@ internal static class AiAssistAudit
 {
     public const string Reason = "reason";
     public const string Notes = "notes";
+    public const string Message = "message";
+    public const string Description = "description";
+    public const string HeaderLines = "headerLines";
+    public const string FooterText = "footerText";
+    public const string TermsText = "termsText";
 
     private static readonly string[] Languages = ["en", "ml", "ml-Latn"];
 
-    /// <summary>Run before any write. Rejects unknown/duplicate fields, more than 2 entries and unsupported languages.</summary>
+    /// <summary>Run before any write. Rejects unknown/duplicate fields, more entries than the method has allowed fields and unsupported languages.</summary>
     public static void Validate(IReadOnlyList<AiAssistedField>? fields, params string[] allowedFieldNames)
     {
         if (fields is null || fields.Count == 0) return;
-        if (fields.Count > 2) throw new DomainValidationException("aiAssistedFields", "At most 2 AI-assisted fields can be declared.");
+        if (fields.Count > allowedFieldNames.Length)
+            throw new DomainValidationException("aiAssistedFields", $"At most {allowedFieldNames.Length} AI-assisted fields can be declared.");
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var f in fields)

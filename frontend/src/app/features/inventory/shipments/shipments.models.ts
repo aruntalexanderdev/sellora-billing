@@ -413,6 +413,7 @@ export interface DispositionLineRequest {
 export interface RecordDispositionRequest {
   reason: string;
   lines: DispositionLineRequest[];
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 export interface ConsignmentDispositionLine {

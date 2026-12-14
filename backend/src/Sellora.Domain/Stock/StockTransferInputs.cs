@@ -34,7 +34,11 @@ public sealed record UpdateStockTransferInput(
 public sealed record ApproveStockTransferLineInput(Guid LineId, decimal Quantity);
 
 /// <summary>Approve, optionally approving less than requested on some lines; Reason is required when any line is reduced.</summary>
-public sealed record ApproveStockTransferInput(IReadOnlyList<ApproveStockTransferLineInput>? Lines = null, string? Reason = null);
+public sealed record ApproveStockTransferInput(IReadOnlyList<ApproveStockTransferLineInput>? Lines = null, string? Reason = null)
+{
+    /// <summary>AI-assist audit marker (D16): only <c>reason</c>; recorded only when the approval was reduced (the reason is stored then).</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
 public sealed record DispatchStockTransferLineInput(Guid LineId, Guid ProductUnitId, decimal Quantity);
 
@@ -68,4 +72,8 @@ public sealed record ResolveStockTransferLineInput(Guid LineId, StockTransferRes
 public sealed record ResolveStockTransferInput(
     string Reason,
     IReadOnlyList<ResolveStockTransferLineInput> Lines,
-    string? IdempotencyKey = null);
+    string? IdempotencyKey = null)
+{
+    /// <summary>AI-assist audit marker (D16): only <c>reason</c>.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}

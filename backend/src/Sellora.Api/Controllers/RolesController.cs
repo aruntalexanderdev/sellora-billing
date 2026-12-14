@@ -67,7 +67,7 @@ public class RolesController(
     {
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
         return await WriteAsync(
-            (actor, _) => roles.CreateAsync(actor, new CreateRoleInput(request.Name, request.Description, request.PermissionCodes ?? [], request.ScopeType, request.BranchId), ct),
+            (actor, _) => roles.CreateAsync(actor, new CreateRoleInput(request.Name, request.Description, request.PermissionCodes ?? [], request.ScopeType, request.BranchId) { AiAssistedFields = request.AiAssistedFields.ToDomain() }, ct),
             created: true, ct);
     }
 
@@ -76,7 +76,7 @@ public class RolesController(
     {
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
         return await WriteAsync(
-            (actor, _) => roles.UpdateAsync(actor, id, new UpdateRoleInput(request.Name, request.Description, request.PermissionCodes ?? [], request.ScopeType, request.BranchId), ct),
+            (actor, _) => roles.UpdateAsync(actor, id, new UpdateRoleInput(request.Name, request.Description, request.PermissionCodes ?? [], request.ScopeType, request.BranchId) { AiAssistedFields = request.AiAssistedFields.ToDomain() }, ct),
             created: false, ct);
     }
 

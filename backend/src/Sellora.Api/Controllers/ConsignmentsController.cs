@@ -302,7 +302,7 @@ public class ConsignmentsController(SelloraDbContext db, IEffectivePermissionSer
         if (!IdempotencyHeader.TryRead(Request, out var key)) return IdempotencyHeader.Invalid(this);
         try
         {
-            var receipt = await receiving.RejectAsync(id, receiptId, new RejectReceiptInput(request.Reason, key), UserId(), HttpContext.TraceIdentifier, ct);
+            var receipt = await receiving.RejectAsync(id, receiptId, new RejectReceiptInput(request.Reason, key) { AiAssistedFields = request.AiAssistedFields.ToDomain() }, UserId(), HttpContext.TraceIdentifier, ct);
             if (receipt is null) return NotFound();
             var dto = (await ShipmentReads.LoadReceiptsAsync(db, id, receipt.Id, ct)).SingleOrDefault();
             return dto is null ? NotFound() : Ok(dto);
@@ -326,7 +326,7 @@ public class ConsignmentsController(SelloraDbContext db, IEffectivePermissionSer
         var input = new RecordDispositionInput(
             request.Reason,
             request.Lines.Select(l => new DispositionLineInput(l.ConsignmentLineId!.Value, l.Bucket!.Value, l.Action!.Value, l.Quantity)).ToList(),
-            key);
+            key) { AiAssistedFields = request.AiAssistedFields.ToDomain() };
         try
         {
             var disposition = await receiving.DispositionAsync(id, input, UserId(), HttpContext.TraceIdentifier, ct);

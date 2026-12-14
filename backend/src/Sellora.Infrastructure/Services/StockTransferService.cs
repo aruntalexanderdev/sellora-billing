@@ -209,6 +209,7 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
 
     public async Task<StockTransfer?> ApproveAsync(Guid id, ApproveStockTransferInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Reason);
         var lines = input.Lines ?? [];
         var duplicate = lines.GroupBy(l => l.LineId).FirstOrDefault(g => g.Count() > 1);
         if (duplicate is not null) throw new DomainValidationException("lines", "Each line can be listed only once.");
@@ -266,7 +267,7 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
                 t.ApprovedAt = now;
                 t.ApprovedByUserId = userId;
                 return Task.CompletedTask;
-            }, ct);
+            }, ct, aiAssistedFields: input.AiAssistedFields, aiSavedValue: t => t.ApprovalAdjustmentReason);
     }
 
     public Task<StockTransfer?> RejectAsync(Guid id, string reason, Guid userId, string? correlationId = null, CancellationToken ct = default)
@@ -339,7 +340,8 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
     private async Task<StockTransfer?> TransitionAsync(
         Guid id, Guid userId, string? correlationId, StockTransferStatus target, StockTransferStatus[] allowedFrom, string permissionCode, Fit fit,
         string auditAction, string? reason, Func<StockTransfer, DateTimeOffset, Task> apply, CancellationToken ct, StockTransferStatus? alsoDone = null,
-        Func<StockTransfer, bool>? isReplay = null)
+        Func<StockTransfer, bool>? isReplay = null,
+        IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, Func<StockTransfer, string?>? aiSavedValue = null)
     {
         await using var transaction = await StockLocks.BeginAsync(db, ct);
 
@@ -376,6 +378,7 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
         var before = transfer.Status;
         await apply(transfer, DateTimeOffset.UtcNow);
         Audit(userId, correlationId, auditAction, transfer, before, Snapshot(transfer), reason);
+        if (aiSavedValue is not null) AiAssistAudit.Append(db, userId, correlationId, aiAssistedFields, AuditTargets.StockTransfer, transfer.Id, _ => aiSavedValue(transfer));
         await NotifyTransitionAsync(transfer, before, auditAction, reason, ct);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
@@ -674,6 +677,7 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
 
     public async Task<StockTransferReceiptResult?> ResolveAsync(Guid id, ResolveStockTransferInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Reason);
         var reason = Text(input.Reason, "reason", required: true)!;
         if (input.Lines is null || input.Lines.Count == 0)
         {
@@ -804,6 +808,7 @@ public class StockTransferService(SelloraDbContext db, IEffectivePermissionServi
                 NotificationHooks.TransferDoc(transfer), NotificationHooks.TransferPayload(transfer, reason, new { outcome = wroteOff ? "written-off" : "returned-to-source" }),
                 warning: wroteOff), ct);
         }
+        AiAssistAudit.Append(db, userId, correlationId, input.AiAssistedFields, AuditTargets.StockTransfer, transfer.Id, _ => reason);
         Idempotency.Record(db, userId, Idempotency.StockTransferResolve, input.IdempotencyKey, receipt.Id);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);

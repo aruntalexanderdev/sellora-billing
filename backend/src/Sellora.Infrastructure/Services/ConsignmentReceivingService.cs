@@ -360,6 +360,7 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
 
     public async Task<ConsignmentReceipt?> RejectAsync(Guid consignmentId, Guid receiptId, RejectReceiptInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Reason);
         var reason = AuditLog.RequireReason(input.Reason);
         await using var transaction = await StockLocks.BeginAsync(db, ct);
 
@@ -412,6 +413,7 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
             await NotifyReceiveNeededAsync(shipment, consignment, ct); // the rejected receipt must be recorded again
         }
 
+        AiAssistAudit.Append(db, userId, correlationId, input.AiAssistedFields, AuditTargets.Consignment, consignment.Id, _ => reason);
         Idempotency.Record(db, userId, Idempotency.ConsignmentReceiptReject, input.IdempotencyKey, receipt.Id);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
@@ -422,6 +424,7 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
 
     public async Task<ConsignmentDisposition?> DispositionAsync(Guid consignmentId, RecordDispositionInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Reason);
         var reason = AuditLog.RequireReason(input.Reason);
         if (input.Lines is null || input.Lines.Count == 0) throw new DomainValidationException("lines", "Enter at least one disposition line.");
         var duplicates = new HashSet<(Guid, DispositionBucket, DispositionAction)>();
@@ -502,6 +505,7 @@ public class ConsignmentReceivingService(SelloraDbContext db, IEffectivePermissi
             await NotifyConsignmentFyiAsync(NotificationTypes.TransferShortageWrittenOff, shipment, consignment, ["StockTransfers.View"], true, new { dispositionId = disposition.Id, reason }, ct);
         }
 
+        AiAssistAudit.Append(db, userId, correlationId, input.AiAssistedFields, AuditTargets.Consignment, consignment.Id, _ => reason);
         Idempotency.Record(db, userId, Idempotency.ConsignmentDisposition, input.IdempotencyKey, disposition.Id);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);

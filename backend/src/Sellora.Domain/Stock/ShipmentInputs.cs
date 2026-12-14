@@ -77,12 +77,20 @@ public sealed record PostReceiptInput(string? IdempotencyKey = null);
 public sealed record ApproveReceiptInput(string? IdempotencyKey = null);
 
 /// <summary>Phase 06 (FI-D39): rejecting an unposted receipt for correction; the reason is mandatory.</summary>
-public sealed record RejectReceiptInput(string? Reason, string? IdempotencyKey = null);
+public sealed record RejectReceiptInput(string? Reason, string? IdempotencyKey = null)
+{
+    /// <summary>AI-assist audit marker (D16): only <c>reason</c>.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
 /// <summary>Phase 06 (FI-D40): <see cref="Quantity"/> is in the consignment line's own unit.</summary>
 public sealed record DispositionLineInput(Guid ConsignmentLineId, DispositionBucket Bucket, DispositionAction Action, decimal Quantity);
 
-public sealed record RecordDispositionInput(string? Reason, IReadOnlyList<DispositionLineInput> Lines, string? IdempotencyKey = null);
+public sealed record RecordDispositionInput(string? Reason, IReadOnlyList<DispositionLineInput> Lines, string? IdempotencyKey = null)
+{
+    /// <summary>AI-assist audit marker (D16): only <c>reason</c>.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
 /// <summary>FI-D58: quantity (consignment line's own unit) of one line's Damaged or Rejected bucket to send back on the van.</summary>
 public sealed record SendBackLineInput(Guid ConsignmentLineId, DispositionBucket Bucket, decimal Quantity);

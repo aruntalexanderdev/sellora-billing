@@ -18,15 +18,15 @@ public record AuditEventDto(
     string? Reason, JsonElement? Before, JsonElement? After, string? CorrelationId);
 
 public record SetAccessScopeRequest(
-    CompanyAccessScope AccessScope, Guid[]? BranchIds, Guid? PrimaryBranchId, [MaxLength(500)] string? Reason);
+    CompanyAccessScope AccessScope, Guid[]? BranchIds, Guid? PrimaryBranchId, [MaxLength(500)] string? Reason, [MaxLength(1)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
-public record AddAssignmentRequest(Guid BranchId, bool IsPrimary, [MaxLength(500)] string? Reason);
+public record AddAssignmentRequest(Guid BranchId, bool IsPrimary, [MaxLength(500)] string? Reason, [MaxLength(1)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
-public record EndAssignmentRequest([MaxLength(500)] string? Reason);
+public record EndAssignmentRequest([MaxLength(500)] string? Reason, [MaxLength(1)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
-public record SetPrimaryBranchRequest(Guid BranchId, [MaxLength(500)] string? Reason);
+public record SetPrimaryBranchRequest(Guid BranchId, [MaxLength(500)] string? Reason, [MaxLength(1)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
-public record ReassignRequest(Guid[] FromAssignmentIds, Guid ToBranchId, bool MakePrimary, [MaxLength(500)] string? Reason);
+public record ReassignRequest(Guid[] FromAssignmentIds, Guid ToBranchId, bool MakePrimary, [MaxLength(500)] string? Reason, [MaxLength(1)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
 public record SetMembershipStatusRequest(
-    MembershipStatus Status, [MaxLength(500)] string? Reason, CompanyAccessScope? AccessScope, Guid[]? BranchIds, Guid? PrimaryBranchId);
+    MembershipStatus Status, [MaxLength(500)] string? Reason, CompanyAccessScope? AccessScope, Guid[]? BranchIds, Guid? PrimaryBranchId, [MaxLength(1)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
