@@ -240,3 +240,59 @@ function renderList(block: string[], start: number, baseDir: string): { html: st
   const cls = items.some((it) => it.startsWith('<li class="md-check"')) ? ' class="md-checklist"' : '';
   return { html: `<${tag}${cls}>${items.join('')}</${tag}>`, next: i };
 }
+
+export interface MdSection {
+  /** Heading id, identical to the one the viewer assigns (`/manuals/<slug>#<id>`); null for text before the first `##`. */
+  id: string | null;
+  heading: string | null;
+  /** Section body as plain text (markup, link targets and table pipes removed), for search. */
+  text: string;
+}
+
+/** Plain text of one markdown line: drops block markers, inline markup and link/image targets. */
+function plainLine(line: string): string {
+  return line
+    .replace(/^\s*>\s?/, '')
+    .replace(/^\s*([-*]|\d+\.)\s+(\[( |x)\]\s+)?/i, '')
+    .replace(/^#{1,3}\s+/, '')
+    .replace(/\{#[a-z0-9-]+\}\s*$/i, '')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[`*_|]/g, ' ')
+    .replace(/^\s*:?-{3,}:?(\s+:?-{3,}:?)*\s*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Splits a manual into its `##` / `###` sections for search. Heading ids come from {@link renderMarkdown}, so a search
+ * hit links to the exact anchor the viewer renders. Top-level headings are the `#`-lines outside fenced code; anything
+ * else that looks like a heading (inside a blockquote or a list) the renderer does not treat as one either.
+ */
+export function splitSections(source: string): MdSection[] {
+  const ids = renderMarkdown(source).headings;
+  const lines = source.replace(/\r\n?/g, '\n').replace(/\u0000/g, '').split('\n');
+  const sections: MdSection[] = [];
+  let current: { id: string | null; heading: string | null; text: string[] } = { id: null, heading: null, text: [] };
+  let next = 0;
+  let fenced = false;
+  const flush = () => {
+    const text = current.text.join(' ').trim();
+    if (current.heading !== null || text) sections.push({ id: current.id, heading: current.heading, text });
+  };
+
+  for (const line of lines) {
+    if (/^```/.test(line)) { fenced = !fenced; continue; }
+    const h = fenced ? null : /^(#{1,3})\s+(.*?)\s*(?:\{#[a-z0-9-]+\})?\s*$/i.exec(line);
+    if (h && h[1].length === 1) continue; // the manual title, already in the catalogue
+    if (h) {
+      flush();
+      const heading = ids[next++];
+      current = { id: heading?.id ?? null, heading: plainLine(heading?.text ?? h[2]), text: [] };
+      continue;
+    }
+    const plain = plainLine(line);
+    if (plain) current.text.push(plain);
+  }
+  flush();
+  return sections;
+}

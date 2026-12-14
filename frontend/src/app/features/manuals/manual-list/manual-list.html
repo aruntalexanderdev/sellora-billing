@@ -9,23 +9,40 @@
   <input
     type="search"
     class="field-input"
-    placeholder="Filter manuals, e.g. thermal, reprint, branch"
-    aria-label="Filter manuals"
+    placeholder="Search manuals, e.g. thermal, reprint, UPI QR"
+    aria-label="Search manuals"
     data-testid="ml-filter"
     [value]="query()"
     (input)="query.set($any($event.target).value)"
   />
 </div>
 
-@if (manuals().length > 0) {
+@if (cards().length > 0) {
   <ul class="ml-grid" data-testid="ml-list">
-    @for (m of manuals(); track m.slug) {
-      <li>
-        <a class="ml-card" [routerLink]="['/manuals', m.slug]" [attr.data-testid]="'ml-' + m.slug">
-          <span class="ml-title">{{ m.title }}</span>
-          <span class="ml-desc">{{ m.description }}</span>
-          <ui-badge [text]="m.audience" [tone]="m.audience === 'Everyone' ? 'info' : 'mute'" />
+    @for (c of cards(); track c.manual.slug) {
+      <li class="ml-item">
+        <a class="ml-card" [routerLink]="['/manuals', c.manual.slug]" [attr.data-testid]="'ml-' + c.manual.slug">
+          <span class="ml-title">{{ c.manual.title }}</span>
+          <span class="ml-desc">{{ c.manual.description }}</span>
+          <ui-badge [text]="c.manual.audience" [tone]="c.manual.audience === 'Everyone' ? 'info' : 'mute'" />
         </a>
+        @if (c.sections.length > 0) {
+          <ul class="ml-sections" [attr.aria-label]="'Matching sections in ' + c.manual.title" [attr.data-testid]="'ml-sections-' + c.manual.slug">
+            @for (s of c.sections; track s.id) {
+              <li>
+                <a class="ml-section" [routerLink]="['/manuals', c.manual.slug]" [fragment]="s.id">
+                  <span class="ml-section-title">{{ s.heading }}</span>
+                  @if (s.snippet) {
+                    <span class="ml-snippet">{{ s.snippet }}</span>
+                  }
+                </a>
+              </li>
+            }
+            @if (c.moreSections > 0) {
+              <li class="ml-more">+{{ c.moreSections }} more {{ c.moreSections === 1 ? 'section' : 'sections' }} in this manual</li>
+            }
+          </ul>
+        }
       </li>
     }
   </ul>

@@ -11,13 +11,13 @@
         role="combobox"
         aria-autocomplete="list"
         aria-controls="gs-listbox"
-        aria-label="Search invoices, products, customers and screens"
+        aria-label="Search invoices, products, customers, screens and manuals"
         [attr.aria-expanded]="options().length > 0"
         [attr.aria-activedescendant]="activeId()"
         [maxLength]="maxLength"
         autocomplete="off"
         spellcheck="false"
-        placeholder="Search invoices, products, customers…"
+        placeholder="Search invoices, products, customers, manuals…"
         [value]="query()"
         (input)="onInput($any($event.target).value)"
         (keydown)="onKeydown($event)"
@@ -83,6 +83,25 @@
                       }
                       @if (row.item.badge) {
                         <span class="gs-badge">{{ row.item.badge }}</span>
+                      }
+                    </span>
+                  }
+                  @case ('screen') {
+                    <span class="gs-main">
+                      <span class="gs-title">{{ row.label }}</span>
+                      @if (row.sub) {
+                        <span class="gs-sub">{{ row.sub }}</span>
+                      }
+                    </span>
+                  }
+                  @case ('action') {
+                    <span class="gs-main"><span class="gs-title"><span class="gs-plus" aria-hidden="true">+</span>{{ row.label }}</span></span>
+                  }
+                  @case ('manual') {
+                    <span class="gs-main">
+                      <span class="gs-title">{{ row.label }}</span>
+                      @if (row.sub) {
+                        <span class="gs-sub gs-snippet">{{ row.sub }}</span>
                       }
                     </span>
                   }
