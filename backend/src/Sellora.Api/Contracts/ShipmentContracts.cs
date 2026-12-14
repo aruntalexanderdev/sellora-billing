@@ -97,7 +97,7 @@ public record ReceiptLineRequest(
 public record RecordReceiptRequest([Required, MinLength(1)] List<ReceiptLineRequest> Lines, [MaxLength(500)] string? Notes, [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
 /// <summary>Phase 06 (FI-D39): rejects an unposted receipt for correction. Header key: Idempotency-Key.</summary>
-public record RejectReceiptRequest([Required, MaxLength(500)] string Reason);
+public record RejectReceiptRequest([Required, MaxLength(500)] string Reason, [MaxLength(1)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
 /// <summary>Phase 06 (FI-D40): Quantity is in the consignment line's own unit (ConsignmentLineDto.UnitCode).</summary>
 public record DispositionLineRequest(
@@ -107,7 +107,8 @@ public record DispositionLineRequest(
     [Range(0.000001, 999999999)] decimal Quantity);
 
 /// <summary>Resolves damaged / rejected / missing quantities of POSTED receipts. Header key: Idempotency-Key.</summary>
-public record RecordDispositionRequest([Required, MaxLength(500)] string Reason, [Required, MinLength(1)] List<DispositionLineRequest> Lines);
+public record RecordDispositionRequest([Required, MaxLength(500)] string Reason, [Required, MinLength(1)] List<DispositionLineRequest> Lines,
+    [MaxLength(1)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
 // ---- Responses ----
 

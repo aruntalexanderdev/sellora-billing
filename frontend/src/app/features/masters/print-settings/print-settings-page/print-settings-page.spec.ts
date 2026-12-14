@@ -1,7 +1,9 @@
+import { signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { NEVER, of, throwError } from 'rxjs';
 import { ContextService } from '../../../../core/context/context.service';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
 import { ConfirmDialogService } from '../../../../shared/ui/confirm-dialog/confirm-dialog.service';
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import { CashBankService } from '../../../accounts/cash-bank/cash-bank.service';
@@ -41,7 +43,7 @@ function setup(list: PrintSettingsList = { company: row({ id: 'c', footerText: '
       { provide: PrintSettingsService, useValue: svc },
       { provide: PrintService, useValue: { logo: () => of(new Blob()) } },
       { provide: CashBankService, useValue: { options: () => of([{ id: 'u1', name: 'HDFC', kind: 'Bank', hasUpiVpa: true }, { id: 'u2', name: 'Cash', kind: 'Cash' }, { id: 'u3', name: 'SBI', kind: 'Bank', hasUpiVpa: false }]) } },
-      { provide: ContextService, useValue: { allowedBranches: () => [{ id: 'b1', code: 'N', name: 'North', isPrimary: true, isDefault: true }] } },
+      { provide: ContextService, useValue: { contextVersion: signal(0).asReadonly(), allowedBranches: () => [{ id: 'b1', code: 'N', name: 'North', isPrimary: true, isDefault: true }] } },
       { provide: ToastService, useValue: { show: vi.fn() } },
       { provide: ConfirmDialogService, useValue: { ask } },
     ],
@@ -249,5 +251,36 @@ describe('PrintSettingsPage', () => {
     await c.selectTab('branch');
     expect(ask).not.toHaveBeenCalled();
     expect(c.tab()).toBe('branch');
+  });
+});
+
+describe('PrintSettingsPage AI assist payload', () => {
+  const bodyOf = (svc: ReturnType<typeof setup>['svc'], i = 0) => (svc.save.mock.calls[i] as unknown as [string | null, Record<string, unknown>])[1];
+
+  it('company save: sends aiAssistedFields after an accepted suggestion and omits it when none', () => {
+    const { fixture, c, svc } = setup();
+    c.submit();
+    expect(bodyOf(svc, 0)).not.toHaveProperty('aiAssistedFields');
+    const tracker = fixture.debugElement.injector.get(AiAssistTracker);
+    tracker.mark('footerText', 'CorrectEnglish', 'en');
+    tracker.mark('termsText', 'Shorter'); // blank terms: not sent
+    c.form.controls.footerText.setValue('Thank you for shopping.');
+    c.submit();
+    expect(bodyOf(svc, 1)['aiAssistedFields']).toEqual([{ field: 'footerText', mode: 'CorrectEnglish', language: 'en' }]);
+    expect(tracker.count()).toBe(0);
+  });
+
+  it('branch save: sends the header marker, and switching level clears markers', async () => {
+    const { fixture, c, svc } = setup({ company: row({ id: 'c' }), branches: [] });
+    const tracker = fixture.debugElement.injector.get(AiAssistTracker);
+    tracker.mark('headerLines', 'Shorter');
+    await c.selectTab('branch');
+    expect(tracker.count()).toBe(0);
+    c.form.controls.headerLines.setValue('North branch');
+    tracker.mark('headerLines', 'Shorter');
+    c.submit();
+    const [branch, body] = svc.save.mock.calls[0] as unknown as [string | null, Record<string, unknown>];
+    expect(branch).toBe('b1');
+    expect(body['aiAssistedFields']).toEqual([{ field: 'headerLines', mode: 'Shorter' }]);
   });
 });

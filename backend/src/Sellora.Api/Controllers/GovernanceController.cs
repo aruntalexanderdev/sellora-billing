@@ -42,34 +42,34 @@ public class GovernanceController(SelloraDbContext db, IGovernanceService govern
         WriteAsync(async actor =>
         {
             var id = await governance.AddMemberAsync(actor,
-                new AddGovernanceMemberInput(request.UserId, request.Title, request.PermissionCodes, request.Reason), ct);
+                new AddGovernanceMemberInput(request.UserId, request.Title, request.PermissionCodes, request.Reason) { AiAssistedFields = request.AiAssistedFields.ToDomain() }, ct);
             return id;
         }, ct, created: true);
 
     [HttpPost("members/{id:guid}/title")]
     [Authorize(Policy = View)]
     public Task<ActionResult> ChangeTitle(Guid id, ChangeGovernanceTitleRequest request, CancellationToken ct) =>
-        WriteAsync(async actor => { await governance.ChangeTitleAsync(actor, id, request.Title, request.Reason, ct); return id; }, ct);
+        WriteAsync(async actor => { await governance.ChangeTitleAsync(actor, id, request.Title, request.Reason, request.AiAssistedFields.ToDomain(), ct); return id; }, ct);
 
     [HttpPut("members/{id:guid}/permissions")]
     [Authorize(Policy = AssignPermissions)]
     public Task<ActionResult> SetPermissions(Guid id, SetGovernancePermissionsRequest request, CancellationToken ct) =>
-        WriteAsync(async actor => { await governance.SetPermissionsAsync(actor, id, request.PermissionCodes, request.Reason, ct); return id; }, ct);
+        WriteAsync(async actor => { await governance.SetPermissionsAsync(actor, id, request.PermissionCodes, request.Reason, request.AiAssistedFields.ToDomain(), ct); return id; }, ct);
 
     [HttpPost("members/{id:guid}/end")]
     [Authorize(Policy = View)]
     public Task<ActionResult> End(Guid id, EndGovernanceMemberRequest request, CancellationToken ct) =>
-        WriteAsync(async actor => { await governance.EndMemberAsync(actor, id, request.Reason, ct); return id; }, ct, returnMember: false);
+        WriteAsync(async actor => { await governance.EndMemberAsync(actor, id, request.Reason, request.AiAssistedFields.ToDomain(), ct); return id; }, ct, returnMember: false);
 
     [HttpPost("administrators")]
     [Authorize(Policy = ManageAdministrators)]
     public Task<ActionResult> GrantAdministrator(GrantAdministratorRequest request, CancellationToken ct) =>
-        WriteAsync(async actor => { await governance.GrantAdministratorAsync(actor, request.UserId, request.Reason, ct); return request.UserId; }, ct, returnMember: false);
+        WriteAsync(async actor => { await governance.GrantAdministratorAsync(actor, request.UserId, request.Reason, request.AiAssistedFields.ToDomain(), ct); return request.UserId; }, ct, returnMember: false);
 
     [HttpPost("administrators/{userId:guid}/remove")]
     [Authorize(Policy = ManageAdministrators)]
     public Task<ActionResult> RemoveAdministrator(Guid userId, RemoveAdministratorRequest request, CancellationToken ct) =>
-        WriteAsync(async actor => { await governance.RemoveAdministratorAsync(actor, userId, request.ReplacementRoleId, request.Reason, ct); return userId; }, ct, returnMember: false);
+        WriteAsync(async actor => { await governance.RemoveAdministratorAsync(actor, userId, request.ReplacementRoleId, request.Reason, request.AiAssistedFields.ToDomain(), ct); return userId; }, ct, returnMember: false);
 
     [HttpGet("events")]
     [Authorize(Policy = View)]

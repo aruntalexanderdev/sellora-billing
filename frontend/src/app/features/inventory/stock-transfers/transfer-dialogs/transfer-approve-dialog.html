@@ -30,6 +30,7 @@
   @if (reduced()) {
     <label class="field-label" for="approve-reason">Reason for approving less</label>
     <textarea id="approve-reason" class="field-input" rows="2" [maxLength]="reasonMax" data-testid="approve-reason" [value]="reason()" (input)="setReason($any($event.target).value)"></textarea>
+    <ui-ai-assist field="reason" [(value)]="reason" [maxLength]="reasonMax" />
   }
   <div class="actions">
     <ui-button variant="primary" data-testid="approve-confirm" [disabled]="busy()" (onClick)="submit()">{{ busy() ? 'Approving…' : (reduced() ? 'Approve reduced' : 'Approve') }}</ui-button>

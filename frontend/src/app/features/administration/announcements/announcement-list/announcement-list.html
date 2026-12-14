@@ -27,6 +27,7 @@
     <p>"{{ t.title }}" will be removed for everyone, including people who already read it. This cannot be undone.</p>
     <label class="field-label" for="recall-reason">Reason</label>
     <textarea id="recall-reason" class="field-input" rows="3" [maxlength]="reasonMax" [formControl]="reason"></textarea>
+    <ui-ai-assist field="reason" [control]="reason" [maxLength]="reasonMax" />
     @if (reason.touched && reason.errors?.['required']) {
       <div class="field-error">Enter a reason for the recall.</div>
     }

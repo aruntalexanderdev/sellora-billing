@@ -2,6 +2,8 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { toProblem, problemMessage } from '../../../../core/http/api-errors';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { UiButton } from '../../../../shared/ui/button/button';
 import { UiDataTable } from '../../../../shared/ui/data-table/data-table';
 import type { DataTableColumn, DataTableRow, DataTableState } from '../../../../shared/ui/data-table/data-table.types';
@@ -31,11 +33,13 @@ function fmt(iso?: string | null): string {
 @Component({
   selector: 'app-announcement-list',
   standalone: true,
-  imports: [ReactiveFormsModule, UiDataTable, UiButton, UiModal],
+  imports: [ReactiveFormsModule, UiDataTable, UiButton, UiModal, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './announcement-list.html',
   styleUrl: '../../users/user-list/user-list.scss',
 })
 export class AnnouncementList implements OnInit {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly service = inject(AnnouncementsService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
@@ -102,12 +106,15 @@ export class AnnouncementList implements OnInit {
 
   openRecall(a: AnnouncementDto): void {
     this.reason.reset('');
+    this.aiTracker.reset();
     this.recallError.set(null);
     this.recallTarget.set(a);
   }
 
   closeRecall(): void {
-    if (!this.recalling()) this.recallTarget.set(null);
+    if (this.recalling()) return;
+    this.aiTracker.reset();
+    this.recallTarget.set(null);
   }
 
   /** Reason is mandatory (AC40 audit). The server decides who may recall (403 for anyone but the sender / an Administrator). */
@@ -120,8 +127,11 @@ export class AnnouncementList implements OnInit {
     }
     this.recalling.set(true);
     this.recallError.set(null);
-    this.service.recall(target.id, { reason: this.reason.value.trim() }).subscribe({
+    const reason = this.reason.value.trim();
+    const aiList = this.aiTracker.fieldsFor({ reason });
+    this.service.recall(target.id, { reason, ...(aiList.length ? { aiAssistedFields: aiList } : {}) }).subscribe({
       next: (updated) => {
+        this.aiTracker.reset();
         this.recalling.set(false);
         this.recallTarget.set(null);
         this.items.update((list) => list.map((x) => (x.id === updated.id ? updated : x)));

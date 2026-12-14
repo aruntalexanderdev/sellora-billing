@@ -2,6 +2,8 @@ import { Component, OnInit, computed, inject, input, output, signal } from '@ang
 import { toProblem } from '../../../../core/http/api-errors';
 import { IdempotentSubmission } from '../../../../core/idempotency';
 import { quantityStep } from '../../../../shared/forms/quantity-input';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { UiButton } from '../../../../shared/ui/button/button';
 import { formatQuantity } from '../../../../shared/units/unit-conversion';
 import { ProductUnitsLookup } from '../../stock-transfers/product-units-lookup';
@@ -23,11 +25,13 @@ interface Row extends DispositionRow {
 @Component({
   selector: 'app-disposition-dialog',
   standalone: true,
-  imports: [UiButton],
+  imports: [UiButton, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './disposition-dialog.html',
   styleUrl: './disposition-dialog.scss',
 })
 export class DispositionDialog implements OnInit {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly service = inject(ConsignmentsService);
   private readonly lookup = inject(ProductUnitsLookup);
   private readonly ownSubmission = new IdempotentSubmission();
@@ -119,11 +123,13 @@ export class DispositionDialog implements OnInit {
     if (hasLoadErrors(validateDisposition(this.rows(), this.reason()))) return;
     this.busy.set(true);
     this.server.set({ rows: {}, form: null });
-    const body = buildDispositionRequest(this.rows(), this.reason());
+    const aiList = this.aiTracker.fieldsFor({ reason: this.reason() });
+    const body = { ...buildDispositionRequest(this.rows(), this.reason()), ...(aiList.length ? { aiAssistedFields: aiList } : {}) };
     this.service.recordDisposition(this.consignment().id, body, this.submission.keyFor(body)).subscribe({
       next: (d) => {
         this.busy.set(false);
         this.submission.succeeded();
+        this.aiTracker.reset();
         this.done.emit(d);
       },
       error: (err) => {

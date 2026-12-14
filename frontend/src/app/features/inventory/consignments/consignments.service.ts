@@ -6,6 +6,7 @@ import type { PagedResult } from '../../../core/api.models';
 import { ContextService } from '../../../core/context/context.service';
 import { idempotencyHeaders } from '../../../core/idempotency';
 import { primaryLoad } from '../../../core/http/request-context';
+import type { AiAssistedFieldRequest } from '../../../shared/ai/ai.models';
 import type { CreateSendBackRequest, SendBack, ConsignmentDetail, ConsignmentListItem, ConsignmentListQuery, ConsignmentDisposition, ConsignmentReceipt, RecordDispositionRequest, RecordReceiptRequest } from '../shipments/shipments.models';
 
 const BASE_URL = `${environment.apiBaseUrl}/consignments`;
@@ -78,8 +79,9 @@ export class ConsignmentsService {
   }
 
   /** Rejects an unposted receipt for correction; its quantities become recordable again. */
-  rejectReceipt(id: string, receiptId: string, reason: string, idempotencyKey: string): Observable<ConsignmentReceipt> {
-    return this.http.post<ConsignmentReceipt>(`${BASE_URL}/${id}/receipts/${receiptId}/reject`, { reason }, { headers: idempotencyHeaders(idempotencyKey) });
+  rejectReceipt(id: string, receiptId: string, reason: string, idempotencyKey: string, aiAssistedFields?: AiAssistedFieldRequest[]): Observable<ConsignmentReceipt> {
+    const body = aiAssistedFields?.length ? { reason, aiAssistedFields } : { reason };
+    return this.http.post<ConsignmentReceipt>(`${BASE_URL}/${id}/receipts/${receiptId}/reject`, body, { headers: idempotencyHeaders(idempotencyKey) });
   }
 
   dispositions(id: string): Observable<ConsignmentDisposition[]> {

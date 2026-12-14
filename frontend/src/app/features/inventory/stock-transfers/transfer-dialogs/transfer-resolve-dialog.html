@@ -35,6 +35,7 @@
   </div>
   <label class="field-label" for="resolve-reason">Reason</label>
   <textarea id="resolve-reason" class="field-input" rows="2" [maxLength]="reasonMax" data-testid="resolve-reason" [value]="reason()" (input)="setReason($any($event.target).value)"></textarea>
+  <ui-ai-assist field="reason" [(value)]="reason" [maxLength]="reasonMax" />
   <div class="actions">
     <ui-button variant="destructive" [disabled]="busy()" (onClick)="submit()">{{ busy() ? 'Resolving…' : 'Resolve' }}</ui-button>
     <ui-button (onClick)="cancelled.emit()">Cancel</ui-button>

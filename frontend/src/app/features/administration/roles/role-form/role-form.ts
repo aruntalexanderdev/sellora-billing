@@ -4,6 +4,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { UiButton } from '../../../../shared/ui/button/button';
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import { RolesService } from '../roles.service';
@@ -14,6 +16,7 @@ import type { AccessibleBranch } from '../../../../shared/branches/branch-select
 import { UserAccessService } from '../../users/user-access/user-access.service';
 import { buildCreateRoleRequest, buildUpdateRoleRequest, eligibleCatalog, holdsBranchAdminCode, pruneSelection, withoutBranchAdminCodes } from '../roles.logic';
 import { ContextService } from '../../../../core/context/context.service';
+import type { AiAssistedFieldRequest } from '../../../../shared/ai/ai.models';
 import type { RoleScope } from '../roles.models';
 import type { HasUnsavedChanges } from '../../../../core/unsaved-changes.guard';
 
@@ -34,11 +37,13 @@ function featureOf(entry: PermissionCatalogEntry): string {
 @Component({
   selector: 'app-role-form',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './role-form.html',
   styleUrl: './role-form.scss',
 })
 export class RoleForm implements OnInit, HasUnsavedChanges {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly fb = inject(FormBuilder);
   private readonly rolesService = inject(RolesService);
   private readonly permissionsService = inject(PermissionsService);
@@ -188,13 +193,18 @@ export class RoleForm implements OnInit, HasUnsavedChanges {
     this.saving.set(true);
     const v = this.form.getRawValue();
     const codes = this.selected();
+    const withAi = <T extends { description?: string | null; aiAssistedFields?: AiAssistedFieldRequest[] }>(req: T): T => {
+      const aiList = this.aiTracker.fieldsFor({ description: req.description });
+      return aiList.length ? { ...req, aiAssistedFields: aiList } : req;
+    };
     const request$ = this.isEdit()
-      ? this.rolesService.update(this.roleId!, buildUpdateRoleRequest(v, codes))
-      : this.rolesService.create(buildCreateRoleRequest(v, codes));
+      ? this.rolesService.update(this.roleId!, withAi(buildUpdateRoleRequest(v, codes)))
+      : this.rolesService.create(withAi(buildCreateRoleRequest(v, codes)));
 
     request$.subscribe({
       next: () => {
         this.saving.set(false);
+        this.aiTracker.reset();
         this.saved = true;
         this.toast.show(this.isEdit() ? 'Role updated.' : 'Role created.');
         this.router.navigateByUrl('/administration/roles');

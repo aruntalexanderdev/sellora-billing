@@ -17,7 +17,8 @@ public sealed record PrintLogoResult(Guid LogoId, string Sha256);
 public interface IPrintSettingsService
 {
     /// <summary>Creates or replaces the company row (<paramref name="branchId"/> null) or a branch row. Null = branch not found (404). Throws <see cref="DomainValidationException"/> / <see cref="PrintForbiddenException"/>.</summary>
-    Task<PrintSettings?> UpsertAsync(Guid? branchId, PrintSettingsInput input, Guid userId, CancellationToken ct = default);
+    /// <remarks><paramref name="aiAssistedFields"/> is the AI-assist audit marker (D16): allowed fields <c>headerLines</c>, <c>footerText</c>, <c>termsText</c>.</remarks>
+    Task<PrintSettings?> UpsertAsync(Guid? branchId, PrintSettingsInput input, Guid userId, IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, string? correlationId = null, CancellationToken ct = default);
 
     /// <summary>Removes a branch's overrides (inherit all). False when the branch has no row or does not exist.</summary>
     Task<bool> DeleteBranchAsync(Guid branchId, CancellationToken ct = default);

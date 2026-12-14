@@ -91,6 +91,7 @@ export interface ResolveStockTransferLineRequest {
 export interface ResolveStockTransferRequest {
   reason: string;
   lines: ResolveStockTransferLineRequest[];
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 // ---- Responses ----
@@ -297,6 +298,7 @@ export interface StockTransferHistoryEntry {
 export interface ApproveStockTransferRequest {
   lines: { lineId: string; quantity: number }[];
   reason: string | null;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 /** FI-D52: POST /stock-transfers/source-availability. Requested quantities are in base units; same product twice is summed server-side. */

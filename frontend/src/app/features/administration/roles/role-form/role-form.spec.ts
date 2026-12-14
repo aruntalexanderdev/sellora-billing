@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
 import { PermissionsService } from '../../permissions/permissions.service';
 import { UserAccessService } from '../../users/user-access/user-access.service';
 import { RolesService } from '../roles.service';
@@ -70,5 +71,41 @@ describe('RoleForm scope', () => {
     component.toggle('Sales.View');
     component.submit();
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ scopeType: 'Branch', branchId: 'b1', permissionCodes: ['Sales.View'] }));
+  });
+});
+
+describe('RoleForm AI assist payload', () => {
+  const sentOf = (m: ReturnType<typeof vi.fn>, arg: number) => (m.mock.calls.at(-1) as unknown as unknown[])[arg] as Record<string, unknown>;
+
+  it('update: sends aiAssistedFields after an accepted suggestion and omits it when none', () => {
+    const { fixture, component, update } = setup('r1');
+    component.submit();
+    expect(sentOf(update, 1)).not.toHaveProperty('aiAssistedFields');
+    component.form.controls.description.setValue('Handles the till.');
+    const tracker = fixture.debugElement.injector.get(AiAssistTracker);
+    tracker.mark('description', 'CorrectEnglish', 'en');
+    component.submit();
+    expect(sentOf(update, 1)['aiAssistedFields']).toEqual([{ field: 'description', mode: 'CorrectEnglish', language: 'en' }]);
+    expect(tracker.count()).toBe(0);
+  });
+
+  it('create: sends aiAssistedFields after an accepted suggestion and omits it when none', () => {
+    const { fixture, component, create } = setup(null);
+    component.form.patchValue({ name: 'Cashier', description: 'Handles the till.', scopeType: 'Company' });
+    component.submit();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(sentOf(create, 0)).not.toHaveProperty('aiAssistedFields');
+    const tracker = fixture.debugElement.injector.get(AiAssistTracker);
+    tracker.mark('description', 'Shorter');
+    component.submit();
+    expect(sentOf(create, 0)['aiAssistedFields']).toEqual([{ field: 'description', mode: 'Shorter' }]);
+  });
+
+  it('create: a marker on a blank description is not sent', () => {
+    const { fixture, component, create } = setup(null);
+    component.form.patchValue({ name: 'Cashier', description: '  ', scopeType: 'Company' });
+    fixture.debugElement.injector.get(AiAssistTracker).mark('description', 'Shorter');
+    component.submit();
+    expect(sentOf(create, 0)).not.toHaveProperty('aiAssistedFields');
   });
 });

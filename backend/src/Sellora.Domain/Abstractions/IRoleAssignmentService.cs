@@ -10,9 +10,9 @@ namespace Sellora.Domain.Abstractions;
 /// </summary>
 public interface IRoleAssignmentService
 {
-    Task<UserRoleAssignment> AssignAsync(RoleActor actor, Guid userId, Guid roleId, string? reason, CancellationToken ct = default);
+    Task<UserRoleAssignment> AssignAsync(RoleActor actor, Guid userId, Guid roleId, string? reason, IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, CancellationToken ct = default);
 
-    Task EndAsync(RoleActor actor, Guid userId, Guid assignmentId, string? reason, CancellationToken ct = default);
+    Task EndAsync(RoleActor actor, Guid userId, Guid assignmentId, string? reason, IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, CancellationToken ct = default);
 
     /// <summary>
     /// Compat for POST users (RoleId): stages (no save) the initial company-role assignment of a membership the caller has just added to the

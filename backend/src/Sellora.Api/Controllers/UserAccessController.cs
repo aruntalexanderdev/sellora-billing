@@ -61,34 +61,34 @@ public class UserAccessController(SelloraDbContext db, IUserAccessService access
     [Authorize(Policy = ManagePolicy)]
     public Task<ActionResult<UserAccessDto>> SetScope(Guid id, SetAccessScopeRequest request, CancellationToken ct) =>
         WriteAsync(id, actor => access.SetScopeAsync(actor, id,
-            new SetAccessScopeInput(request.AccessScope, request.BranchIds, request.PrimaryBranchId, request.Reason), ct), created: false, ct);
+            new SetAccessScopeInput(request.AccessScope, request.BranchIds, request.PrimaryBranchId, request.Reason) { AiAssistedFields = request.AiAssistedFields.ToDomain() }, ct), created: false, ct);
 
     [HttpPost("assignments")]
     [Authorize(Policy = ManagePolicy)]
     public Task<ActionResult<UserAccessDto>> AddAssignment(Guid id, AddAssignmentRequest request, CancellationToken ct) =>
-        WriteAsync(id, actor => access.AddAssignmentAsync(actor, id, request.BranchId, request.IsPrimary, request.Reason, ct), created: true, ct);
+        WriteAsync(id, actor => access.AddAssignmentAsync(actor, id, request.BranchId, request.IsPrimary, request.Reason, request.AiAssistedFields.ToDomain(), ct), created: true, ct);
 
     [HttpPost("assignments/{assignmentId:guid}/end")]
     [Authorize(Policy = ManagePolicy)]
     public Task<ActionResult<UserAccessDto>> EndAssignment(Guid id, Guid assignmentId, EndAssignmentRequest request, CancellationToken ct) =>
-        WriteAsync(id, actor => access.EndAssignmentAsync(actor, id, assignmentId, request.Reason, ct), created: false, ct);
+        WriteAsync(id, actor => access.EndAssignmentAsync(actor, id, assignmentId, request.Reason, request.AiAssistedFields.ToDomain(), ct), created: false, ct);
 
     [HttpPost("primary")]
     [Authorize(Policy = ManagePolicy)]
     public Task<ActionResult<UserAccessDto>> SetPrimary(Guid id, SetPrimaryBranchRequest request, CancellationToken ct) =>
-        WriteAsync(id, actor => access.SetPrimaryAsync(actor, id, request.BranchId, request.Reason, ct), created: false, ct);
+        WriteAsync(id, actor => access.SetPrimaryAsync(actor, id, request.BranchId, request.Reason, request.AiAssistedFields.ToDomain(), ct), created: false, ct);
 
     [HttpPost("reassign")]
     [Authorize(Policy = ManagePolicy)]
     public Task<ActionResult<UserAccessDto>> Reassign(Guid id, ReassignRequest request, CancellationToken ct) =>
         WriteAsync(id, actor => access.ReassignAsync(actor, id,
-            new ReassignInput(request.FromAssignmentIds ?? [], request.ToBranchId, request.MakePrimary, request.Reason), ct), created: false, ct);
+            new ReassignInput(request.FromAssignmentIds ?? [], request.ToBranchId, request.MakePrimary, request.Reason) { AiAssistedFields = request.AiAssistedFields.ToDomain() }, ct), created: false, ct);
 
     [HttpPost("status")]
     [Authorize(Policy = ManagePolicy)]
     public Task<ActionResult<UserAccessDto>> SetStatus(Guid id, SetMembershipStatusRequest request, CancellationToken ct) =>
         WriteAsync(id, actor => access.SetStatusAsync(actor, id,
-            new SetMembershipStatusInput(request.Status, request.Reason, request.AccessScope, request.BranchIds, request.PrimaryBranchId), ct), created: false, ct);
+            new SetMembershipStatusInput(request.Status, request.Reason, request.AccessScope, request.BranchIds, request.PrimaryBranchId) { AiAssistedFields = request.AiAssistedFields.ToDomain() }, ct), created: false, ct);
 
     private async Task<ActionResult<UserAccessDto>> WriteAsync(Guid id, Func<AccessActor, Task> operation, bool created, CancellationToken ct)
     {

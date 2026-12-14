@@ -1,6 +1,6 @@
 # AI assist: text improvement, translation and voice input
 
-status: reviewed (2026-12-09) · phase 1 (text assist) complete; phase 2 (voice) not started
+status: reviewed (2026-12-09) · phase 1 (text assist) complete; release 1b (D16) implemented + reviewed on `feature/ai-assist-more-fields` (2026-12-14, Postgres integration tests not run); phase 2 (voice) not started
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -109,8 +109,25 @@ Reasons and notes (one shared `<sl-ai-assist>` component, switched on per field)
 | ConsignmentReceipt | Notes | Consignment receiving |
 | ConsignmentSendBack | Notes | Consignment send-back |
 
-Not included: platform/admin and audit reasons (AuditEvent, PlatformAuditEvent, PlatformAdministrator),
-Role description, and StockMovement notes (system-written).
+Not included in release 1: platform/admin and audit reasons (AuditEvent, PlatformAuditEvent, PlatformAdministrator),
+Role description, and StockMovement notes (system-written). Release 1b (D16) adds the company-side ones; platform
+screens and StockMovement notes stay out.
+
+## Fields in release 1b (D16)
+| Save method | Allowed field(s) | Screen |
+|---|---|---|
+| `POST /announcements` | `message` | Announcement form |
+| `POST /announcements/{id}/recall` | `reason` | Announcement recall |
+| Consignment disposition | `reason` | Disposition dialog |
+| Consignment receipt reject | `reason` | Receipt reject dialog |
+| Stock transfer approve (approve less) | `reason` | Transfer approve dialog |
+| Stock transfer resolve | `reason` | Transfer resolve dialog |
+| `PUT /print-settings/company`, `PUT /print-settings/branches/{id}` | `headerLines`, `footerText`, `termsText` | Print settings |
+| `POST /roles`, `PUT /roles/{id}` | `description` | Role form |
+| Governance member add / title / permissions / end, administrator grant / remove | `reason` | Governance |
+| User access scope / assignment add / end / primary / reassign / status, role assign / end | `reason` | User access panel |
+
+The audit row uses the same target type and id as the action's own audit event. Blank saved values write no row.
 
 ## Database design
 _Design gate, 2026-12-08 (database-engineer + solution-architect, reconciled by lead). Nothing implemented._
@@ -413,6 +430,13 @@ Design approved. Q8 decided as D15. All recommendations accepted:
   (`ProtectKeysWithAzureKeyVault`, App Service managed identity).** On-premises protection (certificate) is
   decided later. Outside Development the API logs a startup warning if the ring is unprotected. Losing the ring
   only means re-entering provider keys.
+
+- D16 (owner, 2026-12-14): **Release 1b: AI assist on every company free-text field that was left out of D10**
+  (owner chose all four groups, extends D10). Field allow-list per save method (see "Fields in release 1b").
+  Platform-console textareas (`platform-company-form` reason, `platform-db-releases` retry reason, `reason-prompt`
+  used only by platform screens) stay out: the platform session has no company AI capability and no company audit
+  log. `AiAssistAudit.Validate` allows as many markers as the method has allowed fields (print settings: 3).
+  Prompt v2 keeps line breaks (print header lines are one item per line) and covers announcements and printed text.
 
 ## Phase 1 completion (2026-12-09)
 Branch `feature/ai-assist`. Commits: DB `db64a36` · backend `7e5cbde`, review fixes `3ee5678` · frontend `c6c56a5`,

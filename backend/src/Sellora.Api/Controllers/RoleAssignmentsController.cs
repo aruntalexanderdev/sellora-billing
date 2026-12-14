@@ -69,14 +69,14 @@ public class RoleAssignmentsController(
     public async Task<ActionResult<UserRoleAssignmentsDto>> Assign(Guid id, AssignRoleRequest request, CancellationToken ct)
     {
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
-        return await WriteAsync(id, actor => assignments.AssignAsync(actor, id, request.RoleId!.Value, request.Reason, ct), created: true, ct);
+        return await WriteAsync(id, actor => assignments.AssignAsync(actor, id, request.RoleId!.Value, request.Reason, request.AiAssistedFields.ToDomain(), ct), created: true, ct);
     }
 
     [HttpPost("users/{id:guid}/roles/{assignmentId:guid}/end")]
     public async Task<ActionResult<UserRoleAssignmentsDto>> End(Guid id, Guid assignmentId, EndRoleAssignmentRequest request, CancellationToken ct)
     {
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
-        return await WriteAsync(id, actor => assignments.EndAsync(actor, id, assignmentId, request.Reason, ct), created: false, ct);
+        return await WriteAsync(id, actor => assignments.EndAsync(actor, id, assignmentId, request.Reason, request.AiAssistedFields.ToDomain(), ct), created: false, ct);
     }
 
     /// <summary>Members allocated to a branch, for branch administrators picking who to assign (Users.View, or Branch.Users.AssignRoles at the branch).</summary>

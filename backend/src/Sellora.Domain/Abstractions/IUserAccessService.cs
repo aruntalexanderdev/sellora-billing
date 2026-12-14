@@ -12,12 +12,24 @@ public sealed record AccessActor(Guid UserId, bool IsAdministrator, bool CanMana
 /// <summary>Branch selection for an AssignedBranches membership: the allocated branches and exactly one primary among them.</summary>
 public sealed record AccessSelection(CompanyAccessScope? AccessScope, IReadOnlyList<Guid>? BranchIds, Guid? PrimaryBranchId);
 
-public sealed record SetAccessScopeInput(CompanyAccessScope AccessScope, IReadOnlyList<Guid>? BranchIds, Guid? PrimaryBranchId, string? Reason);
+public sealed record SetAccessScopeInput(CompanyAccessScope AccessScope, IReadOnlyList<Guid>? BranchIds, Guid? PrimaryBranchId, string? Reason)
+{
+    /// <summary>AI-assist audit marker (D16): only <c>reason</c>.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
 public sealed record SetMembershipStatusInput(
-    MembershipStatus Status, string? Reason, CompanyAccessScope? AccessScope, IReadOnlyList<Guid>? BranchIds, Guid? PrimaryBranchId);
+    MembershipStatus Status, string? Reason, CompanyAccessScope? AccessScope, IReadOnlyList<Guid>? BranchIds, Guid? PrimaryBranchId)
+{
+    /// <summary>AI-assist audit marker (D16): only <c>reason</c>.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
-public sealed record ReassignInput(IReadOnlyList<Guid> FromAssignmentIds, Guid ToBranchId, bool MakePrimary, string? Reason);
+public sealed record ReassignInput(IReadOnlyList<Guid> FromAssignmentIds, Guid ToBranchId, bool MakePrimary, string? Reason)
+{
+    /// <summary>AI-assist audit marker (D16): only <c>reason</c>.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
 /// <summary>Stable error codes carried in the ProblemDetails <c>code</c> extension.</summary>
 public static class AccessErrorCodes
@@ -44,12 +56,12 @@ public sealed class AccessTargetNotFoundException : Exception;
 public interface IUserAccessService
 {
     /// <summary>Adds an allocation; <paramref name="isPrimary"/> closes the old primary and reissues it as a plain allocation.</summary>
-    Task<UserBranchAssignment> AddAssignmentAsync(AccessActor actor, Guid userId, Guid branchId, bool isPrimary, string? reason, CancellationToken ct = default);
+    Task<UserBranchAssignment> AddAssignmentAsync(AccessActor actor, Guid userId, Guid branchId, bool isPrimary, string? reason, IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, CancellationToken ct = default);
 
     /// <summary>Ends a non-primary allocation (reason required). Ending the primary or the last allocation is refused.</summary>
-    Task EndAssignmentAsync(AccessActor actor, Guid userId, Guid assignmentId, string? reason, CancellationToken ct = default);
+    Task EndAssignmentAsync(AccessActor actor, Guid userId, Guid assignmentId, string? reason, IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, CancellationToken ct = default);
 
-    Task SetPrimaryAsync(AccessActor actor, Guid userId, Guid branchId, string? reason, CancellationToken ct = default);
+    Task SetPrimaryAsync(AccessActor actor, Guid userId, Guid branchId, string? reason, IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, CancellationToken ct = default);
 
     Task SetScopeAsync(AccessActor actor, Guid userId, SetAccessScopeInput input, CancellationToken ct = default);
 

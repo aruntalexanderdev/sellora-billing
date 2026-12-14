@@ -6,6 +6,7 @@ import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
 import { IdempotentSubmission } from '../../../../core/idempotency';
 import { ProductUnitsLookup } from '../product-units-lookup';
 import { StockTransfersService } from '../stock-transfers.service';
+import { TransferApproveDialog } from './transfer-approve-dialog';
 import { TransferReceiveDialog } from './transfer-receive-dialog';
 import { TransferResolveDialog } from './transfer-resolve-dialog';
 import { dispatchedLine, line, transfer } from '../test-fixtures';
@@ -171,5 +172,70 @@ describe('TransferReceiveDialog AI assist payload', () => {
     expect(other).not.toBe(trackerOf(h));
     trackerOf(h).mark('notes', 'Shorter');
     expect(other.count()).toBe(0);
+  });
+});
+
+describe('TransferResolveDialog AI assist payload', () => {
+  const dispatched = transfer('PartiallyReceived', [dispatchedLine()]);
+  const trackerOf = (h: ReturnType<typeof setup>) => h.fixture.debugElement.injector.get(AiAssistTracker);
+  const fill = (h: ReturnType<typeof setup>) => {
+    h.input('resolve-action-0', 'WriteOff');
+    h.input('resolve-reason', 'Lost in transit');
+  };
+
+  it('submit_acceptedSuggestion_sendsAiAssistedFieldsAndResetsTracker', () => {
+    const resolve = vi.fn((..._a: unknown[]) => of({ receiptId: 'r', transfer: transfer('Completed') }));
+    const h = setup(TransferResolveDialog, dispatched, { resolve });
+    fill(h);
+    trackerOf(h).mark('reason', 'CorrectEnglish', 'en');
+    h.submit();
+    expect((resolve.mock.calls[0][1] as Record<string, unknown>)['aiAssistedFields']).toEqual([{ field: 'reason', mode: 'CorrectEnglish', language: 'en' }]);
+    expect(trackerOf(h).count()).toBe(0);
+  });
+
+  it('submit_noSuggestion_omitsAiAssistedFields', () => {
+    const resolve = vi.fn((..._a: unknown[]) => of({ receiptId: 'r', transfer: transfer('Completed') }));
+    const h = setup(TransferResolveDialog, dispatched, { resolve });
+    fill(h);
+    h.submit();
+    expect(resolve.mock.calls[0][1]).not.toHaveProperty('aiAssistedFields');
+  });
+});
+
+describe('TransferApproveDialog AI assist payload', () => {
+  const requested = transfer('Requested', [line()]);
+  const trackerOf = (h: ReturnType<typeof setup>) => h.fixture.debugElement.injector.get(AiAssistTracker);
+  const confirm = (h: ReturnType<typeof setup>) => {
+    (h.el.querySelector('[data-testid="approve-confirm"] button') as HTMLButtonElement).click();
+    h.fixture.detectChanges();
+  };
+
+  it('submit_reducedWithAcceptedSuggestion_sendsAiAssistedFields', () => {
+    const approve = vi.fn((..._a: unknown[]) => of(transfer('Approved')));
+    const h = setup(TransferApproveDialog, requested, { approve });
+    h.input('approve-qty-0', '3');
+    h.input('approve-reason', 'Short stock');
+    trackerOf(h).mark('reason', 'Shorter');
+    confirm(h);
+    const body = approve.mock.calls[0][2] as Record<string, unknown>;
+    expect(body['aiAssistedFields']).toEqual([{ field: 'reason', mode: 'Shorter' }]);
+    expect(trackerOf(h).count()).toBe(0);
+  });
+
+  it('submit_noSuggestion_omitsAiAssistedFields', () => {
+    const approve = vi.fn((..._a: unknown[]) => of(transfer('Approved')));
+    const h = setup(TransferApproveDialog, requested, { approve });
+    h.input('approve-qty-0', '3');
+    h.input('approve-reason', 'Short stock');
+    confirm(h);
+    expect(approve.mock.calls[0][2]).not.toHaveProperty('aiAssistedFields');
+  });
+
+  it('submit_markerButNotReduced_omitsAiAssistedFields', () => {
+    const approve = vi.fn((..._a: unknown[]) => of(transfer('Approved')));
+    const h = setup(TransferApproveDialog, requested, { approve });
+    trackerOf(h).mark('reason', 'Shorter');
+    confirm(h);
+    expect(approve.mock.calls[0][2]).not.toHaveProperty('aiAssistedFields');
   });
 });

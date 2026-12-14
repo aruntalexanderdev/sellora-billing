@@ -1,7 +1,9 @@
+import { signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
 import { ContextService } from '../../../../core/context/context.service';
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import { RolesService } from '../../roles/roles.service';
@@ -46,7 +48,7 @@ function mount(perms: string[], query: Record<string, string> = {}) {
       { provide: UserAccessService, useValue: service },
       { provide: UsersService, useValue: { get: () => of({ firstName: 'Ravi', lastName: 'Kumar' }) } },
       { provide: RolesService, useValue: { list: vi.fn(() => of([{ id: 'r1', name: 'Cashier', description: null, isSystem: false, isActive: true, userCount: 1, scopeType: 'Company', branchId: null, branchName: null, holdsBranchAdministration: false }])) } },
-      { provide: ContextService, useValue: { hasPermission: (c: string) => perms.includes(c) } },
+      { provide: ContextService, useValue: { hasPermission: (c: string) => perms.includes(c), contextVersion: signal(0).asReadonly() } },
       { provide: ToastService, useValue: toast },
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'u9' }), queryParamMap: convertToParamMap(query) } } },
     ],
@@ -263,5 +265,51 @@ describe('UserAccessPage for a branch-only administrator (Branch.Users.View + Br
     rolesService.list.mockReturnValue(of([{ id: 'adm', name: 'adm', description: null, isSystem: false, isActive: true, userCount: 0, scopeType: 'Company', branchId: null, branchName: null, holdsBranchAdministration: true }]));
     click('+ Assign role');
     expect(component.assignable().map((x) => x.id)).toEqual(['adm']);
+  });
+});
+
+describe('UserAccessPage AI assist payloads', () => {
+  type Open = Parameters<UserAccessPage['open']>[0];
+  const cases: { name: string; open: () => Open; method: string; arg: number; patch: Record<string, string> }[] = [
+    { name: 'add', open: () => ({ kind: 'add' }), method: 'addAssignment', arg: 1, patch: { branchId: 'b3' } },
+    { name: 'primary', open: () => ({ kind: 'primary', a: ACCESS.current[1] }), method: 'setPrimary', arg: 1, patch: {} },
+    { name: 'reassign', open: () => ({ kind: 'reassign', a: ACCESS.current[1] }), method: 'reassign', arg: 1, patch: { branchId: 'b3' } },
+    { name: 'end', open: () => ({ kind: 'end', a: ACCESS.current[1] }), method: 'endAssignment', arg: 2, patch: {} },
+    { name: 'scope', open: () => ({ kind: 'scope' }), method: 'setScope', arg: 1, patch: { accessScope: 'CompanyWide' } },
+    { name: 'status', open: () => ({ kind: 'status', action: 'suspend' }), method: 'setStatus', arg: 1, patch: {} },
+    { name: 'assignRole', open: () => ({ kind: 'assignRole' }), method: 'assignRole', arg: 1, patch: { roleScope: 'Company', roleId: 'r1' } },
+    { name: 'endRole', open: () => ({ kind: 'endRole', r: ROLES.current[0] }), method: 'endRole', arg: 2, patch: {} },
+  ];
+
+  it.each(cases)('$name: sends aiAssistedFields after an accepted suggestion and omits it when none', (c) => {
+    const { component, service, fixture } = mount(MANAGE);
+    const tracker = fixture.debugElement.injector.get(AiAssistTracker);
+    const calls = () => (service as unknown as Record<string, ReturnType<typeof vi.fn>>)[c.method].mock.calls;
+    const fill = () => {
+      component.open(c.open());
+      // roleId is reset by the assignable-role reload, so set it after opening.
+      component.form.patchValue({ reason: 'Moved teams', ...c.patch });
+    };
+    fill();
+    component.submit();
+    expect(calls()[0][c.arg]).not.toHaveProperty('aiAssistedFields');
+
+    fill();
+    tracker.mark('reason', 'CorrectEnglish', 'en');
+    component.submit();
+    expect((calls()[1][c.arg] as Record<string, unknown>)['aiAssistedFields']).toEqual([{ field: 'reason', mode: 'CorrectEnglish', language: 'en' }]);
+    expect(tracker.count()).toBe(0);
+  });
+
+  it('opening or closing a panel clears a stale marker so it never leaks to another action', () => {
+    const { component, fixture } = mount(MANAGE);
+    const tracker = fixture.debugElement.injector.get(AiAssistTracker);
+    component.open({ kind: 'end', a: ACCESS.current[1] });
+    tracker.mark('reason', 'Shorter');
+    component.closePanel();
+    expect(tracker.count()).toBe(0);
+    tracker.mark('reason', 'Shorter');
+    component.open({ kind: 'scope' });
+    expect(tracker.count()).toBe(0);
   });
 });

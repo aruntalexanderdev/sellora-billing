@@ -7,6 +7,8 @@ import { ContextService } from '../../../../core/context/context.service';
 import { applyProblem, toProblem } from '../../../../core/http/api-errors';
 import { IdempotentSubmission } from '../../../../core/idempotency';
 import type { HasUnsavedChanges } from '../../../../core/unsaved-changes.guard';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { UiButton } from '../../../../shared/ui/button/button';
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import { RolesService } from '../../roles/roles.service';
@@ -28,11 +30,13 @@ export const PREVIEW_DEBOUNCE_MS = 300;
 @Component({
   selector: 'app-announcement-form',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './announcement-form.html',
   styleUrl: '../../users/user-form/user-form.scss',
 })
 export class AnnouncementForm implements OnInit, OnDestroy, HasUnsavedChanges {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(AnnouncementsService);
   private readonly rolesService = inject(RolesService);
@@ -172,10 +176,13 @@ export class AnnouncementForm implements OnInit, OnDestroy, HasUnsavedChanges {
       scheduledAt: toIso(v.scheduledAt),
       expiresAt: toIso(v.expiresAt),
     };
+    const aiList = this.aiTracker.fieldsFor({ message: request.message });
+    if (aiList.length) request.aiAssistedFields = aiList;
     this.saving.set(true);
     this.service.create(request, this.submission.keyFor(request)).subscribe({
       next: () => {
         this.submission.succeeded();
+        this.aiTracker.reset();
         this.saving.set(false);
         this.saved = true;
         this.toast.show(request.scheduledAt ? 'Announcement scheduled.' : 'Announcement sent.');

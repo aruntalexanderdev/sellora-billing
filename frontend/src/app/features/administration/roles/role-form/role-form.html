@@ -28,6 +28,7 @@
 
       <label class="field-label" style="margin-top: 14px">Description</label>
       <textarea formControlName="description" class="field-input" rows="3"></textarea>
+      <ui-ai-assist field="description" [control]="form.controls.description" [maxLength]="400" />
 
       <label class="field-label" style="margin-top: 14px" for="role-scope">Scope</label>
       <select id="role-scope" formControlName="scopeType" class="field-input">

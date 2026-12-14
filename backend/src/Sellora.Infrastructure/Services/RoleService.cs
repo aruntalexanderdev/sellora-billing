@@ -18,6 +18,7 @@ public sealed class RoleService(SelloraDbContext db) : IRoleService
 
     public async Task<Role> CreateAsync(RoleActor actor, CreateRoleInput input, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Description);
         var scope = input.ScopeType ?? RoleScope.Company;
         var branchId = await ValidateScopeAsync(scope, input.BranchId, ct);
         await RequireManageAsync(actor, scope, branchId, "Roles.Create", ct);
@@ -46,12 +47,14 @@ public sealed class RoleService(SelloraDbContext db) : IRoleService
         };
         await AttachPermissionsAsync(role, codes, ct);
         db.Roles.Add(role);
+        AiAssistAudit.Append(db, actor.UserId, actor.CorrelationId, input.AiAssistedFields, AuditTargets.Role, role.Id, _ => role.Description);
         await db.SaveChangesAsync(ct);
         return role;
     }
 
     public async Task<Role> UpdateAsync(RoleActor actor, Guid id, UpdateRoleInput input, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Description);
         var role = await LoadVisibleAsync(actor, id, ct);
         await RequireManageAsync(actor, role.ScopeType, role.BranchId, "Roles.Edit", ct);
         if (role.IsSystem)
@@ -90,6 +93,7 @@ public sealed class RoleService(SelloraDbContext db) : IRoleService
             role.RolePermissions.Clear();
             await AttachPermissionsAsync(role, codes, ct);
         }
+        AiAssistAudit.Append(db, actor.UserId, actor.CorrelationId, input.AiAssistedFields, AuditTargets.Role, role.Id, _ => role.Description);
         await db.SaveChangesAsync(ct);
         if (changed)
         {
