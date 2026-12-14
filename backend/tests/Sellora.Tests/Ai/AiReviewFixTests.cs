@@ -82,10 +82,11 @@ public class AiReviewFixTests
         using var w = new AiWorld();
         var conn = await w.AddConnectionAsync(maxConcurrent: 1);
         await w.EnableCompanyAsync();
-        w.Chat.ScriptDelay(TimeSpan.FromMilliseconds(1500), "slow").Script("never used");
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        w.Chat.ScriptHold(releaseFirst.Task, "slow").Script("never used");
         var first = Task.Run(() => w.Assist().ImproveAsync(Input("first")));
         var gate = w.Gates.For(conn.Id, 1);
-        for (var i = 0; i < 100 && gate.CurrentCount != 0; i++) await Task.Delay(20);
+        for (var i = 0; i < 500 && gate.CurrentCount != 0; i++) await Task.Delay(20); // up to 10 s on a slow runner
         Assert.Equal(0, gate.CurrentCount);
         Assert.Equal(1, (await w.UsageAsync())!.Requests);   // the first request's reservation
 
@@ -93,6 +94,7 @@ public class AiReviewFixTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => w.Assist().ImproveAsync(Input("second"), cts.Token));
 
         Assert.Equal(1, (await w.UsageAsync())!.Requests);   // second reservation released: back to the previous value
+        releaseFirst.SetResult();
         Assert.Equal("slow", (await first).Suggestion);
         Assert.Equal(1, w.Chat.Calls);
         Assert.Equal(1, (await w.UsageAsync())!.Requests);

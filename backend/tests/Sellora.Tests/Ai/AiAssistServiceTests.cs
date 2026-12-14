@@ -532,18 +532,20 @@ public class AiAssistServiceTests
     public async Task Improve_GateFull_Throws503BusyAndGivesTheReservationBack()
     {
         using var w = new AiWorld();
-        await w.AddConnectionAsync(maxConcurrent: 1);
+        var conn = await w.AddConnectionAsync(maxConcurrent: 1);
         await w.EnableCompanyAsync();
-        w.Chat.ScriptDelay(TimeSpan.FromSeconds(4), "slow").Script("never used");
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        w.Chat.ScriptHold(releaseFirst.Task, "slow").Script("never used");
+        var gate = w.Gates.For(conn.Id, 1); // before the first call starts: the test must not share w.Db with it
         var first = Task.Run(() => w.Assist().ImproveAsync(Input("first")));
-        var gate = w.Gates.For((await w.Db.AiProviderConnections.AsNoTracking().SingleAsync()).Id, 1);
-        for (var i = 0; i < 100 && gate.CurrentCount != 0; i++) await Task.Delay(20);
+        for (var i = 0; i < 500 && gate.CurrentCount != 0; i++) await Task.Delay(20); // up to 10 s on a slow runner
         Assert.Equal(0, gate.CurrentCount);   // the first request holds the only slot
 
         // a separate context: one DbContext must not be used by two requests at once
         var ex = await Assert.ThrowsAsync<AiUnavailableException>(() => w.Assist().ImproveAsync(Input("second")));
 
         Assert.Equal(AiErrorCodes.Busy, ex.Code);
+        releaseFirst.SetResult();
         Assert.Equal("slow", (await first).Suggestion);
         Assert.Equal(1, w.Chat.Calls);
     }
