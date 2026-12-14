@@ -19,7 +19,7 @@ namespace Sellora.Tests.Ai;
 /// </summary>
 public sealed class FakeChatClient : IChatClient
 {
-    public sealed record Step(string? Text = null, long InputTokens = 0, long OutputTokens = 0, TimeSpan? Delay = null, Exception? Throw = null);
+    public sealed record Step(string? Text = null, long InputTokens = 0, long OutputTokens = 0, TimeSpan? Delay = null, Exception? Throw = null, Task? Hold = null);
 
     private readonly Queue<Step> _steps = new();
     private Step _last = new("ok");
@@ -31,6 +31,8 @@ public sealed class FakeChatClient : IChatClient
 
     public FakeChatClient Script(string? text, long inputTokens = 0, long outputTokens = 0) { _steps.Enqueue(new Step(text, inputTokens, outputTokens)); return this; }
     public FakeChatClient ScriptDelay(TimeSpan delay, string text = "late") { _steps.Enqueue(new Step(text, Delay: delay)); return this; }
+    /// <summary>Answers only once <paramref name="hold"/> completes (honours cancellation): holds a concurrency slot for as long as the test needs, independent of runner speed.</summary>
+    public FakeChatClient ScriptHold(Task hold, string text = "held") { _steps.Enqueue(new Step(text, Hold: hold)); return this; }
     public FakeChatClient ScriptThrow(Exception ex) { _steps.Enqueue(new Step(Throw: ex)); return this; }
 
     public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
@@ -44,6 +46,7 @@ public sealed class FakeChatClient : IChatClient
             step = _steps.Count > 0 ? _steps.Dequeue() : _last;
             _last = step;
         }
+        if (step.Hold is { } hold) await hold.WaitAsync(cancellationToken);
         if (step.Delay is { } delay) await Task.Delay(delay, cancellationToken);
         if (step.Throw is not null) throw step.Throw;
         var response = new ChatResponse(new ChatMessage(ChatRole.Assistant, step.Text ?? string.Empty));
