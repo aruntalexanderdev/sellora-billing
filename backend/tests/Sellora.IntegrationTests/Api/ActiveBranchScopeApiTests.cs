@@ -129,6 +129,14 @@ public class ActiveBranchScopeApiTests(PostgresFixture postgres)
         Assert.Contains("company_scope_denied", await dashboard.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.OK, (await w.SendAsync(HttpMethod.Get, "/api/v1/dashboard?scope=company", client: w.Admin)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await w.SendAsync(HttpMethod.Get, "/api/v1/stock/overview?scope=company", branch: a, client: user.Client)).StatusCode);
+        // R1b (B1): tax reports in the company view are for members covering every branch only (screen and print).
+        foreach (var url in new[] { "/api/v1/reports/tax/gst-summary?dateFrom=2026-01-01&dateTo=2026-01-31&scope=company", "/api/v1/reports/print/gst-summary?dateFrom=2026-01-01&dateTo=2026-01-31&scope=company" })
+            Assert.Equal(HttpStatusCode.Forbidden, (await w.SendAsync(HttpMethod.Get, url, branch: a, client: user.Client)).StatusCode);
+        // R1b: accounts reports are per branch for a member limited to {a, b}: no combined total.
+        var payments = await ReadAsync(w, user.Client, "/api/v1/reports/accounts/sales-payments?scope=company", a);
+        Assert.False(payments.GetProperty("includesTotal").GetBoolean());
+        Assert.Equal(0m, payments.GetProperty("net").GetDecimal());
+        Assert.Equal(new[] { a, b }.Order(), payments.GetProperty("branches").EnumerateArray().Select(s => s.GetProperty("branchId").GetGuid()).Order());
 
         // The admin's company view reaches every branch.
         var adminCompany = Ids(await ReadAsync(w, w.Admin, $"/api/v1/reports/sales?pageSize=100&scope=company&branchId={b}"));

@@ -98,11 +98,13 @@ public class ReportPrintController(
     // ------------------------------------------------------------------ gst summary (screen: TaxReportsController.GstSummary)
 
     [HttpGet("gst-summary")]
+    [CompanyScopeRead(RequireAllBranches = true)] // R1b (B1): tax returns are per GSTIN; branch-limited members read one branch
     [Authorize(Policy = "Reports.Tax")]
     public Task<IActionResult> GstSummary([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] Guid? branchId, [FromQuery] string? orientation, CancellationToken ct = default) =>
         GstSummaryCore(dateFrom, dateTo, branchId, orientation, pdf: false, ct);
 
     [HttpGet("gst-summary/pdf")]
+    [CompanyScopeRead(RequireAllBranches = true)] // R1b (B1): tax returns are per GSTIN; branch-limited members read one branch
     [Authorize(Policy = "Reports.Tax")]
     public Task<IActionResult> GstSummaryPdf([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] Guid? branchId, [FromQuery] string? orientation, CancellationToken ct = default) =>
         GstSummaryCore(dateFrom, dateTo, branchId, orientation, pdf: true, ct);
@@ -177,11 +179,13 @@ public class ReportPrintController(
     // ------------------------------------------------------------------ hsn-summary (screen: TaxReportsController.HsnSummary)
 
     [HttpGet("hsn-summary")]
+    [CompanyScopeRead(RequireAllBranches = true)] // R1b (B1): tax returns are per GSTIN; branch-limited members read one branch
     [Authorize(Policy = "Reports.Tax")]
     public Task<IActionResult> HsnSummary([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] HsnDirection direction, [FromQuery] Guid? branchId, [FromQuery] string? orientation, CancellationToken ct = default) =>
         HsnSummaryCore(dateFrom, dateTo, direction, branchId, orientation, pdf: false, ct);
 
     [HttpGet("hsn-summary/pdf")]
+    [CompanyScopeRead(RequireAllBranches = true)] // R1b (B1): tax returns are per GSTIN; branch-limited members read one branch
     [Authorize(Policy = "Reports.Tax")]
     public Task<IActionResult> HsnSummaryPdf([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] HsnDirection direction, [FromQuery] Guid? branchId, [FromQuery] string? orientation, CancellationToken ct = default) =>
         HsnSummaryCore(dateFrom, dateTo, direction, branchId, orientation, pdf: true, ct);
@@ -197,11 +201,13 @@ public class ReportPrintController(
     // ------------------------------------------------------------------ vat-summary (screen: TaxReportsController.VatSummary)
 
     [HttpGet("vat-summary")]
+    [CompanyScopeRead(RequireAllBranches = true)] // R1b (B1): tax returns are per GSTIN; branch-limited members read one branch
     [Authorize(Policy = "Reports.Tax")]
     public Task<IActionResult> VatSummary([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] Guid? branchId, [FromQuery] string? orientation, CancellationToken ct = default) =>
         VatSummaryCore(dateFrom, dateTo, branchId, orientation, pdf: false, ct);
 
     [HttpGet("vat-summary/pdf")]
+    [CompanyScopeRead(RequireAllBranches = true)] // R1b (B1): tax returns are per GSTIN; branch-limited members read one branch
     [Authorize(Policy = "Reports.Tax")]
     public Task<IActionResult> VatSummaryPdf([FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] Guid? branchId, [FromQuery] string? orientation, CancellationToken ct = default) =>
         VatSummaryCore(dateFrom, dateTo, branchId, orientation, pdf: true, ct);

@@ -79,7 +79,7 @@ Done when every stock, report and dashboard figure a branch user sees equals the
 
 ## R1b: branch-wise money and tax reports (follow-up to R1)
 
-**status: planned; B1–B3 decided by the owner (2026-12-15); not started.** Size M (backend + frontend, no schema change). Work branch `fix/branch-wise-money-reports` from `analyse_copy` after R1 merges.
+**status: implemented on `fix/branch-wise-money-reports` (2026-12-15); code review fixes applied; integration tests run in CI.** Size M (backend + frontend, no schema change). Work branch `fix/branch-wise-money-reports` from `analyse_copy` after R1 merges.
 
 Problem: in the Company view (`?scope=company`) a member limited to some branches still gets **one combined total** across their branches on these reports. Outside the Company view they already see the active branch only, so this only affects the Company view.
 
@@ -95,6 +95,8 @@ Problem: in the Company view (`?scope=company`) a member limited to some branche
 | Payment methods | `accounts-reports/payment-methods` | per method totals | per method × branch |
 | GST / HSN / VAT summary | `tax-reports/*` | blocks per seller GSTIN; two branches in one state share a GSTIN, so the block combines them | see B1 |
 | Report print / PDF | `report-print/*` | mirrors each screen | follow each screen (no total where the screen has none) |
+
+**As built:** `BranchContext.FocusRead` (narrow-only, request-scoped) lets each accounts report run unchanged once per branch (`BranchSplit`); the top level runs with no branch in focus, so its figures are zero, and `IncludesTotal = false`. Screens show a branch chip switch (`ui-branch-switch`); sales and purchase footers show one bar per branch. A financial transaction with neither source document nor account is now visible only to all-branch members (same rule as D5). Row **counts** (e.g. "40 entries") still cover the member's branches: counts, not money; open for the owner to confirm.
 
 Document lists (sales invoices, purchases, expenses, returns, transfers, shipments) return one row per document, each tagged with its branch, and no totals, so they stay as they are; R1b only checks that the Branch column is shown in the Company view.
 

@@ -29,3 +29,35 @@ export function scopeLabel(row: BranchScopedRow): string | null {
 export function isBranchWise(rows: readonly BranchScopedRow[]): boolean {
   return rows.some((r) => !!r.scopeGroup);
 }
+
+/**
+ * R1b: in the Company view a user limited to some branches gets accounts reports per branch: the top-level figures are zero
+ * (`includesTotal: false`) and `branches` holds the same report for each branch. Everyone else gets `includesTotal` true and no branches.
+ */
+export interface BranchSection<T> {
+  branchId: string;
+  branchCode: string | null;
+  branchName: string | null;
+  report: T;
+}
+
+export interface BranchSplitReport<T> {
+  branches?: BranchSection<T>[] | null;
+  includesTotal?: boolean;
+}
+
+/** True when the report is per branch (no combined figure). */
+export function isSplit<T>(report: BranchSplitReport<T> | null | undefined): boolean {
+  return !!report && report.includesTotal === false && !!report.branches?.length;
+}
+
+/** The figures to show: the selected branch's report (first by default) when the report is per branch, else the report itself. */
+export function sectionReport<T extends BranchSplitReport<T>>(report: T | null, branchId: string | null): T | null {
+  if (!report || !isSplit(report)) return report;
+  const branches = report.branches!;
+  return (branches.find((b) => b.branchId === branchId) ?? branches[0]).report;
+}
+
+export function sectionLabel(s: Pick<BranchSection<unknown>, 'branchCode' | 'branchName'>): string {
+  return s.branchCode ?? s.branchName ?? 'Branch';
+}

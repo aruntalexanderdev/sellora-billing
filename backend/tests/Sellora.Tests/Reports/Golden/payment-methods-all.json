@@ -24,5 +24,7 @@
     "code": "INR",
     "symbol": "\u20B9",
     "decimalPrecision": 2
-  }
+  },
+  "branches": null,
+  "includesTotal": true
 }

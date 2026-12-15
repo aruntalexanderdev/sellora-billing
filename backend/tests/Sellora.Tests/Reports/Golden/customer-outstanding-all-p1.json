@@ -12,7 +12,10 @@
       "creditBalance": 0,
       "unpaidCount": 0,
       "partialCount": 1,
-      "paidCount": 0
+      "paidCount": 0,
+      "branchId": null,
+      "branchCode": null,
+      "branchName": null
     },
     {
       "partyId": "00000030-0000-4000-8000-000000000002",
@@ -26,7 +29,10 @@
       "creditBalance": 500,
       "unpaidCount": 0,
       "partialCount": 0,
-      "paidCount": 2
+      "paidCount": 2,
+      "branchId": null,
+      "branchCode": null,
+      "branchName": null
     }
   ],
   "total": 3,
@@ -40,5 +46,7 @@
     "code": "INR",
     "symbol": "\u20B9",
     "decimalPrecision": 2
-  }
+  },
+  "branches": null,
+  "includesTotal": true
 }
