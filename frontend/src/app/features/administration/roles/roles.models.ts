@@ -64,3 +64,24 @@ export interface RoleListFilter {
   scope?: RoleScope;
   branchId?: string | null;
 }
+
+/** R2: a snapshot of a role in its history (camelCase AuditEvent before/after). */
+export interface RoleSnapshot {
+  name?: string;
+  description?: string | null;
+  permissions?: string[];
+  isActive?: boolean;
+  sourceRoleId?: string | null;
+  sourceRoleName?: string | null;
+}
+
+/** R2: mirrors AuditEventDto for a role (actions role.created / updated / duplicated / deactivated / reactivated). */
+export interface RoleHistoryEvent {
+  id: string;
+  occurredAt: string;
+  actorUserId: string | null;
+  actorName: string | null;
+  action: string;
+  before: RoleSnapshot | null;
+  after: RoleSnapshot | null;
+}

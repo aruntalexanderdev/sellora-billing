@@ -31,7 +31,7 @@ function mount(perms: string[], working: string | null = null, id: string | null
       { provide: ContextService, useValue: { hasPermission: has, contextVersion: signal(0).asReadonly(), workingBranchId: () => working, workingBranch: () => (working ? { id: working, name: 'North' } : null) } },
       { provide: PermissionsService, useValue: { list: () => of(catalog) } },
       { provide: UserAccessService, useValue: { branches: () => of([{ id: 'b1', code: 'N', name: 'North', isDefault: false }]) } },
-      { provide: RolesService, useValue: { create, update, get: () => of({ id: 'r1', name: 'Cashier', description: null, isSystem: false, isActive: true, permissionCodes: codes, scopeType: 'Branch', branchId: 'b1', branchName: 'North', holdsBranchAdministration: codes.some((c) => c.startsWith('Branch.')) }) } },
+      { provide: RolesService, useValue: { create, update, history: () => of({ items: [], total: 0, page: 1, pageSize: 20 }), get: () => of({ id: 'r1', name: 'Cashier', description: null, isSystem: false, isActive: true, permissionCodes: codes, scopeType: 'Branch', branchId: 'b1', branchName: 'North', holdsBranchAdministration: codes.some((c) => c.startsWith('Branch.')) }) } },
     ],
   });
   vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);

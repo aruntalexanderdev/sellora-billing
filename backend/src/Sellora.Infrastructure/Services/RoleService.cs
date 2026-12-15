@@ -47,6 +47,7 @@ public sealed class RoleService(SelloraDbContext db) : IRoleService
         };
         await AttachPermissionsAsync(role, codes, ct);
         db.Roles.Add(role);
+        Audit(actor, RoleAuditActions.Created, role.Id, null, Snapshot(role, codes));
         AiAssistAudit.Append(db, actor.UserId, actor.CorrelationId, input.AiAssistedFields, AuditTargets.Role, role.Id, _ => role.Description);
         await db.SaveChangesAsync(ct);
         return role;
@@ -84,6 +85,7 @@ public sealed class RoleService(SelloraDbContext db) : IRoleService
         }
 
         var changed = !existing.SetEquals(codes);
+        var before = Snapshot(role, existing);
         role.Name = name;
         role.Description = Clean(input.Description);
         role.UpdatedAt = DateTimeOffset.UtcNow;
@@ -92,6 +94,11 @@ public sealed class RoleService(SelloraDbContext db) : IRoleService
         {
             role.RolePermissions.Clear();
             await AttachPermissionsAsync(role, codes, ct);
+        }
+        var after = Snapshot(role, codes);
+        if (changed || before.Name != after.Name || before.Description != after.Description)
+        {
+            Audit(actor, RoleAuditActions.Updated, role.Id, before, after);
         }
         AiAssistAudit.Append(db, actor.UserId, actor.CorrelationId, input.AiAssistedFields, AuditTargets.Role, role.Id, _ => role.Description);
         await db.SaveChangesAsync(ct);
@@ -138,6 +145,7 @@ public sealed class RoleService(SelloraDbContext db) : IRoleService
         };
         await AttachPermissionsAsync(copy, sourceCodes, ct);
         db.Roles.Add(copy);
+        Audit(actor, RoleAuditActions.Duplicated, copy.Id, null, Snapshot(copy, sourceCodes) with { SourceRoleId = source.Id, SourceRoleName = source.Name });
         await db.SaveChangesAsync(ct);
         return copy;
     }
@@ -169,11 +177,27 @@ public sealed class RoleService(SelloraDbContext db) : IRoleService
         role.IsActive = isActive;
         role.UpdatedAt = DateTimeOffset.UtcNow;
         role.UpdatedByUserId = actor.UserId;
+        Audit(actor, isActive ? RoleAuditActions.Reactivated : RoleAuditActions.Deactivated, role.Id, new { IsActive = !isActive }, new { IsActive = isActive });
         await db.SaveChangesAsync(ct);
         // Reactivation (or deactivation with only disabled holders) changes the effective set of remaining holders.
         await RoleRules.BumpHoldersAsync(db, role.Id, actor.UserId, ct);
         await db.SaveChangesAsync(ct);
     }
+
+    // ---- R2: role history (AuditEvents, same unit of work as the change) ----
+
+    /// <summary>What a role looked like: the History tab compares the before and after snapshots (name, description, permissions added and removed).</summary>
+    private sealed record RoleSnapshot(string Name, string? Description, RoleScope ScopeType, Guid? BranchId, IReadOnlyList<string> Permissions)
+    {
+        public Guid? SourceRoleId { get; init; }
+        public string? SourceRoleName { get; init; }
+    }
+
+    private static RoleSnapshot Snapshot(Role role, IEnumerable<string> codes) =>
+        new(role.Name, role.Description, role.ScopeType, role.BranchId, codes.Order(StringComparer.Ordinal).ToList());
+
+    private void Audit(RoleActor actor, string action, Guid roleId, object? before, object? after) =>
+        AuditLog.Append(db, actor.UserId, actor.CorrelationId, action, AuditTargets.Role, roleId, null, before, after);
 
     // ---- helpers ----
 
