@@ -78,6 +78,24 @@ public class GatewayStateMachineTests
     }
 
     [Fact]
+    public async Task CreateQrAndLink_WhenTheBaseCurrencyIsNotInr_AreRefused_AndTheGatewayIsNeverCalled()
+    {
+        // AC31 / UPI-D18: gateway payments are INR only.
+        var w = await GatewayWorld.CreateAsync();
+        var sale = await w.CreditSaleAsync();
+        var usd = new Currency { Id = Guid.NewGuid(), Code = "USD", Name = "US Dollar", Symbol = "$" };
+        w.Db.Add(usd);
+        var settings = await w.Db.BusinessSettings.SingleAsync();
+        settings.BaseCurrencyId = usd.Id;
+        await w.Db.SaveChangesAsync();
+
+        await GatewayWorld.FailsAsync(() => w.Service.CreateQrAsync(sale.Id, new CreateGatewayQrInput(null, null), w.User.Id), "Status");
+        await GatewayWorld.FailsAsync(() => w.LinkAsync(sale, 100m), "Status");
+        Assert.Equal(0, w.Gateway.CallCount("CreateQr"));
+        Assert.Equal(0, w.Gateway.CallCount("CreateLink"));
+    }
+
+    [Fact]
     public async Task CreateQr_ForAPaidOrCancelledSale_IsRefused()
     {
         var w = await GatewayWorld.CreateAsync();
