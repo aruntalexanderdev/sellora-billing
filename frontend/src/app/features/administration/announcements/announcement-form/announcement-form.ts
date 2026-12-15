@@ -36,13 +36,13 @@ export const PREVIEW_DEBOUNCE_MS = 300;
   styleUrl: '../../users/user-form/user-form.scss',
 })
 export class AnnouncementForm implements OnInit, OnDestroy, HasUnsavedChanges {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(AnnouncementsService);
   private readonly rolesService = inject(RolesService);
   private readonly context = inject(ContextService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
-  private readonly aiTracker = inject(AiAssistTracker);
 
   readonly titleMax = TITLE_MAX;
   readonly messageMax = MESSAGE_MAX;
@@ -176,9 +176,10 @@ export class AnnouncementForm implements OnInit, OnDestroy, HasUnsavedChanges {
       scheduledAt: toIso(v.scheduledAt),
       expiresAt: toIso(v.expiresAt),
     };
-    const aiList = this.aiTracker.fieldsFor({ title: request.title, message: request.message });
+    const aiList = this.aiTracker.fieldsFor({ title: request.title, message: request.message }); // D16 message, D17 title
+    if (aiList.length) request.aiAssistedFields = aiList;
     this.saving.set(true);
-    this.service.create({ ...request, ...(aiList.length ? { aiAssistedFields: aiList } : {}) }, this.submission.keyFor(request)).subscribe({
+    this.service.create(request, this.submission.keyFor(request)).subscribe({
       next: () => {
         this.submission.succeeded();
         this.aiTracker.reset();

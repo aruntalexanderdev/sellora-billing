@@ -13,7 +13,7 @@ export const AI_MODE_LABELS: Record<AiAssistMode, string> = {
 };
 
 /** The DTO property an AI-assisted value is saved in (backend allow-list per save method). */
-export type AiAssistField = 'reason' | 'notes' | 'title' | 'message'; // title/message: announcements (D16)
+export type AiAssistField = 'reason' | 'notes' | 'message' | 'title' | 'description' | 'headerLines' | 'footerText' | 'termsText';
 
 /** `unavailableReason` values of GET /ai/capabilities. */
 export type AiUnavailableReason = 'deployment_disabled' | 'company_disabled' | 'not_configured' | 'no_permission' | 'monthly_cap_reached';

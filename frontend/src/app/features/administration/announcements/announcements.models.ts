@@ -41,9 +41,10 @@ export interface CreateAnnouncementRequest {
   roleIds: string[];
   scheduledAt?: string | null;
   expiresAt?: string | null;
-  aiAssistedFields?: AiAssistedFieldRequest[]; // D16
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }
 
 export interface RecallRequest {
   reason: string;
+  aiAssistedFields?: AiAssistedFieldRequest[];
 }

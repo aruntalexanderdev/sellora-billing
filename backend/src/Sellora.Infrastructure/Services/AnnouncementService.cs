@@ -71,8 +71,8 @@ public sealed partial class AnnouncementService(
 
     public async Task<AnnouncementItem> CreateAsync(CreateAnnouncementInput input, CancellationToken ct = default)
     {
-        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Title, AiAssistAudit.Message); // D16, before any write
         var (sender, _) = await CallerAsync(ct);
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Message, AiAssistAudit.Title);
 
         await using var tx = await StockLocks.BeginAsync(db, ct);
         if (await Idempotency.FindAsync(db, sender.UserId, Idempotency.Announcement, input.IdempotencyKey, ct) is { } existingId)
@@ -130,7 +130,7 @@ public sealed partial class AnnouncementService(
         }, ct);
 
         AiAssistAudit.Append(db, sender.UserId, input.CorrelationId, input.AiAssistedFields, AuditTargets.Announcement, announcement.Id,
-            f => f == AiAssistAudit.Title ? title : f == AiAssistAudit.Message ? message : null);
+            f => f == AiAssistAudit.Title ? announcement.Title : announcement.Message);
         Idempotency.Record(db, sender.UserId, Idempotency.Announcement, input.IdempotencyKey, announcement.Id);
         await db.SaveChangesAsync(ct);
         if (tx is not null) await tx.CommitAsync(ct);
@@ -139,9 +139,10 @@ public sealed partial class AnnouncementService(
 
     // ------------------------------------------------------------------ recall
 
-    public async Task<AnnouncementRecallResult> RecallAsync(Guid id, string? reason, string? correlationId = null, CancellationToken ct = default)
+    public async Task<AnnouncementRecallResult> RecallAsync(Guid id, string? reason, string? correlationId = null, IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, CancellationToken ct = default)
     {
         var (sender, isAdmin) = await CallerAsync(ct);
+        AiAssistAudit.Validate(aiAssistedFields, AiAssistAudit.Reason);
 
         await using var tx = await StockLocks.BeginAsync(db, ct);
         if (db.Database.IsRelational())
@@ -169,6 +170,7 @@ public sealed partial class AnnouncementService(
 
         AuditLog.Append(db, sender.UserId, correlationId, "announcement.recalled", AuditTargets.Announcement, a.Id, note,
             new { status = before }, new { status = AnnouncementStatuses.Recalled, title = a.Title, recipientCountAtSend = a.RecipientCountAtSend });
+        AiAssistAudit.Append(db, sender.UserId, correlationId, aiAssistedFields, AuditTargets.Announcement, a.Id, _ => note);
         await db.SaveChangesAsync(ct);
         if (tx is not null) await tx.CommitAsync(ct);
         return new AnnouncementRecallResult(AnnouncementRecallStatus.Recalled, ToItem(a, now));

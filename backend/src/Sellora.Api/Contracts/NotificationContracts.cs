@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 
 namespace Sellora.Api.Contracts;
@@ -37,9 +38,9 @@ public record AnnouncementPreviewDto(int RecipientCount);
 
 public record CreateAnnouncementRequest(
     string? Title, string? Message, string? Priority, Guid[]? BranchIds, Guid[]? RoleIds, DateTimeOffset? ScheduledAt, DateTimeOffset? ExpiresAt,
-    [property: System.ComponentModel.DataAnnotations.MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
+    [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null); // message (D16) + title (D17)
 
-public record RecallRequest(string? Reason);
+public record RecallRequest(string? Reason, [MaxLength(1)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
 
 /// <summary><see cref="Status"/> is Scheduled, Active, Expired or Recalled (computed at read time).</summary>
 public record AnnouncementDto(

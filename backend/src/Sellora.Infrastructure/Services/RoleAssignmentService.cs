@@ -17,8 +17,9 @@ public sealed class RoleAssignmentService(SelloraDbContext db, IUserAccessServic
 {
     private const int ReasonMax = 500;
 
-    public async Task<UserRoleAssignment> AssignAsync(RoleActor actor, Guid userId, Guid roleId, string? reason, CancellationToken ct = default)
+    public async Task<UserRoleAssignment> AssignAsync(RoleActor actor, Guid userId, Guid roleId, string? reason, IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(aiAssistedFields, AiAssistAudit.Reason);
         var note = Reason(reason, required: false);
         var role = await LoadRoleAsync(actor, roleId, "roleId", ct);
         var m = await LoadTargetAsync(actor, userId, ct);
@@ -34,6 +35,7 @@ public sealed class RoleAssignmentService(SelloraDbContext db, IUserAccessServic
         await RequireBranchAllocationAsync(m, role, ct);
 
         var row = Stage(actor, m, role, note);
+        AiAssistAudit.Append(db, actor.UserId, actor.CorrelationId, aiAssistedFields, AuditTargets.RoleAssignment, row.Id, _ => note);
         if (role.IsSystem)
         {
             // Administrators are always company-wide (phase-5 D2): promotion forces it in the same transaction.
@@ -45,8 +47,9 @@ public sealed class RoleAssignmentService(SelloraDbContext db, IUserAccessServic
         return row;
     }
 
-    public async Task EndAsync(RoleActor actor, Guid userId, Guid assignmentId, string? reason, CancellationToken ct = default)
+    public async Task EndAsync(RoleActor actor, Guid userId, Guid assignmentId, string? reason, IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(aiAssistedFields, AiAssistAudit.Reason);
         var note = Reason(reason, required: true);
         var m = await LoadTargetAsync(actor, userId, ct);
         var row = await db.UserRoleAssignments.SingleOrDefaultAsync(a =>
@@ -57,6 +60,7 @@ public sealed class RoleAssignmentService(SelloraDbContext db, IUserAccessServic
         await RequireTargetNotAdministratorAsync(actor, m, ct);
 
         await EndRowAsync(actor, m, row, role, note, ct);
+        AiAssistAudit.Append(db, actor.UserId, actor.CorrelationId, aiAssistedFields, AuditTargets.RoleAssignment, row.Id, _ => note);
         RoleRules.Bump(m, actor.UserId);
         await db.SaveChangesAsync(ct);
         if (role.IsSystem) await RoleRules.EnsureAdministratorRemainsAsync(db, ct);

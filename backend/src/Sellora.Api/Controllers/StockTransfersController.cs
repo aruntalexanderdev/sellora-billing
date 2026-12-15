@@ -261,7 +261,10 @@ public class StockTransfersController(IStockTransferService transfers, SelloraDb
     {
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
         var input = new ApproveStockTransferInput(
-            request?.Lines?.Select(l => new ApproveStockTransferLineInput(l.LineId!.Value, l.Quantity!.Value)).ToList(), request?.Reason);
+            request?.Lines?.Select(l => new ApproveStockTransferLineInput(l.LineId!.Value, l.Quantity!.Value)).ToList(), request?.Reason)
+        {
+            AiAssistedFields = request?.AiAssistedFields.ToDomain(),
+        };
         return await RunAsync(async () => await RespondAsync(await transfers.ApproveAsync(id, input, UserId(), HttpContext.TraceIdentifier, ct), ct));
     }
 
@@ -398,7 +401,7 @@ public class StockTransfersController(IStockTransferService transfers, SelloraDb
         var input = new ResolveStockTransferInput(
             request.Reason.Trim(),
             request.Lines.Select(l => new ResolveStockTransferLineInput(l.LineId!.Value, l.Action)).ToList(),
-            key);
+            key) { AiAssistedFields = request.AiAssistedFields.ToDomain() };
 
         return await RunAsync(async () =>
             await RespondReceiptAsync(id, await transfers.ResolveAsync(id, input, UserId(), HttpContext.TraceIdentifier, ct), ct));

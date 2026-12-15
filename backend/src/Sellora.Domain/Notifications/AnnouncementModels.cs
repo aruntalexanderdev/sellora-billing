@@ -16,7 +16,7 @@ public sealed record CreateAnnouncementInput(
     DateTimeOffset? ScheduledAt, DateTimeOffset? ExpiresAt,
     string? IdempotencyKey = null, string? CorrelationId = null)
 {
-    /// <summary>AI assist D16: title and/or message came from an accepted AI suggestion (audit marker only).</summary>
+    /// <summary>AI-assist audit marker (D16): only <c>message</c> is allowed.</summary>
     public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
 }
 

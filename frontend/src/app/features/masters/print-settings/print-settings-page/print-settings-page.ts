@@ -6,6 +6,8 @@ import { map } from 'rxjs';
 import { ContextService } from '../../../../core/context/context.service';
 import { toProblem } from '../../../../core/http/api-errors';
 import type { HasUnsavedChanges } from '../../../../core/unsaved-changes.guard';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { UiButton } from '../../../../shared/ui/button/button';
 import { HelpLink } from '../../../../shared/ui/help-link/help-link';
 import { HELP_TARGETS } from '../../../manuals/manuals.catalog';
@@ -43,11 +45,13 @@ interface PendingLogo {
 @Component({
   selector: 'app-print-settings-page',
   standalone: true,
-  imports: [ReactiveFormsModule, UiButton, HelpLink, DatePipe, PrintSettingsPreview],
+  imports: [ReactiveFormsModule, UiButton, HelpLink, DatePipe, PrintSettingsPreview, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './print-settings-page.html',
   styleUrl: './print-settings-page.scss',
 })
 export class PrintSettingsPage implements OnInit, HasUnsavedChanges {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(PrintSettingsService);
   private readonly printService = inject(PrintService);
@@ -213,6 +217,7 @@ export class PrintSettingsPage implements OnInit, HasUnsavedChanges {
   private applyRow(): void {
     const v: PrintSettingsFormValue = formValueFromRow(this.row());
     this.form.reset(v);
+    this.aiTracker.reset();
     this.form.markAsPristine();
     this.serverError.set(null);
     this.logoError.set(null);
@@ -272,7 +277,12 @@ export class PrintSettingsPage implements OnInit, HasUnsavedChanges {
     }
     if (!this.canSave() || this.saving()) return;
     this.saving.set(true);
-    this.service.save(this.branchId(), requestFromFormValue(this.form.getRawValue() as PrintSettingsFormValue)).subscribe({
+    const request = requestFromFormValue(this.form.getRawValue() as PrintSettingsFormValue);
+    const aiList = this.aiTracker.fieldsFor(
+      { headerLines: request.headerLines, footerText: request.footerText, termsText: request.termsText },
+      ['headerLines', 'footerText', 'termsText'],
+    );
+    this.service.save(this.branchId(), aiList.length ? { ...request, aiAssistedFields: aiList } : request).subscribe({
       next: () => {
         this.saving.set(false);
         this.reload(() => this.toast.show(this.isBranch() ? 'Branch print overrides saved.' : 'Company print settings saved.'));
@@ -360,6 +370,7 @@ export class PrintSettingsPage implements OnInit, HasUnsavedChanges {
     const control = this.form.controls[key] as AbstractControl<string>;
     control.setValue(key.startsWith('show') || key === 'challanShowValue' ? 'inherit' : '');
     control.markAsDirty();
+    if (key === 'headerLines' || key === 'footerText' || key === 'termsText') this.aiTracker.unmark(key);
   }
 
   isRowOverridden(index: number): boolean {

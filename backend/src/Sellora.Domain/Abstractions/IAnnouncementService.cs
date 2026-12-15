@@ -22,5 +22,5 @@ public interface IAnnouncementService
     Task<AnnouncementItem> CreateAsync(CreateAnnouncementInput input, CancellationToken ct = default);
 
     /// <summary>Sender or Administrator only; reason required. Removes it for everyone (Notification.RevokedAt) and audits <c>announcement.recalled</c>. Idempotent.</summary>
-    Task<AnnouncementRecallResult> RecallAsync(Guid id, string? reason, string? correlationId = null, CancellationToken ct = default);
+    Task<AnnouncementRecallResult> RecallAsync(Guid id, string? reason, string? correlationId = null, IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, CancellationToken ct = default);
 }

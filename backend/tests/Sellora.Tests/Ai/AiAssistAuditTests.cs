@@ -166,7 +166,7 @@ public class AiAssistAuditTests
     }
 
     [Fact]
-    public void Controllers_EveryAiAssistedFieldsReference_IsMappedWithToDomain_InTwelveControllers()
+    public void Controllers_EveryAiAssistedFieldsReference_IsMappedWithToDomain_InSeventeenControllers()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "Sellora.Api"))) dir = dir.Parent;
@@ -178,14 +178,14 @@ public class AiAssistAuditTests
         {
             var hits = File.ReadAllLines(file).Where(l => l.Contains("AiAssistedFields")).ToList();
             if (hits.Count == 0) continue;
-            Assert.All(hits, l => Assert.Contains("AiAssistedFields = request.AiAssistedFields.ToDomain()", l));
+            Assert.All(hits, l => Assert.Matches(@"\b(request\??|r)\.AiAssistedFields\.ToDomain\(\)", l)); // request.X, request?.X or r.X, as a property initialiser or an argument
             perFile[Path.GetFileName(file)] = hits.Count;
         }
 
-        // 18 request records (ReversePaymentRequest is shared by the sales and purchases controllers) = 19 mapping sites,
-        // + CreateAnnouncementRequest (D16: announcement title and message) = 20 sites in 12 controllers.
-        Assert.Equal(12, perFile.Count);
-        Assert.Equal(20, perFile.Values.Sum());
+        // Release 1: 18 request records (ReversePaymentRequest is shared by the sales and purchases controllers) = 19 mapping sites in 11 controllers.
+        // Release 1b (D16): +23 sites (announcements 2, consignments 2, transfers 2, print settings 1, roles 2, governance 6, user access 6, role assignments 2) in 6 more controllers.
+        Assert.Equal(17, perFile.Count);
+        Assert.Equal(42, perFile.Values.Sum());
     }
 
     // ---------------------------------------------------------------- governance

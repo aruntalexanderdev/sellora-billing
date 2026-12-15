@@ -1,5 +1,7 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { toProblem } from '../../../../core/http/api-errors';
+import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
+import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { UiButton } from '../../../../shared/ui/button/button';
 import {
   APPROVE_REASON_MAX, IdempotentSubmission, buildApproveRequest, hasErrors, isReduced, mapRowProblem, validateApprove,
@@ -18,11 +20,13 @@ const NO_ERRORS: RowErrors = { rows: {}, form: null };
 @Component({
   selector: 'app-transfer-approve-dialog',
   standalone: true,
-  imports: [UiButton],
+  imports: [UiButton, UiAiAssist],
+  providers: [AiAssistTracker],
   templateUrl: './transfer-approve-dialog.html',
   styleUrl: './transfer-dialogs.scss',
 })
 export class TransferApproveDialog implements OnInit {
+  private readonly aiTracker = inject(AiAssistTracker);
   private readonly service = inject(StockTransfersService);
   private readonly ownSubmission = new IdempotentSubmission();
 
@@ -67,11 +71,14 @@ export class TransferApproveDialog implements OnInit {
     if (hasErrors(validateApprove(this.rows(), this.reason()))) return;
     this.busy.set(true);
     this.errors.set(NO_ERRORS);
-    const body = buildApproveRequest(this.rows(), this.reason());
+    const built = buildApproveRequest(this.rows(), this.reason());
+    const aiList = this.aiTracker.fieldsFor({ reason: built.reason });
+    const body = { ...built, ...(aiList.length ? { aiAssistedFields: aiList } : {}) };
     this.service.approve(this.transfer().id, this.submission.keyFor(body), body).subscribe({
       next: (t) => {
         this.busy.set(false);
         this.submission.succeeded();
+        this.aiTracker.reset();
         this.done.emit(t);
       },
       error: (err) => {

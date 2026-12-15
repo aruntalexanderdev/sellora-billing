@@ -11,9 +11,17 @@ namespace Sellora.Domain.Roles;
 public sealed record RoleActor(
     Guid UserId, Guid? MembershipId, bool IsAdministrator, bool IsCompanyWide, EffectivePermissionSet Effective, string? CorrelationId = null);
 
-public sealed record CreateRoleInput(string Name, string? Description, IReadOnlyList<string> PermissionCodes, RoleScope? ScopeType, Guid? BranchId);
+public sealed record CreateRoleInput(string Name, string? Description, IReadOnlyList<string> PermissionCodes, RoleScope? ScopeType, Guid? BranchId)
+{
+    /// <summary>AI-assist audit marker (D16): only <c>description</c>.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
-public sealed record UpdateRoleInput(string Name, string? Description, IReadOnlyList<string> PermissionCodes, RoleScope? ScopeType, Guid? BranchId);
+public sealed record UpdateRoleInput(string Name, string? Description, IReadOnlyList<string> PermissionCodes, RoleScope? ScopeType, Guid? BranchId)
+{
+    /// <summary>AI-assist audit marker (D16): only <c>description</c>.</summary>
+    public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
+}
 
 /// <summary>Stable ProblemDetails <c>code</c> values of role and assignment management.</summary>
 public static class RoleErrorCodes

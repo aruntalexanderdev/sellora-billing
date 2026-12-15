@@ -16,8 +16,9 @@ public sealed class UserAccessService(SelloraDbContext db) : IUserAccessService
     private const int ReasonMax = 500;
 
     public async Task<UserBranchAssignment> AddAssignmentAsync(
-        AccessActor actor, Guid userId, Guid branchId, bool isPrimary, string? reason, CancellationToken ct = default)
+        AccessActor actor, Guid userId, Guid branchId, bool isPrimary, string? reason, IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(aiAssistedFields, AiAssistAudit.Reason);
         var m = await LoadTargetAsync(actor, userId, ct);
         RequireAssignable(m);
         var note = Reason(reason, required: false);
@@ -47,12 +48,14 @@ public sealed class UserAccessService(SelloraDbContext db) : IUserAccessService
         {
             AuditLog.Append(db, actor, AuditActions.BranchAssignmentCreated, AuditTargets.BranchAssignment, row.Id, m.UserId, note, null, Snap(row));
         }
+        AiAssistAudit.Append(db, actor.UserId, actor.CorrelationId, aiAssistedFields, AuditTargets.BranchAssignment, row.Id, _ => note);
         await db.SaveChangesAsync(ct);
         return row;
     }
 
-    public async Task EndAssignmentAsync(AccessActor actor, Guid userId, Guid assignmentId, string? reason, CancellationToken ct = default)
+    public async Task EndAssignmentAsync(AccessActor actor, Guid userId, Guid assignmentId, string? reason, IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(aiAssistedFields, AiAssistAudit.Reason);
         var m = await LoadTargetAsync(actor, userId, ct);
         var note = Reason(reason, required: true);
         var current = await LoadActiveAsync(m, ct);
@@ -73,11 +76,13 @@ public sealed class UserAccessService(SelloraDbContext db) : IUserAccessService
 
         Bump(m, actor);
         AuditLog.Append(db, actor, AuditActions.BranchAssignmentEnded, AuditTargets.BranchAssignment, target.Id, m.UserId, note, before, Snap(target));
+        AiAssistAudit.Append(db, actor.UserId, actor.CorrelationId, aiAssistedFields, AuditTargets.BranchAssignment, target.Id, _ => note);
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task SetPrimaryAsync(AccessActor actor, Guid userId, Guid branchId, string? reason, CancellationToken ct = default)
+    public async Task SetPrimaryAsync(AccessActor actor, Guid userId, Guid branchId, string? reason, IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? aiAssistedFields = null, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(aiAssistedFields, AiAssistAudit.Reason);
         var m = await LoadTargetAsync(actor, userId, ct);
         RequireAssignable(m);
         var note = Reason(reason, required: false);
@@ -99,11 +104,13 @@ public sealed class UserAccessService(SelloraDbContext db) : IUserAccessService
         var row = created.Single(a => a.BranchId == branchId);
         Bump(m, actor);
         AuditLog.Append(db, actor, AuditActions.BranchAssignmentPrimaryChanged, AuditTargets.BranchAssignment, row.Id, m.UserId, note, oldSnapshot, Snap(row));
+        AiAssistAudit.Append(db, actor.UserId, actor.CorrelationId, aiAssistedFields, AuditTargets.BranchAssignment, row.Id, _ => note);
         await db.SaveChangesAsync(ct);
     }
 
     public async Task SetScopeAsync(AccessActor actor, Guid userId, SetAccessScopeInput input, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Reason);
         var m = await LoadTargetAsync(actor, userId, ct);
         if (m.Status == MembershipStatus.Revoked)
         {
@@ -123,11 +130,13 @@ public sealed class UserAccessService(SelloraDbContext db) : IUserAccessService
         var created = await ApplyAsync(m, current, desired, note, note, actor, ct);
         Bump(m, actor);
         AuditLog.Append(db, actor, AuditActions.MembershipScopeChanged, AuditTargets.Membership, m.Id, m.UserId, note, before, State(m, Remaining(current, created)));
+        AiAssistAudit.Append(db, actor.UserId, actor.CorrelationId, input.AiAssistedFields, AuditTargets.Membership, m.Id, _ => note);
         await db.SaveChangesAsync(ct);
     }
 
     public async Task SetStatusAsync(AccessActor actor, Guid userId, SetMembershipStatusInput input, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Reason);
         var m = await LoadTargetAsync(actor, userId, ct);
         var note = Reason(input.Reason, required: true);
         if (input.Status == m.Status)
@@ -168,6 +177,7 @@ public sealed class UserAccessService(SelloraDbContext db) : IUserAccessService
         var created = await ApplyAsync(m, current, desired, note, note, actor, ct);
         Bump(m, actor);
         AuditLog.Append(db, actor, AuditActions.MembershipStatusChanged, AuditTargets.Membership, m.Id, m.UserId, note, before, State(m, Remaining(current, created)));
+        AiAssistAudit.Append(db, actor.UserId, actor.CorrelationId, input.AiAssistedFields, AuditTargets.Membership, m.Id, _ => note);
 
         // Phase 6 D10: revoking a membership ends its governance member (grants removed, audited, same transaction);
         // suspending or revoking an Owner must leave a root owner (R4).
@@ -205,6 +215,7 @@ public sealed class UserAccessService(SelloraDbContext db) : IUserAccessService
 
     public async Task ReassignAsync(AccessActor actor, Guid userId, ReassignInput input, CancellationToken ct = default)
     {
+        AiAssistAudit.Validate(input.AiAssistedFields, AiAssistAudit.Reason);
         var m = await LoadTargetAsync(actor, userId, ct);
         RequireAssignable(m);
         var note = Reason(input.Reason, required: true);
@@ -242,6 +253,7 @@ public sealed class UserAccessService(SelloraDbContext db) : IUserAccessService
 
         Bump(m, actor);
         AuditLog.Append(db, actor, AuditActions.AccessReassigned, AuditTargets.Membership, m.Id, m.UserId, note, before, State(m, Remaining(current, created)));
+        AiAssistAudit.Append(db, actor.UserId, actor.CorrelationId, input.AiAssistedFields, AuditTargets.Membership, m.Id, _ => note);
         await db.SaveChangesAsync(ct);
     }
 
