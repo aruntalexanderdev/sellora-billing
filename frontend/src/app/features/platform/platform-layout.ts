@@ -43,6 +43,7 @@ import { UiToastHost } from '../../shared/ui/toast/toast-host';
         <a routerLink="/platform/countries" routerLinkActive="on">Countries</a>
         <a routerLink="/platform/states" routerLinkActive="on">States</a>
         <a routerLink="/platform/ai-providers" routerLinkActive="on" data-testid="nav-ai-providers">AI providers</a>
+        <a routerLink="/platform/payment-gateways" routerLinkActive="on" data-testid="nav-payment-gateways">Payment gateways</a>
         <a routerLink="/platform/db-releases" routerLinkActive="on">Database releases</a>
         @if (dataResetEnabled()) {
           <a routerLink="/platform/data-reset" routerLinkActive="on" data-testid="nav-data-reset">Data reset</a>

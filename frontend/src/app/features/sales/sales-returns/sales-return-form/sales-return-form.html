@@ -99,11 +99,26 @@
         </label>
       }
 
+      @if (refundNow() && refundablePayments().length > 0) {
+        <div style="margin-top: 8px" data-testid="return-refund-via">
+          <label class="field-label" for="return-refund-via">Refund through</label>
+          <select id="return-refund-via" class="field-input" [value]="refundVia()" (change)="setRefundVia($any($event.target).value)" data-testid="return-refund-via-select">
+            @for (p of refundablePayments(); track p.id) {
+              <option [value]="p.id">The gateway payment {{ p.providerPaymentId }} · up to {{ INR(p.refundable) }}</option>
+            }
+            <option value="">Another method</option>
+          </select>
+          @if (viaPayment()) {
+            <div class="field-hint" data-testid="return-refund-via-hint">The money goes back to the customer's own payment method. It is recorded once the gateway accepts it.</div>
+          }
+        </div>
+      }
+
       @if (refundNow()) {
         <div [formGroup]="refundForm" class="pay-grid" style="margin-top: 8px">
           <div>
             <label class="field-label">Refund amount</label>
-            <input type="number" step="0.01" min="0" [attr.max]="refundableAfter()" formControlName="amount" class="field-input" />
+            <input type="number" step="0.01" min="0" [attr.max]="refundCap()" formControlName="amount" class="field-input" />
             @if (refundForm.controls.amount.errors?.['maxDecimals']) {
               <div class="field-error">{{ maxDecimalsMessage }}</div>
             }
@@ -111,6 +126,7 @@
               <div class="field-error">{{ warning }}</div>
             }
           </div>
+          @if (!viaPayment()) {
           <div>
             <label class="field-label">Refund method</label>
             <select formControlName="paymentMethod" class="field-input">
@@ -147,6 +163,7 @@
             <input type="text" formControlName="reference" class="field-input" maxlength="50" data-testid="return-refund-reference" />
             <div class="field-hint">For example the UTR of a UPI refund. Not unique.</div>
           </div>
+          }
         </div>
       }
 

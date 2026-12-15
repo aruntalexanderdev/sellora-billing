@@ -63,3 +63,32 @@ describe('SalesReturnDetail scope', () => {
     expect(el.textContent).toContain('Restocked to');
   });
 });
+
+describe('SalesReturnDetail gateway refund (PG-D26)', () => {
+  afterEach(() => history.replaceState(null, ''));
+
+  it('shows the gateway refund error passed from the create step, with a way to the sale', () => {
+    history.replaceState({ gatewayRefundError: 'The gateway is not reachable.' }, '');
+    const el = render(ret);
+    const banner = el.querySelector('[data-testid="gateway-refund-error"]')!;
+    expect(banner.textContent).toContain('The gateway is not reachable.');
+    expect(banner.querySelector('a')).not.toBeNull();
+  });
+
+  it('shows a Failed gateway refund with its reason', () => {
+    history.replaceState({ gatewayRefund: { id: 'g1', amount: 100, status: 'Failed', failureMessage: 'Rejected by the gateway.' } }, '');
+    const el = render(ret);
+    const text = el.querySelector('[data-testid="gateway-refund-status"]')!.textContent!;
+    expect(text).toContain('Failed');
+    expect(text).toContain('Rejected by the gateway.');
+  });
+
+  it('shows nothing extra for an ordinary return and the provider payment id on a gateway refund row', () => {
+    history.replaceState(null, '');
+    const plain = render(ret);
+    expect(plain.querySelector('[data-testid="gateway-refund-error"]')).toBeNull();
+    expect(plain.querySelector('[data-testid="gateway-refund-status"]')).toBeNull();
+    const withRefund = render({ ...ret, refunds: [{ id: 'p1', paymentDate: '2026-11-06', paymentMethod: 'Upi', amount: 10, createdByName: 'admin', reference: null, provider: 'Razorpay', providerPaymentId: 'rfnd_1' } as Detail['refunds'][number]] });
+    expect(withRefund.querySelector('[data-testid="refund-gateway-ref"]')!.textContent).toContain('rfnd_1');
+  });
+});

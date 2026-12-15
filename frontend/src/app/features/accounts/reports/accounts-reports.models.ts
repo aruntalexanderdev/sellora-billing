@@ -1,4 +1,5 @@
 import type { CardNetwork } from '../../../shared/payments/payment-references';
+import type { GatewayProvider } from '../../../shared/payments/gateway.models';
 import type { PaymentMethod } from '../../purchases/purchases.models';
 import type { PaymentStatus } from '../../purchases/purchases.models';
 import type { ExpenseStatus } from '../expenses/expenses.models';
@@ -35,6 +36,10 @@ export interface PaymentReportRow {
   cardLast4?: string | null;
   cardNetwork?: CardNetwork | null;
   receivedOn?: string | null;
+  /** Sales payments through a gateway (omitted otherwise): who confirmed it, and the provider's payment id. */
+  provider?: GatewayProvider | null;
+  gatewayPaymentId?: string | null;
+  providerPaymentId?: string | null;
 }
 
 export interface PaymentReport {
