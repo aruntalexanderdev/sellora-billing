@@ -66,6 +66,9 @@ internal static class ReportPrintMappers
         // R1 (D2): Company view rows are per branch; the "All branches" rows repeat the branch rows, so they are left out of the value totals.
         var branchWise = rows.Any(r => r.ScopeGroup is not null);
         var summed = rows.Where(r => r.ScopeGroup != "Total").ToList();
+        // A combined value is printed only where the screen has one: the "All branches" rows (all-branch members) or a single group.
+        // A member limited to some branches gets per-branch rows only, so no cross-branch value total (owner rule, R1).
+        var hasTotal = !branchWise || rows.Any(r => r.ScopeGroup == "Total") || summed.Select(r => (r.ScopeGroup, r.BranchId)).Distinct().Count() <= 1;
         var columns = new List<ReportPrintColumn>
         {
             Col("sku", "SKU", ReportColumnKinds.Text, 2), Col("name", "Product", ReportColumnKinds.Text, 5), Col("category", "Category", ReportColumnKinds.Text, 3),
@@ -81,14 +84,16 @@ internal static class ReportPrintMappers
         {
             ["sku"] = r.Sku, ["name"] = r.Name, ["category"] = r.Category, ["branch"] = ScopeLabel(r.ScopeGroup, r.BranchCode, r.BranchName), ["unit"] = r.BaseUnitLabel, ["quantity"] = r.QuantityOnHand,
             ["averageCost"] = r.AverageCost, ["stockValue"] = r.StockValue, ["sellingValue"] = r.SellingValue, ["status"] = r.Status.ToString(),
-        }, null, new Dictionary<string, int> { ["quantity"] = r.BaseDecimalPlaces })).ToList(), [], new Dictionary<string, decimal>
+        }, null, new Dictionary<string, int> { ["quantity"] = r.BaseDecimalPlaces })).ToList(), [], hasTotal ? new Dictionary<string, decimal>
         {
             ["stockValue"] = summed.Sum(r => r.StockValue), ["sellingValue"] = summed.Sum(r => r.SellingValue ?? 0m),
-        });
-        return f.ToDto([Count("Products", rows.Select(r => r.ProductId).Distinct().Count()), Money("Stock value", table.Totals!["stockValue"], f.Currency), Money("Sale value", table.Totals["sellingValue"], f.Currency)], [table],
-            summed.Any(r => r.SellingValue is null)
-                ? ["Quantities are in each product's base unit and are not totalled across products.", "Sale value excludes products without a selling price."]
-                : ["Quantities are in each product's base unit and are not totalled across products."]);
+        } : null);
+        var summary = new List<ReportPrintSummary> { Count("Products", rows.Select(r => r.ProductId).Distinct().Count()) };
+        if (hasTotal) summary.AddRange([Money("Stock value", table.Totals!["stockValue"], f.Currency), Money("Sale value", table.Totals["sellingValue"], f.Currency)]);
+        var notes = new List<string> { "Quantities are in each product's base unit and are not totalled across products." };
+        if (hasTotal && summed.Any(r => r.SellingValue is null)) notes.Add("Sale value excludes products without a selling price.");
+        if (!hasTotal) notes.Add("Values are shown per branch; there is no combined total for your branches.");
+        return f.ToDto(summary, [table], notes);
     }
 
     /// <summary>R1 (D2): the Branch cell of a Company view row: the branch code (name when it has none), or the company / all-branch group label.</summary>
