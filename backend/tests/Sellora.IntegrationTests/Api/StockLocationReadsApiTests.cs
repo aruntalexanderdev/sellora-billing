@@ -242,7 +242,8 @@ public class StockLocationReadsApiTests(PostgresFixture postgres)
         var user = await BranchHolderAsync(s.W, [s.Branch, other], other, "Inventory.View");
 
         var overview = Row(await GetOkAsync(s.W, "/api/v1/stock/overview?search=STN-PEN", user, other), s.W.ProductId);
-        var locations = LocationQty(overview.GetProperty("locations"));
+        // R1 (D1): with the company warehouse no longer in branch figures, nothing may be visible at all (locations null).
+        var locations = overview.GetProperty("locations").ValueKind == JsonValueKind.Null ? new Dictionary<Guid, decimal>() : LocationQty(overview.GetProperty("locations"));
 
         Assert.False(locations.ContainsKey(s.BranchStore));
         Assert.False(locations.ContainsKey(DefaultTenantStore));

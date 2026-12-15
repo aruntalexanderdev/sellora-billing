@@ -98,8 +98,11 @@ public class RestrictedUserReportsApiTests(PostgresFixture postgres)
 
         var retag = await w.SendAsync(HttpMethod.Put, $"/api/v1/expenses/{expenseId}", new UpdateExpenseRequest(w.CategoryId, null, null, x), client: user.Client);
 
-        Assert.Equal(HttpStatusCode.BadRequest, retag.StatusCode);
-        Assert.Contains("branchid", await ErrorFieldsAsync(retag));
+        // R1 (D5, owner decision 2026-12-15): the untagged (company-level) expense is not visible to a branch-limited member at all, so the retag
+        // is refused as not found, before the account rule (400 on BranchId) is reached. Either way the expense is not moved.
+        Assert.Equal(HttpStatusCode.NotFound, retag.StatusCode);
+        var after = await JsonAsync(await w.SendAsync(HttpMethod.Get, $"/api/v1/expenses/{expenseId}"));
+        Assert.Equal(JsonValueKind.Null, after.GetProperty("branchId").ValueKind);
     }
 
     [Fact]

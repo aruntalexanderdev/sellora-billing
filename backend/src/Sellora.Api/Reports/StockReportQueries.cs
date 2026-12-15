@@ -55,7 +55,12 @@ internal sealed class StockReportQueries(SelloraDbContext db)
         string? branchCode = group.BranchCode;
         string? branchName = group.BranchName;
         string? kind = group.Kind == StockScopeGroupKind.Ungrouped ? null : group.Kind.ToString();
-        return db.Products.Where(p => p.IsActive)
+        var products = db.Products.Where(p => p.IsActive);
+        // A branch (or company-locations) row only where the product has stock records at those locations: otherwise a chain with many
+        // branches lists every product once per branch. The "All branches" row (all-branch members) and the default view list every product.
+        if (group.Kind is StockScopeGroupKind.Branch or StockScopeGroupKind.Company)
+            products = products.Where(p => db.StockItems.Any(s => s.ProductId == p.Id && scope.Contains(s.StockLocationId)));
+        return products
             .Select(p => new StockProductRow
             {
                 Id = p.Id,

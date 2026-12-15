@@ -51,6 +51,7 @@ public static class IsolationCases
         new("ExpensesController.Get", i => $"/api/v1/expenses/{i.ExpenseId}", Detail: true),
         new("FinancialAccountsController.List", _ => "/api/v1/financial-accounts"),
         new("FinancialAccountsController.Options", _ => "/api/v1/financial-accounts/options"),
+        new("FinancialAccountsController.TransferDestinations", _ => "/api/v1/financial-accounts/transfer-destinations"), // R1 (D5)
         new("FinancialAccountsController.Get", i => $"/api/v1/financial-accounts/{i.AccountId}", Detail: true),
         new("FinancialAccountsController.Statement", i => $"/api/v1/financial-accounts/{i.AccountId}/statement", Detail: true),
         new("FinancialTransactionsController.List", _ => "/api/v1/financial-transactions", ShowsRowIds: false), // items are empty today: see FinancialTransactionsList_ItemsMatchTheReportedTotal
