@@ -8,7 +8,9 @@ import { AuthService } from '../../core/auth/auth.service';
 import { HelpLink } from '../../shared/ui/help-link/help-link';
 import { ManualList } from './manual-list/manual-list';
 import { ManualViewer } from './manual-viewer/manual-viewer';
-import { HELP_TARGETS } from './manuals.catalog';
+import { readFileSync } from 'node:fs';
+import { HELP_TARGETS, MANUALS } from './manuals.catalog';
+import { MANUALS_BASE } from './manuals.service';
 
 @Component({ template: '' })
 class Dummy {}
@@ -56,6 +58,22 @@ describe('ManualList', () => {
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="ml-empty"]')?.textContent).toContain('zzz');
+  });
+});
+
+describe('ManualList search (global search "See all manuals")', () => {
+  it('opens with ?search=, searches manual contents and lists the matching sections as links', async () => {
+    const { http } = setup(['Sales.Create']);
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/manuals?search=price%20override', ManualList);
+    for (const m of MANUALS) http.expectOne(`${MANUALS_BASE}${m.file}`).flush(readFileSync(`public/manuals/en/${m.file}`, 'utf8'));
+    harness.detectChanges();
+    const el = harness.routeNativeElement!;
+    expect((el.querySelector('[data-testid="ml-filter"]') as HTMLInputElement).value).toBe('price override');
+    expect(cardSlugs(el)).toContain('ml-pos-billing');
+    const links = Array.from(el.querySelectorAll<HTMLAnchorElement>('[data-testid="ml-sections-pos-billing"] a'));
+    expect(links.some((a) => a.getAttribute('href') === '/manuals/pos-billing#add-items')).toBe(true);
+    expect(cardSlugs(el)).not.toContain('ml-printing-setup'); // no PrintSettings.Manage
   });
 });
 

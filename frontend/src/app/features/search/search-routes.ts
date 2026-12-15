@@ -28,6 +28,8 @@ const ROUTES: Record<string, TypeRoute> = {
   products: { detail: (id) => ['/inventory/stock', id], list: '/inventory/products' },
   // Categories and subcategories open the product list filtered by them; "See all" opens the category master.
   categories: { list: '/inventory/categories' },
+  // Client-side group (manual contents): "See all" opens the Manuals page filtered by the term (GS-D32).
+  manuals: { list: '/manuals' },
 };
 
 /** Where a clicked result goes: the detail route, else the module list with `?search=` (OQ13). Null for an unknown type. */

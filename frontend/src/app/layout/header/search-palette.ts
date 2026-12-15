@@ -6,6 +6,7 @@ import { Subject, catchError, map, of, switchMap, timer } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { ContextService } from '../../core/context/context.service';
 import { formatMoney } from '../../features/notifications/notification-renderer';
+import { ManualSearchService } from '../../features/manuals/manual-search';
 import { SettingsService } from '../../features/masters/settings/settings.service';
 import { addRecentSearch, clearRecentSearches, readRecentSearches } from '../../features/search/recent-searches';
 import { productTarget, resultTarget, seeAllTarget, type SearchTarget } from '../../features/search/search-routes';
@@ -20,16 +21,18 @@ import {
   type SearchType,
 } from '../../features/search/search.models';
 import { SearchService } from '../../features/search/search.service';
-import { NAV_DEF, filterNav, navLeaves } from '../shell/nav-def';
+import { searchActions, searchScreens } from '../shell/command-search';
 import { GlobalSearchState } from './global-search.state';
 
 type Status = 'idle' | 'loading' | 'ready' | 'error' | 'rateLimited' | 'disabled' | 'scopeDenied' | 'typesDenied' | 'invalid';
 
 type Row =
   | { index: number; kind: 'recent'; label: string; term: string }
-  | { index: number; kind: 'screen'; label: string; link: string }
+  | { index: number; kind: 'screen'; label: string; link: string; sub: string | null }
+  | { index: number; kind: 'action'; label: string; link: string }
   | { index: number; kind: 'item'; type: string; item: SearchItem }
-  | { index: number; kind: 'seeall'; type: string; label: string };
+  | { index: number; kind: 'seeall'; type: string; label: string }
+  | { index: number; kind: 'manual'; label: string; sub: string | null; slug: string; section: string | null };
 
 type DraftRow = Row extends infer R ? (R extends { index: number } ? Omit<R, 'index'> : never) : never;
 
@@ -48,6 +51,7 @@ interface Trigger {
 }
 
 const SCREEN_LIMIT = 5;
+const ACTION_LIMIT = 3;
 const ORDER = Object.keys(SEARCH_GROUP_LABELS);
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -70,6 +74,7 @@ export class SearchPalette {
   private readonly context = inject(ContextService);
   private readonly router = inject(Router);
   private readonly settings = inject(SettingsService);
+  private readonly manualSearch = inject(ManualSearchService);
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly panelRef = viewChild<ElementRef<HTMLElement>>('panel');
@@ -100,17 +105,18 @@ export class SearchPalette {
     return user && company ? readRecentSearches(user.id, company.id) : [];
   });
 
-  private readonly screens = computed(() => {
-    const q = this.trimmed().toLowerCase();
-    if (!q) return [];
-    const groups = filterNav(NAV_DEF, {
-      hasPermission: (code) => this.auth.hasPermission(code),
-      hasGovernance: (code) => this.context.hasGovernance(code),
-    });
-    return navLeaves(groups)
-      .filter((l) => l.label.toLowerCase().includes(q))
-      .slice(0, SCREEN_LIMIT);
-  });
+  private readonly gates = {
+    hasPermission: (code: string) => this.auth.hasPermission(code),
+    hasGovernance: (code: string) => this.context.hasGovernance(code),
+  };
+
+  /** "Go to screen" (GS-D3): label, keywords or menu group, from 2 characters (GS-D33). */
+  private readonly screens = computed(() => (this.isShort() ? [] : searchScreens(this.trimmed(), this.gates, SCREEN_LIMIT)));
+
+  /** Quick actions (GS-D33): create screens the user may open. */
+  private readonly actions = computed(() => (this.isShort() ? [] : searchActions(this.trimmed(), this.gates, ACTION_LIMIT)));
+
+  private readonly manualResult = computed(() => (this.isShort() ? { hits: [], hasMore: false } : this.manualSearch.search(this.trimmed())));
 
   readonly sections = computed<Section[]>(() => {
     const out: { key: string; label: string; notice: string | null; rows: DraftRow[] }[] = [];
@@ -125,13 +131,26 @@ export class SearchPalette {
       if (recent.length) push('recent', 'Recent searches', recent.map((term) => ({ kind: 'recent' as const, label: term, term })));
     }
 
-    const screens = this.screens();
-    if (screens.length) push('screens', 'Go to screen', screens.map((s) => ({ kind: 'screen' as const, label: s.label, link: s.routerLink })));
+    const actions = this.actions();
+    if (actions.length) push('actions', 'Quick actions', actions.map((a) => ({ kind: 'action' as const, label: a.label, link: a.routerLink })));
+
+    // A screen that is also a quick action (New Sale) is listed once, as the action.
+    const screens = this.screens().filter((s) => !actions.some((a) => a.routerLink === s.routerLink));
+    if (screens.length) push('screens', 'Go to screen', screens.map((s) => ({ kind: 'screen' as const, label: s.label, link: s.routerLink, sub: s.path })));
 
     const res = this.response();
     if (res && this.resolvedTerm() === q) {
       const groups = [...res.groups].sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type));
       for (const g of groups) push(`g-${g.type}`, this.labelOf(g.type), this.groupRows(g), g.failed ? "Couldn't search this group. Try again." : null);
+    }
+
+    // Manuals are searched locally (static files), so they show even while the server search is pending or failed.
+    const manuals = this.manualResult();
+    if (manuals.hits.length) {
+      const rows: DraftRow[] = manuals.hits.map((m) => ({ kind: 'manual' as const, label: m.title, sub: m.snippet, slug: m.slug, section: m.section }));
+      // "See all" (GS-D3/D32): the Manuals page filtered by the term, listing every matching manual and section.
+      if (manuals.hasMore) rows.push({ kind: 'seeall' as const, type: 'manuals', label: 'See all manuals' });
+      push('manuals', 'Manuals', rows);
     }
 
     let index = 0;
@@ -141,7 +160,7 @@ export class SearchPalette {
   readonly options = computed<Row[]>(() => this.sections().flatMap((s) => s.rows));
   readonly activeId = computed(() => (this.options().length ? this.optionId(this.activeIndex()) : null));
 
-  readonly hasGroups = computed(() => this.sections().some((s) => s.key.startsWith('g-') && s.rows.length > 0));
+  readonly hasGroups = computed(() => this.sections().some((s) => (s.key.startsWith('g-') || s.key === 'manuals') && s.rows.length > 0));
   readonly showEmpty = computed(() => this.status() === 'ready' && !this.hasGroups() && this.resolvedTerm() === this.trimmed());
   readonly errorText = computed(() => {
     switch (this.status()) {
@@ -166,7 +185,7 @@ export class SearchPalette {
       case 'loading':
         return 'Searching…';
       case 'ready':
-        return this.showEmpty() ? 'No results' : `${this.options().filter((o) => o.kind === 'item').length} results`;
+        return this.showEmpty() ? 'No results' : `${this.options().filter((o) => o.kind === 'item' || o.kind === 'manual').length} results`;
       default:
         return this.errorText() ?? '';
     }
@@ -192,7 +211,8 @@ export class SearchPalette {
         this.status.set(r.status);
         this.response.set(r.res);
         this.resolvedTerm.set(r.q);
-        this.activeIndex.set(0);
+        // Highlight the first record, not a quick action or screen above it: Enter after a search opens a result.
+        this.activeIndex.set(Math.max(0, this.options().findIndex((o) => o.kind === 'item' || o.kind === 'manual')));
         this.userMoved.set(false);
         if (r.res?.barcodeProductId && this.pendingEnter) this.jumpToBarcode(r.res.barcodeProductId);
         this.pendingEnter = false;
@@ -205,6 +225,7 @@ export class SearchPalette {
           this.restoreFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
           this.recentVersion.update((v) => v + 1);
           this.loadBaseCurrency();
+          this.manualSearch.preload();
           setTimeout(() => this.inputRef()?.nativeElement.focus());
         });
       }
@@ -235,6 +256,9 @@ export class SearchPalette {
 
   onInput(value: string): void {
     this.query.set(value);
+    // New text, new list: highlight the first row again (manual and screen rows change on every keystroke).
+    this.activeIndex.set(0);
+    this.userMoved.set(false);
     this.status.update((s) => (s === 'rateLimited' || s === 'disabled' || s === 'scopeDenied' || s === 'typesDenied' || s === 'invalid' ? 'idle' : s));
     this.trigger$.next({ q: value.trim(), immediate: false });
   }
@@ -301,6 +325,7 @@ export class SearchPalette {
         this.inputRef()?.nativeElement.focus();
         return;
       case 'screen':
+      case 'action':
         this.go({ commands: [row.link] }, false);
         return;
       case 'item':
@@ -308,6 +333,9 @@ export class SearchPalette {
         return;
       case 'seeall':
         this.go(seeAllTarget(row.type, this.trimmed()), true);
+        return;
+      case 'manual':
+        this.go({ commands: ['/manuals', row.slug], fragment: row.section ?? undefined }, true);
         return;
     }
   }
@@ -406,7 +434,7 @@ export class SearchPalette {
     this.go(productTarget(productId), true);
   }
 
-  private go(target: SearchTarget | null, remember: boolean): void {
+  private go(target: (SearchTarget & { fragment?: string }) | null, remember: boolean): void {
     if (!target) return;
     if (remember) this.remember();
     this.restoreFocus = null; // navigation moves focus to the new page
@@ -414,7 +442,8 @@ export class SearchPalette {
     this.query.set('');
     this.response.set(null);
     this.status.set('idle');
-    void this.router.navigate(target.commands, target.queryParams ? { queryParams: target.queryParams } : undefined);
+    const extras = { ...(target.queryParams ? { queryParams: target.queryParams } : {}), ...(target.fragment ? { fragment: target.fragment } : {}) };
+    void this.router.navigate(target.commands, Object.keys(extras).length ? extras : undefined);
   }
 
   private remember(): void {
