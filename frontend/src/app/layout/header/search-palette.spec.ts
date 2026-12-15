@@ -7,6 +7,8 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ContextService } from '../../core/context/context.service';
 import { readRecentSearches } from '../../features/search/recent-searches';
 import type { SearchResponse } from '../../features/search/search.models';
+import type { ManualHit, ManualSearchResult } from '../../features/manuals/manual-search';
+import { ManualSearchService } from '../../features/manuals/manual-search';
 import { SettingsService } from '../../features/masters/settings/settings.service';
 import { SearchService } from '../../features/search/search.service';
 import { HeaderSearch } from './header-search';
@@ -24,7 +26,7 @@ const response = (over: Partial<SearchResponse> = {}): SearchResponse => ({
   ...over,
 });
 
-function setup(opts: { enabled?: boolean; permissions?: string[]; baseCurrency?: string } = {}) {
+function setup(opts: { enabled?: boolean; permissions?: string[]; baseCurrency?: string; manuals?: (q: string) => ManualSearchResult } = {}) {
   const enabled = signal(opts.enabled ?? true);
   const perms = new Set(opts.permissions ?? ['Sales.View', 'Inventory.View']);
   const search = vi.fn();
@@ -33,6 +35,7 @@ function setup(opts: { enabled?: boolean; permissions?: string[]; baseCurrency?:
       provideRouter([]),
       { provide: SettingsService, useValue: { get: () => of({ baseCurrencyCode: opts.baseCurrency ?? 'AED' }) } },
       { provide: SearchService, useValue: { search } },
+      { provide: ManualSearchService, useValue: { preload: vi.fn(), search: opts.manuals ?? (() => ({ hits: [], hasMore: false })) } },
       {
         provide: ContextService,
         useValue: {
@@ -120,7 +123,7 @@ describe('SearchPalette', () => {
     const { fixture, state, search, navigate } = setup();
     search.mockReturnValue(of(response()));
     const input = open(fixture, state);
-    type(fixture, input, 'inv');
+    type(fixture, input, 'inv-0'); // matches no screen keyword ("inv" alone also finds the Sales screen)
     vi.advanceTimersByTime(250);
     fixture.detectChanges();
     const headings = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.gs-heading')).map((e) => e.textContent?.trim());
@@ -134,19 +137,19 @@ describe('SearchPalette', () => {
     expect(input.getAttribute('aria-activedescendant')).toBe('gs-opt-3');
     key(fixture, input, 'Enter');
     expect(navigate).toHaveBeenCalledWith(['/inventory/stock', 'p1'], undefined);
-    expect(readRecentSearches('u1', 'c1')).toEqual(['inv']);
+    expect(readRecentSearches('u1', 'c1')).toEqual(['inv-0']);
   });
 
   it('"See all" opens the module list with the term (AC7)', () => {
     const { fixture, state, search, navigate } = setup();
     search.mockReturnValue(of(response()));
     const input = open(fixture, state);
-    type(fixture, input, 'inv');
+    type(fixture, input, 'inv-0'); // no screen rows before the groups
     vi.advanceTimersByTime(250);
     key(fixture, input, 'ArrowDown');
     key(fixture, input, 'ArrowDown');
     key(fixture, input, 'Enter');
-    expect(navigate).toHaveBeenCalledWith(['/sales'], { queryParams: { search: 'inv' } });
+    expect(navigate).toHaveBeenCalledWith(['/sales'], { queryParams: { search: 'inv-0' } });
   });
 
   it('Enter on a barcode opens the product directly (AC11)', () => {
@@ -206,6 +209,100 @@ describe('SearchPalette', () => {
     type(fixture, input, 'sales');
     expect(text(fixture)).toContain('Go to screen');
     expect(text(fixture)).toContain('Sales Returns');
+  });
+
+  it('lists manual hits in a Manuals group and opens the manual at the matching section', () => {
+    const hits: ManualHit[] = [{ slug: 'pos-billing', section: 'payment', title: 'Billing at the counter › Step 3: Take the payment', snippet: '…scan the UPI QR…' }];
+    const manuals = vi.fn((q: string) => ({ hits: q === 'upi qr' ? hits : [], hasMore: false }));
+    const { fixture, state, search, navigate } = setup({ manuals });
+    search.mockReturnValue(of(response({ groups: [] })));
+    const input = open(fixture, state);
+    type(fixture, input, 'upi qr');
+    vi.advanceTimersByTime(250);
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('Manuals');
+    expect(text(fixture)).toContain('Step 3: Take the payment');
+    expect(text(fixture)).toContain('scan the UPI QR');
+    expect(text(fixture)).not.toContain('No results');
+    key(fixture, input, 'Enter');
+    expect(navigate).toHaveBeenCalledWith(['/manuals', 'pos-billing'], { fragment: 'payment' });
+  });
+
+  it('"See all manuals" appears only when more manual hits exist and opens the Manuals page with the term', () => {
+    const hit: ManualHit = { slug: 'printing-daily', section: 'reports', title: 'Printing: daily use › Reports', snippet: null };
+    const manuals = vi.fn((q: string) => ({ hits: [hit], hasMore: q === 'printing' }));
+    const { fixture, state, search, navigate } = setup({ manuals });
+    search.mockReturnValue(of(response({ groups: [] })));
+    const input = open(fixture, state);
+    type(fixture, input, 'reports');
+    expect(text(fixture)).not.toContain('See all manuals');
+    type(fixture, input, 'printing'); // no screen rows ("print" also finds Sales via "reprint")
+    vi.advanceTimersByTime(250);
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('See all manuals');
+    key(fixture, input, 'ArrowDown');
+    key(fixture, input, 'Enter');
+    expect(navigate).toHaveBeenCalledWith(['/manuals'], { queryParams: { search: 'printing' } });
+  });
+
+  it('manual hits still show when the server search fails, and never below the minimum length', () => {
+    const manuals = vi.fn(() => ({ hits: [{ slug: 'purchases', section: null, title: 'Purchases and supplier returns', snippet: null }], hasMore: false }));
+    const { fixture, state, search } = setup({ manuals });
+    search.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+    const input = open(fixture, state);
+    type(fixture, input, 'p');
+    expect(text(fixture)).not.toContain('Purchases and supplier returns');
+    type(fixture, input, 'grn');
+    vi.advanceTimersByTime(250);
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('Search is unavailable');
+    expect(text(fixture)).toContain('Purchases and supplier returns');
+  });
+
+  it('offers quick actions the user may perform and opens the create screen', () => {
+    const { fixture, state, navigate } = setup({ permissions: ['Sales.Create', 'Sales.View'] });
+    const input = open(fixture, state);
+    type(fixture, input, 'new');
+    expect(text(fixture)).toContain('Quick actions');
+    expect(text(fixture)).toContain('New sale');
+    expect(text(fixture)).not.toContain('New purchase');
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('#gs-opt-0')!.click();
+    expect(navigate).toHaveBeenCalledWith(['/sales/new'], undefined);
+  });
+
+  it('mixed list: actions and screens first, the first record is highlighted, and New Sale is listed once', () => {
+    const { fixture, state, search, navigate } = setup({ permissions: ['Sales.Create', 'Sales.View', 'Inventory.View'] });
+    search.mockReturnValue(of(response()));
+    const input = open(fixture, state);
+    type(fixture, input, 'inv'); // "invoice" keyword: New sale action + Sales screen
+    vi.advanceTimersByTime(250);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const headings = Array.from(el.querySelectorAll('.gs-heading')).map((e) => e.textContent?.trim());
+    expect(headings.slice(0, 3)).toEqual(['Quick actions', 'Go to screen', 'Sales invoices']);
+    expect(Array.from(el.querySelectorAll('.gs-option')).filter((o) => o.textContent?.includes('New sale') || o.textContent?.includes('New Sale')).length).toBe(1);
+    const firstItem = Array.from(el.querySelectorAll('.gs-option')).findIndex((o) => o.textContent?.includes('INV-1'));
+    expect(firstItem).toBeGreaterThan(0);
+    expect(input.getAttribute('aria-activedescendant')).toBe(`gs-opt-${firstItem}`);
+    key(fixture, input, 'Enter');
+    expect(navigate).toHaveBeenCalledWith(['/sales', 'i1'], undefined);
+
+    // Arrowing up reaches the action; Enter then opens the create screen.
+    const again = open(fixture, state); // the palette was rebuilt after navigating
+    type(fixture, again, 'inv');
+    vi.advanceTimersByTime(250);
+    fixture.detectChanges();
+    for (let i = 0; i < firstItem; i++) key(fixture, again, 'ArrowUp');
+    key(fixture, again, 'Enter');
+    expect(navigate).toHaveBeenLastCalledWith(['/sales/new'], undefined);
+  });
+
+  it('"Go to screen" matches keywords and shows the menu path', () => {
+    const { fixture, state } = setup({ permissions: ['Sales.View'] });
+    const input = open(fixture, state);
+    type(fixture, input, 'refund');
+    expect(text(fixture)).toContain('Sales Returns');
+    expect(text(fixture)).toContain('Sales & Billing');
   });
 
   it('Ctrl+K opens the palette and Esc closes it (AC14)', () => {
