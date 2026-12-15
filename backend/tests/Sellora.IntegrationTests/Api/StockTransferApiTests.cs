@@ -457,7 +457,9 @@ public class StockTransferApiTests(PostgresFixture postgres)
 
         // FI-D11: goods in flight (Transit) appear only in the explicit company view (?scope=company); the default active-branch read never shows them.
         var adminOverview = await OkAsync(await SendAsync(w.Admin, HttpMethod.Get, "/api/v1/stock/overview?search=STN-PEN&pageSize=100&scope=company", null));
-        var adminRow = adminOverview.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("productId").GetGuid() == w.ProductId);
+        // R1 (D2): the Company view is branch-wise; Transit is a company-level location, so it is in the "Company locations" row.
+        var adminRow = adminOverview.GetProperty("items").EnumerateArray()
+            .Single(i => i.GetProperty("productId").GetGuid() == w.ProductId && i.GetProperty("scopeGroup").GetString() == "Company");
         Assert.Contains(adminRow.GetProperty("locations").EnumerateArray(), l => l.GetProperty("locationId").GetGuid() == transit && l.GetProperty("qty").GetDecimal() >= 30m);
         var adminMovements = await OkAsync(await SendAsync(w.Admin, HttpMethod.Get, $"/api/v1/reports/stock-movement?scope=company&stockLocationId={transit}&pageSize=100", null));
         Assert.Contains(adminMovements.GetProperty("items").EnumerateArray(), m => m.GetProperty("type").GetString() == "TransferIn" && m.GetProperty("referenceType").GetString() == "StockTransfer"); // dispatch books INTO Transit (the TransferOut sits at the source store)

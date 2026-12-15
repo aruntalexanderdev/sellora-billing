@@ -259,6 +259,20 @@ public class BranchDocumentTests
     }
 
     [Fact]
+    public async Task BranchLimitedMember_UntaggedExpense_IsTaggedToTheActiveBranch_AndCannotBeUntagged()
+    {
+        // R1 (D5, owner decision 2026-12-15): company-level expenses are hidden from members limited to some branches, so theirs belong to their branch.
+        var w = await BranchWorld.CreateAsync();
+        await using var db = w.Db(w.Blr, new HashSet<Guid> { w.Main, w.Blr }, unrestricted: false);
+        var service = new ExpenseService(db, new ExchangeRateService(db));
+
+        var created = await service.CreateAsync(new CreateExpenseInput(w.CategoryId, BranchWorld.Day, w.CurrencyId, 10m, PaymentMethod.Cash, null, null), w.UserId);
+
+        Assert.Equal(w.Blr, created.BranchId);
+        Assert.Equal("BranchId", await FieldAsync(() => service.UpdateAsync(created.Id, new UpdateExpenseInput(w.CategoryId, null, null) { BranchId = null }, w.UserId)));
+    }
+
+    [Fact]
     public async Task Expense_CompanyLevelMayUseAnyAccount_ButABranchTaggedExpenseMayNotUseAnotherBranchsAccount()
     {
         var w = await BranchWorld.CreateAsync();

@@ -860,7 +860,7 @@ public class CashBankOperationsApiTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Statement_OfASharedAccount_IsForbiddenToABranchLimitedMember_ButVisibleToTheCompanyWideAdmin()
+    public async Task Statement_OfASharedAccount_IsHiddenFromABranchLimitedMember_ButVisibleToTheCompanyWideAdmin()
     {
         var (r, w) = await WorldAsync(postgres);
         var x = await BranchAccountsAsync(w);
@@ -868,8 +868,8 @@ public class CashBankOperationsApiTests(PostgresFixture postgres)
 
         var hidden = await SendAsync(w, HttpMethod.Get, $"{Accounts}/{x.Shared}/statement", client: member.Client, branch: x.A);
 
-        Assert.Equal(HttpStatusCode.Forbidden, hidden.StatusCode);
-        Assert.Equal("branch_access_denied", await hidden.ProblemCodeAsync());
+        // R1 (D5, owner decision 2026-12-15): company-level accounts are not visible to branch-limited members at all, so the statement is 404.
+        Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(w, HttpMethod.Get, $"{Accounts}/{x.Shared}/statement")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(w, HttpMethod.Get, $"{Accounts}/{x.AccountA}/statement", client: member.Client, branch: x.A)).StatusCode);
     }

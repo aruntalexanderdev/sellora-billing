@@ -38,9 +38,12 @@ public class ExpenseService(SelloraDbContext db, IExchangeRateService exchangeRa
             throw new DomainValidationException("ExpenseDate", "Expense date cannot be in the future.");
         }
 
-        // Optional explicit branch tag (never stamped from the header: company-level stays the default).
-        var branch = input.BranchId is { } branchId
-            ? await BranchRules.EnsureCanUseAsync(db, branchId, requireActive: true, "BranchId", ct)
+        // Optional explicit branch tag (never stamped from the header for all-branch members: company-level stays their default).
+        // R1 (D5, owner decision 2026-12-15): a member limited to some branches cannot see company-level expenses, so their untagged expense is
+        // tagged to their active branch instead; otherwise it would vanish from them right after saving.
+        var branchId = input.BranchId ?? (db.BranchContext.AllowedBranchIds is not null ? db.BranchContext.ActiveBranchId : null);
+        var branch = branchId is { } tag
+            ? await BranchRules.EnsureCanUseAsync(db, tag, requireActive: true, "BranchId", ct)
             : null;
         await FinancialAccountRules.EnsureUsableAsync(db, input.AccountId, branch?.Id, ct);
 
@@ -99,6 +102,11 @@ public class ExpenseService(SelloraDbContext db, IExchangeRateService exchangeRa
 
         if (input.BranchId != expense.BranchId)
         {
+            // R1 (D5): untagging would move the expense to company level, which a member limited to some branches cannot see.
+            if (input.BranchId is null && db.BranchContext.AllowedBranchIds is not null)
+            {
+                throw new DomainValidationException("BranchId", "Select one of your branches.");
+            }
             if (input.BranchId is { } newBranchId)
             {
                 var branch = await BranchRules.EnsureCanUseAsync(db, newBranchId, requireActive: true, "BranchId", ct);
