@@ -77,6 +77,37 @@ Done when every stock, report and dashboard figure a branch user sees equals the
 
 ---
 
+## R1b: branch-wise money and tax reports (follow-up to R1)
+
+**status: planned; B1–B3 decided by the owner (2026-12-15); not started.** Size M (backend + frontend, no schema change). Work branch `fix/branch-wise-money-reports` from `analyse_copy` after R1 merges.
+
+Problem: in the Company view (`?scope=company`) a member limited to some branches still gets **one combined total** across their branches on these reports. Outside the Company view they already see the active branch only, so this only affects the Company view.
+
+| Report | Endpoint | Combined figure today | Proposed (same pattern as R1 profit) |
+|---|---|---|---|
+| Sales | `reports/sales` | footer totals (subtotal, tax, discount, grand total), tax-by-kind | Branch column on rows; per-branch totals table; combined total only when `IncludesTotal` (all-branch members) |
+| Purchases | `reports/purchases` | as Sales | as Sales |
+| Sales payments / purchase payments | `accounts-reports/sales-payments`, `purchase-payments` | totals | as Sales |
+| Expenses | `accounts-reports/expenses` | `TotalBase`, category totals | per-branch category totals; `TotalBase` only with `IncludesTotal` |
+| Customer / supplier outstanding | `accounts-reports/customer-outstanding`, `supplier-outstanding` | one row per party summed over branches + grand totals | one row per party × branch (Branch column); grand total only with `IncludesTotal` |
+| Cash flow | `accounts-reports/cash-flow` | period totals, funding by source | per-branch period lines; combined only with `IncludesTotal` |
+| Cash & bank | `accounts-reports/cash-bank` | account balances + total | accounts grouped by branch, per-branch subtotal; grand total only with `IncludesTotal` |
+| Payment methods | `accounts-reports/payment-methods` | per method totals | per method × branch |
+| GST / HSN / VAT summary | `tax-reports/*` | blocks per seller GSTIN; two branches in one state share a GSTIN, so the block combines them | see B1 |
+| Report print / PDF | `report-print/*` | mirrors each screen | follow each screen (no total where the screen has none) |
+
+Document lists (sales invoices, purchases, expenses, returns, transfers, shipments) return one row per document, each tagged with its branch, and no totals, so they stay as they are; R1b only checks that the Branch column is shown in the Company view.
+
+**Shared building block (backend):** a small helper `BranchTotals` that, given the scope, returns `(branches, includesTotal)` — reused by every report above, so each report adds `Branches` lines and `IncludesTotal` the same way the profit summary does. Frontend: one shared "By branch" table component and the existing `scopeLabel()`.
+
+**Owner decisions:**
+
+| # | Question | Recommendation |
+|---|---|---|
+| B1 | GST/HSN/VAT in the Company view for a branch-limited member | **Decided: refuse.** **Refuse the Company view (403, like the dashboard).** Tax returns are filed per GSTIN, usually by head office; a branch user reads their own branch (default view) and switches branch for another. Per-branch tax sections are possible but add a lot for little use |
+| B2 | Customer/supplier outstanding: a party that buys at two branches | **Decided: party × branch rows.** **One row per party × branch** (what each branch is owed); the combined party balance only for all-branch members |
+| B3 | Scope | **Decided: one phase.** **All reports in the table in one phase** (they share the helper); alternative: R1b-1 sales/purchases/payments, R1b-2 accounts and tax |
+
 ## R2: branch-admin roles and role history (request #5)
 
 Already built (Phase 7, D5):
