@@ -1,6 +1,6 @@
 # Payment gateway (Level 2 payments: gateway UPI QR, payment links, card via gateway checkout, automatic confirmation)
 
-status: requirements-approved
+status: db-done
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -131,13 +131,7 @@ Config: a public base URL for webhook endpoints (HTTPS, reachable by the gateway
 Currency: works only with INR (UPI-D18).
 
 ## Open questions
-Design questions (2026-12-15), waiting for the owner:
-- DQ1 Excess money in the books: keep excess off the ledger until resolved ("apply" creates the payment, "refund" never touches the books). Recommended. Alternative: book it into the settlement account at once as an unallocated receipt.
-- DQ2 Card at the POS: card through the payment link only (shown as QR/link). Recommended. Alternative: embed Razorpay Checkout.js (external script, CSP change, orders API).
-- DQ3 Refund fails after the gateway accepted it (late `refund.failed`): mark NeedsReview and notify; the local refund entry stays; admin retries (same local entry, no second booking) or records "refunded outside Sellora". Recommended.
-- DQ4 New gateway refunds while the feature is off or the gateway un-offered: allowed while the connection holds keys (customer money must stay refundable). Recommended.
-- DQ5 Payments the gateway reports with no Sellora QR/link (e.g. merchant's own static Razorpay QR): stored as Unmatched webhook events only, no money recorded. Recommended.
-- DQ6 Net banking: map to the existing method BankTransfer with Provider = gateway. Recommended. Alternative: new `NetBanking` method (touches reports, CKs, UI).
+None open. Requirement questions → PG-D14…D30; design questions DQ1–DQ6 → PG-D31…D36 (owner, 2026-12-15, accepted as recommended).
 
 ## Database design
 One additive migration **`AddPaymentGateway`** (after `20261211080829_AddPrintSettingsShowPoweredBy`): 6 new tables, new columns on 3 existing tables, 3 NOT NULL relaxations, seed of 1 permission and 3 catalog rows, no backfill. Feature code `PaymentGateway` is added to `CompanyFeatureCatalog` in code only (closed list, GS-D14). All new tables: Guid ids, string enums, `ICompanyOwned` unless noted, `CreatedAt/CreatedByUserId`, composite same-company FKs `(CompanyId, X)` as on `UpiPaymentAttempts`.
@@ -378,5 +372,11 @@ CP2 starts after CP1 is merged; CP3 wires HTTP only after the contract is approv
 - PG-D28 (owner, 2026-12-15, Q15): webhook events store the needed fields plus a payload hash; raw bodies are kept 90 days, then purged.
 - PG-D29 (owner, 2026-12-15, Q16): minimum/maximum amounts come from each adapter; Sellora rejects out-of-range amounts before calling the gateway.
 - PG-D30 (owner, 2026-12-15, Q17): key, mode or merchant-account changes are blocked while attempts, links or refunds are open; Disable is always allowed.
+- PG-D31 (owner, 2026-12-15, DQ1): excess money stays off the ledger until resolved; "apply" creates the payment, an excess refund never touches the books.
+- PG-D32 (owner, 2026-12-15, DQ2): card at the POS goes through a payment link only (shown as QR/link); no embedded Razorpay Checkout.js.
+- PG-D33 (owner, 2026-12-15, DQ3): a refund that fails after the gateway accepted it is marked NeedsReview and notified; the local refund entry stays; retry reuses the same local entry or the admin records "refunded outside Sellora".
+- PG-D34 (owner, 2026-12-15, DQ4): new gateway refunds stay allowed while the connection holds keys, even with the feature off or the gateway un-offered.
+- PG-D35 (owner, 2026-12-15, DQ5): gateway payments with no Sellora QR/link are stored as Unmatched webhook events only; no money is recorded.
+- PG-D36 (owner, 2026-12-15, DQ6): net banking maps to the existing method BankTransfer with Provider = gateway; no new method.
 
 ## Deployment notes

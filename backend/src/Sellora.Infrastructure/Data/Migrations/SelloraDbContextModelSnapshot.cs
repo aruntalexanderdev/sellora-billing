@@ -2123,6 +2123,345 @@ namespace Sellora.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.GatewayPayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("AppliedAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<string>("CapturedVia")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("CardLast4")
+                        .HasMaxLength(4)
+                        .HasColumnType("character(4)")
+                        .IsFixedLength();
+
+                    b.Property<string>("CardNetwork")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("ExcessRefundedAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<Guid?>("MatchedSalesPaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset>("PaidAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PaymentLinkId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("ProviderPaymentId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<decimal>("RefundedAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<string>("ReviewStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("None");
+
+                    b.Property<Guid>("SalesInvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("UpiPaymentAttemptId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Utr")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "CompanyId", "ConnectionId" }, "IX_GatewayPayments_CompanyId_ConnectionId");
+
+                    b.HasIndex(new[] { "CompanyId", "PaymentLinkId" }, "IX_GatewayPayments_CompanyId_PaymentLinkId");
+
+                    b.HasIndex(new[] { "CompanyId", "ReviewStatus" }, "IX_GatewayPayments_CompanyId_ReviewStatus_Open")
+                        .HasFilter("\"ReviewStatus\" = 'Open'");
+
+                    b.HasIndex(new[] { "CompanyId", "SalesInvoiceId" }, "IX_GatewayPayments_CompanyId_SalesInvoiceId");
+
+                    b.HasIndex(new[] { "CompanyId", "UpiPaymentAttemptId" }, "IX_GatewayPayments_CompanyId_UpiPaymentAttemptId");
+
+                    b.HasIndex(new[] { "MatchedSalesPaymentId" }, "IX_GatewayPayments_MatchedSalesPaymentId");
+
+                    b.HasIndex(new[] { "CompanyId", "Provider", "ProviderPaymentId" }, "IX_GatewayPayments_Provider_ProviderPaymentId")
+                        .IsUnique();
+
+                    b.ToTable("GatewayPayments", t =>
+                        {
+                            t.HasCheckConstraint("CK_GatewayPayments_Amount_Positive", "\"Amount\" > 0");
+
+                            t.HasCheckConstraint("CK_GatewayPayments_Applied", "\"AppliedAmount\" >= 0 AND \"ExcessRefundedAmount\" >= 0 AND \"RefundedAmount\" >= 0");
+
+                            t.HasCheckConstraint("CK_GatewayPayments_CapturedVia", "\"CapturedVia\" IN ('Webhook', 'Poll', 'FinalCheck')");
+
+                            t.HasCheckConstraint("CK_GatewayPayments_CardDetails", "(\"CardLast4\" IS NULL AND \"CardNetwork\" IS NULL) OR \"Method\" = 'Card'");
+
+                            t.HasCheckConstraint("CK_GatewayPayments_CardLast4", "\"CardLast4\" IS NULL OR \"CardLast4\" ~ '^[0-9]{4}$'");
+
+                            t.HasCheckConstraint("CK_GatewayPayments_CardNetwork", "\"CardNetwork\" IS NULL OR \"CardNetwork\" IN ('Visa','Mastercard','RuPay','Amex','Diners','Other')");
+
+                            t.HasCheckConstraint("CK_GatewayPayments_Method", "\"Method\" IN ('Upi', 'Card', 'BankTransfer')");
+
+                            t.HasCheckConstraint("CK_GatewayPayments_Provider", "\"Provider\" IN ('Razorpay', 'Cashfree', 'PhonePe')");
+
+                            t.HasCheckConstraint("CK_GatewayPayments_Refunded", "\"RefundedAmount\" <= \"Amount\"");
+
+                            t.HasCheckConstraint("CK_GatewayPayments_ReviewStatus", "\"ReviewStatus\" IN ('None', 'Open', 'Resolved')");
+
+                            t.HasCheckConstraint("CK_GatewayPayments_Source", "num_nonnulls(\"UpiPaymentAttemptId\", \"PaymentLinkId\") = 1");
+
+                            t.HasCheckConstraint("CK_GatewayPayments_Split", "\"AppliedAmount\" + \"ExcessRefundedAmount\" <= \"Amount\"");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.GatewayRefund", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("CheckFailures")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("FailureMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("GatewayPaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ManualNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("NextCheckAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ProviderRefundId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("RefundSalesPaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SalesInvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SalesReturnId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "CompanyId", "ConnectionId" }, "IX_GatewayRefunds_CompanyId_ConnectionId");
+
+                    b.HasIndex(new[] { "CompanyId", "GatewayPaymentId" }, "IX_GatewayRefunds_CompanyId_GatewayPaymentId");
+
+                    b.HasIndex(new[] { "CompanyId", "SalesInvoiceId" }, "IX_GatewayRefunds_CompanyId_SalesInvoiceId");
+
+                    b.HasIndex(new[] { "ConnectionId", "ProviderRefundId" }, "IX_GatewayRefunds_ConnectionId_ProviderRefundId")
+                        .IsUnique()
+                        .HasFilter("\"ProviderRefundId\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "NextCheckAt" }, "IX_GatewayRefunds_NextCheckAt_Open")
+                        .HasFilter("\"Status\" IN ('Requested', 'Pending')");
+
+                    b.HasIndex(new[] { "RefundSalesPaymentId" }, "IX_GatewayRefunds_RefundSalesPaymentId")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "SalesReturnId" }, "IX_GatewayRefunds_SalesReturnId");
+
+                    b.ToTable("GatewayRefunds", t =>
+                        {
+                            t.HasCheckConstraint("CK_GatewayRefunds_Amount_Positive", "\"Amount\" > 0");
+
+                            t.HasCheckConstraint("CK_GatewayRefunds_LocalEntry", "NOT (\"Status\" IN ('Pending', 'Processed') AND \"Purpose\" <> 'Excess') OR \"RefundSalesPaymentId\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_GatewayRefunds_ManualNote", "\"Status\" <> 'RecordedManually' OR (\"ManualNote\" IS NOT NULL AND btrim(\"ManualNote\") <> '')");
+
+                            t.HasCheckConstraint("CK_GatewayRefunds_Purpose", "\"Purpose\" IN ('SaleRefund', 'ReturnRefund', 'PaymentReversal', 'Excess')");
+
+                            t.HasCheckConstraint("CK_GatewayRefunds_Status", "\"Status\" IN ('Requested', 'Pending', 'Processed', 'Failed', 'NeedsReview', 'RecordedManually')");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.GatewayWebhookEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<Guid?>("GatewayPaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("GatewayRefundId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset?>("PayloadPurgedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PayloadRaw")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PayloadSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("ProviderEntityId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ProviderEventId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "ConnectionId");
+
+                    b.HasIndex(new[] { "ConnectionId", "ProviderEventId" }, "IX_GatewayWebhookEvents_ConnectionId_ProviderEventId")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "GatewayPaymentId" }, "IX_GatewayWebhookEvents_GatewayPaymentId");
+
+                    b.HasIndex(new[] { "GatewayRefundId" }, "IX_GatewayWebhookEvents_GatewayRefundId");
+
+                    b.HasIndex(new[] { "Outcome", "ReceivedAt" }, "IX_GatewayWebhookEvents_Outcome_ReceivedAt_Retry")
+                        .HasFilter("\"Outcome\" IN ('Received', 'Failed')");
+
+                    b.HasIndex(new[] { "ReceivedAt" }, "IX_GatewayWebhookEvents_ReceivedAt_Purge")
+                        .HasFilter("\"PayloadRaw\" IS NOT NULL");
+
+                    b.ToTable("GatewayWebhookEvents", t =>
+                        {
+                            t.HasCheckConstraint("CK_GatewayWebhookEvents_Outcome", "\"Outcome\" IN ('Received', 'Applied', 'Duplicate', 'Matched', 'Unmatched', 'Ignored', 'TestIgnored', 'Failed')");
+
+                            t.HasCheckConstraint("CK_GatewayWebhookEvents_Provider", "\"Provider\" IN ('Razorpay', 'Cashfree', 'PhonePe')");
+                        });
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.GovernanceMemberPermission", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2468,6 +2807,308 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.ToTable("NotificationReadStates");
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.PaymentGatewayCatalogItem", b =>
+                {
+                    b.Property<string>("Provider")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<bool>("IsOffered")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Provider");
+
+                    b.ToTable("PaymentGatewayCatalogItems", t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentGatewayCatalogItems_Provider", "\"Provider\" IN ('Razorpay', 'Cashfree', 'PhonePe')");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PaymentGatewayConnection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("DisabledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DisabledByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("EnabledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("EnabledByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("KeyIdHint")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<string>("KeyIdProtected")
+                        .HasMaxLength(4096)
+                        .HasColumnType("character varying(4096)");
+
+                    b.Property<string>("KeySecretHint")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<string>("KeySecretProtected")
+                        .HasMaxLength(4096)
+                        .HasColumnType("character varying(4096)");
+
+                    b.Property<string>("LastTestError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int?>("LastTestLatencyMs")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("LastTestResult")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset?>("LastTestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("LastWebhookAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastWebhookError")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("LastWebhookFailedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("Test");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("QrValidityMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(15);
+
+                    b.Property<Guid?>("SettlementAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Draft");
+
+                    b.Property<DateTimeOffset?>("TestQrCreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TestQrProviderId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("TestQrStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("UseForCards")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("UseForPaymentLinks")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("UseForPosUpi")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("WebhookSecretHint")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<string>("WebhookSecretProtected")
+                        .HasMaxLength(4096)
+                        .HasColumnType("character varying(4096)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "CompanyId", "SettlementAccountId" }, "IX_PaymentGatewayConnections_CompanyId_SettlementAccountId");
+
+                    b.HasIndex(new[] { "CompanyId" }, "IX_PaymentGatewayConnections_CompanyId_Unique")
+                        .IsUnique();
+
+                    b.ToTable("PaymentGatewayConnections", t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentGatewayConnections_Enabled", "\"Status\" <> 'Enabled' OR (\"Mode\" = 'Live' AND \"LastTestResult\" = 'Success' AND \"SettlementAccountId\" IS NOT NULL AND \"KeyIdProtected\" IS NOT NULL AND \"KeySecretProtected\" IS NOT NULL AND \"WebhookSecretProtected\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_PaymentGatewayConnections_LastTestResult", "\"LastTestResult\" IS NULL OR \"LastTestResult\" IN ('Success', 'Failed')");
+
+                            t.HasCheckConstraint("CK_PaymentGatewayConnections_Mode", "\"Mode\" IN ('Test', 'Live')");
+
+                            t.HasCheckConstraint("CK_PaymentGatewayConnections_Provider", "\"Provider\" IN ('Razorpay', 'Cashfree', 'PhonePe')");
+
+                            t.HasCheckConstraint("CK_PaymentGatewayConnections_QrValidity", "\"QrValidityMinutes\" IN (5, 10, 15, 20, 30)");
+
+                            t.HasCheckConstraint("CK_PaymentGatewayConnections_Status", "\"Status\" IN ('Draft', 'Enabled', 'Disabled')");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PaymentLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AllowedMethods")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CancelledByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CheckFailures")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("GatewayClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastCheckError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("LastCheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("NextCheckAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PaidGatewayPaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("ProviderLinkId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("SalesInvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ShortUrl")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "PaidGatewayPaymentId");
+
+                    b.HasIndex(new[] { "CompanyId", "ConnectionId" }, "IX_PaymentLinks_CompanyId_ConnectionId");
+
+                    b.HasIndex(new[] { "CompanyId", "CustomerId" }, "IX_PaymentLinks_CompanyId_CustomerId");
+
+                    b.HasIndex(new[] { "CompanyId", "SalesInvoiceId", "CreatedAt" }, "IX_PaymentLinks_CompanyId_SalesInvoiceId_CreatedAt");
+
+                    b.HasIndex(new[] { "ConnectionId", "ProviderLinkId" }, "IX_PaymentLinks_ConnectionId_ProviderLinkId")
+                        .IsUnique()
+                        .HasFilter("\"ProviderLinkId\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "NextCheckAt" }, "IX_PaymentLinks_NextCheckAt_Open")
+                        .HasFilter("\"Status\" IN ('Creating', 'Active')");
+
+                    b.HasIndex(new[] { "PaidGatewayPaymentId" }, "IX_PaymentLinks_PaidGatewayPaymentId")
+                        .IsUnique();
+
+                    b.ToTable("PaymentLinks", t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentLinks_Amount_Positive", "\"Amount\" > 0");
+
+                            t.HasCheckConstraint("CK_PaymentLinks_Cancelled", "\"Status\" <> 'Cancelled' OR \"CancelledAt\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_PaymentLinks_Paid", "(\"Status\" = 'Paid') = (\"PaidGatewayPaymentId\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_PaymentLinks_Provider", "\"Provider\" IN ('Razorpay', 'Cashfree', 'PhonePe')");
+
+                            t.HasCheckConstraint("CK_PaymentLinks_Status", "\"Status\" IN ('Creating', 'Active', 'Paid', 'Cancelled', 'Expired', 'Failed', 'NeedsReview')");
+                        });
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.PaymentReferenceClaim", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2479,6 +3120,9 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("GatewayPaymentId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("PaymentMethod")
                         .IsRequired()
@@ -2496,10 +3140,13 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<Guid?>("ReleasedBySalesPaymentId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("SalesPaymentId")
+                    b.Property<Guid?>("SalesPaymentId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GatewayPaymentId")
+                        .IsUnique();
 
                     b.HasIndex("ReleasedBySalesPaymentId");
 
@@ -2512,6 +3159,8 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.ToTable("PaymentReferenceClaims", t =>
                         {
+                            t.HasCheckConstraint("CK_PaymentReferenceClaims_Owner", "num_nonnulls(\"SalesPaymentId\", \"GatewayPaymentId\") = 1");
+
                             t.HasCheckConstraint("CK_PaymentReferenceClaims_Released", "(\"ReleasedAt\" IS NULL) = (\"ReleasedBySalesPaymentId\" IS NULL)");
                         });
                 });
@@ -4584,6 +5233,9 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<decimal>("ExchangeRateToBase")
                         .HasColumnType("numeric(18,6)");
 
+                    b.Property<Guid?>("GatewayPaymentId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -4635,6 +5287,8 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.HasIndex("CreatedByUserId");
 
+                    b.HasIndex("GatewayPaymentId");
+
                     b.HasIndex("Reference");
 
                     b.HasIndex("ReversesPaymentId")
@@ -4657,6 +5311,8 @@ namespace Sellora.Infrastructure.Data.Migrations
                             t.HasCheckConstraint("CK_SalesPayments_CardNetwork", "\"CardNetwork\" IS NULL OR \"CardNetwork\" IN ('Visa','Mastercard','RuPay','Amex','Diners','Other')");
 
                             t.HasCheckConstraint("CK_SalesPayments_CardReference", "\"PaymentMethod\" <> 'Card' OR \"Kind\" <> 'Payment' OR \"Reference\" IS NULL OR \"Reference\" ~ '^[A-Z0-9]{4,12}$'");
+
+                            t.HasCheckConstraint("CK_SalesPayments_GatewayProvider", "(\"GatewayPaymentId\" IS NULL) = (\"Provider\" IS NULL OR \"Provider\" = 'Manual')");
 
                             t.HasCheckConstraint("CK_SalesPayments_ReceivedOn", "\"ReceivedOn\" IS NULL OR (\"PaymentMethod\" = 'BankTransfer' AND \"Kind\" = 'Payment')");
 
@@ -6546,6 +7202,15 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<decimal>("Amount")
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<int>("CheckFailures")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<string>("CloseReason")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
                     b.Property<DateTimeOffset?>("ClosedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -6564,6 +7229,9 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<Guid?>("ConfirmedSalesPaymentId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("ConnectionId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -6573,13 +7241,24 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("GatewayClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastCheckError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("LastCheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("NextCheckAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("PayeeName")
-                        .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
                     b.Property<string>("PayeeVpa")
-                        .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
@@ -6587,6 +7266,18 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<string>("ProviderQrId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("QrImageUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("QrPayload")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<Guid>("SalesInvoiceId")
                         .HasColumnType("uuid");
@@ -6607,9 +7298,18 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.HasIndex("CreatedByUserId");
 
+                    b.HasIndex("CompanyId", "ConnectionId");
+
                     b.HasIndex(new[] { "CompanyId", "AccountId" }, "IX_UpiPaymentAttempts_CompanyId_AccountId");
 
                     b.HasIndex(new[] { "CompanyId", "SalesInvoiceId", "CreatedAt" }, "IX_UpiPaymentAttempts_CompanyId_SalesInvoiceId_CreatedAt");
+
+                    b.HasIndex(new[] { "ConnectionId", "ProviderQrId" }, "IX_UpiPaymentAttempts_ConnectionId_ProviderQrId")
+                        .IsUnique()
+                        .HasFilter("\"ProviderQrId\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "NextCheckAt" }, "IX_UpiPaymentAttempts_NextCheckAt_Gateway")
+                        .HasFilter("\"Status\" = 'Pending' AND \"Provider\" <> 'Manual'");
 
                     b.HasIndex(new[] { "SalesInvoiceId" }, "IX_UpiPaymentAttempts_SalesInvoiceId_Pending")
                         .IsUnique()
@@ -6622,6 +7322,10 @@ namespace Sellora.Infrastructure.Data.Migrations
                             t.HasCheckConstraint("CK_UpiPaymentAttempts_Closed", "(\"Status\" IN ('Cancelled', 'Expired')) = (\"ClosedAt\" IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_UpiPaymentAttempts_Confirmed", "(\"Status\" = 'Confirmed') = (\"ConfirmedSalesPaymentId\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_UpiPaymentAttempts_Connection", "(\"Provider\" = 'Manual') = (\"ConnectionId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_UpiPaymentAttempts_Payee", "\"Provider\" <> 'Manual' OR (\"PayeeVpa\" IS NOT NULL AND \"PayeeName\" IS NOT NULL)");
                         });
                 });
 
@@ -7833,6 +8537,120 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Navigation("SalesPayment");
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.GatewayPayment", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.SalesPayment", null)
+                        .WithMany()
+                        .HasForeignKey("MatchedSalesPaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sellora.Domain.Entities.PaymentGatewayConnection", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ConnectionId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_GatewayPayments_PaymentGatewayConnections_ConnectionId");
+
+                    b.HasOne("Sellora.Domain.Entities.PaymentLink", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "PaymentLinkId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_GatewayPayments_PaymentLinks_PaymentLinkId");
+
+                    b.HasOne("Sellora.Domain.Entities.SalesInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "SalesInvoiceId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_GatewayPayments_SalesInvoices_CompanyId_SalesInvoiceId");
+
+                    b.HasOne("Sellora.Domain.Entities.UpiPaymentAttempt", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "UpiPaymentAttemptId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_GatewayPayments_UpiPaymentAttempts_AttemptId");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.GatewayRefund", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.SalesPayment", null)
+                        .WithMany()
+                        .HasForeignKey("RefundSalesPaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sellora.Domain.Entities.SalesReturn", null)
+                        .WithMany()
+                        .HasForeignKey("SalesReturnId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sellora.Domain.Entities.PaymentGatewayConnection", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ConnectionId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_GatewayRefunds_PaymentGatewayConnections_ConnectionId");
+
+                    b.HasOne("Sellora.Domain.Entities.GatewayPayment", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "GatewayPaymentId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_GatewayRefunds_GatewayPayments_GatewayPaymentId");
+
+                    b.HasOne("Sellora.Domain.Entities.SalesInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "SalesInvoiceId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_GatewayRefunds_SalesInvoices_CompanyId_SalesInvoiceId");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.GatewayWebhookEvent", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.GatewayPayment", null)
+                        .WithMany()
+                        .HasForeignKey("GatewayPaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sellora.Domain.Entities.GatewayRefund", null)
+                        .WithMany()
+                        .HasForeignKey("GatewayRefundId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sellora.Domain.Entities.PaymentGatewayConnection", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ConnectionId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_GatewayWebhookEvents_PaymentGatewayConnections_ConnectionId");
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.GovernanceMemberPermission", b =>
                 {
                     b.HasOne("Sellora.Domain.Entities.Company", null)
@@ -7927,6 +8745,61 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.PaymentGatewayConnection", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.FinancialAccount", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "SettlementAccountId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_PaymentGatewayConnections_FinancialAccounts_Settlement");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PaymentLink", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.PaymentGatewayConnection", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ConnectionId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PaymentLinks_PaymentGatewayConnections_ConnectionId");
+
+                    b.HasOne("Sellora.Domain.Entities.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "CustomerId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_PaymentLinks_Customers_CompanyId_CustomerId");
+
+                    b.HasOne("Sellora.Domain.Entities.GatewayPayment", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "PaidGatewayPaymentId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_PaymentLinks_GatewayPayments_PaidGatewayPaymentId");
+
+                    b.HasOne("Sellora.Domain.Entities.SalesInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "SalesInvoiceId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PaymentLinks_SalesInvoices_CompanyId_SalesInvoiceId");
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.PaymentReferenceClaim", b =>
                 {
                     b.HasOne("Sellora.Domain.Entities.Company", null)
@@ -7934,6 +8807,11 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasForeignKey("CompanyId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.GatewayPayment", null)
+                        .WithMany()
+                        .HasForeignKey("GatewayPaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Sellora.Domain.Entities.SalesPayment", null)
                         .WithMany()
@@ -7943,8 +8821,7 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.HasOne("Sellora.Domain.Entities.SalesPayment", null)
                         .WithMany()
                         .HasForeignKey("SalesPaymentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Sellora.Domain.Entities.PlatformAdministrator", b =>
@@ -8777,6 +9654,11 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.GatewayPayment", null)
+                        .WithMany()
+                        .HasForeignKey("GatewayPaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Sellora.Domain.Entities.SalesPayment", "ReversesPayment")
                         .WithMany()
@@ -9753,6 +10635,13 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_UpiPaymentAttempts_FinancialAccounts_CompanyId_AccountId");
+
+                    b.HasOne("Sellora.Domain.Entities.PaymentGatewayConnection", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ConnectionId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_UpiPaymentAttempts_PaymentGatewayConnections_ConnectionId");
 
                     b.HasOne("Sellora.Domain.Entities.SalesInvoice", null)
                         .WithMany()

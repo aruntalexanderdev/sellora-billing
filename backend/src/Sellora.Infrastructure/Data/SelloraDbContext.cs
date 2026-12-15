@@ -88,6 +88,13 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
     public DbSet<SalesPayment> SalesPayments => Set<SalesPayment>();
     public DbSet<UpiPaymentAttempt> UpiPaymentAttempts => Set<UpiPaymentAttempt>();
     public DbSet<PaymentReferenceClaim> PaymentReferenceClaims => Set<PaymentReferenceClaim>();
+    // Payment gateway: the catalog is platform-level (no company filter); the rest are ICompanyOwned (filtered and stamped automatically).
+    public DbSet<PaymentGatewayCatalogItem> PaymentGatewayCatalogItems => Set<PaymentGatewayCatalogItem>();
+    public DbSet<PaymentGatewayConnection> PaymentGatewayConnections => Set<PaymentGatewayConnection>();
+    public DbSet<PaymentLink> PaymentLinks => Set<PaymentLink>();
+    public DbSet<GatewayPayment> GatewayPayments => Set<GatewayPayment>();
+    public DbSet<GatewayRefund> GatewayRefunds => Set<GatewayRefund>();
+    public DbSet<GatewayWebhookEvent> GatewayWebhookEvents => Set<GatewayWebhookEvent>();
     public DbSet<SalesReturn> SalesReturns => Set<SalesReturn>();
     public DbSet<SalesReturnLine> SalesReturnLines => Set<SalesReturnLine>();
     public DbSet<PurchaseReturn> PurchaseReturns => Set<PurchaseReturn>();
