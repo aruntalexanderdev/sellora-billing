@@ -273,6 +273,15 @@ describe('Announcement AI assist payloads', () => {
       c.submit();
       expect((create.mock.calls[1][0] as Record<string, unknown>)['aiAssistedFields']).toEqual([{ field: 'message', mode: 'CorrectEnglish', language: 'en' }]);
       expect(tracker.count()).toBe(0);
+
+      // D17: the title has its own assist; both markers are sent together.
+      tracker.mark('title', 'Shorter', 'en');
+      tracker.mark('message', 'TranslateToEnglish', 'ml-Latn');
+      c.submit();
+      expect((create.mock.calls[2][0] as Record<string, unknown>)['aiAssistedFields']).toEqual([
+        { field: 'title', mode: 'Shorter', language: 'en' },
+        { field: 'message', mode: 'TranslateToEnglish', language: 'ml-Latn' },
+      ]);
     } finally {
       vi.useRealTimers();
     }

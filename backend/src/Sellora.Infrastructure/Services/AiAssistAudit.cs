@@ -13,6 +13,7 @@ internal static class AiAssistAudit
     public const string Reason = "reason";
     public const string Notes = "notes";
     public const string Message = "message";
+    public const string Title = "title"; // D17: announcement title
     public const string Description = "description";
     public const string HeaderLines = "headerLines";
     public const string FooterText = "footerText";
