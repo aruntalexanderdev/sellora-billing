@@ -68,8 +68,8 @@ BEGIN
   INSERT INTO "PaymentGatewayConnections" ("Id","CompanyId","Provider","CreatedAt","CreatedByUserId") VALUES (conn, c, 'Razorpay', now(), u)
     ON CONFLICT DO NOTHING;
   IF NOT EXISTS (SELECT 1 FROM "PaymentGatewayConnections" WHERE "Id" = conn) THEN RAISE NOTICE 'skipped: company already has a connection'; RETURN; END IF;
-  INSERT INTO "UpiPaymentAttempts" ("Id","CompanyId","SalesInvoiceId","AccountId","Provider","Status","Amount","ExpiresAt","CreatedAt","CreatedByUserId","ConnectionId","ProviderQrId")
-    SELECT att, c, inv, f."Id", 'Razorpay', 'Cancelled', 1, now(), now(), u, conn, 'qr_smoke' FROM "FinancialAccounts" f WHERE f."CompanyId" = c LIMIT 1;
+  INSERT INTO "UpiPaymentAttempts" ("Id","CompanyId","SalesInvoiceId","AccountId","Provider","Status","Amount","ExpiresAt","CreatedAt","CreatedByUserId","ConnectionId","ProviderQrId","ClosedAt")
+    SELECT att, c, inv, f."Id", 'Razorpay', 'Cancelled', 1, now(), now(), u, conn, 'qr_smoke', now() FROM "FinancialAccounts" f WHERE f."CompanyId" = c LIMIT 1;
   INSERT INTO "GatewayPayments" ("Id","CompanyId","ConnectionId","SalesInvoiceId","Provider","ProviderPaymentId","UpiPaymentAttemptId","Method","Amount","PaidAt","CapturedVia","CreatedAt")
     VALUES (gp, c, conn, inv, 'Razorpay', 'pay_smoke', att, 'Upi', 1, now(), 'Webhook', now());
   BEGIN
