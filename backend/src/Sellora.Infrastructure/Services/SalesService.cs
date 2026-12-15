@@ -5,6 +5,7 @@ using Sellora.Domain.Payments;
 using Sellora.Domain.Sales;
 using Sellora.Domain.Taxes;
 using Sellora.Infrastructure.Data;
+using Sellora.Infrastructure.Payments;
 
 namespace Sellora.Infrastructure.Services;
 
@@ -389,6 +390,11 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         {
             throw new DomainValidationException("PaymentId", "This payment has already been reversed.");
         }
+        if (payment.GatewayPaymentId is not null)
+        {
+            // Payment gateway: the money went through the gateway, so it goes back through the gateway (PG-D6): POST /sales/{id}/gateway-refunds, purpose PaymentReversal.
+            throw new DomainValidationException("PaymentId", "This payment was received through the payment gateway. Use a gateway refund to reverse it.");
+        }
         if (invoice.PaidAmount < payment.Amount)
         {
             throw new DomainValidationException("PaymentId", "This payment can't be reversed because part of it has since been refunded.");
@@ -620,7 +626,18 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         db.SalesReturns.Add(salesReturn);
         Idempotency.Record(db, userId, Idempotency.SalesReturn, input.IdempotencyKey, salesReturn.Id);
 
-        if (input.Refund is { } refund)
+        if (input.Refund is { GatewayPaymentId: not null } gatewayRefund)
+        {
+            // PG-D26: the return commits first; the refund is requested through the gateway afterwards (the local entry is booked when the gateway accepts it).
+            ValidateRefund(invoice, gatewayRefund.Amount, null);
+            var gateway = await db.GatewayPayments.AsNoTracking().SingleOrDefaultAsync(g => g.Id == gatewayRefund.GatewayPaymentId && g.SalesInvoiceId == invoice.Id, ct)
+                ?? throw new DomainValidationException("GatewayPaymentId", "Select a gateway payment of this sale.");
+            if (gatewayRefund.Amount > gateway.AppliedAmount - (gateway.RefundedAmount - gateway.ExcessRefundedAmount))
+            {
+                throw new DomainValidationException("Amount", "The amount is more than what can still be refunded through this gateway payment.");
+            }
+        }
+        else if (input.Refund is { } refund)
         {
             await FinancialAccountRules.EnsureRefundAccountAsync(db, refund.PaymentMethod, refund.AccountId, invoice.BranchId, ct);
             var refundReference = PaymentReferences.NormalizeRefundReference(refund.Reference);
@@ -629,6 +646,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
                 userId, refund.AccountId, refund.Reason, null, salesReturn.Id, refundReference is null ? null : new PaymentExtras(refundReference), ct);
         }
 
+        await GatewayLifecycle.CancelOpenForInvoiceAsync(db, invoice.Id, userId, ct); // open gateway QRs and links of a returned sale are cancelled
         await FinancialAccountRules.EnsurePendingDebitsWithinLimitsAsync(db, "AccountId", ct);
         AiAssistAudit.Append(db, userId, null, input.AiAssistedFields, AuditTargets.SalesReturn, salesReturn.Id, _ => salesReturn.Reason);
         await db.SaveChangesAsync(ct);
@@ -687,6 +705,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         invoice.Status = SalesStatus.Cancelled;
         invoice.CancelledAt = DateTimeOffset.UtcNow;
         invoice.CancelledByUserId = cancelledByUserId;
+        await GatewayLifecycle.CancelOpenForInvoiceAsync(db, invoice.Id, cancelledByUserId, ct); // open gateway QRs and links are cancelled; later money becomes excess
 
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);

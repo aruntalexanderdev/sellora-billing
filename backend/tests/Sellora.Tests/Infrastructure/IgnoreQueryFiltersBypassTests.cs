@@ -32,6 +32,8 @@ public class IgnoreQueryFiltersBypassTests
         "StockSearchProviders.cs",
         // #80: the business clock reads the time zone of a document's branch, which may be outside the caller's working branches.
         "BusinessClock.cs",
+        // Payment gateway: the settlement account may be a branch-tagged account outside the admin's working branch; only its kind and active flag are read.
+        "PaymentGatewayConnectionService.cs",
     ];
 
     // Phase 5: auth/middleware read assignments/branches before a company context exists; they bypass "Company" with explicit CompanyId predicates.
@@ -47,7 +49,10 @@ public class IgnoreQueryFiltersBypassTests
         // Notifications N4: the cleanup / scheduled-release job is a platform job across every company (no request, no company context); it names only the Company filter.
         "NotificationMaintenance.cs",
         // Notifications N5: a browser push endpoint belongs to one user in one company; registering it deletes the same endpoint's rows of other companies (names only the Company filter; deletes only).
-        "PushSubscriptionService.cs"];
+        "PushSubscriptionService.cs",
+        // Payment gateway: the platform console overview, the anonymous webhook (company resolved from the connection id in the URL) and the maintenance job work across
+        // companies with no company context; each names only the Company filter and carries its own company ids (GatewaySupport.CompanyFilter).
+        "GatewaySupport.cs", "PaymentGatewayPlatformService.cs", "GatewayWebhookService.cs", "PaymentGatewayJob.cs"];
 
     private static string SrcRoot()
     {

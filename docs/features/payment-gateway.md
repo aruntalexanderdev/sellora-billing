@@ -1,6 +1,6 @@
 # Payment gateway (Level 2 payments: gateway UPI QR, payment links, card via gateway checkout, automatic confirmation)
 
-status: db-done
+status: backend-done
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -378,5 +378,16 @@ CP2 starts after CP1 is merged; CP3 wires HTTP only after the contract is approv
 - PG-D34 (owner, 2026-12-15, DQ4): new gateway refunds stay allowed while the connection holds keys, even with the feature off or the gateway un-offered.
 - PG-D35 (owner, 2026-12-15, DQ5): gateway payments with no Sellora QR/link are stored as Unmatched webhook events only; no money is recorded.
 - PG-D36 (owner, 2026-12-15, DQ6): net banking maps to the existing method BankTransfer with Provider = gateway; no new method.
+- PG-D37 (lead, CP1T): `CK_PaymentGatewayConnections_Enabled` let a NULL `LastTestResult` pass (a NULL CHECK counts as true); fixed with `COALESCE` in migration `FixPaymentGatewayEnabledCheck` (separate migration, the model snapshot is not hand-edited). The validation smoke insert now sets `ClosedAt`.
+- PG-D38 (lead, CP2): routes follow the code: the return route is `/sales-returns`; availability, excess list and apply-excess live in `SalesController.Gateway` with absolute routes. Refund retry and record-manual also accept `NeedsReview` (PG-D33).
+- PG-D39 (lead, CP2): the settlement account must be a company-level Bank account (branch accounts refused), per PG-D15.
+- PG-D40 (lead, CP2): a gateway payment matched to a manual fallback payment (PG-D19) counts min(Amount, matched payment) as settled; validation G7 updated to match.
+- PG-D41 (lead, CP2): an excess refund reserves `ExcessRefundedAmount` when requested and releases it on failure; gateway refunds act only on payments of the same invoice; job/webhook notifications to `Payments.GatewayManage` holders are written without an actor; an unmatched webhook stays `Received` for 5 minutes before `Unmatched` so a just-created QR id can be saved.
+- PG-D42 (lead, CP2): Razorpay QR responses give only `image_url`, so `qrPayload` is null for Razorpay (the UI shows the image). Wallet/EMI/paylater have no mapping in v1: a QR payment maps to Upi, a link payment to BankTransfer. To confirm in the Razorpay sandbox: QR body fields and `close_by` minimum, notes copied to payments, `qr_code.credited`/`payment_link.paid` payloads, UTR source fields (`acquirer_data.rrn`, `upi_transaction_id`, `bank_transaction_id`), link `options.checkout.method` and `reference_id` lookup, amount limits (assumed ₹1–₹1,00,000), refund `receipt` echo and late `refund.failed`, "already closed" error wording, payments left `authorized` without auto-capture.
 
 ## Deployment notes
+- Migrations: `AddPaymentGateway`, then `FixPaymentGatewayEnabledCheck`; run the validation SQL after both (0 rows expected). Never rely on startup auto-migrate (D10).
+- Config per environment: `PaymentGateway:PublicWebhookBaseUrl` (HTTPS), `PaymentGateway:Enabled`, `PaymentGateway:JobEnabled`. Data Protection keys must stay persisted (they decrypt merchant keys).
+- New permission `Payments.GatewayManage` (Administrator has it implicitly). New company feature `PaymentGateway` (off by default).
+- Breaking API changes (API and frontend ship together): manual confirm on a gateway attempt → 409 `gateway_attempt`; reversing a gateway payment → 400 `PaymentId`; nullable `payeeVpa`/`payeeName`/`intentUri` and status `NeedsReview` on UPI attempts; new DTO fields on attempts, sales payments, returns and the sales-payments report.
+- App-only rollback is unsafe once any gateway attempt or `NeedsReview` row exists: restore the snapshot and the previous build.

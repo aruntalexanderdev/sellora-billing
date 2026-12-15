@@ -2983,7 +2983,7 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.ToTable("PaymentGatewayConnections", t =>
                         {
-                            t.HasCheckConstraint("CK_PaymentGatewayConnections_Enabled", "\"Status\" <> 'Enabled' OR (\"Mode\" = 'Live' AND \"LastTestResult\" = 'Success' AND \"SettlementAccountId\" IS NOT NULL AND \"KeyIdProtected\" IS NOT NULL AND \"KeySecretProtected\" IS NOT NULL AND \"WebhookSecretProtected\" IS NOT NULL)");
+                            t.HasCheckConstraint("CK_PaymentGatewayConnections_Enabled", "\"Status\" <> 'Enabled' OR (\"Mode\" = 'Live' AND COALESCE(\"LastTestResult\", '') = 'Success' AND \"SettlementAccountId\" IS NOT NULL AND \"KeyIdProtected\" IS NOT NULL AND \"KeySecretProtected\" IS NOT NULL AND \"WebhookSecretProtected\" IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_PaymentGatewayConnections_LastTestResult", "\"LastTestResult\" IS NULL OR \"LastTestResult\" IN ('Success', 'Failed')");
 

@@ -115,7 +115,8 @@ internal sealed class AccountsReportQueries(SelloraDbContext db)
         {
             var s = f.Search.Trim().ToLower();
             query = query.Where(p => p.SalesInvoice.InvoiceNo.ToLower().Contains(s) || p.SalesInvoice.Customer.Name.ToLower().Contains(s)
-                || (p.Reference != null && p.Reference.ToLower().Contains(s))); // UPI-D11 / CB: the UTR, card approval code or refund reference
+                || (p.Reference != null && p.Reference.ToLower().Contains(s)) // UPI-D11 / CB: the UTR, card approval code or refund reference
+                || (p.GatewayPaymentId != null && db.GatewayPayments.Any(g => g.Id == p.GatewayPaymentId && (g.ProviderPaymentId.ToLower().Contains(s) || (g.Utr != null && g.Utr.ToLower().Contains(s))))));
         }
         if (f.PaymentMethod is not null) query = query.Where(p => p.PaymentMethod == f.PaymentMethod);
         if (f.Kind is not null) query = query.Where(p => p.Kind == f.Kind);
@@ -144,7 +145,8 @@ internal sealed class AccountsReportQueries(SelloraDbContext db)
                     || p.SalesInvoice.PaidAmount >= p.SalesInvoice.GrandTotal - p.SalesInvoice.ReturnedAmount ? PaymentStatus.Paid
                     : p.SalesInvoice.PaidAmount <= 0 ? PaymentStatus.Due : PaymentStatus.PartiallyPaid,
                 db.FinancialTransactions.Where(t => t.SalesPaymentId == p.Id).Select(t => t.Account!.Name).FirstOrDefault(),
-                p.Reason, p.Reference, p.CardLast4, p.CardNetwork, p.ReceivedOn))
+                p.Reason, p.Reference, p.CardLast4, p.CardNetwork, p.ReceivedOn,
+                p.Provider, p.GatewayPaymentId, db.GatewayPayments.Where(g => g.Id == p.GatewayPaymentId).Select(g => g.ProviderPaymentId).FirstOrDefault()))
             .ToListAsync(ct);
 
         return ToPaymentReport(items, total, paging, sums.ToDictionary(x => x.Kind, x => x.Base), baseCurrency);

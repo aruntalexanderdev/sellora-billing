@@ -55,7 +55,7 @@ public class PaymentGatewayConnectionConfiguration : IEntityTypeConfiguration<Pa
             t.HasCheckConstraint("CK_PaymentGatewayConnections_LastTestResult", "\"LastTestResult\" IS NULL OR \"LastTestResult\" IN ('Success', 'Failed')");
             // PG-D20: a Test-mode connection is never Enabled; Enabled needs a successful test, a settlement account and all secrets.
             t.HasCheckConstraint("CK_PaymentGatewayConnections_Enabled",
-                "\"Status\" <> 'Enabled' OR (\"Mode\" = 'Live' AND \"LastTestResult\" = 'Success' AND \"SettlementAccountId\" IS NOT NULL " +
+                "\"Status\" <> 'Enabled' OR (\"Mode\" = 'Live' AND COALESCE(\"LastTestResult\", '') = 'Success' AND \"SettlementAccountId\" IS NOT NULL " +
                 "AND \"KeyIdProtected\" IS NOT NULL AND \"KeySecretProtected\" IS NOT NULL AND \"WebhookSecretProtected\" IS NOT NULL)");
         });
 

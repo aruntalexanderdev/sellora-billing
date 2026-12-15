@@ -34,9 +34,11 @@ SELECT g."Id" FROM "GatewayPayments" g
 LEFT JOIN (SELECT "GatewayPaymentId" gid, SUM("Amount") a FROM "GatewayRefunds" WHERE "Status" <> 'Failed' GROUP BY 1) r ON r.gid = g."Id"
 WHERE g."RefundedAmount" <> COALESCE(r.a, 0);
 
--- G7 ReviewStatus inconsistent with the remainder (Open <=> Amount - Applied - ExcessRefunded > 0).
-SELECT "Id" FROM "GatewayPayments"
-WHERE ("ReviewStatus" = 'Open') <> ("Amount" - "AppliedAmount" - "ExcessRefundedAmount" > 0);
+-- G7 ReviewStatus inconsistent with the remainder (Open <=> Amount - Applied - ExcessRefunded - matched manual payment > 0).
+--    A payment matched to a manual fallback payment (PG-D19) counts that payment's amount, capped at Amount, as settled.
+SELECT g."Id" FROM "GatewayPayments" g
+LEFT JOIN "SalesPayments" m ON m."Id" = g."MatchedSalesPaymentId"
+WHERE (g."ReviewStatus" = 'Open') <> (g."Amount" - g."AppliedAmount" - g."ExcessRefundedAmount" - LEAST(g."Amount", COALESCE(m."Amount", 0)) > 0);
 
 -- G8 Enabled connection in Test mode or without secrets.
 SELECT "Id" FROM "PaymentGatewayConnections"

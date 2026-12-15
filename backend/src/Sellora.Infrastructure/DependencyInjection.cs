@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Sellora.Domain.Abstractions;
 using Sellora.Infrastructure.Ai;
 using Sellora.Infrastructure.Data;
+using Sellora.Infrastructure.Payments;
 using Sellora.Infrastructure.Security;
 using Sellora.Infrastructure.Services;
 
@@ -104,8 +105,34 @@ public static class DependencyInjection
         services.AddScoped<IRoleAssignmentService, RoleAssignmentService>();
 
         AddAi(services, configuration);
+        AddPaymentGateway(services, configuration);
 
         return services;
+    }
+
+    /// <summary>
+    /// Payment gateway (docs/features/payment-gateway.md). One adapter per provider, keyed by <see cref="Sellora.Domain.Entities.PaymentProvider"/>; the raw named HttpClient
+    /// "razorpay" follows redirects never, keeps no cookies and times out after 15 s (the adapter enforces 10 s per call). Merchant keys live encrypted in the database
+    /// (own Data Protection purpose); nothing secret is configured here. The host runs <see cref="PaymentGatewayJob"/> (Api: PaymentGatewayMaintenanceService).
+    /// </summary>
+    private static void AddPaymentGateway(IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<PaymentGatewayOptions>(configuration.GetSection(PaymentGatewayOptions.SectionName));
+        services.AddSingleton<IGatewaySecretProtector, GatewaySecretProtector>();
+        services.AddHttpClient(RazorpayGateway.HttpClientName, client =>
+            {
+                client.BaseAddress = new Uri(RazorpayGateway.BaseAddress);
+                client.Timeout = TimeSpan.FromSeconds(15);
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
+        services.AddKeyedScoped<IPaymentGateway, RazorpayGateway>(Sellora.Domain.Entities.PaymentProvider.Razorpay);
+        services.AddScoped<PaymentGatewayRegistry>();
+        services.AddScoped<IPaymentGatewayConnectionService, PaymentGatewayConnectionService>();
+        services.AddScoped<IPaymentGatewayService, PaymentGatewayService>();
+        services.AddScoped<IGatewayRefundService, GatewayRefundService>();
+        services.AddScoped<IGatewayWebhookService, GatewayWebhookService>();
+        services.AddScoped<IPaymentGatewayPlatformService, PaymentGatewayPlatformService>();
+        services.AddSingleton<PaymentGatewayJob>();
     }
 
     /// <summary>

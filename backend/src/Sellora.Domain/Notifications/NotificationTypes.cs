@@ -65,6 +65,9 @@ public static class NotificationTypes
 
     // Administration (forgot-password step 1)
     public const string PasswordResetRequested = "user.password-reset-requested";
+    // Payment gateway: attempts/links/refunds that need a person (Payments.GatewayManage holders).
+    public const string PaymentGatewayReview = "payment.gateway-review";
+    public const string PaymentGatewayExcess = "payment.gateway-excess";
 }
 
 /// <summary>Action-needed item types (<c>Notifications.ActionType</c>); an open action is unique per (ActionType, SubjectId) and closes for everyone (NT-D10).</summary>
@@ -106,5 +109,6 @@ public static class NotificationPermissionCodes
         "Tax.View", "Tax.Manage",
         "Sales.View", "Inventory.Price", "Inventory.View",
         "Users.ResetPassword", "Branch.Users.ResetPassword",
+        "Payments.GatewayManage",
     ];
 }
