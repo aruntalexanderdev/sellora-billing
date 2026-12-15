@@ -1,0 +1,175 @@
+# Payment gateway (Level 2 payments: gateway UPI QR, payment links, card via gateway checkout, automatic confirmation)
+
+status: requirements-approved
+<!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
+size: L
+
+Builds on `docs/features/upi-qr-payments.md` (Level 1, UPI-D1…D28) and `docs/features/card-bank-transfer-payments.md` (CB-D1…D14). Those decision ids are referenced, not restated.
+
+## Problem
+Today every UPI, card and bank-transfer payment is confirmed by hand: the cashier shows a self-generated shop QR (UPI-D1), then types the UTR or card approval code (UPI-D3, CB-D2). This is slow at the POS queue, error-prone (typos, fake screenshots), and a credit customer cannot simply pay a due invoice from their own phone. Level 1 was built so a gateway could plug in later: attempts already have a status (Pending / Confirmed / Expired / Cancelled) and a Provider (Manual).
+
+Companies need a gateway-integrated flow: a dynamic QR tied to one invoice and amount that confirms itself, a payment link the customer can pay by UPI, card or net banking, and a way to handle money that arrives late or twice. Each company uses its own merchant account and settles to its own bank; Sellora never holds funds (PG-D1).
+
+## Scope
+**In:**
+- Platform console "Payment gateways": catalog of offered gateways (Razorpay offered; Cashfree and PhonePe PG listed as planned) with an "offered" switch, and a per-company feature switch table (gateway chosen, mode, last webhook, payments this month). New company feature catalog code `PaymentGateway` (PG-D12).
+- Client admin Settings > Payment gateway: choose gateway, Test/Live mode, Key ID, Key secret and webhook secret (write-only, last 4 shown), read-only webhook URL, Test connection, settlement Bank account, QR validity (5/10/15 default/20/30 min), "Use gateway for": UPI at POS (default off), Payment links (default on), Card payments (default on) (PG-D11).
+- Gateway abstraction with one adapter per provider; Razorpay is the first adapter (PG-D2). Shared service for attempts, expiry, claims, ledger and audit.
+- POS: bill saved first, gateway dynamic UPI QR for the full due (UPI-D4, UPI-D26), countdown, "checking every 30 s", auto-confirm by webhook or status check, expiry with final check and closing the QR at the gateway, buttons new QR / shop UPI QR (manual UTR) / other method.
+- Sale detail: create payment link (partial amounts allowed, valid 7 days, copy / share / cancel), auto-confirmed; gateway UPI QR from "Add payment".
+- Card via gateway checkout or payment link (PG-D3).
+- Automatic confirmation: webhook plus background status check every ~30–60 s while Pending, plus final check at expiry (PG-D4). Webhook endpoint anonymous, signature-verified per company, idempotent (PG-D13).
+- Late / excess payments recorded, never dropped (PG-D5); "Excess payment to review" card on sale detail.
+- Refunds of gateway payments through the gateway API, full and partial (PG-D6).
+- Automatic fallback to Level 1 shop QR with manual UTR when the gateway is down (PG-D10).
+- Audit of setup changes, attempts, links, webhooks, refunds and excess-payment decisions.
+
+**Out:**
+- Physical card machine (EDC) integration; stays manual (CB-D1, PG-D3).
+- Sellora acting as payment aggregator or holding funds (PG-D1).
+- Gateway fees / MDR, settlement reconciliation, fee ledger (PG-D8, v2; v1 records the gross amount like CB-D3).
+- More than one active gateway per company (PG-D9); Cashfree and PhonePe PG adapters (later; catalog shows them as planned only).
+- Sending links by WhatsApp / SMS / e-mail (PG-D7; depends on the notifications feature).
+- Recurring payments, subscriptions, EMI, wallets, pay-later products.
+- Currencies other than INR (UPI-D18).
+- Purchase / supplier payments through the gateway (sales receipts only).
+- Allocating one receipt to many invoices and a general customer advance (see Open question 1).
+- Mobile app screens.
+
+## Business rules
+1. **Feature gating.** The gateway is usable only when the platform has marked the gateway as offered in the catalog, a platform admin has switched on the company feature `PaymentGateway`, and the company has a successfully tested, enabled connection. Otherwise all gateway endpoints and UI entries are refused or hidden and Level 1 works as today.
+2. **Platform admin scope.** Platform admins manage only the offered-gateway catalog and the per-company feature switch. They never see or enter merchant keys. Both are audited in `PlatformAuditEvents` (PG-D12).
+3. **Merchant keys.** Only a user with the new permission `Payments.GatewayManage` may enter or change Key ID, Key secret and webhook secret. Secrets are encrypted at rest with Data Protection (same pattern as `AiProviderConnections`), never returned by any API, never logged, shown only as a last-4 hint (PG-D12). A blank secret on save means "keep existing".
+4. **One active gateway per company** in v1 (PG-D9). Each company uses its own merchant account; money settles to the company's bank (PG-D1).
+5. **Test / Live mode.** A connection has one mode. Test connection calls the gateway with the stored keys and records result, time and sanitised error. A connection cannot be enabled until Test connection has succeeded for the current keys and mode. Changing keys or mode resets the "tested" state.
+6. **Settlement account.** The settlement account must be an active, usable Bank-kind account (UPI-D14, CB-D1 rule). Every gateway payment, whatever the method, is recorded into this account at the full gross amount (PG-D8).
+7. **"Use gateway for" switches** are per company: UPI at POS default off (fee warning shown), payment links default on, card default on (PG-D11). Which switch governs the gateway UPI QR on sale detail is open (Open question 9).
+8. **QR validity** is a company setting 5/10/15/20/30 minutes, default 15, applied to gateway QRs only. It replaces lazy expiry (UPI-D7, UPI-D9) for gateway attempts; Level 1 attempts are unchanged (PG-D4).
+9. **POS flow.** The sale is created first as due (UPI-D4). The gateway QR is always for the full due (UPI-D26). At most one Pending attempt per sale (UPI-D8): showing a new QR cancels the previous Pending one, including closing it at the gateway.
+10. **Confirmation (PG-D4).** A Pending attempt is confirmed by whichever comes first: a verified webhook, or the background status check (every ~30–60 s while Pending). Confirmation creates the sales payment, ledger entry and claim exactly once. At expiry the system makes one final status check before marking the attempt Expired, and closes the QR/order at the gateway.
+11. **Webhook (PG-D13).** The endpoint is anonymous but the signature is verified with the company's webhook secret. The company is resolved from the connection id in the URL. An invalid signature is rejected and audited without changing state. The same event delivered twice changes nothing. Unknown or unmatched events are stored and flagged, not dropped. The webhook URL is built from a configured public base URL.
+12. **Payment links.** Created from sale detail for an amount between the minimum gateway amount and the invoice's remaining due (partial allowed). Valid 7 days. Customer pays by UPI, card or net banking on their phone. Can be copied, shared and cancelled (cancel also closes it at the gateway). Several links per sale may exist; the sum of open links may not exceed the due (see Open question 10). Payment is auto-confirmed.
+13. **Card via gateway.** Card payments through gateway checkout or link are recorded as method Card with Provider = the gateway. The gateway payment id replaces the manual approval code / RRN as the reference; card network and last 4 are taken from the gateway when supplied. The full card number is never stored (CB-D2).
+14. **References and double counting.** A gateway UPI payment carries the bank UTR/RRN when the gateway returns it and is claimed in `PaymentReferenceClaims` like a manual one (UPI-D3, UPI-D20). The gateway payment id is also unique per company. The same real payment can therefore be recorded only once, whichever path (gateway or manual UTR) reports it first (PG-D10).
+15. **Fallback (PG-D10).** If the gateway is unreachable or errors when creating a QR, or the POS is offline from the gateway, the POS offers the Level 1 shop UPI QR with manual UTR automatically. If the gateway later reports the same payment (same UTR), no second payment is created; it is matched to the existing one and audited.
+16. **Late / excess money (PG-D5).** A gateway payment that arrives after the attempt expired or was cancelled, after the link was cancelled or expired, or after the invoice was paid by other means, is always recorded. If the invoice still has a due, it is applied up to the due. Any remainder, or the whole amount when nothing is due, becomes an "excess payment" held for review. The user resolves each excess payment with exactly one of: refund through the gateway (PG-D6), keep as customer advance, apply to the invoice's due. Excess is never silently dropped and never silently turns into advance (see Open question 1 for what advance means in v1).
+17. **Refunds (PG-D6).** A refund of a gateway payment (sale refund, return refund, payment reversal, excess refund) is sent through the gateway API, full or partial. The total refunded can never exceed the original gateway payment. The local refund is recorded only after the gateway accepts it; a refund the gateway rejects leaves the books unchanged and shows the error. Refund status updates arrive by webhook or status check.
+18. **Level 1 rules still apply** where they are not replaced: INR only (UPI-D18), amounts at most 2 decimals, rejected not rounded (UPI-D19, UPI-D21, UPI-D23), UPI refund requires a Bank account (UPI-D27).
+19. **Permissions.** Taking a gateway payment, creating/cancelling a QR or link needs `Sales.Receive` (UPI-D16). Configuring the connection needs `Payments.GatewayManage`. Refunding follows the existing refund permission (see Open question 11). Cashiers never see key material.
+20. **Audit.** Audited with actor, time and company: connection created/changed/tested/enabled/disabled (secret values never, only "changed" flags), feature switch and catalog changes (platform audit), attempt and link creation/cancel/expiry/confirmation, webhook rejected/duplicate/unmatched, fallback used, excess created/resolved, refund requested/succeeded/failed.
+21. **No funds held.** Sellora never initiates payouts and never touches settlement; it only records what the gateway reports.
+
+## Edge cases
+- Webhook arrives before the POS poll, after it, or twice, or out of order (refund event before payment event): outcome is identical, one payment.
+- Webhook arrives for a different company's connection id, or with an unknown order id: rejected or stored as unmatched, nothing applied.
+- Customer pays at second 0 of expiry: webhook and final check race; only one confirmation wins (database-level uniqueness, not only code).
+- Customer scans the QR after the cashier switched to cash for the same bill: payment is recorded, becomes excess (invoice already paid); user refunds via gateway.
+- Customer pays a partial amount through a link, then pays the rest by cash; then a second link is paid: the second becomes excess.
+- Two cashiers open the QR for the same sale: the second QR cancels the first (UPI-D8); a payment on the cancelled one is handled as late money.
+- Gateway status call times out at the final expiry check: attempt stays Pending / "checking" and is retried by the job; it is not marked Expired on an error.
+- Gateway returns amount different from the attempt amount (underpaid / overpaid): record what was actually paid; underpayment leaves a due, overpayment creates excess.
+- Gateway reports a failed payment attempt on a still-Pending QR: the attempt stays Pending (customer can retry) until paid, expired or cancelled.
+- Test-mode events arriving at a Live connection or the reverse: rejected.
+- Sale is cancelled / returned / refunded while an attempt or link is open: open attempts and links are cancelled at the gateway; later payments go to excess.
+- Background job runs on two API instances: each attempt is checked by one at a time; no double confirmation.
+- Webhook secret rotated at the gateway before the client admin updates it: events fail verification and are audited; no state change; admin sees "last webhook failed".
+- Company base currency not INR: gateway QR/link creation refused (400 Status), as UPI-D18.
+- Clock skew between client and server: the countdown uses server time (as UPI `ServerNow`).
+- Amount below the gateway's minimum or above its limit: refused before calling the gateway with a clear message.
+- Partial refund then full reversal of the same payment: only the remaining amount can be refunded.
+- Customer deleted or has no name/phone: payment link still works (customer optional for link, see Open question 10).
+- Payment link opened after the sale was fully paid: gateway shows the link as cancelled/expired; if it was already paid it is excess.
+- Reversal of a manual (non-gateway) payment is unaffected.
+
+## Acceptance criteria
+- AC1: Given a platform admin, When they open Payment gateways, Then they see Razorpay as offered and Cashfree and PhonePe PG as planned (not selectable), and can switch "offered" for Razorpay; the change is written to `PlatformAuditEvents`.
+- AC2: Given a gateway not offered in the catalog, When a platform admin tries to switch it on for a company, Then it is refused (400) and nothing changes.
+- AC3: Given an offered gateway, When a platform admin switches the `PaymentGateway` feature on for a company, Then the company's admin sees Settings > Payment gateway; the switch is audited; the platform table shows the gateway, mode, last webhook and payments this month for that company.
+- AC4: Given the feature is off for a company, When any user calls a gateway endpoint (setup, QR, link, webhook-backed action), Then it is refused (403/400 Status) and the UI shows no gateway entries; Level 1 UPI and manual card still work unchanged.
+- AC5: Given a user without `Payments.GatewayManage`, When they open or save gateway settings, Then they get 403 and the page is hidden; a platform admin also cannot read or write keys.
+- AC6: Given the client admin with `Payments.GatewayManage`, When they save Key ID, Key secret and webhook secret, Then the secrets are stored encrypted, the API returns only the last-4 hint of each, and no GET, log line or audit row contains a secret.
+- AC7: Given saved keys, When the admin saves again with the secret fields blank, Then the stored secrets are kept; When they enter a new secret, Then it replaces the old one and the connection's tested state resets.
+- AC8: Given valid keys, When the admin clicks Test connection, Then the result (Success), time and latency are recorded; Given wrong keys, Then Failed with a sanitised error and the connection cannot be enabled.
+- AC9: Given the settings page, When it is shown, Then the webhook URL is read-only, contains the connection id and the configured public base URL, and QR validity offers 5/10/15/20/30 with 15 default; "UPI at POS" is off by default with a fee warning, "Payment links" and "Card payments" are on.
+- AC10: Given a settlement account that is not a Bank-kind, inactive, or from another company, When the admin saves, Then it is rejected (400); Given a valid one, Then every later gateway payment is recorded into it at the gross amount.
+- AC11: Given "UPI at POS" is on, an enabled connection and a saved POS sale with a due, When the cashier chooses UPI, Then a gateway QR for the full due is shown with the countdown from server time and the text "checking every 30 s".
+- AC12: Given a Pending gateway QR, When the signed webhook for that payment arrives, Then within seconds the attempt becomes Confirmed, one sales payment (method UPI, Provider = gateway, settlement account, gross amount) and its ledger entry are created, the POS opens the sale detail and prints (UPI-D25).
+- AC13: Given a Pending gateway QR and no webhook, When the customer pays and the background status check runs, Then the attempt is confirmed within ~60 s with the same result as AC12.
+- AC14: Given the same webhook event delivered twice (or webhook plus status check), When both are processed, Then exactly one payment, one ledger entry and one claim exist and the second delivery returns success without change.
+- AC15: Given a webhook with an invalid signature or an unknown connection id, When it arrives, Then it is rejected without changing any payment and an audit event is written.
+- AC16: Given a Pending gateway QR past its validity, When the expiry check runs, Then one final status check is made at the gateway; if paid, the attempt is confirmed; if not, it becomes Expired and the QR/order is closed at the gateway.
+- AC17: Given the final status check fails with a gateway error, When expiry is reached, Then the attempt is not marked Expired and is retried until a definite answer or a defined maximum (see Open question 8).
+- AC18: Given the QR was closed at the gateway, When the cashier clicks New QR, Then the previous Pending attempt is Cancelled and the new one is the only Pending attempt (UPI-D8).
+- AC19: Given the gateway is unreachable when creating a QR, When the POS shows the error, Then it offers the Level 1 shop UPI QR with manual UTR automatically, the fallback is audited, and the sale stays due.
+- AC20: Given a payment confirmed by manual UTR through the fallback, When the gateway later reports a payment with the same UTR, Then no second sales payment is created, the gateway event is linked to the existing payment and flagged "matched", and the invoice paid amount is unchanged.
+- AC21: Given a sale detail with due 1000, When the user creates a payment link for 400, Then a link valid 7 days is created, can be copied and shared; When the customer pays 400, Then it is auto-confirmed as a partial payment and the due becomes 600.
+- AC22: Given a link amount above the remaining due, below the gateway minimum, or with more than 2 decimals, When the user creates it, Then it is rejected (400) (UPI-D19).
+- AC23: Given an open link, When the user cancels it, Then it is Cancelled locally and closed at the gateway; a payment on it afterwards is recorded as excess (AC24).
+- AC24: Given an expired or cancelled attempt or link, When a payment for it arrives, Then the money is recorded, not dropped; if the invoice has a due it is applied up to the due; the remainder is flagged as excess payment and shown on the sale detail card "Excess payment to review".
+- AC25: Given an invoice already fully paid, When a gateway payment for it arrives, Then the whole amount becomes an excess payment and the invoice totals do not change until the user decides.
+- AC26: Given an excess payment, When the user chooses "refund through gateway", Then a gateway refund for that amount is requested and the excess is closed only after the gateway accepts it; When they choose "apply to this invoice's due" and a due exists, Then it is applied up to the due; the decision, user and time are audited. The "keep as customer advance" option behaves as decided in Open question 1.
+- AC27: Given a confirmed gateway payment, When the user refunds part of it, Then the gateway receives a partial refund and the local refund and ledger entry are created only on acceptance; a refund above the remaining refundable amount is rejected (400).
+- AC28: Given the gateway rejects a refund, When the user retries or abandons, Then no local refund exists, the error is shown, and the failed request is audited.
+- AC29: Given a gateway card payment through a link, When it is confirmed, Then the payment is method Card with Provider = gateway, no approval-code entry is required, network and last 4 are stored only when supplied, and no full card number is stored anywhere.
+- AC30: Given "Payment links" is off, When the user opens sale detail, Then "Create payment link" is hidden and the endpoint refuses (400); Given "Card payments" is off, Then the link/checkout excludes card where the gateway supports method selection (see Open question 12).
+- AC31: Given a company whose base currency is not INR, When a QR or link is requested, Then it is refused (400 Status) (UPI-D18).
+- AC32: Given a user with only `Sales.Receive`, When they create a gateway QR or link, Then it works; When they open gateway settings, Then 403. Given a user without `Sales.Receive`, Then QR and link creation are refused and the POS hides the option (UPI-D16).
+- AC33: Given a Test-mode connection, When a test payment is confirmed, Then it never creates a real sales payment or ledger entry (see Open question 7), and the UI labels the connection "Test mode".
+- AC34: Given the feature is switched off while attempts or links are open, Then behaviour follows Open question 3 and is audited.
+- AC35: Given any gateway action in this feature, When it completes or fails, Then an audit event exists with actor (or "system"/"webhook"), company, target and outcome, and contains no secret value.
+- AC36: Given two API instances running the background job, When one attempt is Pending, Then it is checked and confirmed once (no duplicate payment).
+
+## Impact
+DB: new company-owned tables for gateway connection (encrypted secrets, hint, mode, tested state, settings, settlement account), gateway events (webhook log, idempotency), payment links, excess payments and gateway refunds; platform-level gateway catalog; `UpiPaymentAttempts` gets Provider = gateway values and gateway ids; `SalesPayments` gets gateway payment id; new catalog code `PaymentGateway` in `CompanyFeatureCatalog`; reuses `PaymentReferenceClaims`; additive migration with backfill/validation SQL. (Table design is the architect's.)
+API: new endpoints for catalog and feature switch (platform), connection settings and test (client admin), gateway QR and payment links (sales), anonymous per-company webhook, excess-payment resolution, gateway refund; existing UPI attempt DTO gains gateway provider and server-side status.
+UI: platform console "Payment gateways"; client Settings > Payment gateway; POS QR dialog (countdown, checking, new QR / shop UPI QR / other method, fallback); sale detail payment-link section and "Excess payment to review" card; payment table shows gateway reference; receipt prints UTR/gateway reference.
+Permissions: new `Payments.GatewayManage` (client admin only by default); `Sales.Receive` for QR/links (UPI-D16); existing refund permission for refunds; platform-admin permission for catalog and feature switch.
+Reports: payment lists show Provider and gateway reference, searchable by UTR / gateway payment id (UPI-D11); excess payments listed for review; platform console shows last webhook and payments this month per company. No fee/MDR or settlement report in v1 (PG-D8).
+Background job: new hosted job checking Pending attempts and open links every ~30–60 s, running final check at expiry, retrying refunds status; must be safe with multiple API instances.
+Config: a public base URL for webhook endpoints (HTTPS, reachable by the gateway) per environment; Data Protection keys must persist across instances; no gateway secrets in config files.
+Currency: works only with INR (UPI-D18).
+
+## Open questions
+None open. All 17 were answered by the owner on 2026-12-15 (accepted as recommended), see PG-D14…PG-D30.
+
+## Database design
+(architect)
+
+## API contract
+| Method | Route | Permission | Request | Response | Errors |
+|---|---|---|---|---|---|
+
+## Decisions
+- PG-D1 (owner, 2026-12-15): each company uses its own merchant account; money settles to the company's bank; Sellora never holds funds (no aggregator role).
+- PG-D2 (owner, 2026-12-15): first adapter Razorpay; code behind a gateway abstraction (one adapter per provider; shared service for attempts, expiry, claims, ledger, audit); Cashfree is the second adapter later.
+- PG-D3 (owner, 2026-12-15): all payment methods may go through the gateway; UPI is primary. v1 = gateway UPI dynamic QR at POS and sale detail, payment links (UPI/card/net banking on the customer's phone), card via gateway checkout/link. Physical card machine (EDC) integration is out (stays manual per CB-D1).
+- PG-D4 (owner, 2026-12-15): confirmation both ways: webhook auto-confirm, plus background status check every ~30–60 s while Pending, plus a final check at expiry before marking Expired. QR validity is a company setting (5–30 min, default 15) for gateway QRs; this replaces UPI-D7/UPI-D9 lazy expiry for gateway attempts only (Level 1 unchanged).
+- PG-D5 (owner, 2026-12-15): money arriving after expiry/cancel, or after the invoice was paid otherwise, is always recorded, never dropped: if the invoice still has a due, apply it; otherwise flag as excess payment for the user to refund via gateway, keep as customer advance, or apply.
+- PG-D6 (owner, 2026-12-15): refunds of gateway payments go through the gateway API, full and partial.
+- PG-D7 (owner, 2026-12-15): payment links are created from sale detail; v1 is copy/share link; WhatsApp/SMS sending depends on the notifications feature (later).
+- PG-D8 (owner, 2026-12-15): v1 records the full (gross) amount into the settlement bank account (like CB-D3); gateway fees/MDR and settlement reconciliation are v2.
+- PG-D9 (owner, 2026-12-15): one active gateway per company in v1.
+- PG-D10 (owner, 2026-12-15): gateway down / POS offline falls back to the Level 1 shop UPI QR with manual UTR; UTR uniqueness via `PaymentReferenceClaims` prevents double counting.
+- PG-D11 (owner, 2026-12-15): per-company "use gateway for" settings: UPI at POS (default off, because of the ~2% fee), payment links (default on), card (default on).
+- PG-D12 (owner, 2026-12-15): merchant keys are entered only by the client admin with the new permission `Payments.GatewayManage`; keys encrypted at rest (Data Protection), never returned, last-4 hint only. Platform admins manage only the offered-gateway catalog and the per-company feature switch (new catalog code `PaymentGateway`), audited in `PlatformAuditEvents`.
+- PG-D13 (owner, 2026-12-15): the webhook endpoint is anonymous but signature-verified per company, idempotent (same event twice = no change), and maps to the company via the connection id in the URL.
+- PG-D14 (owner, 2026-12-15, Q1): no customer-advance concept in v1. Excess payments offer: refund through the gateway, apply to this invoice's due, or apply to another due invoice of the same customer. "Keep as customer advance" is hidden until the "allocate one receipt to many invoices" feature (CB-D5).
+- PG-D15 (owner, 2026-12-15, Q2): one company-level gateway connection and one settlement account in v1; per-branch connections are revisited with multi-location.
+- PG-D16 (owner, 2026-12-15, Q3): switching the feature off stops new attempts and links at once; webhooks and the background job keep processing existing attempts, links and refunds until they finish or expire; the platform admin sees the count of open items.
+- PG-D17 (owner, 2026-12-15, Q4): refunds are capped at original amount minus already refunded; Pending/Failed refund status with retry; no refund of a refund; if the gateway refuses, a manual refund record is allowed only with an explicit "refunded outside Sellora" note.
+- PG-D18 (owner, 2026-12-15, Q5): the gateway payment id is the primary unique reference for gateway payments; the UTR/RRN is stored when supplied. The Level 1 12-digit UTR check is adjusted for gateway providers in the design.
+- PG-D19 (owner, 2026-12-15, Q6): a gateway report is matched to a manual fallback payment on UTR; with no UTR it is raised as excess for manual review, never guessed.
+- PG-D20 (owner, 2026-12-15, Q7): test-mode payments record nothing in the books; test mode is for setup only (Test connection and a clearly labelled test QR).
+- PG-D21 (owner, 2026-12-15, Q8): a failing final expiry check is retried for 30 minutes after expiry, then the attempt is marked Needs review and the admin is notified; later money still follows PG-D5.
+- PG-D22 (owner, 2026-12-15, Q9): the gateway UPI QR on POS and on sale detail follows the "UPI at POS" switch; payment links follow their own switch.
+- PG-D23 (owner, 2026-12-15, Q10): payment links: customer optional; several open links allowed but their total open amount may not exceed the due; fixed 7-day validity in v1.
+- PG-D24 (owner, 2026-12-15, Q11): gateway refunds use the existing sales-refund permission, no extra approval in v1, always audited.
+- PG-D25 (owner, 2026-12-15, Q12): allowed methods are passed to the gateway where its API supports it; otherwise the switch only hides Sellora's own entry point.
+- PG-D26 (owner, 2026-12-15, Q13): on sale return/cancel the user chooses the refund method, defaulting to the original gateway method.
+- PG-D27 (owner, 2026-12-15, Q14): the gateway's own customer receipts/SMS stay at gateway defaults; the company name comes from the merchant account.
+- PG-D28 (owner, 2026-12-15, Q15): webhook events store the needed fields plus a payload hash; raw bodies are kept 90 days, then purged.
+- PG-D29 (owner, 2026-12-15, Q16): minimum/maximum amounts come from each adapter; Sellora rejects out-of-range amounts before calling the gateway.
+- PG-D30 (owner, 2026-12-15, Q17): key, mode or merchant-account changes are blocked while attempts, links or refunds are open; Disable is always allowed.
+
+## Deployment notes
