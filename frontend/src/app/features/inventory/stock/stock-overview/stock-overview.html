@@ -8,7 +8,7 @@
 <ui-company-view-toggle permission="Inventory.View" (changed)="onCompanyViewChange()" />
 
 <div style="margin-bottom: 12px; max-width: 280px">
-  <app-location-select purpose="filter" label="Filter by location" [value]="locationId()" (valueChange)="onLocationChange($event)" />
+  <app-location-select purpose="filter" label="Filter by location" balanceScope="Inventory.View" [value]="locationId()" (valueChange)="onLocationChange($event)" />
 </div>
 
 <div style="margin-bottom: 12px">
@@ -16,7 +16,7 @@
 </div>
 
 <ui-data-table
-  [cols]="cols"
+  [cols]="cols()"
   [rows]="rows()"
   [state]="state()"
   [showSearch]="true"

@@ -43,7 +43,11 @@
         }
       ],
       "categoryId": null,
-      "subcategoryName": null
+      "subcategoryName": null,
+      "branchId": "0c0a1f00-0000-4000-8000-000000000002",
+      "branchCode": "MAIN",
+      "branchName": "Main",
+      "scopeGroup": "Branch"
     },
     {
       "productId": "00000070-0000-4000-8000-000000000004",
@@ -69,7 +73,11 @@
         }
       ],
       "categoryId": null,
-      "subcategoryName": null
+      "subcategoryName": null,
+      "branchId": "0c0a1f00-0000-4000-8000-000000000002",
+      "branchCode": "MAIN",
+      "branchName": "Main",
+      "scopeGroup": "Branch"
     }
   ],
   "total": 4,

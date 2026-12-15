@@ -32,6 +32,9 @@ public class IgnoreQueryFiltersBypassTests
         "StockSearchProviders.cs",
         // #80: the business clock reads the time zone of a document's branch, which may be outside the caller's working branches.
         "BusinessClock.cs",
+        // R1 (D5): company-level accounts are hidden from branch-limited members but stay a transfer destination (deposit to head office): the
+        // destinations list reads active BranchId NULL accounts by name only (FinancialAccountService's transfer lookup is already approved above).
+        "FinancialAccountsController.cs",
     ];
 
     // Phase 5: auth/middleware read assignments/branches before a company context exists; they bypass "Company" with explicit CompanyId predicates.

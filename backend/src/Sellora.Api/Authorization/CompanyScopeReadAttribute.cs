@@ -26,6 +26,10 @@ public sealed class CompanyScopeReadAttribute : Attribute, IAsyncActionFilter
     /// <summary>Extra permission code that must be company-level for the company view (in addition to the endpoint's policies).</summary>
     public string? Permission { get; init; }
 
+    /// <summary>R1 (D2, owner decision 2026-12-15): the company view is refused (403 <c>company_scope_denied</c>) to members limited to some
+    /// branches, even with a company-level role; they switch branch in the header instead. Used by the dashboard, whose tiles are single figures.</summary>
+    public bool RequireAllBranches { get; init; }
+
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         var http = context.HttpContext;
@@ -55,7 +59,14 @@ public sealed class CompanyScopeReadAttribute : Attribute, IAsyncActionFilter
             return;
         }
 
-        http.RequestServices.GetRequiredService<BranchContext>().WidenToCompanyScope();
+        var branchContext = http.RequestServices.GetRequiredService<BranchContext>();
+        if (RequireAllBranches && branchContext.AllowedBranchIds is not null)
+        {
+            context.Result = Problem(http, StatusCodes.Status403Forbidden, "The company view is available only to users who work in every branch.", DeniedCode);
+            return;
+        }
+
+        branchContext.WidenToCompanyScope();
         await next();
     }
 

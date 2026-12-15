@@ -50,23 +50,50 @@ public class StockReadsAtMultipleLocationsTests
     private static (SelloraDbContext Db, IEffectivePermissionService Permissions) BlrOnly(LocationWorld lw) =>
         (lw.W.Db(lw.W.Blr, allowed: new HashSet<Guid> { lw.W.Blr }), FakeScopedPermissions.AtBranch(lw.W.Blr, StockCodes));
 
-    // ---- company-level reader: everything visible -----------------------------------------------------------------------------------
+    // ---- company-level reader (all-branch member, Company view): branch-wise rows plus the total (R1, D2) -----------------------------
+
+    /// <summary>Unwraps the four Company view rows of the single seeded product: BLR, MAIN, company-level locations, all-branch total.</summary>
+    private static (T Blr, T Main, T Company, T Total) CompanyViewRows<T>(IReadOnlyList<T> items, Func<T, string?> group, Func<T, string?> code)
+    {
+        Assert.Equal(4, items.Count);
+        Assert.Equal(["Branch", "Branch", "Company", "Total"], items.Select(group));
+        return (items.Single(r => code(r) == "BLR"), items.Single(r => code(r) == "MAIN"), items.Single(r => group(r) == "Company"), items.Single(r => group(r) == "Total"));
+    }
 
     [Fact]
-    public async Task Overview_ProductAtThreeLocations_SumsQuantityAndValueAndListsEachLocation()
+    public async Task Overview_CompanyView_ProductAtThreeLocations_OneRowPerBranch_CompanyLocations_AndTotal()
     {
         var lw = await SeedAsync();
         await using var db = lw.W.Db();
 
         var page = Ok(await Stock(db, Everything()).Overview(null, null, null, null));
 
-        var row = Assert.Single(page.Items);
-        Assert.Equal((150m, 2600m), (row.QuantityOnHand, row.StockValue));                 // 100 + 30 + 20 ; 1000 + 600 + 1000
-        Assert.Equal(2600m / 150m, row.AverageCost);                                       // weighted company average
-        Assert.Equal(3, row.Locations!.Count);
+        var (blr, main, company, total) = CompanyViewRows(page.Items, r => r.ScopeGroup, r => r.BranchCode);
+        Assert.Equal((30m, 600m, lw.BlrStore), (blr.QuantityOnHand, blr.StockValue, Assert.Single(blr.Locations!).LocationId));
+        Assert.Equal((100m, 1000m, lw.MainStore), (main.QuantityOnHand, main.StockValue, Assert.Single(main.Locations!).LocationId));
+        Assert.Equal((20m, 1000m, lw.CompanyWarehouse), (company.QuantityOnHand, company.StockValue, Assert.Single(company.Locations!).LocationId));
+        Assert.Equal((150m, 2600m), (total.QuantityOnHand, total.StockValue));             // 100 + 30 + 20 ; 1000 + 600 + 1000
+        Assert.Equal(2600m / 150m, total.AverageCost);                                     // weighted company average
         Assert.Equal(new[] { (lw.MainStore, 100m, 10m), (lw.BlrStore, 30m, 20m), (lw.CompanyWarehouse, 20m, 50m) }.OrderBy(x => x.Item1),
-            row.Locations.Select(l => (l.LocationId, l.Qty, l.AvgCost)).OrderBy(x => x.LocationId));
-        Assert.Equal(row.StockValue, row.Locations.Sum(l => l.Value));
+            total.Locations!.Select(l => (l.LocationId, l.Qty, l.AvgCost)).OrderBy(x => x.LocationId));
+        Assert.Equal(total.StockValue, total.Locations!.Sum(l => l.Value));
+        Assert.Equal(4, page.Total); // product x group rows are what is paged
+    }
+
+    [Fact]
+    public async Task Overview_CompanyView_BranchAssignedMember_GetsBranchRowsOnly_NoTotal_NoCompanyLocations()
+    {
+        var lw = await SeedAsync();
+        // Works in MAIN and BLR (not every branch), Inventory.View at both, Company view on.
+        var branch = new BranchContext();
+        branch.Set(lw.W.Main, new HashSet<Guid> { lw.W.Main, lw.W.Blr });
+        branch.WidenToCompanyScope();
+        await using var db = new SelloraDbContext(lw.W.Options, TestCompany.Context, branch);
+
+        var items = Ok(await Stock(db, Everything()).Overview(null, null, null, null)).Items;
+
+        Assert.Equal([("BLR", 30m), ("MAIN", 100m)], items.Select(r => (r.BranchCode!, r.QuantityOnHand)));
+        Assert.All(items, r => Assert.Equal("Branch", r.ScopeGroup));
     }
 
     [Fact]
@@ -113,15 +140,16 @@ public class StockReadsAtMultipleLocationsTests
     }
 
     [Fact]
-    public async Task CurrentStockReport_AndCategories_ProductAtThreeLocations_SumsPerProduct()
+    public async Task CurrentStockReport_AndCategories_CompanyView_ProductAtThreeLocations_BranchWiseWithTotal()
     {
         var lw = await SeedAsync();
         await using var db = lw.W.Db();
         var controller = Reports(db, Everything());
 
-        var row = Assert.Single(Ok(await controller.CurrentStock(null, null, null)).Items);
-        Assert.Equal((150m, 2600m), (row.QuantityOnHand, row.StockValue));
-        Assert.Equal(3, row.Locations!.Count);
+        var (blr, main, company, total) = CompanyViewRows(Ok(await controller.CurrentStock(null, null, null)).Items, r => r.ScopeGroup, r => r.BranchCode);
+        Assert.Equal((30m, 100m, 20m), (blr.QuantityOnHand, main.QuantityOnHand, company.QuantityOnHand));
+        Assert.Equal((150m, 2600m), (total.QuantityOnHand, total.StockValue));
+        Assert.Equal(3, total.Locations!.Count);
         Assert.IsType<OkObjectResult>((await controller.CurrentStockCategories(default)).Result);
 
         var one = Assert.Single(Ok(await controller.CurrentStock(null, null, null, stockLocationId: lw.MainStore)).Items);
@@ -154,8 +182,10 @@ public class StockReadsAtMultipleLocationsTests
             (await db.Products.SingleAsync()).ReorderLevel = 200m; // 150 on hand in total, but each location is below it too
             await db.SaveChangesAsync();
         }
+        // An all-branch member in the Company view (R1: the only dashboard that includes company-level locations and every branch).
         var branch = new BranchContext();
         branch.Set(null, null);
+        branch.WidenToCompanyScope();
         await using var scoped = new SelloraDbContext(lw.W.Options, TestCompany.Context, branch);
 
         var dashboard = Ok(await new DashboardController(scoped, new FakeEffectivePermissions("Inventory.View"), branch).Get(default));
@@ -225,7 +255,7 @@ public class StockReadsAtMultipleLocationsTests
     }
 
     [Fact]
-    public async Task BranchOnlyInventoryView_SeesItsOwnVehicle_NotAnotherBranchsVehicle_AndCentralVehiclesAsCompanyLevel()
+    public async Task BranchOnlyInventoryView_SeesItsOwnVehicle_NotAnotherBranchsVehicle_NorCentralVehicles()
     {
         var lw = await SeedAsync();
         await using (var seed = lw.W.Db())
@@ -234,13 +264,13 @@ public class StockReadsAtMultipleLocationsTests
             await StockSeed.AddAsync(seed, lw.CentralVan, lw.W.ProductId, 4m, 10m, lw.W.UserId);
         }
 
-        // MAIN-only reader: Main store 100 + CW 20 + central van 4; BLR store and BLR's van are hidden.
+        // MAIN-only reader: Main store 100 only (R1, D1); BLR store and BLR's van are another branch's, CW and the central van are company-level.
         await using (var db = lw.W.Db(lw.W.Main, allowed: new HashSet<Guid> { lw.W.Main }))
         {
             var permissions = FakeScopedPermissions.AtBranch(lw.W.Main, StockCodes);
             var overview = Assert.Single(Ok(await Stock(db, permissions).Overview(null, null, null, null)).Items);
-            Assert.Equal(124m, overview.QuantityOnHand);
-            Assert.DoesNotContain(overview.Locations!, l => l.LocationId == lw.BlrVan);
+            Assert.Equal(100m, overview.QuantityOnHand);
+            Assert.DoesNotContain(overview.Locations!, l => l.LocationId == lw.BlrVan || l.LocationId == lw.CentralVan || l.LocationId == lw.CompanyWarehouse);
             AssertForbiddenBranchAccess((await Stock(db, permissions).Overview(null, null, null, null, stockLocationId: lw.BlrVan)).Result as ObjectResult);
         }
         // BLR-only reader sees its own van.
@@ -249,7 +279,7 @@ public class StockReadsAtMultipleLocationsTests
         {
             var overview = Assert.Single(Ok(await Stock(blrDb, blrPermissions).Overview(null, null, null, null)).Items);
             Assert.Contains(overview.Locations!, l => l.LocationId == lw.BlrVan);
-            Assert.Contains(overview.Locations!, l => l.LocationId == lw.CentralVan);
+            Assert.DoesNotContain(overview.Locations!, l => l.LocationId == lw.CentralVan);
         }
     }
 
@@ -283,7 +313,7 @@ public class StockReadsAtMultipleLocationsTests
     // ---- branch-only holder: narrowing ------------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task BranchOnlyInventoryView_SeesOwnBranchAndCompanyLevelLocations_NotOtherBranches()
+    public async Task BranchOnlyInventoryView_SeesOwnBranchLocationsOnly_NotCompanyLevelNorOtherBranches()
     {
         var lw = await SeedAsync(blrWarehouse: true);
         await using (var other = lw.W.Db())
@@ -295,21 +325,24 @@ public class StockReadsAtMultipleLocationsTests
 
         var overview = Assert.Single(Ok(await Stock(db, permissions).Overview(null, null, null, null)).Items);
 
-        // BLR store 30 + BLR warehouse 5 + company-level CW 20 = 55; Main store (100) and Main warehouse (7) are hidden.
-        Assert.Equal(55m, overview.QuantityOnHand);
-        Assert.Equal(new[] { lw.BlrStore, lw.BlrWarehouse, lw.CompanyWarehouse }.Order(), overview.Locations!.Select(l => l.LocationId).Order());
-        Assert.Equal(30m * 20m + 5m * 8m + 20m * 50m, overview.StockValue);
+        // R1 (D1): BLR store 30 + BLR warehouse 5 = 35; company-level CW (20), Main store (100) and Main warehouse (7) are not BLR's.
+        Assert.Equal(35m, overview.QuantityOnHand);
+        Assert.Equal(new[] { lw.BlrStore, lw.BlrWarehouse }.Order(), overview.Locations!.Select(l => l.LocationId).Order());
+        Assert.Equal(30m * 20m + 5m * 8m, overview.StockValue);
 
         var detail = Ok(await Stock(db, permissions).Detail(lw.W.ProductId, default));
-        Assert.Equal(55m, detail.QuantityOnHand);
+        Assert.Equal(35m, detail.QuantityOnHand);
+        Assert.DoesNotContain(detail.Movements, m => m.StockLocationId == lw.CompanyWarehouse);
         Assert.DoesNotContain(detail.Movements, m => m.StockLocationId == lw.MainStore || m.StockLocationId == lw.MainWarehouse);
         Assert.DoesNotContain(detail.Batches, b => b.Locations!.Any(l => l.LocationId == lw.MainStore));
 
         var report = Assert.Single(Ok(await Reports(db, permissions).CurrentStock(null, null, null)).Items);
-        Assert.Equal(55m, report.QuantityOnHand);
+        Assert.Equal(35m, report.QuantityOnHand);
+        Assert.Null(report.ScopeGroup); // outside the Company view: one ungrouped row per product
         var movements = Ok(await Reports(db, permissions).StockMovement(null, null, null, null, 1, 50, default));
-        Assert.DoesNotContain(movements.Items, r => r.StockLocationId == lw.MainStore || r.StockLocationId == lw.MainWarehouse);
-        Assert.Equal(3, movements.Total);
+        Assert.DoesNotContain(movements.Items, r => r.StockLocationId == lw.MainStore || r.StockLocationId == lw.MainWarehouse || r.StockLocationId == lw.CompanyWarehouse);
+        Assert.Equal(2, movements.Total);
+        Assert.All(movements.Items, r => Assert.Equal("BLR", r.BranchCode));
     }
 
     [Theory]
@@ -331,15 +364,30 @@ public class StockReadsAtMultipleLocationsTests
     }
 
     [Fact]
-    public async Task BranchOnlyInventoryView_ExplicitCompanyLevelLocation_IsVisible()
+    public async Task BranchOnlyInventoryView_ExplicitCompanyLevelLocation_Is403_OnBalanceReads()
     {
         var lw = await SeedAsync();
         var (db, permissions) = BlrOnly(lw);
         await using var _ = db;
 
-        var row = Assert.Single(Ok(await Stock(db, permissions).Overview(null, null, null, null, stockLocationId: lw.CompanyWarehouse)).Items);
+        // R1 (D1): a company-level location is not part of a branch user's balances, so asking for it explicitly is the same 403.
+        AssertForbiddenBranchAccess((await Stock(db, permissions).Overview(null, null, null, null, stockLocationId: lw.CompanyWarehouse)).Result as ObjectResult);
+        AssertForbiddenBranchAccess((await Reports(db, permissions).CurrentStock(null, null, null, stockLocationId: lw.CompanyWarehouse)).Result as ObjectResult);
+    }
 
-        Assert.Equal(20m, row.QuantityOnHand);
+    [Fact]
+    public async Task BranchOnlyStockTransfersView_CanStillFilterTransfersByACompanyLevelLocation()
+    {
+        var lw = await SeedAsync();
+        var (db, _) = BlrOnly(lw);
+        await using var __ = db;
+        var permissions = FakeScopedPermissions.AtBranch(lw.W.Blr, "StockTransfers.View");
+
+        // Document visibility is unchanged (R1): a branch still sees, and may filter, transfers coming from the central warehouse.
+        var visibility = await StockVisibility.LoadAsync(db, permissions, "StockTransfers.View", default);
+        Assert.True(visibility.IsVisible(lw.CompanyWarehouse));
+        var balances = await StockVisibility.LoadForBalancesAsync(db, permissions, "StockTransfers.View", default);
+        Assert.False(balances.IsVisible(lw.CompanyWarehouse));
     }
 
     [Fact]
@@ -352,7 +400,7 @@ public class StockReadsAtMultipleLocationsTests
 
         var row = Assert.Single(Ok(await Stock(db, permissions).Overview(null, null, null, null)).Items);
 
-        Assert.Equal(50m, row.QuantityOnHand); // BLR store 30 + company-level 20; Main's 100 hidden
+        Assert.Equal(30m, row.QuantityOnHand); // BLR store 30 only (R1: company-level CW is not BLR's); Main's 100 hidden
         AssertForbiddenBranchAccess((await Stock(db, permissions).Overview(null, null, null, null, stockLocationId: lw.MainStore)).Result as ObjectResult);
     }
 
@@ -366,6 +414,59 @@ public class StockReadsAtMultipleLocationsTests
 
         var dashboard = Ok(await new DashboardController(db, FakeScopedPermissions.AtBranch(lw.W.Blr, "Inventory.View"), branch).Get(default));
 
-        Assert.Equal(30m * 20m + 20m * 50m, dashboard.CurrentStockValue); // BLR store + CW; Main's 1000 hidden
+        Assert.Equal(30m * 20m, dashboard.CurrentStockValue); // BLR store only (R1: CW is company-level); Main's 1000 hidden
+    }
+
+    // ---- R1 (D1/D2/D4): branch figures exclude company-level locations ------------------------------------------------------------
+
+    [Fact]
+    public async Task AllBranchMember_DefaultView_ShowsTheActiveBranchOnly_ButMayAskForACompanyLocationExplicitly()
+    {
+        var lw = await SeedAsync();
+        var branch = new BranchContext();
+        branch.Set(lw.W.Main, null); // works in every branch; no Company view
+        await using var db = new SelloraDbContext(lw.W.Options, TestCompany.Context, branch);
+
+        var row = Assert.Single(Ok(await Stock(db, Everything()).Overview(null, null, null, null)).Items);
+        Assert.Equal((100m, lw.MainStore), (row.QuantityOnHand, Assert.Single(row.Locations!).LocationId)); // not + CW 20
+        Assert.Null(row.ScopeGroup);
+
+        var warehouse = Assert.Single(Ok(await Stock(db, Everything()).Overview(null, null, null, null, stockLocationId: lw.CompanyWarehouse)).Items);
+        Assert.Equal(20m, warehouse.QuantityOnHand);
+        Assert.Equal(20m, Ok(await Stock(db, Everything()).Detail(lw.W.ProductId, default, lw.CompanyWarehouse)).QuantityOnHand);
+    }
+
+    [Fact]
+    public async Task Pricing_BranchOnlyHolder_CostComesFromOwnBranchOnly()
+    {
+        var lw = await SeedAsync();
+        var (db, _) = BlrOnly(lw);
+        await using var _ = db;
+        var permissions = FakeScopedPermissions.AtBranch(lw.W.Blr, "Inventory.Price", "Inventory.View");
+
+        var rows = Ok(await new PricingController(db, new PricingService(db), permissions, new Sellora.Infrastructure.Services.TaxResolver(db)).List(null, default));
+
+        Assert.Equal(20m, Assert.Single(rows).CostPerUnit); // BLR store @20 only: not weighted with CW @50 (R1, D4)
+    }
+
+    [Fact]
+    public async Task ProfitSummary_CompanyView_BranchAssignedMember_GetsBranchLinesWithoutTotal()
+    {
+        var lw = await SeedAsync();
+        await using (var sell = lw.W.Db(lw.W.Blr)) await ListPricedSales.For(sell).CreateSaleAsync(
+            new Sellora.Domain.Sales.CreateSaleInput(lw.W.CustomerId, BranchWorld.Day, PaymentMethod.Cash, 0, [new Sellora.Domain.Sales.SaleLineInput(lw.W.ProductId, lw.W.ProductUnitId, 3m, 30m, 0)]), lw.W.UserId);
+
+        var branch = new BranchContext();
+        branch.Set(lw.W.Main, new HashSet<Guid> { lw.W.Main, lw.W.Blr });
+        branch.WidenToCompanyScope();
+        await using var db = new SelloraDbContext(lw.W.Options, TestCompany.Context, branch);
+
+        var profit = Ok(await Reports(db, Everything()).ProfitSummary(null, null, null, default));
+
+        Assert.False(profit.IncludesTotal);
+        Assert.Equal(0m, profit.SalesRevenue); // no combined figure for a member limited to some branches
+        var line = Assert.Single(profit.Branches!);
+        Assert.Equal((lw.W.Blr, 1), (line.BranchId, line.InvoiceCount));
+        Assert.True(line.SalesRevenue > 0m);
     }
 }

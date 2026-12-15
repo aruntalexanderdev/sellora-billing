@@ -42,6 +42,24 @@ public class FinancialAccountsController(SelloraDbContext db, IFinancialAccountS
             : new AccountOptionDto(a.Id, a.Name, a.Kind, a.BranchId, HasUpiVpa: a.UpiVpa != null)).ToList());
     }
 
+    /// <summary>
+    /// R1 (D5, owner decision 2026-12-15): company-level (head-office) accounts a branch-limited member may transfer INTO, by name only.
+    /// They are hidden from that member's lists, balances, ledgers and reports, but a branch still deposits its cash to head office.
+    /// Empty for all-branch members, whose account list already contains them.
+    /// </summary>
+    [HttpGet("transfer-destinations")]
+    [Authorize(Policy = "CashBank.Transfer")]
+    public async Task<ActionResult<IReadOnlyList<AccountOptionDto>>> TransferDestinations(CancellationToken ct)
+    {
+        if (db.BranchContext.AllowedBranchIds is null) return Ok(Array.Empty<AccountOptionDto>());
+        var accounts = await db.FinancialAccounts.IgnoreQueryFilters([BranchQueryFilter.Name])
+            .Where(a => a.IsActive && a.BranchId == null)
+            .OrderBy(a => a.Kind).ThenBy(a => a.Name)
+            .Select(a => new AccountOptionDto(a.Id, a.Name, a.Kind, null, null, null, false))
+            .ToListAsync(ct);
+        return Ok(accounts);
+    }
+
     [HttpGet]
     [Authorize(Policy = "CashBank.View")]
     public async Task<ActionResult<FinancialAccountListDto>> List([FromQuery] Guid? branchId, CancellationToken ct)

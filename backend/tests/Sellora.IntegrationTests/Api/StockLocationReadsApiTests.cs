@@ -47,7 +47,12 @@ public class StockLocationReadsApiTests(PostgresFixture postgres)
         return await JsonAsync(response);
     }
 
-    private static JsonElement Row(JsonElement paged, Guid productId) => paged.GetProperty("items").EnumerateArray().Single(r => r.GetProperty("productId").GetGuid() == productId);
+    /// <summary>The product's row; in the Company view (branch-wise rows, R1 D2) its "All branches" total row.</summary>
+    private static JsonElement Row(JsonElement paged, Guid productId)
+    {
+        var rows = paged.GetProperty("items").EnumerateArray().Where(r => r.GetProperty("productId").GetGuid() == productId).ToList();
+        return rows.Count == 1 ? rows[0] : rows.Single(r => r.TryGetProperty("scopeGroup", out var g) && g.GetString() == "Total");
+    }
 
     private static Dictionary<Guid, decimal> LocationQty(JsonElement locations) =>
         locations.EnumerateArray().ToDictionary(l => l.GetProperty("locationId").GetGuid(), l => l.GetProperty("qty").GetDecimal());
@@ -68,22 +73,27 @@ public class StockLocationReadsApiTests(PostgresFixture postgres)
         Assert.True(byLocation.Count >= 3);
         Assert.Equal(byLocation.Values.Sum(), overview.GetProperty("quantityOnHand").GetDecimal()); // one product's quantity summed over its own locations
 
-        // The detail has no company view: it reads the ACTIVE branch (the new branch) plus the company-level locations (the warehouse).
+        // The detail has no company view: it reads the ACTIVE branch (the new branch) only (R1, D1: company-level locations are not part of a
+        // branch figure); an all-branch admin may still ask for the warehouse explicitly.
         var detail = await GetOkAsync(w, $"/api/v1/stock/{pid}", branch: s.Branch);
         var detailByLocation = LocationQty(detail.GetProperty("locations"));
         Assert.Equal(detailByLocation.Values.Sum(), detail.GetProperty("quantityOnHand").GetDecimal());
-        Assert.Equal((30m, 20m), (detailByLocation[s.BranchStore], detailByLocation[s.CompanyWarehouse]));
+        Assert.Equal(30m, detailByLocation[s.BranchStore]);
+        Assert.False(detailByLocation.ContainsKey(s.CompanyWarehouse));
+        var warehouseDetail = await GetOkAsync(w, $"/api/v1/stock/{pid}?stockLocationId={s.CompanyWarehouse}", branch: s.Branch);
+        Assert.Equal(20m, warehouseDetail.GetProperty("quantityOnHand").GetDecimal());
         await using (var mainDb = w.Host.Database.CreateDbContext(w.CompanyId))
             Assert.DoesNotContain(await StockSeed.StoreOfAsync(mainDb, w.MainId), detailByLocation.Keys); // the default branch's store is another branch: not in the active-branch read
         var overviewAtBranch = Row(await GetOkAsync(w, "/api/v1/stock/overview?search=STN-PEN&pageSize=100", branch: s.Branch), pid);
         Assert.Equal(detail.GetProperty("quantityOnHand").GetDecimal(), overviewAtBranch.GetProperty("quantityOnHand").GetDecimal());
         var batchLocations = detail.GetProperty("batches").EnumerateArray().SelectMany(b => b.GetProperty("locations").EnumerateArray()).Select(l => l.GetProperty("locationId").GetGuid()).ToHashSet();
         Assert.Contains(s.BranchStore, batchLocations);
-        Assert.Contains(s.CompanyWarehouse, batchLocations);
+        Assert.DoesNotContain(s.CompanyWarehouse, batchLocations);
         Assert.All(detail.GetProperty("movements").EnumerateArray(), m => Assert.False(string.IsNullOrEmpty(m.GetProperty("stockLocationCode").GetString())));
 
         var report = Row(await GetOkAsync(w, "/api/v1/reports/current-stock?search=STN-PEN&pageSize=100&scope=company"), pid);
         Assert.Equal(overview.GetProperty("quantityOnHand").GetDecimal(), report.GetProperty("quantityOnHand").GetDecimal());
+        Assert.Equal("Total", overview.GetProperty("scopeGroup").GetString());
         await GetOkAsync(w, "/api/v1/reports/current-stock/categories?scope=company");
 
         var movements = await GetOkAsync(w, $"/api/v1/reports/stock-movement?stockLocationId={s.CompanyWarehouse}");
@@ -160,7 +170,7 @@ public class StockLocationReadsApiTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task BranchOnlyHolder_SeesOwnStoreAndCompanyLevelLocations_NotTheDefaultStoreOrOtherBranches()
+    public async Task BranchOnlyHolder_SeesOwnStoreOnly_NotCompanyLevelLocations_TheDefaultStoreOrOtherBranches()
     {
         var s = await SeedAsync();
         var (other, _) = await s.W.NewBranchAsync();
@@ -174,9 +184,10 @@ public class StockLocationReadsApiTests(PostgresFixture postgres)
         var locations = LocationQty(overview.GetProperty("locations"));
 
         Assert.Equal(30m, locations[s.BranchStore]);
-        Assert.Equal(20m, locations[s.CompanyWarehouse]);       // company-level: visible
+        Assert.False(locations.ContainsKey(s.CompanyWarehouse));  // R1 (D1): company-level is not part of a branch user's stock
         Assert.False(locations.ContainsKey(DefaultTenantStore));  // the default store (1000 kg) is another branch's
-        Assert.False(locations.Keys.Any(k => k != s.BranchStore && k != s.CompanyWarehouse && !IsCompanyLevel(s, k)), "no other branch's store may be visible");
+        Assert.False(locations.Keys.Any(IsCompanyLevelFor(s)), "no company-level location may be visible");
+        Assert.False(locations.Keys.Any(k => k != s.BranchStore), "no other branch's store may be visible");
         Assert.Equal(locations.Values.Sum(), overview.GetProperty("quantityOnHand").GetDecimal());
 
         var detail = await GetOkAsync(s.W, $"/api/v1/stock/{s.W.ProductId}", user, s.Branch);
@@ -184,11 +195,14 @@ public class StockLocationReadsApiTests(PostgresFixture postgres)
         var report = await GetOkAsync(s.W, "/api/v1/reports/stock-movement?pageSize=100", user, s.Branch);
         Assert.DoesNotContain(report.GetProperty("items").EnumerateArray(), r => r.GetProperty("stockLocationId").GetGuid() == DefaultTenantStore);
         Assert.Equal(s.BranchStore, (await GetOkAsync(s.W, $"/api/v1/reports/stock-movement?stockLocationId={s.BranchStore}", user, s.Branch)).GetProperty("items")[0].GetProperty("stockLocationId").GetGuid());
-        await GetOkAsync(s.W, $"/api/v1/stock/overview?stockLocationId={s.CompanyWarehouse}", user, s.Branch); // explicit company-level: visible
+        var explicitWarehouse = await s.W.SendAsync(HttpMethod.Get, $"/api/v1/stock/overview?stockLocationId={s.CompanyWarehouse}", null, s.Branch, user);
+        Assert.Equal(HttpStatusCode.Forbidden, explicitWarehouse.StatusCode); // R1 (D1): explicit company-level: the same 403 as another branch's
         await GetOkAsync(s.W, "/api/v1/dashboard", user, s.Branch);
     }
 
     private static readonly Guid DefaultTenantStore = Sellora.Domain.Companies.DefaultTenant.MainStoreLocationId;
+
+    private static Func<Guid, bool> IsCompanyLevelFor(Stocked s) => id => IsCompanyLevel(s, id);
 
     private static bool IsCompanyLevel(Stocked s, Guid locationId)
     {
@@ -232,7 +246,7 @@ public class StockLocationReadsApiTests(PostgresFixture postgres)
 
         Assert.False(locations.ContainsKey(s.BranchStore));
         Assert.False(locations.ContainsKey(DefaultTenantStore));
-        Assert.Equal(20m, locations[s.CompanyWarehouse]);
+        Assert.False(locations.ContainsKey(s.CompanyWarehouse)); // R1 (D1)
     }
 
     // ---- posting through the API: request mapping and 400 field ----------------------------------------------------------------------

@@ -10,7 +10,7 @@
 
 @if (showLocation()) {
   <div class="report-filters">
-    <app-scope-filters [showBranch]="false" [stockLocationId]="stockLocationId()" (stockLocationIdChange)="onLocationChange($event)" />
+    <app-scope-filters [showBranch]="false" balanceScope="Reports.Stock" [stockLocationId]="stockLocationId()" (stockLocationIdChange)="onLocationChange($event)" />
   </div>
 }
 
@@ -22,7 +22,7 @@
 
 <ui-data-table
   mobileLayout="scroll"
-  [cols]="cols"
+  [cols]="cols()"
   [rows]="rows()"
   [state]="state()"
   [showSearch]="true"

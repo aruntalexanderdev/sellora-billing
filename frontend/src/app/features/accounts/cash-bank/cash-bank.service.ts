@@ -69,6 +69,11 @@ export class CashBankService {
     return this.http.get<AccountOption[]>(`${BASE_URL}/options`);
   }
 
+  /** R1 (D5): head-office accounts a branch-limited user may transfer into (name only; empty for all-branch users). */
+  transferDestinations(): Observable<AccountOption[]> {
+    return this.http.get<AccountOption[]>(`${BASE_URL}/transfer-destinations`);
+  }
+
   /** Branches the caller may use (GET /branches/accessible, no permission needed); offered as an account's branch. */
   accessibleBranches(): Observable<AccessibleBranch[]> {
     return this.http.get<AccessibleBranch[]>(`${environment.apiBaseUrl}/branches/accessible`);
