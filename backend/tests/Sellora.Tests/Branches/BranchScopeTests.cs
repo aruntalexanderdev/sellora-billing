@@ -113,7 +113,7 @@ public class BranchScopeTests
     }
 
     [Fact]
-    public async Task Filter_ExpensesAndAccounts_CompanyLevelAlwaysVisible_OtherBranchHidden()
+    public async Task Filter_ExpensesAndAccounts_CompanyLevelVisibleOnlyToAllBranchMembers_OtherBranchHidden()
     {
         var w = await BranchWorld.CreateAsync();
         Guid companyExpense, blrExpense, mainExpense, companyAccount, blrAccount;
@@ -133,11 +133,16 @@ public class BranchScopeTests
         var expenseIds = await restricted.Expenses.Select(e => e.Id).ToListAsync();
         var accountIds = await restricted.FinancialAccounts.Select(a => a.Id).ToListAsync();
 
-        Assert.Contains(companyExpense, expenseIds);
+        // R1 (D5): a branch-limited member sees their branch's rows only; company-level ones are for all-branch members.
+        Assert.DoesNotContain(companyExpense, expenseIds);
         Assert.Contains(mainExpense, expenseIds);
         Assert.DoesNotContain(blrExpense, expenseIds);
-        Assert.Contains(companyAccount, accountIds);
+        Assert.DoesNotContain(companyAccount, accountIds);
         Assert.DoesNotContain(blrAccount, accountIds);
+
+        await using var everywhere = w.Db();
+        Assert.Contains(companyExpense, await everywhere.Expenses.Select(e => e.Id).ToListAsync());
+        Assert.Contains(companyAccount, await everywhere.FinancialAccounts.Select(a => a.Id).ToListAsync());
     }
 
     [Fact]

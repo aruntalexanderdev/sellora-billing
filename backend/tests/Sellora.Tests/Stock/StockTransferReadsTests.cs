@@ -39,8 +39,11 @@ public class StockTransferReadsTests
         await using var db = w.Db();
         var controller = new StockController(db, permissions, new Sellora.Infrastructure.Services.TaxResolver(db));
 
-        var row = Ok(await controller.Overview(null, null, null, null)).Items.Single(i => i.ProductId == w.PenId);
+        // Company view (R1, D2): the pen's "All branches" row is the company figure; transit sits in the "Company" row.
+        var rows = Ok(await controller.Overview(null, null, null, null)).Items.Where(i => i.ProductId == w.PenId).ToList();
+        var row = rows.Single(i => i.ScopeGroup == "Total");
         Assert.Equal(100m, row.QuantityOnHand); // 60 at Main + 40 in transit: company value is conserved
+        Assert.Equal(40m, rows.Single(i => i.ScopeGroup == "Company").QuantityOnHand);
         Assert.Contains(row.Locations!, l => l.LocationId == w.L.Transit && l.Type == "Transit" && l.Qty == 40m);
 
         var detail = Ok(await controller.Detail(w.PenId, default));

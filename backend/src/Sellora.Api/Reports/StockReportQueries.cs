@@ -9,14 +9,58 @@ using Sellora.Infrastructure.Data;
 namespace Sellora.Api.Reports;
 
 internal sealed record StockMovementReportFilter(string? Search, StockMovementType? Type, DateOnly? DateFrom, DateOnly? DateTo, Guid? StockLocationId);
-internal sealed record StockReportFilter(string? Search, string? Category, Guid? CategoryId, Guid? SubcategoryId, StockStatus? Status, Guid? StockLocationId);
+internal sealed record StockReportFilter(string? Search, string? Category, Guid? CategoryId, Guid? SubcategoryId, StockStatus? Status, Guid? StockLocationId, Guid? UnitId = null);
 
-/// <summary>Current-stock report query (PD-D49), shared by the screen endpoint and the report print endpoint. The caller loads <see cref="StockVisibility"/> and has already denied an invisible location.</summary>
+/// <summary>Current-stock report query (PD-D49), shared by the screen endpoint, the report print endpoint and the stock overview. The caller loads
+/// <see cref="StockVisibility.LoadForBalancesAsync"/> and has already denied an invisible location.</summary>
 internal sealed class StockReportQueries(SelloraDbContext db)
 {
-    private IQueryable<StockProductRow> Query(StockReportFilter f, List<Guid> scope)
+    /// <summary>R1 (D2): one row per product and scope group (see <see cref="StockVisibility.Groups"/>), the groups' queries combined with
+    /// UNION ALL so filtering, counting and paging stay in SQL. Outside the Company view there is one ungrouped group: one row per product, as before.</summary>
+    private IQueryable<StockProductRow> Query(StockReportFilter f, List<StockScopeGroup> groups)
     {
-        var query = db.Products.Where(p => p.IsActive)
+        IQueryable<StockProductRow>? query = null;
+        for (var i = 0; i < groups.Count; i++)
+        {
+            var one = GroupQuery(groups[i], i);
+            query = query is null ? one : query.Concat(one);
+        }
+        query ??= GroupQuery(new StockScopeGroup(null, null, null, StockScopeGroupKind.Ungrouped, []), 0);
+
+        if (!string.IsNullOrWhiteSpace(f.Search))
+        {
+            var s = f.Search.Trim().ToLower();
+            query = query.Where(p => p.Name.ToLower().Contains(s) || p.Sku.ToLower().Contains(s));
+        }
+        if (!string.IsNullOrWhiteSpace(f.Category)) query = query.Where(p => p.Category == f.Category); // legacy name filter (FI-D17)
+        if (f.CategoryId is not null) query = query.Where(p => p.CategoryId == f.CategoryId);
+        if (f.SubcategoryId is not null) query = query.Where(p => p.SubcategoryId == f.SubcategoryId);
+        if (f.UnitId is not null) query = query.Where(p => p.UnitId == f.UnitId);
+        if (f.Status is not null)
+        {
+            query = f.Status switch
+            {
+                StockStatus.OutOfStock => query.Where(p => p.QuantityOnHand <= 0),
+                StockStatus.Low => query.Where(p => p.QuantityOnHand > 0 && p.QuantityOnHand < p.ReorderLevel),
+                _ => query.Where(p => p.QuantityOnHand > 0 && p.QuantityOnHand >= p.ReorderLevel),
+            };
+        }
+        return query;
+    }
+
+    private IQueryable<StockProductRow> GroupQuery(StockScopeGroup group, int order)
+    {
+        var scope = group.LocationIds;
+        Guid? branchId = group.BranchId;
+        string? branchCode = group.BranchCode;
+        string? branchName = group.BranchName;
+        string? kind = group.Kind == StockScopeGroupKind.Ungrouped ? null : group.Kind.ToString();
+        var products = db.Products.Where(p => p.IsActive);
+        // A branch (or company-locations) row only where the product has stock records at those locations: otherwise a chain with many
+        // branches lists every product once per branch. The "All branches" row (all-branch members) and the default view list every product.
+        if (group.Kind is StockScopeGroupKind.Branch or StockScopeGroupKind.Company)
+            products = products.Where(p => db.StockItems.Any(s => s.ProductId == p.Id && scope.Contains(s.StockLocationId)));
+        return products
             .Select(p => new StockProductRow
             {
                 Id = p.Id,
@@ -32,43 +76,61 @@ internal sealed class StockReportQueries(SelloraDbContext db)
                 QuantityOnHand = db.StockItems.Where(s => s.ProductId == p.Id && scope.Contains(s.StockLocationId)).Sum(s => s.QuantityOnHand),
                 StockValue = db.StockItems.Where(s => s.ProductId == p.Id && scope.Contains(s.StockLocationId)).Sum(s => s.QuantityOnHand * s.AverageCost),
                 MaxAverageCost = db.StockItems.Where(s => s.ProductId == p.Id && scope.Contains(s.StockLocationId)).Max(s => (decimal?)s.AverageCost) ?? 0m,
+                UnitId = p.BaseUnitId,
+                GroupOrder = order,
+                BranchId = branchId,
+                BranchCode = branchCode,
+                BranchName = branchName,
+                ScopeGroup = kind,
             });
-
-        if (!string.IsNullOrWhiteSpace(f.Search))
-        {
-            var s = f.Search.Trim().ToLower();
-            query = query.Where(p => p.Name.ToLower().Contains(s) || p.Sku.ToLower().Contains(s));
-        }
-        if (!string.IsNullOrWhiteSpace(f.Category)) query = query.Where(p => p.Category == f.Category); // legacy name filter (FI-D17)
-        if (f.CategoryId is not null) query = query.Where(p => p.CategoryId == f.CategoryId);
-        if (f.SubcategoryId is not null) query = query.Where(p => p.SubcategoryId == f.SubcategoryId);
-        if (f.Status is not null)
-        {
-            query = f.Status switch
-            {
-                StockStatus.OutOfStock => query.Where(p => p.QuantityOnHand <= 0),
-                StockStatus.Low => query.Where(p => p.QuantityOnHand > 0 && p.QuantityOnHand < p.ReorderLevel),
-                _ => query.Where(p => p.QuantityOnHand > 0 && p.QuantityOnHand >= p.ReorderLevel),
-            };
-        }
-        return query;
     }
 
-    public Task<int> CountAsync(StockVisibility visibility, StockReportFilter f, CancellationToken ct) =>
-        Query(f, visibility.Scope(f.StockLocationId)).CountAsync(ct);
-
-    public async Task<PagedResult<CurrentStockReportRowDto>> CurrentStockAsync(StockVisibility visibility, StockReportFilter f, ReportPaging paging, CancellationToken ct)
+    /// <summary>The rows of one page (or all, for print) with their group's per-location balances.</summary>
+    private async Task<(int Total, List<StockProductRow> Rows, Dictionary<(Guid, int), List<StockLocationBalanceDto>?> Balances)> PageAsync(
+        StockVisibility visibility, StockReportFilter f, ReportPaging paging, CancellationToken ct)
     {
-        // Phase 8: quantity summed per product over the visible (or requested) locations; value only is aggregated across products.
-        var scope = visibility.Scope(f.StockLocationId);
-        var query = Query(f, scope);
+        var groups = visibility.Groups(db, await BranchLabels.LoadAsync(db, ct), f.StockLocationId);
+        var query = Query(f, groups);
 
         var total = await query.CountAsync(ct);
-        IQueryable<StockProductRow> ordered = query.OrderBy(p => p.Name);
+        IQueryable<StockProductRow> ordered = query.OrderBy(p => p.Name).ThenBy(p => p.Id).ThenBy(p => p.GroupOrder);
         if (!paging.All) ordered = ordered.Skip((paging.Page - 1) * paging.PageSize).Take(paging.PageSize);
         var rows = await ordered.ToListAsync(ct);
 
-        var productIds = rows.Select(p => p.Id).ToList();
+        var all = await visibility.BalancesAsync(db, rows.Select(r => r.Id).Distinct().ToList(), visibility.Scope(f.StockLocationId), ct);
+        var balances = rows.ToDictionary(r => (r.Id, r.GroupOrder), r =>
+        {
+            var inGroup = groups[r.GroupOrder].LocationIds;
+            return all.GetValueOrDefault(r.Id)?.Where(b => inGroup.Contains(b.LocationId)).ToList();
+        });
+        return (total, rows, balances);
+    }
+
+    public async Task<int> CountAsync(StockVisibility visibility, StockReportFilter f, CancellationToken ct) =>
+        await Query(f, visibility.Groups(db, await BranchLabels.LoadAsync(db, ct), f.StockLocationId)).CountAsync(ct);
+
+    /// <summary>Stock overview (Inventory) rows: the same query as the report, without selling prices.</summary>
+    public async Task<PagedResult<StockOverviewItemDto>> OverviewAsync(StockVisibility visibility, StockReportFilter f, int page, int pageSize, CancellationToken ct)
+    {
+        var (total, rows, balances) = await PageAsync(visibility, f, ReportPaging.Screen(page, pageSize), ct);
+        var breakdowns = await BreakdownUnits.LoadAsync(db, rows.Select(r => r.Id).Distinct().ToList(), ct);
+        var items = rows.Select(p => new StockOverviewItemDto(
+            p.Id, p.Sku, p.Name, p.Category, p.BaseUnitLabel,
+            p.QuantityOnHand, StockVisibility.WeightedAverage(p.QuantityOnHand, p.StockValue, p.MaxAverageCost), p.StockValue,
+            StockStatusCalculator.Calculate(p.QuantityOnHand, p.ReorderLevel),
+            balances[(p.Id, p.GroupOrder)],
+            p.BaseDecimalPlaces, breakdowns.GetValueOrDefault(p.Id) ?? [],
+            p.CategoryId, p.SubcategoryName,
+            p.BranchId, p.BranchCode, p.BranchName, p.ScopeGroup)).ToList();
+        return new PagedResult<StockOverviewItemDto>(items, total, page, pageSize);
+    }
+
+    public async Task<PagedResult<CurrentStockReportRowDto>> CurrentStockAsync(StockVisibility visibility, StockReportFilter f, ReportPaging paging, CancellationToken ct)
+    {
+        // Phase 8: quantity summed per product over the group's visible (or requested) locations; value only is aggregated across products.
+        var (total, rows, balanceByRow) = await PageAsync(visibility, f, paging, ct);
+
+        var productIds = rows.Select(p => p.Id).Distinct().ToList();
         var pricedUnits = await db.ProductUnits
             .Where(u => productIds.Contains(u.ProductId) && u.IsActive && u.IsSellable)
             .Select(u => new
@@ -94,7 +156,6 @@ internal sealed class StockReportQueries(SelloraDbContext db)
                     return (decimal?)(best.Price!.Value / best.ConversionFactorToBase);
                 });
 
-        var balances = await visibility.BalancesAsync(db, productIds, scope, ct);
         var breakdowns = await BreakdownUnits.LoadAsync(db, productIds, ct);
         var items = rows.Select(p =>
         {
@@ -104,9 +165,10 @@ internal sealed class StockReportQueries(SelloraDbContext db)
                 p.QuantityOnHand, StockVisibility.WeightedAverage(p.QuantityOnHand, p.StockValue, p.MaxAverageCost), p.StockValue,
                 pricePerBaseUnit, pricePerBaseUnit is null ? null : p.QuantityOnHand * pricePerBaseUnit,
                 StockStatusCalculator.Calculate(p.QuantityOnHand, p.ReorderLevel),
-                balances.GetValueOrDefault(p.Id),
+                balanceByRow[(p.Id, p.GroupOrder)],
                 p.BaseDecimalPlaces, breakdowns.GetValueOrDefault(p.Id) ?? [],
-                p.CategoryId, p.SubcategoryName);
+                p.CategoryId, p.SubcategoryName,
+                p.BranchId, p.BranchCode, p.BranchName, p.ScopeGroup);
         }).ToList();
 
         return paging.All ? new PagedResult<CurrentStockReportRowDto>(items, total, 1, total) : new PagedResult<CurrentStockReportRowDto>(items, total, paging.Page, paging.PageSize);
@@ -150,7 +212,16 @@ internal sealed class StockReportQueries(SelloraDbContext db)
                 m.Product.BaseUnit.DecimalPlaces,
                 m.StockLocationId, null, null, m.ReferenceId))
             .ToListAsync(ct);
-        items = items.Select(r => r with { StockLocationCode = visibility.Code(r.StockLocationId!.Value), StockLocationName = visibility.Name(r.StockLocationId!.Value) }).ToList();
+        var labels = await BranchLabels.LoadAsync(db, ct);
+        items = items.Select(r =>
+        {
+            var owner = visibility.OwnerBranchId(r.StockLocationId!.Value);
+            return r with
+            {
+                StockLocationCode = visibility.Code(r.StockLocationId!.Value), StockLocationName = visibility.Name(r.StockLocationId!.Value),
+                BranchId = owner, BranchCode = labels.Code(owner), BranchName = labels.Name(owner),
+            };
+        }).ToList();
 
         return paging.All ? new PagedResult<StockMovementReportRowDto>(items, total, 1, total) : new PagedResult<StockMovementReportRowDto>(items, total, paging.Page, paging.PageSize);
     }
@@ -172,4 +243,10 @@ internal sealed class StockProductRow
     public decimal QuantityOnHand { get; set; }
     public decimal StockValue { get; set; }
     public decimal MaxAverageCost { get; set; }
+    public Guid UnitId { get; set; }
+    public int GroupOrder { get; set; }
+    public Guid? BranchId { get; set; }
+    public string? BranchCode { get; set; }
+    public string? BranchName { get; set; }
+    public string? ScopeGroup { get; set; }
 }

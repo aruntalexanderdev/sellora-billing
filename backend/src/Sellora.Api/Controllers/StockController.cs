@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Sellora.Api.Authorization;
 using Sellora.Api.Contracts;
+using Sellora.Api.Reports;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
 using Sellora.Domain.Stock;
@@ -27,58 +28,12 @@ public class StockController(SelloraDbContext db, IEffectivePermissionService ef
         pageSize = Math.Clamp(pageSize, 1, 100);
 
         // Phase 8: quantities are summed per product over the visible locations (or the one requested); value is the sum of qty x average cost.
-        var visibility = await StockVisibility.LoadAsync(db, effectivePermissions, "Inventory.View", ct);
+        // R1: balance visibility (own branch only; company-level locations only in an all-branch member's Company view), and the Company view
+        // is branch-wise (one row per product and branch, StockReportQueries).
+        var visibility = await StockVisibility.LoadForBalancesAsync(db, effectivePermissions, "Inventory.View", ct);
         if (visibility.DenyUnlessVisible(this, stockLocationId) is { } denied) return denied;
-        var scope = visibility.Scope(stockLocationId);
-
-        var query = db.Products.Where(p => p.IsActive)
-            .Select(p => new
-            {
-                p.Id, p.Sku, p.Name, p.Category, p.CategoryId, p.SubcategoryId, p.ReorderLevel,
-                SubcategoryName = db.ProductSubcategories.Where(s => s.Id == p.SubcategoryId).Select(s => s.Name).FirstOrDefault(),
-                BaseUnitLabel = p.BaseUnit.ShortCode,
-                BaseDecimalPlaces = (int)p.BaseUnit.DecimalPlaces,
-                QuantityOnHand = db.StockItems.Where(s => s.ProductId == p.Id && scope.Contains(s.StockLocationId)).Sum(s => s.QuantityOnHand),
-                StockValue = db.StockItems.Where(s => s.ProductId == p.Id && scope.Contains(s.StockLocationId)).Sum(s => s.QuantityOnHand * s.AverageCost),
-                MaxAverageCost = db.StockItems.Where(s => s.ProductId == p.Id && scope.Contains(s.StockLocationId)).Max(s => (decimal?)s.AverageCost) ?? 0m,
-                UnitId = p.BaseUnitId,
-            });
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var s = search.Trim().ToLower();
-            query = query.Where(p => p.Name.ToLower().Contains(s) || p.Sku.ToLower().Contains(s));
-        }
-        if (!string.IsNullOrWhiteSpace(category)) query = query.Where(p => p.Category == category); // legacy name filter (FI-D17)
-        if (categoryId is not null) query = query.Where(p => p.CategoryId == categoryId);
-        if (subcategoryId is not null) query = query.Where(p => p.SubcategoryId == subcategoryId);
-        if (unitId is not null) query = query.Where(p => p.UnitId == unitId);
-        if (status is not null)
-        {
-            query = status switch
-            {
-                StockStatus.OutOfStock => query.Where(p => p.QuantityOnHand <= 0),
-                StockStatus.Low => query.Where(p => p.QuantityOnHand > 0 && p.QuantityOnHand < p.ReorderLevel),
-                _ => query.Where(p => p.QuantityOnHand > 0 && p.QuantityOnHand >= p.ReorderLevel),
-            };
-        }
-
-        var total = await query.CountAsync(ct);
-        var rows = await query.OrderBy(p => p.Name).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
-
-        var pageIds = rows.Select(r => r.Id).ToList();
-        var balances = await visibility.BalancesAsync(db, pageIds, scope, ct);
-        var breakdowns = await BreakdownUnits.LoadAsync(db, pageIds, ct);
-        var items = rows.Select(p => new StockOverviewItemDto(
-            p.Id, p.Sku, p.Name, p.Category, p.BaseUnitLabel,
-            p.QuantityOnHand, StockVisibility.WeightedAverage(p.QuantityOnHand, p.StockValue, p.MaxAverageCost), p.StockValue,
-            StockStatusCalculator.Calculate(p.QuantityOnHand, p.ReorderLevel),
-            balances.GetValueOrDefault(p.Id),
-            p.BaseDecimalPlaces, breakdowns.GetValueOrDefault(p.Id) ?? [],
-            p.CategoryId, p.SubcategoryName
-        )).ToList();
-
-        return Ok(new PagedResult<StockOverviewItemDto>(items, total, page, pageSize));
+        var filter = new StockReportFilter(search, category, categoryId, subcategoryId, status, stockLocationId, unitId);
+        return Ok(await new StockReportQueries(db).OverviewAsync(visibility, filter, page, pageSize, ct));
     }
 
     /// <summary>Which sales drew stock from this batch, and how much. Needs Sales.View as well, since it lists invoices.</summary>
@@ -112,7 +67,7 @@ public class StockController(SelloraDbContext db, IEffectivePermissionService ef
             .SingleOrDefaultAsync(p => p.Id == productId, ct);
         if (product is null) return NotFound();
 
-        var visibility = await StockVisibility.LoadAsync(db, effectivePermissions, "Inventory.View", ct);
+        var visibility = await StockVisibility.LoadForBalancesAsync(db, effectivePermissions, "Inventory.View", ct);
         if (visibility.DenyUnlessVisible(this, stockLocationId) is { } denied) return denied;
         var scope = visibility.Scope(stockLocationId);
 

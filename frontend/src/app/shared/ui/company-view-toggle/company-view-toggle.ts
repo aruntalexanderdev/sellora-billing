@@ -38,8 +38,14 @@ export class UiCompanyViewToggle implements OnDestroy {
   readonly permission = input.required<string>();
   /** Emitted after the state changed, so the page reloads with/without `scope=company`. */
   readonly changed = output<boolean>();
+  /** R1 (D2): offer the Company view only to users who work in every branch (the dashboard; the server refuses it to others). */
+  readonly requireAllBranches = input(false);
 
-  readonly visible = computed(() => this.context.companyPermissions().has(this.permission()));
+  readonly visible = computed(
+    () =>
+      this.context.companyPermissions().has(this.permission()) &&
+      (!this.requireAllBranches() || this.context.accessScope() === 'CompanyWide'),
+  );
   readonly on = computed(() => this.context.companyViewActive(this.permission()));
 
   toggle(value: boolean): void {

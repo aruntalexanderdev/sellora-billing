@@ -27,7 +27,7 @@
       (change)="onDateToChange($any($event.target).value)"
     />
   </div>
-  <app-scope-filters [showBranch]="false" [showLocation]="showLocation()" [stockLocationId]="stockLocationId()" (stockLocationIdChange)="onLocationChange($event)" />
+  <app-scope-filters [showBranch]="false" balanceScope="Reports.Movement" [showLocation]="showLocation()" [stockLocationId]="stockLocationId()" (stockLocationIdChange)="onLocationChange($event)" />
   @if (hasDateFilter()) {
     <button type="button" class="report-filter-clear" (click)="clearDates()">Clear dates</button>
   }

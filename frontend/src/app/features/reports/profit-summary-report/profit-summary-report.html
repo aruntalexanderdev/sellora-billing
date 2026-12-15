@@ -31,6 +31,7 @@
     <button type="button" class="report-filter-clear" (click)="retry()">Retry</button>
   </div>
 } @else if (summary(); as s) {
+  @if (s.includesTotal !== false) {
   <div class="profit-cards">
     <ui-card class="profit-card">
       <div class="profit-card-label">Sales revenue</div>
@@ -51,6 +52,39 @@
   </div>
 
   <div class="profit-meta">{{ s.invoiceCount }} completed invoice{{ s.invoiceCount === 1 ? '' : 's' }} in this range.</div>
+  }
+
+  @if (s.branches; as branches) {
+    <!-- R1 (D2): the Company view is branch-wise; users limited to some branches see these lines without a combined figure. -->
+    <div class="profit-branches" data-testid="profit-branches">
+      <table>
+        <thead>
+          <tr>
+            <th>Branch</th>
+            <th class="num">Invoices</th>
+            <th class="num">Sales revenue</th>
+            <th class="num">Cost of goods sold</th>
+            <th class="num">Gross profit</th>
+            <th class="num">Gross margin</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (b of branches; track b.branchId) {
+            <tr>
+              <td>{{ b.branchName ?? b.branchCode }} @if (b.branchCode) {<span class="profit-branch-code">{{ b.branchCode }}</span>}</td>
+              <td class="num">{{ b.invoiceCount }}</td>
+              <td class="num">{{ INR(b.salesRevenue) }}</td>
+              <td class="num">{{ INR(b.costOfGoodsSold) }}</td>
+              <td class="num">{{ INR(b.grossProfit) }}</td>
+              <td class="num">{{ b.grossMarginPercent === null ? '—' : b.grossMarginPercent + '%' }}</td>
+            </tr>
+          } @empty {
+            <tr><td colspan="6" class="profit-branches-empty">No completed invoices in this range.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
 
   <div class="profit-basis" tabindex="0">
     <span class="profit-basis-icon">i</span>

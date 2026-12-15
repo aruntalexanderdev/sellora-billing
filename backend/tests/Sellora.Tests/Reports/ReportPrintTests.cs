@@ -269,15 +269,18 @@ public class ReportPrintTests
     // ------------------------------------------------------------------ profit, gst, outstanding
 
     [Fact]
-    public async Task Profit_IsSummaryOnly_PortraitByDefault()
+    public async Task Profit_CompanyView_SummaryPlusByBranchTable_PortraitByDefault()
     {
         var w = await SeedAsync();
         await using var db = w.Db();
 
         var r = Report(await Print(db).Profit(null, null, null, null));
 
+        // R1 (D2): the company view (all-branch context) prints the totals and a one-row-per-branch table.
         Assert.Equal(PrintFormat.A4Portrait, r.Orientation);
-        Assert.Empty(r.Tables);
+        var byBranch = Assert.Single(r.Tables);
+        Assert.Equal("By branch", byBranch.Title);
+        Assert.NotEmpty(byBranch.Rows);
         Assert.Equal(["Invoices", "Sales revenue", "Cost of goods sold", "Gross profit", "Gross margin"], r.Summary.Select(s => s.Label));
         Assert.Equal("3", r.Summary[0].Value);
         Assert.Equal("3,500.00", r.Summary[1].Value);

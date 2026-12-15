@@ -8,7 +8,9 @@ public record StockOverviewItemDto(
     decimal QuantityOnHand, decimal AverageCost, decimal StockValue, StockStatus Status,
     IReadOnlyList<StockLocationBalanceDto>? Locations = null,
     int BaseDecimalPlaces = 0, IReadOnlyList<BreakdownUnitDto>? BreakdownUnits = null,
-    Guid? CategoryId = null, string? SubcategoryName = null
+    Guid? CategoryId = null, string? SubcategoryName = null,
+    // R1 (D2): set only in the Company view; one row per product and branch ("Branch"), company-level locations ("Company") or the all-branch total ("Total", all-branch members only).
+    Guid? BranchId = null, string? BranchCode = null, string? BranchName = null, string? ScopeGroup = null
 );
 
 /// <summary>Phase 7: one unit of a product for the client-side stock breakdown (Factor = base units per 1 of this unit).</summary>

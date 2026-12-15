@@ -348,4 +348,33 @@ public class ReportPrintP4bTests
 
     private static string? Policy(Type controller, MethodInfo action) =>
         (action.GetCustomAttribute<AuthorizeAttribute>() ?? controller.GetCustomAttribute<AuthorizeAttribute>())?.Policy;
+
+    // ---- R1 (D2): no combined value for a member limited to some branches ----------------------------------------------------------
+
+    private static CurrentStockReportRowDto StockRow(Guid product, Guid? branch, string? group, decimal value) =>
+        new(product, "SKU", "Rice", null, "kg", 10m, 1m, value, 2m, value * 2, Sellora.Domain.Stock.StockStatus.Normal, BranchId: branch, BranchCode: branch is null ? null : "B" + value, ScopeGroup: group);
+
+    [Fact]
+    public void CurrentStock_BranchWiseWithoutATotalRow_PrintsNoCombinedValue()
+    {
+        var p = Guid.NewGuid();
+        var rows = new[] { StockRow(p, Guid.NewGuid(), "Branch", 100m), StockRow(p, Guid.NewGuid(), "Branch", 30m) };
+
+        var r = ReportPrintMappers.CurrentStock(new PagedResult<CurrentStockReportRowDto>(rows, 2, 1, 2), Frame());
+
+        Assert.Null(r.Tables.Single().Totals);
+        Assert.Single(r.Summary); // product count only
+        Assert.Contains(r.Notes, n => n.Contains("no combined total"));
+    }
+
+    [Fact]
+    public void CurrentStock_BranchWiseWithATotalRow_TotalsTheBranchRowsOnce()
+    {
+        var p = Guid.NewGuid();
+        var rows = new[] { StockRow(p, Guid.NewGuid(), "Branch", 100m), StockRow(p, Guid.NewGuid(), "Branch", 30m), StockRow(p, null, "Total", 130m) };
+
+        var r = ReportPrintMappers.CurrentStock(new PagedResult<CurrentStockReportRowDto>(rows, 3, 1, 3), Frame());
+
+        Assert.Equal(130m, r.Tables.Single().Totals!["stockValue"]);
+    }
 }

@@ -10,6 +10,7 @@ import type { StockOverviewItem } from '../stock.models';
 import { CategoryFilter } from '../../../../shared/product-categories/category-filter';
 import type { CategorySelection } from '../../../../shared/product-categories/product-categories.models';
 import { UiCompanyViewToggle } from '../../../../shared/ui/company-view-toggle/company-view-toggle';
+import { isBranchWise, scopeLabel } from '../../../../shared/scope/branch-scope';
 
 const COLS: DataTableColumn[] = [
   { label: 'Item', align: 'left' },
@@ -47,7 +48,10 @@ export class StockOverview implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
-  readonly cols = COLS;
+  /** R1 (D2): in the Company view the Location column becomes "Branch / location" (one row per product and branch). */
+  readonly cols = computed<DataTableColumn[]>(() =>
+    isBranchWise(this.items()) ? COLS.map((c) => (c.label === 'Location' ? { ...c, label: 'Branch / location' } : c)) : COLS,
+  );
   readonly search = signal('');
   readonly page = signal(1);
   /** Location filter (null = all visible locations). */
@@ -68,7 +72,9 @@ export class StockOverview implements OnInit {
       cells: [
         { kind: 'link', text: p.name, onClick: () => this.router.navigate(['/inventory/stock', p.productId]) },
         { kind: 'text', text: p.baseUnitLabel, color: 'var(--color-text-muted)' },
-        { kind: 'text', text: locationText(p), color: 'var(--color-text-muted)' },
+        scopeLabel(p) !== null
+          ? { kind: 'text', text: scopeLabel(p)!, sub: locationText(p), weight: p.scopeGroup === 'Total' ? '650' : undefined }
+          : { kind: 'text', text: locationText(p), color: 'var(--color-text-muted)' },
         { kind: 'text', text: formatQuantity(p.quantityOnHand, p.baseDecimalPlaces), sub: formatBreakdown(p.quantityOnHand, p.breakdownUnits, p.baseDecimalPlaces, p.baseUnitLabel) ?? undefined, align: 'right', weight: '600' },
         { kind: 'text', text: INR(p.averageCost), align: 'right', color: 'var(--color-text-muted)' },
         { kind: 'text', text: INR(p.stockValue), align: 'right', weight: '650' },

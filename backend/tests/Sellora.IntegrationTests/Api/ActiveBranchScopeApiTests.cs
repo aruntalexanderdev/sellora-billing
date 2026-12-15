@@ -118,8 +118,16 @@ public class ActiveBranchScopeApiTests(PostgresFixture postgres)
 
         Assert.Contains(saleA, company); Assert.Contains(saleB, company);
         Assert.Equal(totalA + totalB, totalCompany); // allowed ∩ permitted = {a, b}: never the default branch or any other branch
-        Assert.Equal(2, (await ReadAsync(w, user.Client, "/api/v1/reports/profit-summary?scope=company", a)).GetProperty("invoiceCount").GetInt32());
-        Assert.Equal(HttpStatusCode.OK, (await w.SendAsync(HttpMethod.Get, "/api/v1/dashboard?scope=company", branch: a, client: user.Client)).StatusCode);
+        // R1 (D2): the profit company view is branch-wise; a member limited to {a, b} gets one line per branch and no combined figure.
+        var profit = await ReadAsync(w, user.Client, "/api/v1/reports/profit-summary?scope=company", a);
+        Assert.False(profit.GetProperty("includesTotal").GetBoolean());
+        Assert.Equal(new[] { a, b }.Order(), profit.GetProperty("branches").EnumerateArray().Select(l => l.GetProperty("branchId").GetGuid()).Order());
+        Assert.Equal(2, profit.GetProperty("branches").EnumerateArray().Sum(l => l.GetProperty("invoiceCount").GetInt32()));
+        // R1 (D2): the dashboard company view is for members covering every branch only.
+        var dashboard = await w.SendAsync(HttpMethod.Get, "/api/v1/dashboard?scope=company", branch: a, client: user.Client);
+        Assert.Equal(HttpStatusCode.Forbidden, dashboard.StatusCode);
+        Assert.Contains("company_scope_denied", await dashboard.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, (await w.SendAsync(HttpMethod.Get, "/api/v1/dashboard?scope=company", client: w.Admin)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await w.SendAsync(HttpMethod.Get, "/api/v1/stock/overview?scope=company", branch: a, client: user.Client)).StatusCode);
 
         // The admin's company view reaches every branch.
@@ -184,7 +192,7 @@ public class ActiveBranchScopeApiTests(PostgresFixture postgres)
     // ---- company-level accounts (FI-D12) -----------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task CompanyAccountBalance_IsPresentForCompanyLevelReaders_AndBranchOnlyUsersNeverGetOne()
+    public async Task CompanyAccount_IsVisibleToAllBranchMembers_HiddenFromBranchLimitedOnes_ButStillATransferDestination()
     {
         // FI-D12 (amended): CashBank.View / Reports.Accounts are company-only codes, so the hidden-balance case is a member LIMITED TO SOME BRANCHES
         // who holds them through a company role: such a reader gets null shared-account figures; only a member covering every branch sees them.
@@ -202,15 +210,18 @@ public class ActiveBranchScopeApiTests(PostgresFixture postgres)
         var adminReport = (await ReadAsync(w, w.Admin, "/api/v1/reports/accounts/cash-bank", null)).GetProperty("items").EnumerateArray().Single(i => i.GetProperty("accountId").GetGuid() == shared);
         Assert.Equal(100m, adminReport.GetProperty("closing").GetDecimal());
 
-        // Branch-limited member with a company role: the account is listed, but every shared-account figure is null (rendered "—"), and the
-        // list/report totals leave it out instead of leaking it.
-        var limitedRow = (await ReadAsync(w, companyReader.Client, "/api/v1/financial-accounts", x)).GetProperty("items").EnumerateArray().Single(a => IdOf(a) == shared);
-        Assert.Equal(JsonValueKind.Null, limitedRow.GetProperty("balance").ValueKind);
-        Assert.Equal(JsonValueKind.Null, limitedRow.GetProperty("reconciledBalance").ValueKind);
-        Assert.Equal(JsonValueKind.Null, (await ReadAsync(w, companyReader.Client, $"/api/v1/financial-accounts/{shared}", x)).GetProperty("balance").ValueKind);
-        var limitedReport = (await ReadAsync(w, companyReader.Client, "/api/v1/reports/accounts/cash-bank", x)).GetProperty("items").EnumerateArray().Single(i => i.GetProperty("accountId").GetGuid() == shared);
-        Assert.Equal(JsonValueKind.Null, limitedReport.GetProperty("opening").ValueKind);
-        Assert.Equal(JsonValueKind.Null, limitedReport.GetProperty("closing").ValueKind);
+        // R1 (D5): a branch-limited member (even with a company role) does not see the company-level account at all: not listed, 404 on
+        // detail, not in the cash-bank report. It is still offered, by name only, as a transfer destination (deposit to head office).
+        Assert.DoesNotContain((await ReadAsync(w, companyReader.Client, "/api/v1/financial-accounts", x)).GetProperty("items").EnumerateArray(), a => IdOf(a) == shared);
+        Assert.Equal(HttpStatusCode.NotFound, (await w.SendAsync(HttpMethod.Get, $"/api/v1/financial-accounts/{shared}", branch: x, client: companyReader.Client)).StatusCode);
+        Assert.DoesNotContain((await ReadAsync(w, companyReader.Client, "/api/v1/reports/accounts/cash-bank", x)).GetProperty("items").EnumerateArray(), i => i.GetProperty("accountId").GetGuid() == shared);
+        var destinations = await w.SendAsync(HttpMethod.Get, "/api/v1/financial-accounts/transfer-destinations", branch: x, client: companyReader.Client);
+        if (destinations.StatusCode == HttpStatusCode.OK) // CashBank.Transfer is held by the staff role in this world
+        {
+            var destination = (await JsonAsync(destinations)).EnumerateArray().Single(o => IdOf(o) == shared);
+            Assert.Equal(JsonValueKind.Null, destination.GetProperty("balance").ValueKind);
+        }
+        Assert.Empty((await ReadAsync(w, w.Admin, "/api/v1/financial-accounts/transfer-destinations", null)).EnumerateArray()); // already in the admin's list
 
         Assert.Equal(HttpStatusCode.Forbidden, (await w.SendAsync(HttpMethod.Get, "/api/v1/financial-accounts", branch: x, client: branchOnly.Client)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await w.SendAsync(HttpMethod.Get, $"/api/v1/financial-accounts/{shared}", branch: x, client: branchOnly.Client)).StatusCode);
@@ -269,7 +280,7 @@ public class ActiveBranchScopeApiTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task ForeignAccountIdAndStockLocationIdFilters_Return403_OwnAndCompanyLevelOnesWork()
+    public async Task ForeignAndCompanyLevelAccountAndBalanceLocationFilters_Return403_OwnOnesWork()
     {
         var (r, w) = await WorldAsync(postgres);
         var (a, _) = await w.NewBranchAsync(); var (b, _) = await w.NewBranchAsync();
@@ -287,14 +298,14 @@ public class ActiveBranchScopeApiTests(PostgresFixture postgres)
         async Task<HttpResponseMessage> Get(string route) => await w.SendAsync(HttpMethod.Get, route, branch: a, client: user.Client);
 
         foreach (var foreign in new[] { $"/api/v1/financial-transactions?accountId={accountB}", $"/api/v1/purchases?stockLocationId={storeB}", $"/api/v1/sales/catalog?stockLocationId={storeB}",
-                     $"/api/v1/stock/overview?stockLocationId={storeB}", $"/api/v1/stock-transfers?sourceLocationId={storeB}" })
+                     $"/api/v1/stock/overview?stockLocationId={storeB}", $"/api/v1/stock-transfers?sourceLocationId={storeB}",
+                     $"/api/v1/financial-transactions?accountId={shared}" }) // R1 (D5): company-level accounts are hidden from branch-limited members
         {
             var response = await Get(foreign);
             Assert.True(response.StatusCode == HttpStatusCode.Forbidden, $"{foreign}: {(int)response.StatusCode}");
             Assert.Equal("branch_access_denied", await response.ProblemCodeAsync());
         }
         Assert.Equal(HttpStatusCode.OK, (await Get($"/api/v1/financial-transactions?accountId={accountA}")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Get($"/api/v1/financial-transactions?accountId={shared}")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Get($"/api/v1/purchases?stockLocationId={storeA}")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Get($"/api/v1/stock/overview?stockLocationId={storeA}")).StatusCode);
     }

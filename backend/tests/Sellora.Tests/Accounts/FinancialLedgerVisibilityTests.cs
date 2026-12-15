@@ -52,9 +52,10 @@ public class FinancialLedgerVisibilityTests
 
         var list = Ok(await tx.List(null, null, null, null, null, null, null, 1, 100, default));
 
-        // BLR purchase payment + BLR sale payment + BLR opening + HQ (company-level) opening; Main's three entries stay hidden.
-        Assert.Equal(4, list.Total);
-        Assert.Equal(4, list.Items.Count);
+        // BLR purchase payment + BLR sale payment + BLR opening; Main's three entries and (R1, D5) the company-level HQ opening stay hidden.
+        Assert.Equal(3, list.Total);
+        Assert.Equal(3, list.Items.Count);
+        Assert.DoesNotContain(list.Items, i => i.AccountId == s.SharedAccount);
         Assert.Equal(40m, list.MoneyIn);
         Assert.Equal(70m, list.MoneyOut);
         Assert.DoesNotContain(list.Items, i => i.AccountId == s.MainAccount);
@@ -110,7 +111,7 @@ public class FinancialLedgerVisibilityTests
 
         Assert.DoesNotContain(list.Items, a => a.Id == s.MainAccount);
         Assert.Equal(470m, list.Items.Single(a => a.Id == s.BlrAccount).Balance);      // 500 - 70 + 40
-        Assert.Null(list.Items.Single(a => a.Id == s.SharedAccount).Balance);            // shared balances hidden from a branch-limited caller
+        Assert.DoesNotContain(list.Items, a => a.Id == s.SharedAccount);                 // R1 (D5): company-level accounts hidden from a branch-limited caller
         Assert.Equal(470m, list.CashBalance);
         Assert.Equal(0m, list.BankBalance);
     }
@@ -140,5 +141,17 @@ public class FinancialLedgerVisibilityTests
 
         Assert.Equal([s.BlrAccount], list.Items.Select(a => a.Id).ToArray());
         Assert.Equal(470m, list.Items[0].Balance);
+    }
+
+    [Fact]
+    public async Task TransferDestinations_BranchLimitedCaller_GetsCompanyLevelAccountsByNameOnly_AllBranchCallerNone()
+    {
+        var s = await SeedAsync();
+        var (_, limited) = Controllers(s.World, restricted: true);
+        var (_, everywhere) = Controllers(s.World, restricted: false);
+
+        var destination = Assert.Single(Ok(await limited.TransferDestinations(default)));
+        Assert.Equal((s.SharedAccount, (decimal?)null), (destination.Id, destination.Balance)); // R1 (D5): head office, no balance
+        Assert.Empty(Ok(await everywhere.TransferDestinations(default)));                     // already in an all-branch member's list
     }
 }

@@ -21,7 +21,10 @@
       "stockLocationId": "0c0a1f00-0000-4000-8000-000000000003",
       "stockLocationCode": "MAIN",
       "stockLocationName": "Main",
-      "referenceId": "00000081-0000-4000-8000-000000000001"
+      "referenceId": "00000081-0000-4000-8000-000000000001",
+      "branchId": "0c0a1f00-0000-4000-8000-000000000002",
+      "branchCode": "MAIN",
+      "branchName": "Main"
     }
   ],
   "total": 5,

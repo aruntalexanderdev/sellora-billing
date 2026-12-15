@@ -70,7 +70,7 @@ public class ReportPrintController(
 
     private async Task<IActionResult> CurrentStockCore(string? search, string? category, StockStatus? status, Guid? stockLocationId, Guid? categoryId, Guid? subcategoryId, string? orientation, bool pdf, CancellationToken ct)
     {
-        var visibility = await StockVisibility.LoadAsync(db, effectivePermissions, "Reports.Stock", ct);
+        var visibility = await StockVisibility.LoadForBalancesAsync(db, effectivePermissions, "Reports.Stock", ct);
         if (visibility.DenyUnlessVisible(this, stockLocationId) is { } denied) return denied;
         var filter = new StockReportFilter(search, category, categoryId, subcategoryId, status, stockLocationId);
         return await OutputAsync("current-stock", orientation, pdf, ct, (o, userId) => Runner.CurrentStockAsync(visibility, filter, o, userId, ct));
@@ -168,7 +168,7 @@ public class ReportPrintController(
 
     private async Task<IActionResult> StockMovementCore(string? search, StockMovementType? type, DateOnly? dateFrom, DateOnly? dateTo, Guid? stockLocationId, string? orientation, bool pdf, CancellationToken ct)
     {
-        var visibility = await StockVisibility.LoadAsync(db, effectivePermissions, "Reports.Movement", ct);
+        var visibility = await StockVisibility.LoadForBalancesAsync(db, effectivePermissions, "Reports.Movement", ct);
         if (visibility.DenyUnlessVisible(this, stockLocationId) is { } denied) return denied;
         var filter = new StockMovementReportFilter(search, type, dateFrom, dateTo, stockLocationId);
         return await OutputAsync("stock-movement", orientation, pdf, ct, (o, userId) => Runner.StockMovementAsync(visibility, filter, o, userId, ct));

@@ -148,10 +148,10 @@ public class RestrictedUserApiTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
     }
 
-    // ---- company-level data stays visible -----------------------------------------------------------------------------------------
+    // ---- company-level data: all-branch members only (R1, D5) ---------------------------------------------------------------------
 
     [Fact]
-    public async Task Expenses_CompanyLevelVisible_OtherBranchTaggedHidden()
+    public async Task Expenses_CompanyLevelAndOtherBranchTagged_HiddenFromABranchLimitedMember()
     {
         var r = await RestrictedUserWorld.GetWorldAsync(postgres); var w = r.World;
         var (x, _) = await w.NewBranchAsync(); var (y, _) = await w.NewBranchAsync();
@@ -162,13 +162,14 @@ public class RestrictedUserApiTests(PostgresFixture postgres)
 
         var ids = Ids(await GetJsonAsync(user, "/api/v1/expenses?pageSize=100"));
 
-        Assert.Contains(company, ids); Assert.Contains(tagX, ids); Assert.DoesNotContain(tagY, ids);
+        Assert.DoesNotContain(company, ids); Assert.Contains(tagX, ids); Assert.DoesNotContain(tagY, ids);
         Assert.Equal(HttpStatusCode.NotFound, (await user.Client.GetAsync($"/api/v1/expenses/{tagY}")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await user.Client.GetAsync($"/api/v1/expenses/{company}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await user.Client.GetAsync($"/api/v1/expenses/{company}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await w.SendAsync(HttpMethod.Get, $"/api/v1/expenses/{company}")).StatusCode); // the admin covers every branch
     }
 
     [Fact]
-    public async Task FinancialAccounts_CompanyLevelVisible_OtherBranchTaggedHidden_AndTheirTransactionsToo()
+    public async Task FinancialAccounts_CompanyLevelAndOtherBranchTagged_Hidden_OwnSalesPaymentsStayVisible()
     {
         var r = await RestrictedUserWorld.GetWorldAsync(postgres); var w = r.World;
         var (x, _) = await w.NewBranchAsync(); var (y, _) = await w.NewBranchAsync();
@@ -184,10 +185,10 @@ public class RestrictedUserApiTests(PostgresFixture postgres)
         var accountIds = transactions.GetProperty("items").EnumerateArray().Select(t => t.TryGetProperty("accountId", out var a) && a.ValueKind == JsonValueKind.String ? a.GetGuid() : (Guid?)null).ToArray();
         var adminTransactions = await JsonAsync(await w.SendAsync(HttpMethod.Get, "/api/v1/financial-transactions?pageSize=100", branch: y)); // FI-D11: admin reads at Y
 
-        Assert.Contains(shared, accounts); Assert.DoesNotContain(tagY, accounts);
+        Assert.DoesNotContain(shared, accounts); Assert.DoesNotContain(tagY, accounts); // R1 (D5)
         Assert.DoesNotContain(shared, options); Assert.DoesNotContain(tagY, options); // FI-D59: a member limited to x cannot pay through the shared account
         Assert.Equal(HttpStatusCode.NotFound, (await user.Client.GetAsync($"/api/v1/financial-accounts/{tagY}")).StatusCode);
-        Assert.Contains((Guid?)shared, accountIds);
+        Assert.Contains((Guid?)shared, accountIds); // the payment of x's own sale stays visible (transactions follow their source document)
         Assert.DoesNotContain((Guid?)tagY, accountIds);
         Assert.Contains(adminTransactions.GetProperty("items").EnumerateArray(), t => t.TryGetProperty("accountId", out var a) && a.ValueKind == JsonValueKind.String && a.GetGuid() == tagY);
         Assert.True(saleY.GetProperty("id").GetGuid() != saleShared.GetProperty("id").GetGuid());

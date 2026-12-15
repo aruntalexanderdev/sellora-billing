@@ -35,6 +35,8 @@ export class TransferForm implements OnInit, HasUnsavedChanges {
   private readonly router = inject(Router);
 
   readonly accounts = signal<FinancialAccount[]>([]);
+  /** R1 (D5): head-office accounts a branch user may deposit into; never a source, shown without a balance. */
+  readonly destinations = signal<FinancialAccount[]>([]);
   readonly symbol = signal('₹');
   readonly preset = signal<Preset>('transfer');
 
@@ -50,9 +52,15 @@ export class TransferForm implements OnInit, HasUnsavedChanges {
   // Only active accounts can send or receive money.
   private readonly active = computed(() => this.accounts().filter((a) => a.isActive));
   readonly fromChoices = computed(() => this.filterByPreset(this.active(), 'from'));
-  readonly toChoices = computed(() => this.filterByPreset(this.active(), 'to').filter((a) => a.id !== this.value().fromAccountId));
+  readonly toChoices = computed(() =>
+    this.filterByPreset([...this.active(), ...this.destinations().filter((d) => !this.accounts().some((a) => a.id === d.id))], 'to').filter(
+      (a) => a.id !== this.value().fromAccountId,
+    ),
+  );
   readonly from = computed(() => this.accounts().find((a) => a.id === this.value().fromAccountId) ?? null);
-  readonly to = computed(() => this.accounts().find((a) => a.id === this.value().toAccountId) ?? null);
+  readonly to = computed(
+    () => [...this.accounts(), ...this.destinations()].find((a) => a.id === this.value().toAccountId) ?? null,
+  );
   readonly fmt = (n: number | null) => (n === null ? '—' : this.symbol() + money(n));
 
   /** Balance plus the overdraft allowance; null (show nothing) when the balance is hidden. */
@@ -85,6 +93,16 @@ export class TransferForm implements OnInit, HasUnsavedChanges {
         if (from) this.form.patchValue({ fromAccountId: from });
         this.form.markAsPristine();
       },
+    });
+    this.service.transferDestinations().subscribe({
+      next: (options) =>
+        this.destinations.set(
+          options.map((o) => ({
+            id: o.id, name: o.name, kind: o.kind, reference: null, isActive: true, balance: null, reconciledBalance: null,
+            unreconciledCount: 0, overdraftLimit: 0, branchId: null,
+          })),
+        ),
+      error: () => this.destinations.set([]), // optional extra: the form works without it
     });
   }
 

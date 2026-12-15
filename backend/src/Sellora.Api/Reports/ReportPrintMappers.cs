@@ -63,35 +63,77 @@ internal static class ReportPrintMappers
     public static ReportPrintDto CurrentStock(PagedResult<CurrentStockReportRowDto> all, ReportPrintFrame f)
     {
         var rows = all.Items;
-        var columns = new[]
+        // R1 (D2): Company view rows are per branch; the "All branches" rows repeat the branch rows, so they are left out of the value totals.
+        var branchWise = rows.Any(r => r.ScopeGroup is not null);
+        var summed = rows.Where(r => r.ScopeGroup != "Total").ToList();
+        // A combined value is printed only where the screen has one: the "All branches" rows (all-branch members) or a single group.
+        // A member limited to some branches gets per-branch rows only, so no cross-branch value total (owner rule, R1).
+        var hasTotal = !branchWise || rows.Any(r => r.ScopeGroup == "Total") || summed.Select(r => (r.ScopeGroup, r.BranchId)).Distinct().Count() <= 1;
+        var columns = new List<ReportPrintColumn>
         {
             Col("sku", "SKU", ReportColumnKinds.Text, 2), Col("name", "Product", ReportColumnKinds.Text, 5), Col("category", "Category", ReportColumnKinds.Text, 3),
+        };
+        if (branchWise) columns.Add(Col("branch", "Branch", ReportColumnKinds.Text, 2));
+        columns.AddRange(
+        [
             Col("unit", "Unit", ReportColumnKinds.Text, 1), Col("quantity", "Quantity", ReportColumnKinds.Qty, 2),
             Col("averageCost", "Avg cost", ReportColumnKinds.Money, 2), Col("stockValue", "Stock value", ReportColumnKinds.Money, 2),
             Col("sellingValue", "Sale value", ReportColumnKinds.Money, 2), Col("status", "Status", ReportColumnKinds.Text, 2),
-        };
+        ]);
         var table = new ReportPrintTable(null, columns, rows.Select(r => new ReportPrintRow(new Dictionary<string, object?>
         {
-            ["sku"] = r.Sku, ["name"] = r.Name, ["category"] = r.Category, ["unit"] = r.BaseUnitLabel, ["quantity"] = r.QuantityOnHand,
+            ["sku"] = r.Sku, ["name"] = r.Name, ["category"] = r.Category, ["branch"] = ScopeLabel(r.ScopeGroup, r.BranchCode, r.BranchName), ["unit"] = r.BaseUnitLabel, ["quantity"] = r.QuantityOnHand,
             ["averageCost"] = r.AverageCost, ["stockValue"] = r.StockValue, ["sellingValue"] = r.SellingValue, ["status"] = r.Status.ToString(),
-        }, null, new Dictionary<string, int> { ["quantity"] = r.BaseDecimalPlaces })).ToList(), [], new Dictionary<string, decimal>
+        }, null, new Dictionary<string, int> { ["quantity"] = r.BaseDecimalPlaces })).ToList(), [], hasTotal ? new Dictionary<string, decimal>
         {
-            ["stockValue"] = rows.Sum(r => r.StockValue), ["sellingValue"] = rows.Sum(r => r.SellingValue ?? 0m),
-        });
-        return f.ToDto([Count("Products", rows.Count), Money("Stock value", table.Totals!["stockValue"], f.Currency), Money("Sale value", table.Totals["sellingValue"], f.Currency)], [table],
-            rows.Any(r => r.SellingValue is null)
-                ? ["Quantities are in each product's base unit and are not totalled across products.", "Sale value excludes products without a selling price."]
-                : ["Quantities are in each product's base unit and are not totalled across products."]);
+            ["stockValue"] = summed.Sum(r => r.StockValue), ["sellingValue"] = summed.Sum(r => r.SellingValue ?? 0m),
+        } : null);
+        var summary = new List<ReportPrintSummary> { Count("Products", rows.Select(r => r.ProductId).Distinct().Count()) };
+        if (hasTotal) summary.AddRange([Money("Stock value", table.Totals!["stockValue"], f.Currency), Money("Sale value", table.Totals["sellingValue"], f.Currency)]);
+        var notes = new List<string> { "Quantities are in each product's base unit and are not totalled across products." };
+        if (hasTotal && summed.Any(r => r.SellingValue is null)) notes.Add("Sale value excludes products without a selling price.");
+        if (!hasTotal) notes.Add("Values are shown per branch; there is no combined total for your branches.");
+        return f.ToDto(summary, [table], notes);
     }
+
+    /// <summary>R1 (D2): the Branch cell of a Company view row: the branch code (name when it has none), or the company / all-branch group label.</summary>
+    internal static string? ScopeLabel(string? scopeGroup, string? branchCode, string? branchName) => scopeGroup switch
+    {
+        null => null,
+        "Company" => "Company locations",
+        "Total" => "All branches",
+        _ => branchCode ?? branchName,
+    };
 
     // ------------------------------------------------------------------ profit
 
-    public static ReportPrintDto Profit(ProfitSummaryDto p, ReportPrintFrame f) => f.ToDto(
-    [
-        Count("Invoices", p.InvoiceCount), Money("Sales revenue", p.SalesRevenue, f.Currency), Money("Cost of goods sold", p.CostOfGoodsSold, f.Currency),
-        Money("Gross profit", p.GrossProfit, f.Currency),
-        new("Gross margin", p.GrossMarginPercent is { } m ? ReportFormat.Percent(m) : "-", ReportColumnKinds.Percent),
-    ], [], ["Completed invoices only; revenue is the taxable value net of discount and returns, cost is the FIFO cost recorded on each sale."]);
+    public static ReportPrintDto Profit(ProfitSummaryDto p, ReportPrintFrame f)
+    {
+        const string note = "Completed invoices only; revenue is the taxable value net of discount and returns, cost is the FIFO cost recorded on each sale.";
+        var summary = p.IncludesTotal
+            ? new List<ReportPrintSummary>
+            {
+                Count("Invoices", p.InvoiceCount), Money("Sales revenue", p.SalesRevenue, f.Currency), Money("Cost of goods sold", p.CostOfGoodsSold, f.Currency),
+                Money("Gross profit", p.GrossProfit, f.Currency),
+                new("Gross margin", p.GrossMarginPercent is { } m ? ReportFormat.Percent(m) : "-", ReportColumnKinds.Percent),
+            }
+            : [];
+        if (p.Branches is not { } branches) return f.ToDto(summary, [], [note]);
+
+        // R1 (D2): Company view, one row per branch.
+        var columns = new[]
+        {
+            Col("branch", "Branch", ReportColumnKinds.Text, 3), Col("invoices", "Invoices", ReportColumnKinds.Int, 1),
+            Col("revenue", "Sales revenue", ReportColumnKinds.Money, 2), Col("cogs", "Cost of goods sold", ReportColumnKinds.Money, 2),
+            Col("profit", "Gross profit", ReportColumnKinds.Money, 2), Col("margin", "Gross margin", ReportColumnKinds.Percent, 1),
+        };
+        var table = new ReportPrintTable("By branch", columns, branches.Select(b => new ReportPrintRow(new Dictionary<string, object?>
+        {
+            ["branch"] = b.BranchCode is null ? b.BranchName : $"{b.BranchCode} - {b.BranchName}", ["invoices"] = b.InvoiceCount,
+            ["revenue"] = b.SalesRevenue, ["cogs"] = b.CostOfGoodsSold, ["profit"] = b.GrossProfit, ["margin"] = b.GrossMarginPercent,
+        }, null, null)).ToList(), [], null);
+        return f.ToDto(summary, [table], [note]);
+    }
 
     // ------------------------------------------------------------------ gst summary
 
@@ -212,6 +254,7 @@ internal static class ReportPrintMappers
         var columns = new[]
         {
             Col("occurredAt", "Date / time (IST)", ReportColumnKinds.DateTime, 2), Col("product", "Product", ReportColumnKinds.Text, 4), Col("sku", "SKU", ReportColumnKinds.Text, 2),
+            Col("branch", "Branch", ReportColumnKinds.Text, 2),
             Col("location", "Location", ReportColumnKinds.Text, 2), Col("type", "Type", ReportColumnKinds.Text, 2), Col("reason", "Reason", ReportColumnKinds.Text, 2),
             Col("reference", "Reference", ReportColumnKinds.Text, 2), Col("user", "User", ReportColumnKinds.Text, 2),
             Col("quantity", "Quantity", ReportColumnKinds.Qty, 2), Col("unit", "Unit", ReportColumnKinds.Text, 1), Col("entered", "Entered as", ReportColumnKinds.Text, 2, align: ReportColumnKinds.Right),
@@ -219,7 +262,7 @@ internal static class ReportPrintMappers
         var table = new ReportPrintTable(null, columns, rows.Select(r => new ReportPrintRow(new Dictionary<string, object?>
         {
             ["occurredAt"] = PrintBuilderCommon.LocalDateTime(r.OccurredAt, f.TimeZone).ToString("yyyy-MM-dd'T'HH:mm", System.Globalization.CultureInfo.InvariantCulture),
-            ["product"] = r.ProductName, ["sku"] = r.Sku, ["location"] = r.StockLocationName, ["type"] = r.Type.ToString(), ["reason"] = r.ReasonCode?.ToString(),
+            ["product"] = r.ProductName, ["sku"] = r.Sku, ["branch"] = r.BranchCode ?? (r.StockLocationId is null ? null : "Company"), ["location"] = r.StockLocationName, ["type"] = r.Type.ToString(), ["reason"] = r.ReasonCode?.ToString(),
             ["reference"] = r.ReferenceNo, ["user"] = r.UserName, ["quantity"] = r.QuantityBaseUnits, ["unit"] = r.BaseUnitLabel,
             ["entered"] = r.EnteredQuantity is { } q ? $"{(r.EnteredDecimalPlaces is { } edp ? QtyText(q, edp) : q.ToString("G29", System.Globalization.CultureInfo.InvariantCulture))} {r.EnteredUnitCode}".TrimEnd() : null,
         }, null, new Dictionary<string, int> { ["quantity"] = r.BaseDecimalPlaces })).ToList(), [], null);

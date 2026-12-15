@@ -10,7 +10,7 @@ import { availableBalance } from '../cash-bank.models';
 
 const acct = (id: string, balance: number | null, overdraftLimit = 0) => ({ id, name: id, kind: 'Bank', reference: null, isActive: true, balance, reconciledBalance: balance, unreconciledCount: 0, overdraftLimit });
 
-function setup(transfer = vi.fn(() => of(undefined))) {
+function setup(transfer = vi.fn(() => of(undefined)), destinations: { id: string; name: string; kind: string }[] = []) {
   TestBed.configureTestingModule({
     imports: [TransferForm],
     providers: [
@@ -18,7 +18,7 @@ function setup(transfer = vi.fn(() => of(undefined))) {
       provideHttpClientTesting(),
       provideRouter([{ path: '**', children: [] }]),
       { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
-      { provide: CashBankService, useValue: { list: () => of({ items: [acct('a', 100, 50), acct('b', 0), acct('hidden', null)], baseCurrencySymbol: '₹' }), transfer } },
+      { provide: CashBankService, useValue: { list: () => of({ items: [acct('a', 100, 50), acct('b', 0), acct('hidden', null)], baseCurrencySymbol: '₹' }), transferDestinations: () => of(destinations), transfer } },
     ],
   });
   const fixture = TestBed.createComponent(TransferForm);
@@ -28,6 +28,15 @@ function setup(transfer = vi.fn(() => of(undefined))) {
 }
 
 describe('TransferForm', () => {
+  it('offers head-office accounts as a destination only, never as a source (R1, D5)', () => {
+    const { cmp } = setup(undefined, [{ id: 'hq', name: 'HQ bank', kind: 'Bank' }, { id: 'a', name: 'a', kind: 'Bank' }]);
+    expect(cmp.toChoices().map((a) => a.id)).toContain('hq');
+    expect(cmp.toChoices().filter((a) => a.id === 'a')).toHaveLength(1); // already in the list: not duplicated
+    expect(cmp.fromChoices().map((a) => a.id)).not.toContain('hq');
+    cmp.form.patchValue({ toAccountId: 'hq' });
+    expect(cmp.to()?.balance).toBeNull();
+  });
+
   it('computes available balance as balance + overdraft, nothing for hidden balances', () => {
     expect(availableBalance({ balance: 100, overdraftLimit: 50 })).toBe(150);
     expect(availableBalance({ balance: null, overdraftLimit: 50 })).toBeNull();
