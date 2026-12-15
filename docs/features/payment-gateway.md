@@ -131,14 +131,221 @@ Config: a public base URL for webhook endpoints (HTTPS, reachable by the gateway
 Currency: works only with INR (UPI-D18).
 
 ## Open questions
-None open. All 17 were answered by the owner on 2026-12-15 (accepted as recommended), see PG-D14…PG-D30.
+Design questions (2026-12-15), waiting for the owner:
+- DQ1 Excess money in the books: keep excess off the ledger until resolved ("apply" creates the payment, "refund" never touches the books). Recommended. Alternative: book it into the settlement account at once as an unallocated receipt.
+- DQ2 Card at the POS: card through the payment link only (shown as QR/link). Recommended. Alternative: embed Razorpay Checkout.js (external script, CSP change, orders API).
+- DQ3 Refund fails after the gateway accepted it (late `refund.failed`): mark NeedsReview and notify; the local refund entry stays; admin retries (same local entry, no second booking) or records "refunded outside Sellora". Recommended.
+- DQ4 New gateway refunds while the feature is off or the gateway un-offered: allowed while the connection holds keys (customer money must stay refundable). Recommended.
+- DQ5 Payments the gateway reports with no Sellora QR/link (e.g. merchant's own static Razorpay QR): stored as Unmatched webhook events only, no money recorded. Recommended.
+- DQ6 Net banking: map to the existing method BankTransfer with Provider = gateway. Recommended. Alternative: new `NetBanking` method (touches reports, CKs, UI).
 
 ## Database design
-(architect)
+One additive migration **`AddPaymentGateway`** (after `20261211080829_AddPrintSettingsShowPoweredBy`): 6 new tables, new columns on 3 existing tables, 3 NOT NULL relaxations, seed of 1 permission and 3 catalog rows, no backfill. Feature code `PaymentGateway` is added to `CompanyFeatureCatalog` in code only (closed list, GS-D14). All new tables: Guid ids, string enums, `ICompanyOwned` unless noted, `CreatedAt/CreatedByUserId`, composite same-company FKs `(CompanyId, X)` as on `UpiPaymentAttempts`.
+
+**Attempts:** gateway QRs extend `UpiPaymentAttempts`, so UPI-D8 (one Pending QR per sale) covers manual and gateway QRs together and the PG-D10 fallback cancels the gateway QR through the same index. Payment links get their own table (several open per sale, partial, 7 days, customer optional, method set).
+**Excess:** no separate table. `GatewayPayments` holds one row per provider payment (the PG-D18 unique key); its money splits into applied `SalesPayments`, unapplied excess (PG-D5/D14) and refunds.
+
+### 1. `PaymentGatewayCatalogItems` (platform; not company-owned, no query filter)
+| Column | Type | Null | Default | Rule |
+|---|---|---|---|---|
+| Provider | varchar(20) | no | | PK; CK IN ('Razorpay','Cashfree','PhonePe') |
+| IsOffered | boolean | no | false | only providers with a registered adapter can be switched on (service, 400 `Provider`) |
+| UpdatedAt / UpdatedByUserId | timestamptz / uuid | no / yes | now() | snapshot, no FK |
+
+Seed: Razorpay `true` (AC1), Cashfree `false`, PhonePe `false`. "Planned" is derived from code (no adapter). Changes write `PlatformAuditEvents` `platform.payment_gateway_offered_changed`.
+
+### 2. `PaymentGatewayConnections` (one per company, PG-D9/D15)
+| Column | Type | Null | Default | Rule |
+|---|---|---|---|---|
+| Id | uuid | no | | PK; used in the webhook URL (not secret; the signature authenticates) |
+| CompanyId | uuid | no | | FK Companies Restrict; UNIQUE (becomes `(CompanyId, BranchId)` later, PG-D15) |
+| Provider | varchar(20) | no | | CK IN catalog values |
+| Mode | varchar(10) | no | 'Test' | CK IN ('Test','Live') |
+| Status | varchar(20) | no | 'Draft' | CK IN ('Draft','Enabled','Disabled') |
+| KeyIdProtected / KeySecretProtected / WebhookSecretProtected | varchar(4096) | yes | | Data Protection, purpose `Sellora.Payments.GatewaySecret.v1`; never returned or logged |
+| KeyIdHint / KeySecretHint / WebhookSecretHint | varchar(8) | yes | | last 4 chars |
+| SettlementAccountId | uuid | yes | | composite FK FinancialAccounts Restrict; Bank kind, active, company scope (service, AC10) |
+| QrValidityMinutes | integer | no | 15 | CK IN (5,10,15,20,30) |
+| UseForPosUpi / UseForPaymentLinks / UseForCards | boolean | no | false / true / true | PG-D11; QR follows `UseForPosUpi` (PG-D22) |
+| LastTestedAt / LastTestResult / LastTestLatencyMs / LastTestError | timestamptz / varchar(20) / int / varchar(500) | yes | | Result CK IN ('Success','Failed'); reset when key, mode or provider changes |
+| TestQrProviderId / TestQrStatus / TestQrCreatedAt | varchar(64) / varchar(20) / timestamptz | yes | | settings test QR only (PG-D20), never in the books |
+| LastWebhookAt / LastWebhookFailedAt / LastWebhookError | timestamptz / timestamptz / varchar(200) | yes | | platform table + banner |
+| EnabledAt/ByUserId, DisabledAt/ByUserId, UpdatedAt/ByUserId | | yes | | |
+| Version | xmin | | | concurrency token |
+
+CK `CK_PaymentGatewayConnections_Enabled`: `Status <> 'Enabled' OR (Mode = 'Live' AND LastTestResult = 'Success' AND SettlementAccountId IS NOT NULL AND all three *Protected IS NOT NULL)` — so a Test-mode connection is never Enabled (PG-D20). Service also checks the Razorpay key prefix matches the mode (`rzp_test_` / `rzp_live_`).
+
+### 3. `UpiPaymentAttempts` (changes)
+Status gains `NeedsReview` (PG-D21): `ClosedAt` NULL, outside the Pending unique index, so a new QR is allowed.
+
+| Change | Detail |
+|---|---|
+| `PayeeVpa`, `PayeeName` → nullable | CK `CK_UpiPaymentAttempts_Payee`: `Provider <> 'Manual' OR (PayeeVpa IS NOT NULL AND PayeeName IS NOT NULL)` |
+| + `ConnectionId uuid NULL` | composite FK to connections; CK `(Provider = 'Manual') = (ConnectionId IS NULL)` |
+| + `ProviderQrId varchar(64)`, `QrImageUrl varchar(500)`, `QrPayload varchar(1000)` | payload = UPI intent string if returned (rendered with `qrcode`), else image URL |
+| + `NextCheckAt`, `LastCheckedAt` (timestamptz), `CheckFailures int NOT NULL DEFAULT 0`, `LastCheckError varchar(500)` | job lease and retry state |
+| + `GatewayClosedAt timestamptz` | job retries closing Cancelled/Expired rows with a ProviderQrId and no GatewayClosedAt |
+| + `CloseReason varchar(30)` | 'Cashier','NewQr','Expired','GatewayError','SaleCancelled','FallbackToManual' |
+
+Indexes: UNIQUE `(ConnectionId, ProviderQrId) WHERE ProviderQrId IS NOT NULL`; `(NextCheckAt) WHERE Status = 'Pending' AND Provider <> 'Manual'`.
+
+### 4. `PaymentLinks` (new)
+| Column | Type | Null | Rule |
+|---|---|---|---|
+| Id, CompanyId, SalesInvoiceId, ConnectionId | uuid | no | composite FKs Restrict |
+| Provider | varchar(20) | no | |
+| Status | varchar(20) | no | CK IN ('Creating','Active','Paid','Cancelled','Expired','Failed','NeedsReview') |
+| Amount | numeric(18,2) | no | CK > 0 |
+| CustomerId | uuid | yes | PG-D23 |
+| AllowedMethods | varchar(60) | no | snapshot e.g. 'Upi,Card,NetBanking' (PG-D25) |
+| ProviderLinkId varchar(64), ShortUrl varchar(300) | | yes | UNIQUE `(ConnectionId, ProviderLinkId)` filtered |
+| ExpiresAt | timestamptz | no | created + 7 days |
+| PaidGatewayPaymentId | uuid | yes | unique FK GatewayPayments |
+| CancelledAt/ByUserId, GatewayClosedAt, NextCheckAt, LastCheckedAt, CheckFailures, LastCheckError | | | as on attempts |
+
+CKs: `Paid` ⇔ `PaidGatewayPaymentId` set; `Cancelled` ⇒ `CancelledAt` set. Indexes `(CompanyId, SalesInvoiceId, CreatedAt)`, `(NextCheckAt) WHERE Status IN ('Creating','Active')`. "Open links ≤ due" checked by the service under the invoice lock.
+
+### 5. `GatewayPayments` (new, one row per provider payment)
+| Column | Type | Null | Rule |
+|---|---|---|---|
+| Id, CompanyId, ConnectionId, SalesInvoiceId | uuid | no | invoice the money was meant for |
+| Provider | varchar(20) | no | |
+| ProviderPaymentId | varchar(64) | no | UNIQUE `(CompanyId, Provider, ProviderPaymentId)` — PG-D18 key and double-confirmation backstop |
+| UpiPaymentAttemptId / PaymentLinkId | uuid | yes | CK exactly one set |
+| Method | varchar(20) | no | `PaymentMethod` (Upi, Card, BankTransfer) |
+| Amount | numeric(18,2) | no | CK > 0; gross actually paid |
+| Utr | varchar(50) | yes | as supplied, no format CK (PG-D18) |
+| CardNetwork / CardLast4 | | yes | same CKs as SalesPayments (CB-D2) |
+| AppliedAmount / ExcessRefundedAmount / RefundedAmount | numeric(18,2) | no | default 0 |
+| ReviewStatus | varchar(20) | no | 'None','Open','Resolved' |
+| MatchedSalesPaymentId | uuid | yes | PG-D19 manual-fallback match |
+| PaidAt | timestamptz | no | gateway time |
+| CapturedVia | varchar(10) | no | 'Webhook','Poll','FinalCheck' |
+
+CKs: `AppliedAmount >= 0`; `AppliedAmount + ExcessRefundedAmount <= Amount`; `RefundedAmount <= Amount` (PG-D17 backstop); service keeps `ReviewStatus = 'Open'` ⇔ remainder > 0. Index `(CompanyId, ReviewStatus) WHERE ReviewStatus = 'Open'`. **Excess = Amount − AppliedAmount − ExcessRefundedAmount.**
+
+### 6. `GatewayRefunds` (new, PG-D6/D17)
+| Column | Type | Null | Rule |
+|---|---|---|---|
+| Id, CompanyId, GatewayPaymentId, SalesInvoiceId, ConnectionId | uuid | no | |
+| Purpose | varchar(20) | no | CK IN ('SaleRefund','ReturnRefund','PaymentReversal','Excess') |
+| Amount | numeric(18,2) | no | CK > 0 |
+| Status | varchar(20) | no | CK IN ('Requested','Pending','Processed','Failed','NeedsReview','RecordedManually') |
+| ProviderRefundId | varchar(64) | yes | UNIQUE `(ConnectionId, ProviderRefundId)` filtered |
+| RefundSalesPaymentId | uuid | yes | unique FK SalesPayments (local Refund/Reversal entry, written on acceptance); NULL for Excess |
+| SalesReturnId | uuid | yes | |
+| Reason | varchar(500) | no | |
+| ManualNote | varchar(500) | yes | required for RecordedManually (PG-D17) |
+| FailureCode / FailureMessage | | yes | sanitised |
+| RequestedAt, ProcessedAt, NextCheckAt, CheckFailures | | | |
+
+CK: `Status IN ('Pending','Processed') AND Purpose <> 'Excess'` ⇒ `RefundSalesPaymentId IS NOT NULL`. Only payments are referenced, so refund-of-refund is impossible.
+
+### 7. `GatewayWebhookEvents` (new, PG-D13/D28)
+| Column | Type | Null | Rule |
+|---|---|---|---|
+| Id, CompanyId, ConnectionId | uuid | no | |
+| Provider | varchar(20) | no | |
+| ProviderEventId | varchar(100) | no | Razorpay `x-razorpay-event-id`; UNIQUE `(ConnectionId, ProviderEventId)` = idempotency key |
+| EventType | varchar(60) | no | |
+| ProviderEntityId | varchar(64) | yes | |
+| PayloadSha256 | char(64) | no | |
+| PayloadRaw / PayloadPurgedAt | text / timestamptz | yes | raw body NULL after 90 days |
+| Outcome | varchar(20) | no | CK IN ('Received','Applied','Duplicate','Matched','Unmatched','Ignored','TestIgnored','Failed') |
+| GatewayPaymentId / GatewayRefundId | uuid | yes | |
+| ReceivedAt, ProcessedAt, Attempts, Error varchar(500) | | | |
+
+Indexes: `(ReceivedAt) WHERE PayloadRaw IS NOT NULL` (purge); `(Outcome, ReceivedAt) WHERE Outcome IN ('Received','Failed')` (retry). Only signature-valid events are stored; an invalid signature writes `AuditEvent` `payment.gateway_webhook_rejected` (no body) and never takes the event id. Unknown connection id → 404, structured log only (no company to audit against).
+
+### 8. `SalesPayments` (+1 column)
+`GatewayPaymentId uuid NULL` FK GatewayPayments Restrict, indexed; CK `CK_SalesPayments_GatewayProvider`: `(GatewayPaymentId IS NULL) = (Provider IS NULL OR Provider = 'Manual')`.
+PG-D18: `CK_SalesPayments_UpiUtr` and card/bank-transfer checks stay unchanged. The gateway payment id lives on `GatewayPayments`, never in `Reference`; a gateway row's `Reference` gets the UTR/RRN only when it fits the method's pattern, else NULL (raw value stays in `GatewayPayments.Utr`). `FinancialTransactions.SourceReference` = UTR if present, else provider payment id. UPI validation U4 excludes rows with `GatewayPaymentId`.
+
+### 9. `PaymentReferenceClaims` (changes)
+`SalesPaymentId` → nullable; + `GatewayPaymentId uuid NULL` (unique FK); CK `num_nonnulls(SalesPaymentId, GatewayPaymentId) = 1`. A gateway UTR is claimed by the GatewayPayment, so excess money still blocks the same UTR being typed by hand. `IX_PaymentReferenceClaims_Active` unchanged. Reversing a gateway-linked payment does not release the claim.
+
+### 10. Other
+`PaymentProvider` + `Razorpay, Cashfree, PhonePe`; `UpiPaymentAttemptStatus` + `NeedsReview`. Permission `Payments.GatewayManage` (module Accounts, company-only, not branch-eligible) seeded `md5('perm:Payments.GatewayManage')::uuid … ON CONFLICT DO NOTHING`; Administrator has it implicitly.
+
+### Migration order (inside `AddPaymentGateway`, additive first)
+1. Create tables 1, 2, 4, 5, 6, 7. 2. Add columns to attempts, SalesPayments, claims. 3. Drop NOT NULL on `PayeeVpa`, `PayeeName`, `SalesPaymentId`. 4. Add CKs and indexes (existing rows comply). 5. Seed catalog rows and permission. No backfill.
+
+### Validation SQL `Migrations/Sql/<ts>_AddPaymentGateway.validation.sql` (0 rows expected)
+G1 row counts of SalesPayments, UpiPaymentAttempts, PaymentReferenceClaims, FinancialTransactions unchanged · G2 Manual attempt without payee · G3 claim with both/neither owner · G4 gateway-provider SalesPayment without GatewayPaymentId or the reverse · G5 AppliedAmount ≠ Σ linked payments − reversals · G6 RefundedAmount ≠ Σ non-Failed refunds · G7 ReviewStatus inconsistent with remainder · G8 Enabled connection in Test mode or without secrets · G9 confirmed gateway attempt whose GatewayPayment amount/account differs · G10 applied gateway payment whose ledger account ≠ SettlementAccountId · plus a `BEGIN … ROLLBACK` smoke test of the two unique indexes.
+
+### Rollback
+`Down()` drops the 6 tables, columns and CKs and restores NOT NULL; it fails if any gateway attempt/claim exists (intended). After go-live: snapshot restore + previous build (D10). App-only rollback is unsafe once any gateway attempt or `NeedsReview` exists (old build can't read them) — state in the release note.
 
 ## API contract
+All under `/api/v1` except the webhook. Errors are ProblemDetails with `code`. "Feature" = `[RequireCompanyFeature("PaymentGateway")]` → 403 `feature_disabled`; the service also returns 400 `Status` `gateway_unavailable` when the provider is un-offered or the connection is not Enabled.
+
 | Method | Route | Permission | Request | Response | Errors |
 |---|---|---|---|---|---|
+| GET | /platform/payment-gateways | Platform admin | – | `[{provider, label, isOffered, isPlanned}]` | – |
+| PUT | /platform/payment-gateways/{provider} | Platform admin | `{isOffered, reason}` | 204 | 400 `Provider` (planned/unknown), `Reason` |
+| GET | /platform/payment-gateways/companies | Platform admin | `?search` | `[{companyId, name, featureEnabled, provider?, mode?, status?, lastWebhookAt?, lastWebhookFailed, paymentsThisMonth, openItems}]` (no key data) | – |
+| PUT | /platform/companies/{id}/features/PaymentGateway | Platform admin (existing) | existing | 204 | + 400 "no gateway is offered" when switching on (AC2) |
+| GET | /settings/payment-gateway | Payments.GatewayManage + Feature | – | `GatewayConnectionDto {id?, provider, mode, status, keyIdHint, keySecretHint, webhookSecretHint, hasKeys, webhookUrl, settlementAccountId, qrValidityMinutes, useForPosUpi, useForPaymentLinks, useForCards, lastTest*, lastWebhook*, openItems, offeredProviders[], version}` | 404 none yet |
+| PUT | /settings/payment-gateway | Payments.GatewayManage + Feature | `{provider, mode, keyId?, keySecret?, webhookSecret?, settlementAccountId?, qrValidityMinutes, useFor*, version?}` (blank = keep) | dto | 400 `Provider`, `KeyId` (prefix ≠ mode), `SettlementAccountId`, `QrValidityMinutes`; 409 `open_items` (PG-D30; webhook-secret rotation allowed); 409 version |
+| POST | /settings/payment-gateway/test | as above | – | `{ok, latencyMs, error?}` | 400 no keys |
+| POST | /settings/payment-gateway/enable \| /disable | as above | – | dto | enable: 400 `Status` (Test mode, untested, no account); disable always allowed |
+| POST, GET | /settings/payment-gateway/test-qr | as above | – | `{qrPayload?, qrImageUrl?, status, label:"TEST"}` | 400 not Test mode |
+| GET | /payments/gateway/availability | authenticated | – | `{available, provider?, upiAtPos, paymentLinks, cards, qrValidityMinutes, minAmount, maxAmount, unavailableReason?}` (fails closed) | – |
+| POST | /sales/{id}/gateway-qr | Sales.Receive + Feature | `{expectedDue?}` + Idempotency-Key (always full due, UPI-D26) | 201 `UpiPaymentAttemptDto` | 400 `Status` (cancelled, paid, not INR, UPI at POS off, gateway_unavailable), `Amount` (PG-D29), `ExpectedDue`; 502 `gateway_error` + `fallbackAvailable`; 404 |
+| GET | /sales/{id}/upi-attempts[/{attemptId}] | Sales.Receive (existing) | – | + `provider, qrImageUrl?, qrPayload?, checkState, lastCheckedAt, serverNow` | not feature-gated (PG-D16) |
+| POST | /sales/{id}/upi-attempts/{attemptId}/cancel | Sales.Receive (existing) | – | attempt | gateway: also closes at the gateway (best effort, job retries) |
+| POST | /sales/{id}/upi-attempts/{attemptId}/confirm | existing | – | – | new 409 `gateway_attempt` |
+| POST | /sales/{id}/payment-links | Sales.Receive + Feature | `{amount, expectedDue?}` + Idempotency-Key | 201 `PaymentLinkDto {id, status, amount, shortUrl, expiresAt, allowedMethods, createdAt, createdByName}` | 400 `Amount` (≤0, >2 dp, < min, > due − open links), `Status`; 502 `gateway_error` |
+| GET | /sales/{id}/payment-links | Sales.Receive | – | list | – |
+| POST | /sales/{id}/payment-links/{linkId}/cancel | Sales.Receive | – | link | 409 not Active |
+| GET | /sales/{id}/gateway-payments | Sales.View | – | `[{id, providerPaymentId, method, amount, applied, excess, refunded, refundable, utr?, reviewStatus, matched, paidAt}]` | – |
+| GET | /payments/gateway-excess | Sales.Receive | `?status=Open&page` | rows (invoice, customer, excess, paidAt) | – |
+| POST | /payments/gateway-payments/{id}/apply | Sales.Receive | `{salesInvoiceId, amount, reason}` + Idempotency-Key | sale detail | 400 `SalesInvoiceId` (other customer, walk-in, cancelled, no due), `Amount` |
+| POST | /sales/{id}/gateway-refunds | Sales.Refund (PG-D24) | `{gatewayPaymentId, amount, purpose, salesReturnId?, reason, expectedRefundable?}` + Idempotency-Key | 202 `GatewayRefundDto` | 400 `Amount` (caps), `GatewayPaymentId`; 502 → Failed, books unchanged (AC28) |
+| GET | /sales/{id}/gateway-refunds | Sales.View | – | list | – |
+| POST | /sales/{id}/gateway-refunds/{refundId}/retry | Sales.Refund | – | dto | 409 not Failed |
+| POST | /sales/{id}/gateway-refunds/{refundId}/record-manual | Sales.Refund | `{accountId, paymentMethod, note}` | sale detail | 409 not Failed; 400 `Note` |
+| POST | /sales/returns | existing | refund block + `gatewayPaymentId?` (PG-D26) | + `gatewayRefund?` | return commits first, then refund requested; rejection leaves a retry |
+| POST | **/api/payments/webhooks/{provider}/{connectionId}** | Anonymous, rate limit `payment-webhook` (per IP), body ≤ 256 KB | raw body + signature header | 200 `{status}` applied / duplicate / unmatched / ignored | 400 bad signature (audited); 404 unknown connection/provider; 500 processing error (gateway redelivers, job retries) |
+| GET | /reports/accounts/sales-payments | existing | `search` also matches provider payment id | + `provider`, `gatewayPaymentId` | – |
+
+**Breaking changes:** `confirm` on a gateway attempt → 409; reversing a gateway payment → 400 `PaymentId` ("use gateway refund"); `UpiPaymentAttemptDto.payeeVpa/payeeName` nullable; `SalesPaymentDto` + `gatewayPaymentId?`, `providerPaymentId?`; webhook route unversioned on purpose (registered in the gateway dashboard).
+
+## Implementation design
+**`IPaymentGateway`** (`Infrastructure/Payments/`, one adapter per provider, keyed DI `AddKeyedScoped<IPaymentGateway, RazorpayGateway>(PaymentProvider.Razorpay)` + `PaymentGatewayRegistry`): `GetLimits` (PG-D29; Razorpay min ₹1, max confirmed in spike), `TestAsync`, `CreateUpiQrAsync` / `GetQrAsync` / `CloseQrAsync`, `CreateLinkAsync` (reference_id = link id) / `GetLinkAsync` / `CancelLinkAsync`, `GetPaymentAsync`, `CreateRefundAsync` / `FindRefundAsync`, `VerifyWebhookSignature` (HMAC-SHA256, fixed-time) and `ParseEvent`. Errors: `GatewayException(Unreachable|Timeout|Auth|Rejected, providerCode, sanitisedMessage)`. Amounts converted to paise exactly after the 2-dp rule.
+
+**HTTP:** raw named `HttpClient "razorpay"`, System.Text.Json, basic auth per call; no SDK, no Polly (FI-D10). 10 s timeout; GETs retry twice with jitter; POSTs never auto-retried (links idempotent by reference_id, refunds reconciled by `FindRefundAsync`, orphan QR on timeout cancelled locally; later money follows PG-D5). New `GatewaySecretProtector` with its own purpose.
+
+**`PaymentGatewayService`** (single state machine):
+- QR create: tx1 (invoice lock, validate, close previous Pending as `NewQr`, insert attempt) → HTTP create (no lock) → tx2 (store ids, or Cancel `GatewayError` → 502 + fallback).
+- `ApplyGatewayPaymentAsync` is the only confirmation path (webhook, poll, final check): lock invoice → attempt/link → advisory lock per provider payment id; existing GatewayPayment → Duplicate; UTR matches an active manual claim → matched, remainder to excess (PG-D19); else apply `min(amount, due)` via `SalesPaymentLedger.RecordEntryAsync` on the settlement account; claim the UTR; confirm the attempt only if still Pending; remainder → ReviewStatus Open + audit + notification; unique-index violation mapped to Duplicate.
+- Actor: `SalesPayment.CreatedByUserId` = attempt/link creator; audit actor `webhook`/`system`. Job and webhook run in a DI scope with `CompanyContext.Set(companyId)` and an unrestricted branch context.
+- Refund: tx1 (lock, cap check, reserve `RefundedAmount`, insert Requested) → HTTP → tx2 (accepted → Pending/Processed + local Refund/Reversal entry; Excess → `ExcessRefundedAmount`, no books; rejected → Failed, reservation released; timeout → Requested, job reconciles).
+- Sale cancel/return cancels open attempts and links; gateway close retried by the job.
+
+**Background job** `Api/Payments/PaymentGatewayMaintenanceService` (modelled on `NotificationMaintenanceService`, 15 s tick): claims due rows with `UPDATE … WHERE Id IN (SELECT … FOR UPDATE SKIP LOCKED LIMIT 50) RETURNING` (multi-instance safe, AC36); HTTP outside the transaction, re-check under lock.
+- QR: every 30 s while Pending; at expiry close at the gateway first, then fetch payments (paid → apply, else Expired); errors retry every 60 s; at expiry + 30 min → NeedsReview + notify `Payments.GatewayManage` holders (PG-D21). Razorpay `close_by` = expiry + 2 min.
+- Links: every 60 s for 30 min, then every 15 min, plus final check at expiry.
+- Refunds: Requested/Pending every 2 min. Webhook events Received/Failed older than 1 min re-processed.
+- Daily purge (advisory lock) of raw payloads older than 90 days.
+- On-demand: `GET attempt` runs the same check when due; the POS polls every 5 s, so confirmation works even if the App Service sleeps.
+
+**Config:** `PaymentGateway:PublicWebhookBaseUrl` (HTTPS; without it settings shows "not configured" and Enable is refused), `PaymentGateway:Enabled` (kill switch), `PaymentGateway:JobEnabled`. No secrets in config.
+
+**Feature off (PG-D16):** create endpoints refuse; GET, cancel, webhook, job and refund status keep working; open-items count on the platform table. **Key-change block (PG-D30):** key id/secret, mode or provider change with open items → 409 `open_items` with counts; Disable and webhook-secret rotation always allowed.
+
+## File-level plan (checkpoints)
+| CP | Owner | Files (exclusive) |
+|---|---|---|
+| 1 DB | database-engineer | New entities `PaymentGatewayCatalogItem`, `PaymentGatewayConnection`, `PaymentLink`, `GatewayPayment`, `GatewayRefund`, `GatewayWebhookEvent`, `PaymentGatewayEnums`; modified `UpiPaymentAttempt`, `UpiPaymentAttemptStatus`, `PaymentProvider`, `SalesPayment`, `PaymentReferenceClaim`; `PaymentGatewayConfigurations.cs` (new), `SalesConfigurations.cs` (attempt/claim/payment parts), `SelloraDbContext.cs`; migration `AddPaymentGateway` + snapshot + validation SQL; `PermissionCatalog.cs`, `CompanyFeatureCatalog.cs` |
+| 1T | test-engineer | Postgres: migration Up/Down with existing UPI rows, CK matrix, unique indexes, validation SQL clean |
+| 2 Backend | backend-engineer | `Domain/Payments/GatewayModels.cs`, `Domain/Abstractions/IPaymentGatewayServices.cs`, `Infrastructure/Payments/*` (gateway, Razorpay adapter, registry, options, secret protector, connection/payment/refund/webhook services); modified `UpiPaymentService`, `SalesService`, `SalesPaymentLedger`, `PaymentReferences`, `CompanyFeatureService`, `DependencyInjection`, `PlatformAuditEvent`, audit constants; Api contracts, controllers `PlatformPaymentGatewaysController`, `PaymentGatewaySettingsController`, `PaymentWebhooksController`, `SalesController.Gateway.cs` (new partial), `SalesController.Upi.cs`, `SalesController.cs`, payments report; `Payments/PaymentGatewayMaintenanceService.cs`, `Payments/WebhookRateLimit.cs`, `Program.cs`, `appsettings.json` |
+| 2T | test-engineer | `tests/Sellora.Tests/Payments/*`: `FakePaymentGateway`, signature/parse fixtures, state machine (AC12–AC28), excess/apply, refund cap, PG-D30, feature-off, no secrets in DTO/log/audit; Postgres: webhook vs poll race, two job instances, UTR match race, duplicate event |
+| 3 Frontend | frontend-engineer | New `features/platform/platform-payment-gateways.*`, `features/masters/settings/payment-gateway-section/*`, `features/sales/payment-links/*`, `features/sales/gateway-excess-card/*`, `features/sales/gateway-refund-dialog/*`, `shared/payments/gateway-availability.service.ts`; modified `upi-qr-dialog/*`, `pos/pos.ts`, `sales-detail/*`, sales/settings/platform models + services + routes, receipt/payment reference display |
+| 3T | test-engineer | Vitest specs for new/changed components and services; secrets never rendered; links hidden when the switch is off |
+| 4 | devops-release-engineer | Release note (breaking items, rollback caveat), `PublicWebhookBaseUrl` per environment, Razorpay webhook registration runbook |
+
+CP2 starts after CP1 is merged; CP3 wires HTTP only after the contract is approved.
 
 ## Decisions
 - PG-D1 (owner, 2026-12-15): each company uses its own merchant account; money settles to the company's bank; Sellora never holds funds (no aggregator role).
