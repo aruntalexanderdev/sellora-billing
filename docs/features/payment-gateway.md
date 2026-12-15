@@ -1,6 +1,6 @@
 # Payment gateway (Level 2 payments: gateway UPI QR, payment links, card via gateway checkout, automatic confirmation)
 
-status: frontend-done
+status: reviewed
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -385,6 +385,8 @@ CP2 starts after CP1 is merged; CP3 wires HTTP only after the contract is approv
 - PG-D41 (lead, CP2): an excess refund reserves `ExcessRefundedAmount` when requested and releases it on failure; gateway refunds act only on payments of the same invoice; job/webhook notifications to `Payments.GatewayManage` holders are written without an actor; an unmatched webhook stays `Received` for 5 minutes before `Unmatched` so a just-created QR id can be saved.
 - PG-D42 (lead, CP2): Razorpay QR responses give only `image_url`, so `qrPayload` is null for Razorpay (the UI shows the image). Wallet/EMI/paylater have no mapping in v1: a QR payment maps to Upi, a link payment to BankTransfer. To confirm in the Razorpay sandbox: QR body fields and `close_by` minimum, notes copied to payments, `qr_code.credited`/`payment_link.paid` payloads, UTR source fields (`acquirer_data.rrn`, `upi_transaction_id`, `bank_transaction_id`), link `options.checkout.method` and `reference_id` lookup, amount limits (assumed ₹1–₹1,00,000), refund `receipt` echo and late `refund.failed`, "already closed" error wording, payments left `authorized` without auto-capture.
 - PG-D43 (lead, CP3): the frontend follows the C# contracts where the spec table is silent (webhook URL fields; 409 `open_items` counts `attempts`/`links`/`refunds` at the problem body's top level). The settlement picker filters `GET /financial-accounts/options` to company-level Bank accounts. Refund and apply-excess stay visible when the gateway is unavailable (PG-D16/D34); only QR and link creation are hidden. "Apply to another invoice" lists the same customer's completed invoices with a due.
+- PG-D44 (lead, review): code review found no Blocker/Major. Fixed: the sales invoice print now lists each non-reversed payment's proof (UPI/bank transfer UTR, card network + last 4 + approval code, or the gateway payment id when no UTR) — a gap that predates this feature (UPI-D15/D25, CB-D7).
+- PG-D45 (lead, review): accepted as follow-ups, not v1 blockers (money is safe in each): (1) a re-processed stored webhook event may be relabelled Applied→Duplicate; (2) bad-signature audit rows are throttled only by the per-IP rate limit; (3) the event id comes from the unsigned `X-Razorpay-Event-Id` header, so a replayed body with a new id stores another event row (bookings still dedup on the provider payment id) — dedup on `PayloadSha256` later; (4) settings GET returns 404 with no offered-provider list, the UI defaults to Razorpay (only offered provider); (5) `FixPaymentGatewayEnabledCheck` has no data repair — safe because neither migration has been deployed.
 
 ## Deployment notes
 - Migrations: `AddPaymentGateway`, then `FixPaymentGatewayEnabledCheck`; run the validation SQL after both (0 rows expected). Never rely on startup auto-migrate (D10).

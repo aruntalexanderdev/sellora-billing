@@ -60,13 +60,53 @@ public sealed class SalesInvoicePrintBuilder(SelloraDbContext db) : IPrintDocume
         }
 
         var createdBy = PrintBuilderCommon.FullName(invoice.CreatedByUser);
+        var references = await PaymentReferencesAsync(invoice.Id, ct);
 
         return new PrintDocumentDto(PrintFormats.ToSlug(DocumentType), context.Format, Title(settings.GstRegistrationType, invoice), context.CopyLabels, context.CopyNo,
             context.CopyNo >= 2, invoice.Status == SalesStatus.Cancelled, seller, party,
-            new PrintMetaDto(invoice.InvoiceNo, invoice.InvoiceDate, ctx.BranchName, [], null, null, null, createdBy),
+            new PrintMetaDto(invoice.InvoiceNo, invoice.InvoiceDate, ctx.BranchName, references, null, null, null, createdBy),
             lines, taxSummary, totals, new PrintCurrencyDto(currency.Code, currency.Symbol, 1m, currency.DecimalPrecision, currency.Code), words, upi, bank,
             s.FooterText, s.ShowTerms ? s.TermsText : null, PrintBuilderCommon.SignatureLabel(s),
             new PrintColumnsDto(s.ShowHsn, false, s.ShowDiscount, s.ShowYouSaved));
+    }
+
+    /// <summary>
+    /// UPI-D15/D25, CB-D7, PG-D18: one line per payment that is not reversed, with its proof: the UPI or bank transfer UTR, the card network,
+    /// last 4 digits and approval code, or the gateway payment id when the gateway gave no UTR. Cash and reference-less payments print nothing.
+    /// </summary>
+    private async Task<List<PrintReferenceDto>> PaymentReferencesAsync(Guid invoiceId, CancellationToken ct)
+    {
+        var payments = await db.SalesPayments.AsNoTracking()
+            .Where(p => p.SalesInvoiceId == invoiceId && p.Kind == PaymentEntryKind.Payment)
+            .Where(p => !db.SalesPayments.Any(r => r.ReversesPaymentId == p.Id))
+            .OrderBy(p => p.CreatedAt)
+            .Select(p => new
+            {
+                p.PaymentMethod, p.Reference, p.CardNetwork, p.CardLast4, p.PaymentDate, p.Provider,
+                GatewayUtr = p.GatewayPaymentId == null ? null : db.GatewayPayments.Where(g => g.Id == p.GatewayPaymentId).Select(g => g.Utr).FirstOrDefault(),
+                GatewayId = p.GatewayPaymentId == null ? null : db.GatewayPayments.Where(g => g.Id == p.GatewayPaymentId).Select(g => g.ProviderPaymentId).FirstOrDefault(),
+            })
+            .ToListAsync(ct);
+
+        var references = new List<PrintReferenceDto>();
+        foreach (var p in payments)
+        {
+            var reference = Clean(p.Reference) ?? Clean(p.GatewayUtr);
+            switch (p.PaymentMethod)
+            {
+                case PaymentMethod.Card:
+                    var card = string.Join(" ", new[] { p.CardNetwork?.ToString(), p.CardLast4 is { } last4 ? "****" + last4 : null, reference is null ? null : "Auth " + reference }.Where(x => x is not null));
+                    if (card.Length > 0) references.Add(new PrintReferenceDto("Card", card, p.PaymentDate));
+                    else if (Clean(p.GatewayId) is { } cardId) references.Add(new PrintReferenceDto($"{p.Provider} payment", cardId, p.PaymentDate));
+                    break;
+                case PaymentMethod.Upi or PaymentMethod.BankTransfer:
+                    var type = p.PaymentMethod == PaymentMethod.Upi ? "UPI UTR" : "Bank transfer UTR";
+                    if (reference is not null) references.Add(new PrintReferenceDto(type, reference, p.PaymentDate));
+                    else if (Clean(p.GatewayId) is { } id) references.Add(new PrintReferenceDto($"{p.Provider} payment", id, p.PaymentDate));
+                    break;
+            }
+        }
+        return references;
     }
 
     /// <summary>BR13 / PD-D24: a regular registration issues a Tax Invoice; a composition seller, or a wholly exempt supply, a Bill of Supply.</summary>
