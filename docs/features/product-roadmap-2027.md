@@ -130,6 +130,8 @@ Gaps:
 
 No schema change (uses the existing `AuditEvent` table). Size M.
 
+**status: implemented on `feature/r2-role-history` (2026-12-15).** Audit found the escalation check (b) and the hidden company-only groups already in place (`RoleRules.NotHeld` on create/duplicate/added codes; `visibleCatalog` filters, not disables). Built: `role.created`, `role.updated` (before/after snapshot; not written for a no-op save), `role.duplicated` (on the copy, with its source), `role.deactivated`, `role.reactivated`; `GET /api/v1/roles/{id}/history` (paged, visible to whoever may view the role, 404 otherwise); History section on the role edit page (who, when, name/description change, permissions added and removed). Roles created before R2 have no history before their first change.
+
 ---
 
 ## R3: pricing (request #2)

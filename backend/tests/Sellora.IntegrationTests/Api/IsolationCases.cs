@@ -141,6 +141,8 @@ public static class IsolationCases
         // Phase 7: roles and assignments are company-owned.
         new("RolesController.List", _ => "/api/v1/roles"),
         new("RolesController.Get", i => $"/api/v1/roles/{i.RoleId}", Detail: true),
+        // R2: the seeded roles have no history yet, so the own response lists no rows; the other company's role is still 404 (Detail).
+        new("RolesController.History", i => $"/api/v1/roles/{i.RoleId}/history", Detail: true, ShowsRowIds: false),
         new("RoleAssignmentsController.Get", i => $"/api/v1/users/{i.UserId}/roles", Detail: true),
         new("RoleAssignmentsController.Members", i => $"/api/v1/branches/{i.BranchId}/members", Detail: true, ShowsRowIds: false),
         // TP-5a tax reports: company-scoped aggregates over the caller's branches (no row ids in the payload); a foreign branchId and a period holding only the other company's documents are

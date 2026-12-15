@@ -62,6 +62,48 @@ public class RolesController(
         return Ok(await ToDetailAsync(role, ct));
     }
 
+    /// <summary>
+    /// R2: the role's history, newest first: who created, changed, duplicated, deactivated or reactivated it, with before/after snapshots
+    /// (name, description, permission codes). Visible to whoever may view the role; 404 otherwise, like <see cref="Get"/>.
+    /// </summary>
+    [HttpGet("{id:guid}/history")]
+    public async Task<ActionResult<PagedResult<AuditEventDto>>> History(Guid id, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
+    {
+        var actor = await RoleActorReader.ReadAsync(db, effective, membership, User, HttpContext.TraceIdentifier, ct);
+        var role = await db.Roles.AsNoTracking().SingleOrDefaultAsync(r => r.Id == id, ct);
+        if (role is null || !await RoleRules.CanViewAsync(db, actor, role.ScopeType, role.BranchId, ct)) return NotFound();
+
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var companyId = db.CompanyContext.RequireCompanyId();
+        var query = db.AuditEvents.AsNoTracking().Where(e => e.CompanyId == companyId && e.TargetType == AuditTargets.Role && e.TargetId == id
+            && e.Action.StartsWith(RoleAuditActions.Prefix));
+        var total = await query.CountAsync(ct);
+        var rows = await query.OrderByDescending(e => e.OccurredAt).ThenByDescending(e => e.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+
+        var actorIds = rows.Where(e => e.ActorUserId != null).Select(e => e.ActorUserId!.Value).Distinct().ToList();
+        var names = (await db.Users.AsNoTracking().Where(u => actorIds.Contains(u.Id)).Select(u => new { u.Id, u.FirstName, u.LastName }).ToListAsync(ct))
+            .ToDictionary(u => u.Id, u => $"{u.FirstName} {u.LastName}".Trim());
+        var items = rows.Select(e => new AuditEventDto(
+            e.Id, e.OccurredAt, e.ActorUserId, e.ActorUserId is { } a && names.TryGetValue(a, out var n) ? n : null,
+            e.Action, e.TargetType, e.TargetId, e.Reason, ParseJson(e.Before), ParseJson(e.After), null)).ToList();
+        return Ok(new PagedResult<AuditEventDto>(items, total, page, pageSize));
+    }
+
+    private static System.Text.Json.JsonElement? ParseJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            return doc.RootElement.Clone();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null; // a malformed snapshot shows as "no details", never a failed history page
+        }
+    }
+
     [HttpPost]
     public async Task<ActionResult<RoleDetailDto>> Create(CreateRoleRequest request, CancellationToken ct)
     {

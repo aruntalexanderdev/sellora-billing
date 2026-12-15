@@ -2,7 +2,8 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
-import type { BranchMember, CreateRoleRequest, RoleDetail, RoleListFilter, RoleListItem, UpdateRoleRequest } from './roles.models';
+import type { PagedResult } from '../../../core/api.models';
+import type { BranchMember, CreateRoleRequest, RoleDetail, RoleHistoryEvent, RoleListFilter, RoleListItem, UpdateRoleRequest } from './roles.models';
 
 const BASE_URL = `${environment.apiBaseUrl}/roles`;
 
@@ -41,5 +42,10 @@ export class RolesService {
 
   setActive(id: string, isActive: boolean): Observable<void> {
     return this.http.post<void>(`${BASE_URL}/${id}/status`, { isActive });
+  }
+
+  /** R2: who created, changed, duplicated, deactivated or reactivated the role (newest first). */
+  history(id: string, page = 1, pageSize = 20): Observable<PagedResult<RoleHistoryEvent>> {
+    return this.http.get<PagedResult<RoleHistoryEvent>>(`${BASE_URL}/${id}/history`, { params: { page, pageSize } });
   }
 }

@@ -45,7 +45,7 @@ public class EndpointAuthorizationTests
         // Phase 7: scoped roles. A branch administrator holds Branch.Roles.* / Branch.Users.AssignRoles at ONE branch only, so a named company-level policy
         // would lock them out. These endpoints are plain [Authorize] and every action checks the caller's effective permissions at the role's scope
         // (RoleRules, R1-R4; 403 role_management_forbidden / role_assignment_forbidden, 404 outside reach). ScopedRolesApiTests.EveryServiceCheckedRoleRoute_RefusesASignedInUserWithoutAnyCode proves each route refuses a signed-in user with no codes.
-        "RolesController.List", "RolesController.Get", "RolesController.Create", "RolesController.Update", "RolesController.Duplicate", "RolesController.SetActive",
+        "RolesController.List", "RolesController.Get", "RolesController.History", "RolesController.Create", "RolesController.Update", "RolesController.Duplicate", "RolesController.SetActive",
         "RoleAssignmentsController.Get", "RoleAssignmentsController.Assign", "RoleAssignmentsController.End", "RoleAssignmentsController.Members",
         // Notifications N1: the bell has no view permission of its own; every item is filtered per user at read time (BR1, BR3) by the visibility predicate.
         "NotificationsController.List", "NotificationsController.UnreadCount", "NotificationsController.PendingActions", "NotificationsController.Get", "NotificationsController.Target",
@@ -61,7 +61,7 @@ public class EndpointAuthorizationTests
     /// <summary>The Phase 7 role routes that rely on service-level scope checks instead of a named policy (kept in sync with <see cref="SignedInOnly"/> by <see cref="RoleEndpoints_AreExactlyTheServiceCheckedRoutes"/>).</summary>
     private static readonly string[] ServiceCheckedRoleRoutes =
     [
-        "GET RoleAssignmentsController.Get", "GET RoleAssignmentsController.Members", "GET RolesController.Get", "GET RolesController.List",
+        "GET RoleAssignmentsController.Get", "GET RoleAssignmentsController.Members", "GET RolesController.Get", "GET RolesController.History", "GET RolesController.List",
         "POST RoleAssignmentsController.Assign", "POST RoleAssignmentsController.End", "POST RolesController.Create", "POST RolesController.Duplicate",
         "POST RolesController.SetActive", "PUT RolesController.Update",
     ];

@@ -634,4 +634,21 @@ public class BranchUserAdministrationTests
         Assert.True(items.Single(r => r.Id == e.ManagerRoleA.Id).HoldsBranchAdministration);
         Assert.False(items.Single(r => r.Id == e.StaffRoleA.Id).HoldsBranchAdministration);
     }
+
+    // ---- R2: role history visibility ------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task RoleHistory_BranchRoleManager_SeesOwnBranchRolesHistoryOnly()
+    {
+        var e = Seed();
+        var actor = await e.W.ActorOfAsync(e.RoleManager, e.RoleManagerM);
+        var role = await e.W.Roles.CreateAsync(actor, NewBranchRole(e, "Sales.View"), default);
+
+        var own = Assert.IsType<PagedResult<AuditEventDto>>(Assert.IsType<OkObjectResult>((await RolesApi(BranchDb(e, e.A), e.RoleManager).History(role.Id)).Result).Value);
+        var created = Assert.Single(own.Items);
+        Assert.Equal((RoleAuditActions.Created, e.RoleManager.Id), (created.Action, created.ActorUserId));
+
+        Assert.IsType<NotFoundResult>((await RolesApi(BranchDb(e, e.A), e.RoleManager).History(e.StaffRoleB.Id)).Result);     // another branch's role
+        Assert.IsType<NotFoundResult>((await RolesApi(BranchDb(e, e.A), e.RoleManager).History(e.CompanyCashier.Id)).Result);  // a company role
+    }
 }

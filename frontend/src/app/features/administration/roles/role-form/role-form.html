@@ -109,3 +109,7 @@
     }
   </div>
 </div>
+
+@if (isEdit()) {
+  <app-role-history [roleId]="roleId!" />
+}
