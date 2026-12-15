@@ -51,7 +51,9 @@ public static class IsolationCases
         new("ExpensesController.Get", i => $"/api/v1/expenses/{i.ExpenseId}", Detail: true),
         new("FinancialAccountsController.List", _ => "/api/v1/financial-accounts"),
         new("FinancialAccountsController.Options", _ => "/api/v1/financial-accounts/options"),
-        new("FinancialAccountsController.TransferDestinations", _ => "/api/v1/financial-accounts/transfer-destinations"), // R1 (D5)
+        // R1 (D5): head-office accounts offered to branch-limited members only; the admins used here work in every branch, so the list is empty by design.
+        // The cross-company leak check still runs; the content for a branch-limited member is covered by FinancialLedgerVisibilityTests.
+        new("FinancialAccountsController.TransferDestinations", _ => "/api/v1/financial-accounts/transfer-destinations", ShowsRowIds: false),
         new("FinancialAccountsController.Get", i => $"/api/v1/financial-accounts/{i.AccountId}", Detail: true),
         new("FinancialAccountsController.Statement", i => $"/api/v1/financial-accounts/{i.AccountId}/statement", Detail: true),
         new("FinancialTransactionsController.List", _ => "/api/v1/financial-transactions", ShowsRowIds: false), // items are empty today: see FinancialTransactionsList_ItemsMatchTheReportedTotal
