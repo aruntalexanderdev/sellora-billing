@@ -31,6 +31,7 @@ public sealed class BranchContext : IBranchContext
     {
         get
         {
+            if (_focus is { } focus) return focus;
             if (_companyScope || _writeScope || _activeBranchId is not { } active) return _allowedBranchIds;
             return _allowedBranchIds is null || _allowedBranchIds.Contains(active) ? new HashSet<Guid> { active } : NoBranches;
         }
@@ -42,6 +43,25 @@ public sealed class BranchContext : IBranchContext
 
     /// <summary>FI-D11: widens the read scope from the active branch to every allowed branch. Called only after the endpoint's permission was proven company-level.</summary>
     public void WidenToCompanyScope() => _companyScope = true;
+
+    private IReadOnlySet<Guid>? _focus;
+
+    /// <summary>
+    /// R1b: for the duration of the returned scope, reads see only <paramref name="branchIds"/> (a subset of the current read scope; empty = nothing).
+    /// Used to compute a report once per branch for a member limited to some branches, so no combined figure is built. Only ever narrows; not nestable.
+    /// </summary>
+    public IDisposable FocusRead(IReadOnlySet<Guid> branchIds)
+    {
+        if (_focus is not null) throw new InvalidOperationException("A read focus is already active.");
+        if (branchIds.Any(id => !CanRead(id))) throw new InvalidOperationException("A read focus can only narrow the read scope.");
+        _focus = branchIds.ToHashSet();
+        return new FocusScope(this);
+    }
+
+    private sealed class FocusScope(BranchContext owner) : IDisposable
+    {
+        public void Dispose() => owner._focus = null;
+    }
 
     /// <summary>
     /// FI-D11: write requests (POST/PUT/PATCH/DELETE) keep the pre-Phase-01 scope - every allowed branch - so services can load the documents they

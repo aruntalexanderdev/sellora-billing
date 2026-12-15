@@ -12,7 +12,9 @@
       "exchangeRateToBase": 83.2,
       "baseAmount": 832.0,
       "status": "Active",
-      "accountName": null
+      "accountName": null,
+      "branchId": null,
+      "branchCode": null
     },
     {
       "id": "000000f1-0000-4000-8000-000000000002",
@@ -26,7 +28,9 @@
       "exchangeRateToBase": 1,
       "baseAmount": 120,
       "status": "Active",
-      "accountName": null
+      "accountName": null,
+      "branchId": null,
+      "branchCode": null
     },
     {
       "id": "000000f1-0000-4000-8000-000000000001",
@@ -40,7 +44,9 @@
       "exchangeRateToBase": 1,
       "baseAmount": 300,
       "status": "Active",
-      "accountName": "Main Cash"
+      "accountName": "Main Cash",
+      "branchId": null,
+      "branchCode": null
     }
   ],
   "total": 3,
@@ -63,5 +69,7 @@
     "code": "INR",
     "symbol": "\u20B9",
     "decimalPrecision": 2
-  }
+  },
+  "branches": null,
+  "includesTotal": true
 }

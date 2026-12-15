@@ -10,6 +10,7 @@
 </div>
 
 <ui-company-view-toggle permission="Reports.Accounts" (changed)="onCompanyViewChange()" />
+<ui-branch-switch [branches]="branches()" [(selected)]="branch" />
 
 <div class="report-filters no-print">
   <app-report-date-filter
@@ -24,7 +25,7 @@
   </div>
 </div>
 
-@if (report(); as r) {
+@if (figures(); as r) {
   <div class="tiles">
     <div class="tile"><span class="tile-label">Net {{ supplier ? 'purchases' : 'sales' }}</span><strong>{{ fmt(r.totalNet) }}</strong></div>
     <div class="tile"><span class="tile-label">{{ supplier ? 'Paid' : 'Received' }}</span><strong>{{ fmt(r.totalPaid) }}</strong></div>

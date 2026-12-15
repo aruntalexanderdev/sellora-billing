@@ -64,7 +64,7 @@ export function reportErrorMessage(err: unknown): string {
   standalone: true,
   imports: [ScopeFilters, UiCompanyViewToggle],
   template: `
-    <ui-company-view-toggle permission="Reports.Tax" (changed)="changed.emit()" />
+    <ui-company-view-toggle permission="Reports.Tax" [requireAllBranches]="true" (changed)="changed.emit()" />
     <div class="report-filters no-print">
       <div class="report-filter-field">
         <label class="report-filter-label" for="tr-from">From</label>

@@ -9,6 +9,8 @@ import { ReportDateFilter } from '../report-date-filter/report-date-filter';
 import type { ExpenseCategory } from '../../expenses/expenses.models';
 import type { ExpenseReport as ExpenseReportModel, PaymentMethod } from '../accounts-reports.models';
 import { UiCompanyViewToggle } from '../../../../shared/ui/company-view-toggle/company-view-toggle';
+import { UiBranchSwitch } from '../../../../shared/ui/branch-switch/branch-switch';
+import { isSplit, sectionReport } from '../../../../shared/scope/branch-scope';
 
 const COLS: DataTableColumn[] = [
   { label: 'Date', align: 'left' },
@@ -27,7 +29,7 @@ const money = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 
 @Component({
   selector: 'app-expense-report',
   standalone: true,
-  imports: [ReportPrintActions, UiCompanyViewToggle, UiDataTable, ReportDateFilter],
+  imports: [ReportPrintActions, UiCompanyViewToggle, UiBranchSwitch, UiDataTable, ReportDateFilter],
   templateUrl: './expense-report.html',
   styleUrl: '../accounts-report.scss',
 })
@@ -36,7 +38,7 @@ export class ExpenseReport implements OnInit {
   private readonly expensesService = inject(ExpensesService);
   private readonly router = inject(Router);
 
-  readonly cols = COLS;
+  readonly cols = computed<DataTableColumn[]>(() => (this.split() ? [{ label: 'Branch', align: 'left' }, ...COLS] : COLS));
   readonly search = signal('');
   readonly categoryId = signal('');
   readonly method = signal<'All' | PaymentMethod>(ALL);
@@ -54,6 +56,11 @@ export class ExpenseReport implements OnInit {
   readonly page = signal(1);
   readonly state = signal<DataTableState>('loading');
   readonly report = signal<ExpenseReportModel | null>(null);
+  /** R1b: Company view of a user limited to some branches: rows of every branch with a Branch column; the tiles show one branch at a time. */
+  readonly branch = signal<string | null>(null);
+  readonly split = computed(() => isSplit(this.report()));
+  readonly branches = computed(() => (this.split() ? this.report()!.branches! : []));
+  readonly figures = computed(() => sectionReport(this.report(), this.branch()));
   readonly categories = signal<ExpenseCategory[]>([]);
 
   readonly total = computed(() => this.report()?.total ?? 0);
@@ -71,6 +78,7 @@ export class ExpenseReport implements OnInit {
       const cancelled = e.status === 'Cancelled';
       return {
         cells: [
+          ...(this.split() ? [{ kind: 'text' as const, text: e.branchCode ?? '—', color: 'var(--color-text-muted)' }] : []),
           { kind: 'text', text: e.expenseDate, color: 'var(--color-text-muted)' },
           { kind: 'link', text: e.expenseNo, onClick: () => this.router.navigate(['/accounts/expenses', e.id]) },
           { kind: 'text', text: e.category, weight: '600' },

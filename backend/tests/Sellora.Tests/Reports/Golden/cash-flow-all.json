@@ -57,5 +57,7 @@
       "amount": 5000
     }
   ],
-  "fundingTotal": 5000
+  "fundingTotal": 5000,
+  "branches": null,
+  "includesTotal": true
 }

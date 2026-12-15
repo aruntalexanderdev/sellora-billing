@@ -7,6 +7,7 @@
 </div>
 
 <ui-company-view-toggle permission="Reports.Accounts" (changed)="onCompanyViewChange()" />
+<ui-branch-switch [branches]="branches()" [(selected)]="branch" />
 
 <div class="report-filters no-print">
   <app-report-date-filter
@@ -27,7 +28,7 @@
   </div>
 </div>
 
-@if (report(); as r) {
+@if (figures(); as r) {
   <div class="tiles">
     <div class="tile"><span class="tile-label">Total expenses</span><strong class="out">{{ fmt(r.totalBase) }}</strong></div>
     @for (c of r.byCategory; track c.category) {
@@ -37,7 +38,7 @@
 }
 
 <ui-data-table
-  [cols]="cols"
+  [cols]="cols()"
   [rows]="rows()"
   [state]="state()"
   [showSearch]="true"

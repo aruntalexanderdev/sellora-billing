@@ -7,6 +7,10 @@ namespace Sellora.Api.Contracts;
 
 public record BaseCurrencyDto(string Code, string Symbol, int DecimalPrecision);
 
+/// <summary>R1b: one report computed for one branch: the same DTO, read as if that branch were the active one. Set in the Company view for a member
+/// limited to some branches, whose top-level figures are then zero (<c>IncludesTotal</c> = false): they see each branch, never a total across them.</summary>
+public record BranchSection<T>(Guid BranchId, string? BranchCode, string? BranchName, T Report);
+
 /// <summary>One entry of a purchase or sales payment ledger. Amounts are positive; <see cref="Kind"/> says whether the
 /// entry is a payment, a refund or the reversal of a payment.</summary>
 public record PaymentReportRowDto(
@@ -16,7 +20,9 @@ public record PaymentReportRowDto(
     // The UTR of a UPI / bank transfer payment, a card approval code, or a refund / supplier-payment reference (null on older rows).
     string? Reference = null,
     // Card payments: last 4 digits and network; bank transfers: received-on date (sales payments only; null otherwise).
-    string? CardLast4 = null, CardNetwork? CardNetwork = null, DateOnly? ReceivedOn = null
+    string? CardLast4 = null, CardNetwork? CardNetwork = null, DateOnly? ReceivedOn = null,
+    // R1b: the document's branch (the Branch column in the Company view).
+    Guid? BranchId = null, string? BranchCode = null
 );
 
 /// <param name="Payments">Money paid or received.</param>
@@ -25,7 +31,8 @@ public record PaymentReportRowDto(
 /// <param name="Net">Payments less refunds and reversals.</param>
 public record PaymentReportDto(
     IReadOnlyList<PaymentReportRowDto> Items, int Total, int Page, int PageSize,
-    decimal Payments, decimal Refunds, decimal Reversals, decimal Net, BaseCurrencyDto BaseCurrency
+    decimal Payments, decimal Refunds, decimal Reversals, decimal Net, BaseCurrencyDto BaseCurrency,
+    IReadOnlyList<BranchSection<PaymentReportDto>>? Branches = null, bool IncludesTotal = true
 );
 
 /// <param name="Total">Documents' grand total, before returns.</param>
@@ -35,17 +42,21 @@ public record PaymentReportDto(
 /// <param name="CreditBalance">Held beyond what is owed, or paid on cancelled documents — refundable.</param>
 public record OutstandingRowDto(
     Guid PartyId, string PartyName, int DocumentCount, decimal Total, decimal Returned, decimal Net, decimal Paid,
-    decimal Outstanding, decimal CreditBalance, int UnpaidCount, int PartialCount, int PaidCount
+    decimal Outstanding, decimal CreditBalance, int UnpaidCount, int PartialCount, int PaidCount,
+    // R1b (B2): set when rows are per party x branch (Company view of a member limited to some branches).
+    Guid? BranchId = null, string? BranchCode = null, string? BranchName = null
 );
 
 public record OutstandingReportDto(
     IReadOnlyList<OutstandingRowDto> Items, int Total, int Page, int PageSize,
-    decimal TotalNet, decimal TotalPaid, decimal TotalOutstanding, decimal TotalCredit, BaseCurrencyDto BaseCurrency
+    decimal TotalNet, decimal TotalPaid, decimal TotalOutstanding, decimal TotalCredit, BaseCurrencyDto BaseCurrency,
+    IReadOnlyList<BranchSection<OutstandingReportDto>>? Branches = null, bool IncludesTotal = true
 );
 
 public record ExpenseReportRowDto(
     Guid Id, string ExpenseNo, DateOnly ExpenseDate, string Category, string? Reference, PaymentMethod PaymentMethod,
-    decimal Amount, string CurrencyCode, decimal ExchangeRateToBase, decimal BaseAmount, ExpenseStatus Status, string? AccountName
+    decimal Amount, string CurrencyCode, decimal ExchangeRateToBase, decimal BaseAmount, ExpenseStatus Status, string? AccountName,
+    Guid? BranchId = null, string? BranchCode = null
 );
 
 public record ExpenseCategoryTotalDto(string Category, int Count, decimal BaseTotal);
@@ -53,7 +64,8 @@ public record ExpenseCategoryTotalDto(string Category, int Count, decimal BaseTo
 /// <param name="TotalBase">Total of the active expenses matching the filters, in the base currency.</param>
 public record ExpenseReportDto(
     IReadOnlyList<ExpenseReportRowDto> Items, int Total, int Page, int PageSize,
-    decimal TotalBase, IReadOnlyList<ExpenseCategoryTotalDto> ByCategory, BaseCurrencyDto BaseCurrency
+    decimal TotalBase, IReadOnlyList<ExpenseCategoryTotalDto> ByCategory, BaseCurrencyDto BaseCurrency,
+    IReadOnlyList<BranchSection<ExpenseReportDto>>? Branches = null, bool IncludesTotal = true
 );
 
 public record CashFlowPeriodDto(
@@ -74,7 +86,8 @@ public record CashFlowReportDto(
     decimal MoneyIn, decimal MoneyOut, decimal Net,
     IReadOnlyList<CashFlowPeriodDto> Months, BaseCurrencyDto BaseCurrency,
     // Phase 07 (FI-D19): capital, loans, deposits, customer receipts and other funding, net of reversals; never part of the customer receipts or MoneyIn/MoneyOut above.
-    IReadOnlyList<FundingSourceTotalDto> FundingBySource, decimal FundingTotal
+    IReadOnlyList<FundingSourceTotalDto> FundingBySource, decimal FundingTotal,
+    IReadOnlyList<BranchSection<CashFlowReportDto>>? Branches = null, bool IncludesTotal = true
 );
 
 public record FundingSourceTotalDto(FundingSource Source, decimal Amount);
@@ -91,12 +104,14 @@ public record CashBankReportRowDto(
 public record CashBankReportDto(
     DateOnly? DateFrom, DateOnly? DateTo, IReadOnlyList<CashBankReportRowDto> Items,
     decimal Opening, decimal MoneyIn, decimal MoneyOut, decimal TransfersIn, decimal TransfersOut, decimal Closing,
-    BaseCurrencyDto BaseCurrency
+    BaseCurrencyDto BaseCurrency,
+    IReadOnlyList<BranchSection<CashBankReportDto>>? Branches = null, bool IncludesTotal = true
 );
 
 public record PaymentMethodSummaryRowDto(PaymentMethod PaymentMethod, int Transactions, decimal Received, decimal Paid, decimal Net);
 
 public record PaymentMethodSummaryDto(
     DateOnly? DateFrom, DateOnly? DateTo, IReadOnlyList<PaymentMethodSummaryRowDto> Items,
-    decimal TotalReceived, decimal TotalPaid, decimal TotalNet, BaseCurrencyDto BaseCurrency
+    decimal TotalReceived, decimal TotalPaid, decimal TotalNet, BaseCurrencyDto BaseCurrency,
+    IReadOnlyList<BranchSection<PaymentMethodSummaryDto>>? Branches = null, bool IncludesTotal = true
 );
