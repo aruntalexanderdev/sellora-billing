@@ -1,6 +1,7 @@
 import type { AiAssistedFieldRequest } from '../../shared/ai/ai.models';
 import type { BranchFields, LocationFields } from '../../shared/scope/scope.models';
 import type { CardNetwork } from '../../shared/payments/payment-references';
+import type { GatewayCheckState, GatewayProvider, GatewayRefund } from '../../shared/payments/gateway.models';
 import type { PlaceOfSupply, TaxRegime, TaxRowView } from '../../shared/tax/tax-preview.models';
 
 export type { CardNetwork };
@@ -180,10 +181,13 @@ export interface SalesPayment {
   cardNetwork?: CardNetwork | null;
   /** Bank transfer only, information only (CB-D10). yyyy-mm-dd. */
   receivedOn?: string | null;
+  /** Payment gateway (null on manual rows): the gateway payment this entry books / refunds and the provider's payment id. */
+  gatewayPaymentId?: string | null;
+  providerPaymentId?: string | null;
 }
 
-export type PaymentProvider = 'Manual';
-export type UpiAttemptStatus = 'Pending' | 'Confirmed' | 'Expired' | 'Cancelled';
+export type PaymentProvider = GatewayProvider;
+export type UpiAttemptStatus = 'Pending' | 'Confirmed' | 'Expired' | 'Cancelled' | 'NeedsReview';
 
 /** Mirrors `UpiPaymentAttemptDto`. `status` is computed by the server on read (Pending past `expiresAt` = Expired). */
 export interface UpiPaymentAttempt {
@@ -195,15 +199,21 @@ export interface UpiPaymentAttempt {
   amount: number;
   accountId: string;
   accountName: string;
-  payeeVpa: string;
-  payeeName: string;
+  /** Null on a gateway attempt (the QR belongs to the gateway). */
+  payeeVpa: string | null;
+  payeeName: string | null;
   expiresAt: string;
   createdAt: string;
   /** Server clock at read time: the countdown runs on it, not on the browser's clock. */
   serverNow: string;
   /** What the QR encodes (`upi://pay?...`), built by the server. */
-  intentUri: string;
+  intentUri: string | null;
   confirmedSalesPaymentId: string | null;
+  /** Gateway attempts only (absent / null on a manual QR). Razorpay gives an image URL; `qrPayload` is null for it (PG-D42). */
+  qrImageUrl?: string | null;
+  qrPayload?: string | null;
+  checkState?: GatewayCheckState | null;
+  lastCheckedAt?: string | null;
 }
 
 /** Mirrors `CreateUpiAttemptRequest`. */
@@ -326,6 +336,8 @@ export interface RefundDetails {
   reason?: string | null;
   /** UPI-D10: optional free-text reference (at most 50 characters, not unique). */
   reference?: string | null;
+  /** PG-D26: refund through this gateway payment (requested after the return commits; accountId / paymentMethod are then ignored). */
+  gatewayPaymentId?: string | null;
 }
 
 export interface AddSaleRefundRequest extends RefundDetails {
@@ -388,4 +400,7 @@ export interface SalesReturnDetail extends BranchFields, LocationFields {
   createdAt: string;
   lines: SalesReturnLine[];
   refunds: SalesPayment[];
+  /** Present on the create answer when the refund went through the gateway; Failed = retry or record manually from the sale. */
+  gatewayRefund?: GatewayRefund | null;
+  gatewayRefundError?: string | null;
 }

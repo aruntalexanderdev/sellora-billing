@@ -81,7 +81,9 @@ public record SalesPaymentDto(
     // ---- UPI QR payments (null on older rows): the UTR of a UPI payment or a refund's free-text reference, how it was confirmed, and the payee VPA/name shown on the QR.
     string? Reference = null, PaymentProvider? Provider = null, string? UpiVpa = null, string? UpiPayeeName = null,
     // ---- Card and bank transfer payments (null on other methods and older rows): Reference is then the approval code / RRN or the UTR.
-    string? CardLast4 = null, CardNetwork? CardNetwork = null, DateOnly? ReceivedOn = null
+    string? CardLast4 = null, CardNetwork? CardNetwork = null, DateOnly? ReceivedOn = null,
+    // ---- Payment gateway (null on manual rows): the gateway payment this entry books or refunds, and the provider's payment id.
+    Guid? GatewayPaymentId = null, string? ProviderPaymentId = null
 );
 
 public record SalesReturnSummaryDto(Guid Id, string ReturnNo, DateOnly ReturnDate, decimal Total, decimal RefundedAmount);
@@ -167,7 +169,9 @@ public record RefundRequest(
     Guid? AccountId = null,
     [MaxLength(200)] string? Reason = null,
     // UPI-D10: optional free-text reference (e.g. a UPI refund UTR); not unique.
-    [MaxLength(50)] string? Reference = null
+    [MaxLength(50)] string? Reference = null,
+    // PG-D26: refund the return through this gateway payment (the refund is requested after the return commits; AccountId and PaymentMethod are then ignored).
+    Guid? GatewayPaymentId = null
 );
 
 public record CreateSaleReturnRequest(
@@ -213,7 +217,10 @@ public record SalesReturnDetailDto(
     string CreatedByName, DateTimeOffset CreatedAt,
     IReadOnlyList<SalesReturnLineDto> Lines, IReadOnlyList<SalesPaymentDto> Refunds,
     Guid BranchId, string? BranchCode, string? BranchName,
-    Guid? StockLocationId = null, string? StockLocationCode = null, string? StockLocationName = null
+    Guid? StockLocationId = null, string? StockLocationCode = null, string? StockLocationName = null,
+    // ---- Payment gateway (PG-D26): present on the create answer when the refund was requested through the gateway. The return is committed either way; a rejected refund
+    // shows as GatewayRefund.Status = Failed (retry or record manually from the sale), a refund that could not even be requested as GatewayRefundError.
+    GatewayRefundDto? GatewayRefund = null, string? GatewayRefundError = null
 );
 
 // ---- UPI QR payments (docs/features/upi-qr-payments.md, API contract)
@@ -231,6 +238,9 @@ public record ConfirmUpiAttemptRequest([Required, MaxLength(50)] string? Utr);
 /// <see cref="ServerNow"/> lets the client run the countdown without trusting its own clock. <see cref="IntentUri"/> is what the QR encodes.</summary>
 public record UpiPaymentAttemptDto(
     Guid Id, Guid SalesInvoiceId, string InvoiceNo, UpiPaymentAttemptStatus Status, PaymentProvider Provider, decimal Amount,
-    Guid AccountId, string AccountName, string PayeeVpa, string PayeeName, DateTimeOffset ExpiresAt, DateTimeOffset CreatedAt,
-    DateTimeOffset ServerNow, string IntentUri, Guid? ConfirmedSalesPaymentId
+    Guid AccountId, string AccountName, string? PayeeVpa, string? PayeeName, DateTimeOffset ExpiresAt, DateTimeOffset CreatedAt,
+    DateTimeOffset ServerNow, string? IntentUri, Guid? ConfirmedSalesPaymentId,
+    // ---- Payment gateway (null for a manual QR): the QR to show (image URL or UPI intent payload), and where the automatic check stands.
+    // CheckState: checking | delayed (the gateway did not answer) | needs_review; null for a manual QR and for a finished attempt.
+    string? QrImageUrl = null, string? QrPayload = null, string? CheckState = null, DateTimeOffset? LastCheckedAt = null
 );

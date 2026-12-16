@@ -7,6 +7,7 @@ import { UiButton } from '../../../../shared/ui/button/button';
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { AiSettingsSection } from '../ai-settings-section/ai-settings-section';
+import { PaymentGatewaySection } from '../payment-gateway-section/payment-gateway-section';
 import { SettingsService } from '../settings.service';
 import { CurrenciesService } from '../../../administration/currencies/currencies.service';
 import type { CurrencyItem } from '../../../administration/currencies/currencies.models';
@@ -26,7 +27,7 @@ function integerValidator(c: AbstractControl): ValidationErrors | null {
 @Component({
   selector: 'app-settings-page',
   standalone: true,
-  imports: [ReactiveFormsModule, UiButton, GeoSelect, AiSettingsSection],
+  imports: [ReactiveFormsModule, UiButton, GeoSelect, AiSettingsSection, PaymentGatewaySection],
   templateUrl: './settings-page.html',
   styleUrl: '../../../administration/users/user-form/user-form.scss',
 })

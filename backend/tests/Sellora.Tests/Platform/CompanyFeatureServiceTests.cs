@@ -170,10 +170,13 @@ public class CompanyFeatureServiceTests
         var a = await service.ListAsync(w.A.Id);
         var b = await service.ListAsync(w.B.Id);
 
-        var row = Assert.Single(a!);
+        Assert.Equal(CompanyFeatureCatalog.All.Select(f => f.Code), a!.Select(r => r.Code));
+        var row = Assert.Single(a!, r => r.Code == CompanyFeatureCatalog.GlobalSearch);
         Assert.Equal((CompanyFeatureCatalog.GlobalSearch, true, w.Actor), (row.Code, row.IsEnabled, row.UpdatedByUserId));
         Assert.NotNull(row.UpdatedAt);
-        Assert.False(Assert.Single(b!).IsEnabled);
+        Assert.All(a!.Where(r => r.Code != CompanyFeatureCatalog.GlobalSearch), r => Assert.False(r.IsEnabled));
+        Assert.Equal(CompanyFeatureCatalog.All.Count, b!.Count);
+        Assert.All(b!, r => Assert.False(r.IsEnabled));
         Assert.Null(await service.ListAsync(Guid.NewGuid()));
     }
 

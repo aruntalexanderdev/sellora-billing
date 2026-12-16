@@ -93,3 +93,18 @@
   gap: 9px;
   margin-top: 16px;
 }
+
+.notice {
+  background: var(--color-warning-bg, #fff6e0);
+  color: var(--color-warning-text, #7a5200);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+
+.qr-box img {
+  width: 100%;
+  height: auto;
+  display: block;
+}

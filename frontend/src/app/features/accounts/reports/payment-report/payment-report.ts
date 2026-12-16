@@ -5,6 +5,7 @@ import type { DataTableColumn, DataTableFilter, DataTableRow, DataTableState } f
 import { ReportPrintActions } from '../../../print/report-print-actions';
 import { AccountsReportsService } from '../accounts-reports.service';
 import { ReportDateFilter } from '../report-date-filter/report-date-filter';
+import { gatewayReferenceText } from '../../../../shared/payments/gateway.models';
 import { paymentReferenceText, receivedOnText } from '../../../../shared/payments/payment-references';
 import type { PaymentEntryKind, PaymentMethod, PaymentReport as PaymentReportModel, PaymentReportRow } from '../accounts-reports.models';
 import { UiCompanyViewToggle } from '../../../../shared/ui/company-view-toggle/company-view-toggle';
@@ -163,5 +164,5 @@ export class PaymentReport implements OnInit {
 
 /** Sales payment report cell (CB-D7): card details / UTR formatted, plus the received-on date of a bank transfer. */
 export function saleReferenceCell(r: PaymentReportRow): string {
-  return [paymentReferenceText(r), receivedOnText(r)].filter((t) => t !== '').join(' · ');
+  return [paymentReferenceText(r), receivedOnText(r), gatewayReferenceText(r)].filter((t) => t !== '').join(' · ');
 }

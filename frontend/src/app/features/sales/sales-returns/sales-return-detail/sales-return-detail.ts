@@ -7,6 +7,7 @@ import { DocumentScope, type DocumentScopeItem } from '../../../../shared/scope/
 import { placeLabel } from '../../../../shared/scope/list-scope';
 import { loadErrorText } from '../../../../shared/scope/problem-text';
 import { SalesService } from '../../sales.service';
+import type { GatewayRefund } from '../../../../shared/payments/gateway.models';
 import type { SalesReturnDetail as SalesReturnDetailModel, SalesReturnLine } from '../../sales.models';
 import { LEGACY_TAX_CODE, taxByComponent, taxColumns, taxInColumn } from '../../../../shared/tax/tax-breakdown';
 import type { TaxRowView } from '../../../../shared/tax/tax-preview.models';
@@ -30,6 +31,9 @@ export class SalesReturnDetail implements OnInit {
   readonly formatQuantity = formatQuantity;
   readonly formatMrp = formatMrp;
   readonly printOpen = signal(false);
+  /** PG-D26: what the gateway answered to the refund requested with this return (passed once via the router state; GET returns none). */
+  readonly gatewayRefund = signal<GatewayRefund | null>(((history.state as { gatewayRefund?: GatewayRefund | null } | null)?.gatewayRefund) ?? null);
+  readonly gatewayRefundError = signal<string | null>(((history.state as { gatewayRefundError?: string | null } | null)?.gatewayRefundError) ?? null);
   readonly ret = signal<SalesReturnDetailModel | null>(null);
   readonly loading = signal(true);
   readonly loadError = signal<string | null>(null);

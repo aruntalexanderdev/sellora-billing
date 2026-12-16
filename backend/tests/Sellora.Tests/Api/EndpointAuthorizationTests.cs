@@ -13,7 +13,8 @@ namespace Sellora.Tests.Api;
 /// </summary>
 public class EndpointAuthorizationTests
 {
-    private static readonly HashSet<string> Public = ["AuthController"];
+    // PaymentWebhooksController (payment-gateway PG-D13): anonymous by design; the gateway signature over the raw body is the authentication (WebhookSecurityTests).
+    private static readonly HashSet<string> Public = ["AuthController", "PaymentWebhooksController"];
 
     private static IEnumerable<(Type Controller, MethodInfo Action, string Verb)> Actions() =>
         typeof(PurchasesController).Assembly.GetTypes()
@@ -56,6 +57,8 @@ public class EndpointAuthorizationTests
         "PrintController.Options", "PrintController.Print", "PrintController.Pdf", "PrintController.Logs", "PrintController.Logo",
         // Global search (GS-D20): a policy would narrow the branch scope to one code; the action loads the EffectivePermissionSet once and each type needs its own *.View (SearchControllerTests).
         "SearchController.Search",
+        // Payment gateway: availability fails closed and only tells the POS / sale detail what to show; creating anything needs Sales.Receive + the PaymentGateway feature.
+        "SalesController.GatewayAvailability",
     ];
 
     /// <summary>The Phase 7 role routes that rely on service-level scope checks instead of a named policy (kept in sync with <see cref="SignedInOnly"/> by <see cref="RoleEndpoints_AreExactlyTheServiceCheckedRoutes"/>).</summary>
@@ -502,6 +505,7 @@ public class EndpointAuthorizationTests
                 "GET PlatformDataResetController.Preview", "GET PlatformDataResetController.Status", // platform data reset (Platform:DataResetEnabled)
                 "GET PlatformDbReleasesController.Overview", "GET PlatformDbReleasesController.Run", "GET PlatformDbReleasesController.Script", // db-release-automation step 3
                 "GET PlatformGeographyController.Countries", "GET PlatformGeographyController.CountryLookup", "GET PlatformGeographyController.StateLookup", "GET PlatformGeographyController.States", // country-state-masters D8/D10
+                "GET PlatformPaymentGatewaysController.Companies", "GET PlatformPaymentGatewaysController.List", // payment-gateway PG-D12: offered catalogue + per-company overview
                 "GET PlatformReferenceDataController.Currencies", "GET PlatformReferenceDataController.Units",
                 "POST PlatformAiConnectionsController.Create", "POST PlatformAiConnectionsController.Test",
                 "POST PlatformCompaniesController.Create", "POST PlatformCompaniesController.SetStatus",
@@ -514,6 +518,7 @@ public class EndpointAuthorizationTests
                 "PUT PlatformAiConnectionsController.Update",
                 "PUT PlatformCompaniesController.SetFeature",
                 "PUT PlatformGeographyController.UpdateCountry", "PUT PlatformGeographyController.UpdateState",
+                "PUT PlatformPaymentGatewaysController.SetOffered",
                 "PUT PlatformReferenceDataController.UpdateCurrency", "PUT PlatformReferenceDataController.UpdateUnit",
             ],
             platform.Select(x => $"{x.Verb} {x.Controller.Name}.{x.Action.Name}").Order().ToArray());

@@ -1,0 +1,68 @@
+@if (visible()) {
+  <div class="pay-card no-print" data-testid="payment-links">
+    <div class="pay-head"><strong>Ask the customer to pay online</strong></div>
+
+    @if (canCreate()) {
+      <p class="muted" style="margin: 0 0 10px">
+        The customer pays by UPI, card or net banking on their phone. The link is valid for 7 days and the payment is recorded automatically.
+        You can ask for part of the due.
+      </p>
+      <label class="field-label" for="link-amount">Amount</label>
+      <input id="link-amount" type="number" step="0.01" min="0" [attr.max]="maxAmount()" [formControl]="amount" class="field-input" data-testid="link-amount" />
+      @if (amount.touched && amount.errors?.['required']) {
+        <div class="field-error" data-testid="link-amount-error">Enter an amount.</div>
+      } @else if (amount.touched && amount.errors?.['positive']) {
+        <div class="field-error" data-testid="link-amount-error">The amount must be more than 0.</div>
+      } @else if (amount.errors?.['maxDecimals']) {
+        <div class="field-error" data-testid="link-amount-error">{{ maxDecimalsMessage }}</div>
+      } @else if (amount.errors?.['exceedsDue']) {
+        <div class="field-error" data-testid="link-amount-error">At most {{ INR(maxAmount()) }}: the due less the links that are still open.</div>
+      } @else if (amount.errors?.['belowMin']) {
+        <div class="field-error" data-testid="link-amount-error">The gateway needs at least {{ INR(minAmount()) }}.</div>
+      } @else if (amount.errors?.['server']) {
+        <div class="field-error" data-testid="link-amount-error">{{ amount.errors?.['server'] }}</div>
+      }
+      @if (error()) {
+        <div class="field-error" data-testid="link-error">{{ error() }}</div>
+      }
+      <div class="edit-actions">
+        <ui-button variant="primary" data-testid="link-create" [disabled]="saving() || maxAmount() <= 0" (onClick)="create()">
+          {{ saving() ? 'Creating…' : 'Create payment link' }}
+        </ui-button>
+        <ui-button variant="secondary" data-testid="link-refresh" (onClick)="reload()">Refresh status</ui-button>
+      </div>
+    }
+
+    @if (links().length > 0) {
+      <div class="lines-table-wrap" style="margin-top: 10px">
+        <table class="lines-table" data-testid="link-list">
+          <thead>
+            <tr><th>Created</th><th class="num">Amount</th><th>Status</th><th>Valid until</th><th class="no-print"></th></tr>
+          </thead>
+          <tbody>
+            @for (l of links(); track l.id) {
+              <tr>
+                <td>{{ l.createdAt | date: 'short' }}<div class="muted">{{ l.createdByName }}</div></td>
+                <td class="num">{{ INR(l.amount) }}</td>
+                <td><ui-badge [text]="l.status === 'NeedsReview' ? 'Needs review' : l.status" [tone]="tone(l.status)" /></td>
+                <td>{{ l.expiresAt | date: 'medium' }}</td>
+                <td class="no-print">
+                  @if (isOpen(l) && l.shortUrl) {
+                    <a class="link" data-testid="link-copy" (click)="copy(l)">Copy</a>
+                    @if (canShare) {
+                      · <a class="link" data-testid="link-share" (click)="share(l)">Share</a>
+                    }
+                    ·
+                  }
+                  @if (isOpen(l)) {
+                    <a class="link" data-testid="link-cancel" (click)="cancel(l)">Cancel</a>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+}

@@ -11,7 +11,7 @@ namespace Sellora.IntegrationTests.Migrations;
 [Collection(PostgresCollection.Name)]
 public class AddMrpMigrationTests(PostgresFixture postgres)
 {
-    private const string Previous = "20261211080829_AddPrintSettingsShowPoweredBy";
+    private const string Previous = "20261215092350_FixPaymentGatewayEnabledCheck";
     private const string This = "20261216043324_AddMrp";
 
     private static readonly string[] Tables = ["ProductUnits", "PurchaseBatches", "PurchaseOrderLines", "SalesInvoiceLines", "SalesReturnLines", "BusinessSettings", "PrintSettings"];

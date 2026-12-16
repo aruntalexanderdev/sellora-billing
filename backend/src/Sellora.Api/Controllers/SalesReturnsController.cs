@@ -103,12 +103,41 @@ public class SalesReturnsController(SelloraDbContext db, ISalesService salesServ
         try
         {
             var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")!);
-            var refund = request.Refund is null ? null : new RefundDetails(request.Refund.Amount, request.Refund.PaymentMethod, request.Refund.AccountId, request.Refund.Reason, request.Refund.Reference);
+            var refund = request.Refund is null ? null : new RefundDetails(request.Refund.Amount, request.Refund.PaymentMethod, request.Refund.AccountId, request.Refund.Reason, request.Refund.Reference)
+            {
+                GatewayPaymentId = request.Refund.GatewayPaymentId,
+            };
             var created = await salesService.CreateReturnAsync(
                 new CreateSaleReturnInput(request.SalesInvoiceId!.Value, request.ReturnDate, request.Reason,
                     request.Lines.Select(l => new SaleReturnLineInput(l.SalesInvoiceLineId!.Value, l.ProductUnitId, l.Qty)).ToList(), refund, key) { AiAssistedFields = request.AiAssistedFields.ToDomain() },
                 userId, ct);
-            return await Get(created.Id, ct);
+            var detail = await Get(created.Id, ct);
+            if (request.Refund?.GatewayPaymentId is not { } gatewayPaymentId) return detail;
+
+            // PG-D26: the return is committed; now the refund goes through the gateway. Its local entry is booked only when the gateway accepts it.
+            GatewayRefundDto? gatewayRefund = null;
+            string? gatewayRefundError = null;
+            try
+            {
+                var refunds = HttpContext.RequestServices.GetRequiredService<IGatewayRefundService>();
+                var result = await refunds.RequestAsync(request.SalesInvoiceId!.Value,
+                    new RequestGatewayRefundInput(gatewayPaymentId, request.Refund.Amount, GatewayRefundPurpose.ReturnRefund, created.Id,
+                        string.IsNullOrWhiteSpace(request.Refund.Reason) ? $"Refund for return {created.ReturnNo}" : request.Refund.Reason, null, key is null ? null : $"{key}:refund"), userId, ct);
+                if (result is not null)
+                {
+                    gatewayRefund = SalesController.ToRefundDto(result);
+                    if (result.Status == GatewayRefundStatus.Failed) gatewayRefundError = result.FailureMessage;
+                }
+            }
+            catch (DomainValidationException ex)
+            {
+                gatewayRefundError = ex.Message;
+            }
+            catch (GatewayProblemException ex)
+            {
+                gatewayRefundError = ex.Message;
+            }
+            return detail.Result is OkObjectResult { Value: SalesReturnDetailDto dto } ? Ok(dto with { GatewayRefund = gatewayRefund, GatewayRefundError = gatewayRefundError }) : detail;
         }
         catch (DomainValidationException ex) when (ex.Field == "Status")
         {

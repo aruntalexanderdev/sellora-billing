@@ -53,6 +53,7 @@ public static class RateLimitRejections
         {
             AiRateLimit.PolicyName => AiRateLimit.WriteRejectionAsync(context, ct),
             Sellora.Api.Authorization.ForgotPasswordRateLimit.PolicyName => Sellora.Api.Authorization.ForgotPasswordRateLimit.WriteRejectionAsync(context, ct),
+            Sellora.Api.Payments.WebhookRateLimit.PolicyName => Sellora.Api.Payments.WebhookRateLimit.WriteRejectionAsync(context, ct),
             _ => SearchRateLimit.WriteRejectionAsync(context, ct),
         };
     }

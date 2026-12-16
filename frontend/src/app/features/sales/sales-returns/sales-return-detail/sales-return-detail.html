@@ -73,6 +73,22 @@
       </div>
     </div>
 
+    @if (gatewayRefundError(); as e) {
+      <div class="server-error" role="alert" data-testid="gateway-refund-error">
+        The return is recorded, but the refund through the gateway was not requested: {{ e }}
+        Open the sale to retry it or record the refund manually.
+        <a class="link" [routerLink]="['/sales', r.salesInvoiceId]">Open {{ r.invoiceNo }}</a>
+      </div>
+    } @else if (gatewayRefund(); as g) {
+      <div [class]="g.status === 'Failed' ? 'server-error' : 'muted'" [attr.role]="g.status === 'Failed' ? 'alert' : null" data-testid="gateway-refund-status">
+        Gateway refund of {{ INR(g.amount) }}: {{ g.status === 'NeedsReview' ? 'needs review' : g.status }}.
+        @if (g.status === 'Failed') {
+          {{ g.failureMessage }} Open the sale to retry it or record the refund manually.
+          <a class="link" [routerLink]="['/sales', r.salesInvoiceId]">Open {{ r.invoiceNo }}</a>
+        }
+      </div>
+    }
+
     @if (r.refunds.length > 0) {
       <div class="payment-history">
         <h2>Refunds for this return</h2>
@@ -86,7 +102,7 @@
                 <tr>
                   <td>{{ p.paymentDate }}</td>
                   <td>{{ p.paymentMethod }}</td>
-                  <td>{{ p.reference || '' }}</td>
+                  <td>{{ p.reference || '' }}@if (p.providerPaymentId) { <div class="muted" data-testid="refund-gateway-ref">{{ p.provider && p.provider !== 'Manual' ? p.provider + ' · ' : '' }}{{ p.providerPaymentId }}</div> }</td>
                   <td class="num">{{ INR(p.amount) }}</td>
                   <td>{{ p.createdByName }}</td>
                 </tr>

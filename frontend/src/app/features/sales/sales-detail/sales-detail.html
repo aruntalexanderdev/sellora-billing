@@ -285,7 +285,7 @@
 
         <div class="edit-actions">
           @if (canShowQr()) {
-            <ui-button variant="secondary" data-testid="show-qr" [disabled]="paySaving()" (onClick)="showQr()">Show QR</ui-button>
+            <ui-button variant="secondary" data-testid="show-qr" [disabled]="paySaving()" (onClick)="showQr()">{{ gatewayUpi() ? 'Show gateway QR (full due)' : 'Show QR' }}</ui-button>
           }
           <ui-button type="submit" variant="primary" [disabled]="paySaving()">{{ paySaving() ? 'Recording…' : 'Record payment' }}</ui-button>
           <ui-button variant="secondary" (onClick)="closePay()">Cancel</ui-button>
@@ -299,11 +299,16 @@
       class="no-print"
       [invoiceId]="i.id"
       [accountId]="q.accountId"
+      [useGateway]="q.useGateway"
       [amount]="q.amount"
       [expectedDue]="i.dueAmount"
       (confirmed)="onQrConfirmed($event)"
       (closed)="onQrClosed($event)"
     />
+  }
+
+  @if (i.status === 'Completed') {
+    <app-payment-links-panel [invoiceId]="i.id" [dueAmount]="i.dueAmount" (paid)="load()" />
   }
 
   <div class="detail-card">
@@ -464,6 +469,9 @@
                     @if (pay.upiVpa) {
                       <div class="muted">{{ pay.upiPayeeName ? pay.upiPayeeName + ' · ' : '' }}{{ pay.upiVpa }}</div>
                     }
+                    @if (pay.providerPaymentId) {
+                      <div class="muted" data-testid="pay-gateway-ref">{{ gatewayLabel(pay.provider) || 'Gateway' }} · {{ pay.providerPaymentId }}</div>
+                    }
                   </td>
                   <td class="num">{{ pay.kind === 'Payment' ? '' : '−' }}{{ INR(pay.amount) }}</td>
                   <td>{{ pay.createdByName }}</td>
@@ -471,6 +479,8 @@
                   <td class="no-print">
                     @if (canReverse(pay)) {
                       <a class="link" (click)="startReverse(pay)">Reverse</a>
+                    } @else if (canGatewayRefund(pay)) {
+                      <a class="link" data-testid="pay-gateway-refund" title="A gateway payment is not reversed: the money goes back through the gateway." (click)="refundThroughGateway(pay)">Refund via gateway</a>
                     }
                   </td>
                 </tr>
@@ -480,6 +490,8 @@
         </div>
       }
     </div>
+
+    <app-gateway-excess-card [invoiceId]="i.id" [customerId]="i.customerId" [invoiceNo]="i.invoiceNo" [dueAmount]="i.dueAmount" (changed)="load()" />
 
     @if (i.returns.length > 0) {
       <div class="payment-history">

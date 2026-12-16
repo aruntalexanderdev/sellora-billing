@@ -21,6 +21,7 @@ import { CustomersService } from '../customers/customers.service';
 import type { CustomerItem } from '../customers/customers.models';
 import type { SaleCatalogProduct, SaleCatalogUnit, SalesInvoiceDetail } from '../sales.models';
 import { UpiQrDialog } from '../upi-qr-dialog/upi-qr-dialog';
+import { GatewayAvailabilityService } from '../../../shared/payments/gateway-availability.service';
 import { withoutJsonPrefix } from '../../../shared/payments/payment-problem';
 import {
   CARD_LAST4_MESSAGE, CARD_NETWORKS, NO_BANK_ACCOUNT_MESSAGE, UPI_NO_BANK_ACCOUNT_MESSAGE, PAYMENT_REFERENCE_MAX, bankUtrValidator, cardLast4Validator,
@@ -142,6 +143,9 @@ export class Pos implements OnInit, HasUnsavedChanges {
   readonly accountLabel = accountOptionLabel;
   /** UPI-D16: the QR needs Sales.Receive; without it the QR choice is hidden and UPI is recorded with its UTR. */
   readonly canReceive = computed(() => this.auth.hasPermission('Sales.Receive'));
+  private readonly gatewayAvailability = inject(GatewayAvailabilityService);
+  /** Gateway UPI QR at the POS: the company switched "UPI at POS" on and the gateway is usable (fails closed), and the user may receive payments. */
+  readonly gatewayUpi = computed(() => this.canReceive() && this.gatewayAvailability.current().available && this.gatewayAvailability.current().upiAtPos);
   /** Selling location (null = server default: the working branch's store). Bound to the picker, which is hidden unless O5 holds. */
   readonly locationId = signal<string | null>(null);
   readonly locationError = signal<string | null>(null);
@@ -625,13 +629,19 @@ export class Pos implements OnInit, HasUnsavedChanges {
   readonly noBankAccount = computed(() => (this.isUpi() || this.isCard() || this.isTransfer()) && this.payAccountOptions().length === 0);
   readonly selectedAccount = computed(() => this.accountOptions().find((a) => a.id === this.accountIdValue()) ?? null);
   /** The QR can be offered: UPI, the right permission and a chosen bank account with a VPA (AC18). */
-  readonly canUseQr = computed(() => this.isUpi() && this.canReceive() && this.selectedAccount()?.hasUpiVpa === true);
+  readonly canUseQr = computed(() => this.isUpi() && this.canReceive() && (this.gatewayUpi() || this.selectedAccount()?.hasUpiVpa === true));
+  /** The bank account of the shop QR (manual UTR fallback): the chosen one when it holds a VPA, else any account that does; '' when none. */
+  readonly shopQrAccountId = computed(() => {
+    const chosen = this.selectedAccount();
+    if (chosen?.hasUpiVpa) return chosen.id;
+    return this.accountOptions().find((a) => a.hasUpiVpa)?.id ?? '';
+  });
   /** This sale will be saved as due and followed by the QR dialog. */
   readonly isUpiQr = computed(() => this.canUseQr() && this.upiMode() === 'qr');
-  readonly noVpaHint = computed(() => this.isUpi() && !!this.selectedAccount() && !this.selectedAccount()!.hasUpiVpa);
+  readonly noVpaHint = computed(() => this.isUpi() && !this.gatewayUpi() && !!this.selectedAccount() && !this.selectedAccount()!.hasUpiVpa);
   readonly upiManual = computed(() => this.isUpi() && !this.isUpiQr());
   /** The saved sale whose QR is on screen (the bill exists first, UPI-D4). */
-  readonly qrSale = signal<{ invoice: SalesInvoiceDetail; warnings: string[]; accountId: string | null } | null>(null);
+  readonly qrSale = signal<{ invoice: SalesInvoiceDetail; warnings: string[]; accountId: string | null; useGateway: boolean } | null>(null);
 
   setUpiMode(mode: 'qr' | 'manual'): void {
     this.upiMode.set(mode);
@@ -685,6 +695,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
   }
 
   ngOnInit(): void {
+    this.gatewayAvailability.load().subscribe();
     this.cashBank.options().subscribe({
       next: (o) => {
         this.allAccountOptions.set(o);
@@ -1021,7 +1032,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
           const warnings = (invoice.warnings ?? []).map((w) => saleWarningLabel(w.field, w.message));
           if (upiQr) {
             this.toast.show(`${invoice.invoiceNo} saved · waiting for the UPI payment.`);
-            this.qrSale.set({ invoice, warnings, accountId: body.accountId });
+            this.qrSale.set({ invoice, warnings, accountId: body.accountId, useGateway: this.gatewayUpi() });
             return;
           }
           this.toast.show(`${invoice.invoiceNo} completed · stock updated.`);
