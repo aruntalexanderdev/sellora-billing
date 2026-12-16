@@ -43,10 +43,11 @@ SELECT "Id" FROM "PaymentGatewayConnections"
 WHERE "Status" = 'Enabled' AND ("Mode" <> 'Live' OR "LastTestResult" IS DISTINCT FROM 'Success' OR "SettlementAccountId" IS NULL
    OR "KeyIdProtected" IS NULL OR "KeySecretProtected" IS NULL OR "WebhookSecretProtected" IS NULL);
 
--- G9 confirmed gateway attempt whose GatewayPayment amount differs or is not linked.
+-- G9 confirmed gateway attempt with no linked GatewayPayment, or booked to another account than the connection's settlement account.
+--    The paid amount may differ from the QR amount (edge case: overpaid -> excess, underpaid -> due stays), so amounts are not compared.
 SELECT a."Id" FROM "UpiPaymentAttempts" a
 LEFT JOIN "GatewayPayments" g ON g."UpiPaymentAttemptId" = a."Id"
-WHERE a."Provider" <> 'Manual' AND a."Status" = 'Confirmed' AND (g."Id" IS NULL OR g."Amount" <> a."Amount" OR a."AccountId" IS DISTINCT FROM
+WHERE a."Provider" <> 'Manual' AND a."Status" = 'Confirmed' AND (g."Id" IS NULL OR a."AccountId" IS DISTINCT FROM
       (SELECT c."SettlementAccountId" FROM "PaymentGatewayConnections" c WHERE c."Id" = a."ConnectionId"));
 
 -- G10 applied gateway payment whose ledger account differs from the connection's settlement account.
