@@ -38,6 +38,8 @@ public class PricingService(SelloraDbContext db, INotificationPublisher? notific
         if (current is not null)
         {
             current.EffectiveTo = now;
+            // The partial unique indexes allow one open row per key and EF does not order the UPDATE before the INSERT: persist the close first.
+            await db.SaveChangesAsync(ct);
         }
 
         var next = new SellingPrice
@@ -132,7 +134,7 @@ public class PricingService(SelloraDbContext db, INotificationPublisher? notific
         if (!checkPermission) return;
 
         var set = permissions is null ? EffectivePermissionSet.None : await permissions.GetCurrentAsync(ct);
-        var allowed = branchId is { } b ? set.HasAtBranch(PricePermission, b) : set.HasCompanyLevel(PricePermission);
+        var allowed = branchId is { } b ? set.HasAtBranch(PricePermission, b) : set.HasCompanyLevel(PricePermission) && db.BranchContext.AllowedBranchIds is null; // DQ1: company prices need an all-branch member
         if (!allowed)
         {
             throw new PriceAccessForbiddenException(branchId is null

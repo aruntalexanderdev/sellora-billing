@@ -29,8 +29,8 @@ public class ProductBranchSettingService(SelloraDbContext db, IEffectivePermissi
         }
 
         if (!await db.Products.AnyAsync(p => p.Id == productId, ct)) return null;
-        // A product edit (FOR UPDATE) waits for this write, so the setting never lands on a product that is being restructured or deleted.
-        await StockLocks.LockProductsKeyShareAsync(db, [productId], ct);
+        // FOR UPDATE: serialises with product edits and with a concurrent first write for the same product (no duplicate-key 500 on the unique (product, branch) index).
+        await StockLocks.LockProductForUpdateAsync(db, productId, ct);
 
         var companyId = db.CompanyContext.RequireCompanyId();
         var row = await db.ProductBranchSettings.SingleOrDefaultAsync(s => s.ProductId == productId && s.BranchId == branchId, ct);

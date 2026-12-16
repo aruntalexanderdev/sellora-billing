@@ -22,11 +22,14 @@ public class ProductBranchSettingsController(SelloraDbContext db, IProductBranch
         var product = await db.Products.AsNoTracking().Where(p => p.Id == productId).Select(p => new { p.ReorderLevel }).SingleOrDefaultAsync(ct);
         if (product is null) return NotFound();
 
-        var allowed = db.BranchContext.AllowedBranchIds?.ToList();
+        var set = await effectivePermissions.GetCurrentAsync(ct);
+        // Only branches the caller can use AND holds Inventory.View at (null = company-wide grant / every allowed branch).
+        var visible = set.PermittedBranches("Inventory.View");
+        var accessible = db.BranchContext.AllowedBranchIds;
+        var allowed = (visible is null ? accessible : accessible is null ? visible : visible.Intersect(accessible).ToHashSet())?.ToList();
         var branches = await db.Branches.AsNoTracking().Where(b => b.IsActive && (allowed == null || allowed.Contains(b.Id)))
             .OrderByDescending(b => b.IsDefault).ThenBy(b => b.Name).Select(b => new { b.Id, b.Code, b.Name }).ToListAsync(ct);
         var settings = await db.ProductBranchSettings.AsNoTracking().Where(s => s.ProductId == productId).ToDictionaryAsync(s => s.BranchId, s => s.ReorderLevel, ct);
-        var set = await effectivePermissions.GetCurrentAsync(ct);
 
         return Ok(branches.Select(b =>
         {

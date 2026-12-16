@@ -1,5 +1,8 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { canClearPrice, isCheaperLevel, levelName, priceSourceLabel, selectLevelPrice, type LevelPrice, type PriceLevelOption } from './price-levels';
+import { PriceLevelsService, canClearPrice, isCheaperLevel, levelName, priceSourceLabel, selectLevelPrice, type LevelPrice, type PriceLevelOption } from './price-levels';
 
 const lp = (level: LevelPrice['level'], price: number | null, levelUsed: LevelPrice['levelUsed'] = level, scope: LevelPrice['scope'] = 'Company'): LevelPrice => ({ level, price, levelUsed, scope });
 
@@ -67,5 +70,35 @@ describe('canClearPrice (DQ5)', () => {
     expect(canClearPrice('Retail', null)).toBe(false);
     expect(canClearPrice('Wholesale', null)).toBe(true);
     expect(canClearPrice('Retail', 'b1')).toBe(true);
+  });
+});
+
+describe('PriceLevelsService', () => {
+  const setupService = () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    return { service: TestBed.inject(PriceLevelsService), http: TestBed.inject(HttpTestingController) };
+  };
+
+  it('loads the labels sorted by sortOrder and serves the next call from the cache', () => {
+    const { service, http } = setupService();
+    const seen: PriceLevelOption[][] = [];
+
+    service.list().subscribe((l) => seen.push(l));
+    http.expectOne((r) => r.url.endsWith('/price-levels')).flush([
+      { code: 'Special', name: 'Special', sortOrder: 3 }, { code: 'Retail', name: 'Shop', sortOrder: 1 }, { code: 'Wholesale', name: 'Trade', sortOrder: 2 },
+    ]);
+    service.list().subscribe((l) => seen.push(l));
+
+    http.expectNone((r) => r.url.endsWith('/price-levels'));   // the second call is cached
+    expect(seen[1].map((l) => l.code)).toEqual(['Retail', 'Wholesale', 'Special']);   // the cache is sorted (the server already answers in this order)
+    expect(seen[0].map((l) => l.code)).toEqual(['Retail', 'Wholesale', 'Special']);   // the first emission is sorted too
+    expect(levelName(seen[1], 'Wholesale')).toBe('Trade');
+  });
+
+  it('offers the three fixed levels as a fallback before (or without) the response', () => {
+    expect(PriceLevelsService.fallback().map((l) => l.code)).toEqual(['Retail', 'Wholesale', 'Special']);
+    expect(levelName(PriceLevelsService.fallback(), 'Special')).toBe('Special');
+    expect(levelName([], 'Special')).toBe('Special');
+    expect(levelName([], null)).toBe('');
   });
 });

@@ -53,9 +53,9 @@ public class PriceLevelTests
         return new F(db, new SalesService(db), pricing, walkin, trade, user.Id, pc, product, options);
     }
 
-    private static Task<SalesInvoice> SellAsync(F f, Customer customer, decimal price, PriceLevel? level = null, bool canOverride = false) =>
+    private static Task<SalesInvoice> SellAsync(F f, Customer customer, decimal price, PriceLevel? level = null, bool canOverride = false, decimal qty = 1m) =>
         f.Sales.CreateSaleAsync(new CreateSaleInput(customer.Id, D, PaymentMethod.Cash, 0,
-            [new SaleLineInput(f.Pc.ProductId, f.Pc.Id, 1m, price, 0m)], CanOverridePrice: canOverride, PriceLevel: level), f.UserId);
+            [new SaleLineInput(f.Pc.ProductId, f.Pc.Id, qty, price, 0m)], CanOverridePrice: canOverride, PriceLevel: level), f.UserId);
 
     private static Task SetAsync(F f, decimal price, PriceLevel level, Guid? branch = null) => f.Pricing.SetPriceAsync(f.Pc.Id, price, level, branch, f.UserId);
 
@@ -342,6 +342,133 @@ public class PriceLevelTests
         (await db.ProductBranchSettings.SingleAsync()).ReorderLevel = 20m;
         await db.SaveChangesAsync();
         Assert.Equal((0, StockStatus.Normal), await ReadAsync());
+    }
+
+    // ---- AC gaps: override rules on resolved prices, MRP, snapshots, returns, stock, seeding ----
+
+    private static Task<SalesInvoice> SellLineAsync(F f, Customer customer, SaleLineInput line, bool canOverride = false, PriceLevel? level = null) =>
+        f.Sales.CreateSaleAsync(new CreateSaleInput(customer.Id, D, PaymentMethod.Cash, 0, [line], CanOverridePrice: canOverride, PriceLevel: level), f.UserId);
+
+    private static SaleLineInput LineAt(F f, decimal price, bool overridePrice = false, string? reason = null, decimal qty = 1m) =>
+        new(f.Pc.ProductId, f.Pc.Id, qty, price, 0m, OverridePrice: overridePrice, AboveMrpReason: reason);
+
+    [Fact]
+    public async Task Sale_BelowTheResolvedBranchLevelPrice_NeedsPriceOverride_AndTheLineIsFlaggedWithTheListPrice() // AC-9
+    {
+        var f = await SeedAsync();
+        await SetAsync(f, 88m, PriceLevel.Wholesale, Main);
+
+        var denied = await Assert.ThrowsAsync<DomainValidationException>(() => SellLineAsync(f, f.Trade, LineAt(f, 80m, overridePrice: true)));
+        Assert.Contains(denied.Errors, e => e.Field == "lines[0].unitPrice" && e.Message.Contains("not allowed to change the price"));
+        Assert.Empty(f.Db.SalesInvoices);
+
+        var line = Assert.Single((await SellLineAsync(f, f.Trade, LineAt(f, 80m, overridePrice: true), canOverride: true)).Lines);
+        Assert.Equal((80m, 88m, true, PriceLevel.Wholesale, PriceScope.Branch), (line.UnitPrice, line.ListUnitPrice, line.PriceOverridden, line.PriceLevel, line.PriceScope));
+    }
+
+    [Fact]
+    public async Task Sale_AtABranchPriceAboveTheMrp_FollowsTheR3aRules() // AC-10
+    {
+        var f = await SeedAsync(stock: false);
+        var supplier = await f.Db.Suppliers.AsNoTracking().FirstAsync();
+        await new PurchaseService(f.Db, new ExchangeRateService(f.Db)).CreatePurchaseAsync(new CreatePurchaseInput(supplier.Id, D, null, null, PaymentMethod.Cash, 0,
+            [new PurchaseLineInput(f.Pc.ProductId, f.Pc.Id, 10m, 5m, 0, 0, null, 100m)]), f.UserId);
+        await SetAsync(f, 120m, PriceLevel.Retail, Main);   // the branch price is above the MRP of 100: the price setup only warns, the till enforces
+
+        var plain = await Assert.ThrowsAsync<DomainValidationException>(() => SellLineAsync(f, f.Walkin, LineAt(f, 120m)));
+        Assert.Contains(plain.Errors, e => e.Field == "lines[0].unitPrice" && e.Message.Contains("above its MRP"));
+
+        var noReason = await Assert.ThrowsAsync<DomainValidationException>(() => SellLineAsync(f, f.Walkin, LineAt(f, 120m), canOverride: true));
+        Assert.Contains(noReason.Errors, e => e.Field == "lines[0].aboveMrpReason");
+
+        var line = Assert.Single((await SellLineAsync(f, f.Walkin, LineAt(f, 120m, reason: "festival stock"), canOverride: true)).Lines);
+        Assert.Equal((true, "festival stock", 120m, PriceScope.Branch), (line.AboveMrp, line.AboveMrpReason, line.ListUnitPrice, line.PriceScope));
+
+        (await f.Db.BusinessSettings.SingleAsync()).BlockSalesAboveMrp = true;
+        await f.Db.SaveChangesAsync();
+        var blocked = await Assert.ThrowsAsync<DomainValidationException>(() => SellLineAsync(f, f.Walkin, LineAt(f, 120m, reason: "festival stock"), canOverride: true));
+        Assert.Contains(blocked.Errors, e => e.Field == "lines[0].unitPrice" && e.Message.Contains("is blocked"));
+    }
+
+    [Fact]
+    public async Task SavedInvoice_KeepsItsLevelScopeAndPrice_WhenPricesAndTheCustomerLevelChangeLater() // AC-12
+    {
+        var f = await SeedAsync();
+        await SetAsync(f, 90m, PriceLevel.Wholesale);
+        var invoice = await SellAsync(f, f.Trade, 90m);
+
+        await SetAsync(f, 70m, PriceLevel.Wholesale, Main);
+        await SetAsync(f, 120m, PriceLevel.Retail);
+        f.Trade.DefaultPriceLevel = PriceLevel.Special;
+        await f.Db.SaveChangesAsync();
+
+        f.Db.ChangeTracker.Clear();   // read it back from the store, not from the tracked graph
+        var saved = await f.Db.SalesInvoices.Include(i => i.Lines).SingleAsync(i => i.Id == invoice.Id);
+        var line = Assert.Single(saved.Lines);
+        Assert.Equal((PriceLevel.Wholesale, PriceLevel.Wholesale, PriceScope.Company, 90m, 90m), (saved.PriceLevel, line.PriceLevel, line.PriceScope, line.UnitPrice, line.ListUnitPrice));
+    }
+
+    [Fact]
+    public async Task SalesReturn_CreditsTheOriginalLinePrice_WhateverThePricesAreNow() // AC-13
+    {
+        var f = await SeedAsync();
+        await SetAsync(f, 90m, PriceLevel.Wholesale);
+        var invoice = await SellAsync(f, f.Trade, 90m);
+        await SetAsync(f, 50m, PriceLevel.Wholesale);
+        await SetAsync(f, 40m, PriceLevel.Retail, Main);
+
+        var credit = await f.Sales.CreateReturnAsync(new CreateSaleReturnInput(invoice.Id, D, "damaged", [new SaleReturnLineInput(invoice.Lines.Single().Id, null, 1m)]), f.UserId);
+
+        Assert.Equal(90m, credit.Total);
+    }
+
+    [Fact]
+    public async Task Sale_StockAndBatchQuantitiesAreIdentical_WhateverThePriceSource() // AC-24
+    {
+        var f = await SeedAsync();
+        await SetAsync(f, 105m, PriceLevel.Retail, Main);
+        await SetAsync(f, 90m, PriceLevel.Wholesale);
+
+        await SellAsync(f, f.Walkin, 105m, qty: 2m);   // branch price
+        await SellAsync(f, f.Trade, 90m, qty: 2m);     // company wholesale price
+        await SellAsync(f, f.Trade, 105m, qty: 2m, level: PriceLevel.Retail);   // another level, dearer than the default: no override needed, still the same stock effect
+
+        var sales = await f.Db.StockMovements.Where(m => m.Type == StockMovementType.Sale).ToListAsync();
+        Assert.Equal([-2m, -2m, -2m], sales.Select(m => m.QuantityBaseUnits).ToArray());
+        Assert.Equal(94m, (await f.Db.StockItems.SingleAsync(s => s.ProductId == f.Product.Id)).QuantityOnHand);
+        Assert.Equal(94m, await f.Db.PurchaseBatches.Where(b => b.ProductId == f.Product.Id).SumAsync(b => b.RemainingBaseQty));
+    }
+
+    [Fact]
+    public async Task PriceLevelSeeder_AddsTheThreeLabelsForANewCompany_AndEnsureIsIdempotentAndKeepsRenamedLabels()
+    {
+        var f = await SeedAsync();
+        var company = TestCompany.DefaultId;   // a context only writes its own company
+        PriceLevelSeeder.AddFor(f.Db, company);
+        await f.Db.SaveChangesAsync();
+        Assert.Equal(["Retail", "Wholesale", "Special"], (await f.Db.PriceLevels.Where(l => l.CompanyId == company).OrderBy(l => l.SortOrder).ToListAsync()).Select(l => l.Name).ToArray());
+
+        var existing = await f.Db.PriceLevels.SingleAsync(l => l.CompanyId == company && l.Code == PriceLevel.Wholesale);
+        existing.Name = "Trade";
+        f.Db.PriceLevels.Remove(await f.Db.PriceLevels.SingleAsync(l => l.CompanyId == company && l.Code == PriceLevel.Special));
+        await f.Db.SaveChangesAsync();
+
+        await PriceLevelSeeder.EnsureAsync(f.Db, company, default);
+        await PriceLevelSeeder.EnsureAsync(f.Db, company, default);
+
+        var labels = await f.Db.PriceLevels.Where(l => l.CompanyId == company).OrderBy(l => l.SortOrder).ToListAsync();
+        Assert.Equal(["Retail", "Trade", "Special"], labels.Select(l => l.Name).ToArray());
+    }
+
+    [Fact]
+    public void Resolve_ZeroIsAPrice_AndANullBranchSeesNoBranchRows()
+    {
+        var unit = Guid.NewGuid();
+        var rows = new[] { new PriceResolver.OpenPrice(unit, PriceLevel.Retail, Main, 0m), new PriceResolver.OpenPrice(unit, PriceLevel.Retail, null, 100m) };
+
+        Assert.Equal(new PriceResolver.Resolved(0m, PriceLevel.Retail, PriceScope.Branch), PriceResolver.Resolve(rows, PriceLevel.Retail, Main));   // a free item is not "no price"
+        Assert.Equal(new PriceResolver.Resolved(100m, PriceLevel.Retail, PriceScope.Company), PriceResolver.Resolve(rows, PriceLevel.Retail, null));
+        Assert.Null(PriceResolver.Resolve([], PriceLevel.Retail, Main));
     }
 
     private static Sellora.Api.Contracts.DashboardDto DashboardDtoOf(ActionResult<Sellora.Api.Contracts.DashboardDto> result) =>

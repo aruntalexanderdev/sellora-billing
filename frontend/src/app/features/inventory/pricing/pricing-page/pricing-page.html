@@ -40,7 +40,7 @@
   </div>
 
   @if (!canEdit()) {
-    <div class="scope-note" data-testid="read-only-note">Company prices can only be changed by users with company-level price access. You can view them here.</div>
+    <div class="scope-note" data-testid="read-only-note">Company prices can only be changed by all-branch users with company-level price access. You can view them here.</div>
   } @else if (scopeIsBranch()) {
     <div class="scope-note" data-testid="branch-note">{{ levelLabel() }} prices for {{ scopeLabel() }}. Leave a price empty to use the company price; the company price is not changed.</div>
   }

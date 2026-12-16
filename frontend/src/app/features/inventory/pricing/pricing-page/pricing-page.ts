@@ -35,6 +35,18 @@ export function groupPricingRows(rows: readonly PricingRow[]): PricingProductGro
   return [...groups.values()];
 }
 
+/**
+ * Ordered scopes to try when the pricing page opens ('' = company): the working branch when Inventory.Price is held there,
+ * else the company scope when it is editable, then the remaining branches in order.
+ */
+export function startingScopes(o: { workingBranchId: string | null; holdsPriceAtWorkingBranch: boolean; canEditCompany: boolean; branchIds: readonly string[] }): string[] {
+  const out: string[] = [];
+  if (o.workingBranchId && o.holdsPriceAtWorkingBranch) out.push(o.workingBranchId);
+  if (o.canEditCompany) out.push('');
+  for (const id of o.branchIds) if (!out.includes(id)) out.push(id);
+  return out;
+}
+
 @Component({
   selector: 'app-pricing-page',
   standalone: true,
@@ -63,10 +75,12 @@ export class PricingPage implements OnInit {
   readonly level = signal<PriceLevel>('Retail');
   readonly scopeId = signal<string>('');
   readonly branches = computed(() => this.context.allowedBranches());
-  /** DQ1: company prices are edited only by users holding Inventory.Price company-level. */
+  /** Company prices are visible to users holding Inventory.Price company-level. */
   readonly canCompany = computed(() => this.context.canCompanyView('Inventory.Price'));
-  /** Company scope needs company-level Inventory.Price; a branch scope is checked per branch by the server (403/400 are shown). */
-  readonly canEdit = computed(() => (this.scopeId() ? true : this.canCompany()));
+  /** DQ1: company prices are edited only by all-branch members holding Inventory.Price company-level. */
+  readonly canEditCompany = computed(() => this.canCompany() && this.context.accessScope() === 'CompanyWide');
+  /** Company scope needs the DQ1 rule; a branch scope is checked per branch by the server (403/400 are shown). */
+  readonly canEdit = computed(() => (this.scopeId() ? true : this.canEditCompany()));
   readonly scopeIsBranch = computed(() => this.scopeId() !== '');
   readonly levelLabel = computed(() => levelName(this.levels(), this.level()));
   readonly scopeLabel = computed(() => {
@@ -87,10 +101,19 @@ export class PricingPage implements OnInit {
     const preselect = this.route.snapshot.queryParamMap.get('search');
     if (preselect) this.search.set(preselect);
     this.levelsService.list().subscribe({ next: (l) => this.levels.set(l), error: () => undefined });
-    // Start at the working branch; a company-level user with none starts at the company prices.
-    this.scopeId.set(this.context.workingBranch()?.id ?? '');
+    // Start at the first scope the user can use (the client only knows the working branch's permissions;
+    // a 403 on the first load moves on to the next candidate).
+    this.startCandidates = startingScopes({
+      workingBranchId: this.context.workingBranch()?.id ?? null,
+      holdsPriceAtWorkingBranch: this.context.hasPermission('Inventory.Price'),
+      canEditCompany: this.canEditCompany(),
+      branchIds: this.branches().map((b) => b.id),
+    });
+    this.scopeId.set(this.startCandidates.shift() ?? '');
     this.load();
   }
+
+  private startCandidates: string[] = [];
 
   onLevelChange(event: Event): void {
     this.level.set((event.target as HTMLSelectElement).value as PriceLevel);
@@ -115,13 +138,23 @@ export class PricingPage implements OnInit {
     this.loading.set(true);
     this.pricingService.list(this.search(), this.level(), this.scopeId() || null).subscribe({
       next: (rows) => {
+        this.startCandidates = [];
         this.rows.set(rows);
         const saved = rows.find((r) => r.productUnitId === this.justSavedUnitId);
         this.justSavedUnitId = null;
         if (saved?.aboveMrp) this.toast.warning(`${saved.productName} · ${saved.unitLabel}: the price is above the MRP (${formatMrp(saved.mrp)}). It was saved; the till will ask for a reason.`);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err) => {
+        const next = this.startCandidates.shift();
+        if (err?.status === 403 && next !== undefined) {
+          this.scopeId.set(next);
+          this.load();
+          return;
+        }
+        this.startCandidates = [];
+        this.loading.set(false);
+      },
     });
   }
 

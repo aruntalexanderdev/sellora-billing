@@ -7,7 +7,9 @@ namespace Sellora.IntegrationTests.Constraints;
 
 /// <summary>
 /// R3a database backstops, written as raw SQL on rows the API created so they do not depend on the services: the MRP checks on product units, batches,
-/// purchase lines and sales lines. A rejected UPDATE changes nothing, and the accepted shapes run in a transaction that is always rolled back.
+/// purchase lines and sales lines. Since R3b a list-priced line carries a price level and scope, so a test that changes "PriceSource" clears them too
+/// (CK_SalesInvoiceLines_PriceScope_IsList would fire first otherwise).
+/// A rejected UPDATE changes nothing, and the accepted shapes run in a transaction that is always rolled back.
 /// </summary>
 [Collection(PostgresCollection.Name)]
 public class MrpConstraintTests(PostgresFixture postgres)
@@ -37,8 +39,8 @@ public class MrpConstraintTests(PostgresFixture postgres)
     [InlineData("""SET "AboveMrp" = true""", "CK_SalesInvoiceLines_AboveMrp_NeedsMrpAndReason")]                                  // flag without MRP and reason
     [InlineData("""SET "Mrp" = 10, "AboveMrp" = true""", "CK_SalesInvoiceLines_AboveMrp_NeedsMrpAndReason")]                      // flag without reason
     [InlineData("""SET "AboveMrpReason" = 'old stock'""", "CK_SalesInvoiceLines_AboveMrpReason_NeedsFlag")]                       // reason without flag
-    [InlineData("""SET "PriceSource" = 'Bogus'""", "CK_SalesInvoiceLines_PriceSource_Valid")]
-    [InlineData("""SET "PriceSource" = 'list'""", "CK_SalesInvoiceLines_PriceSource_Valid")]                                      // case matters
+    [InlineData("""SET "PriceLevel" = NULL, "PriceScope" = NULL, "PriceSource" = 'Bogus'""", "CK_SalesInvoiceLines_PriceSource_Valid")]
+    [InlineData("""SET "PriceLevel" = NULL, "PriceScope" = NULL, "PriceSource" = 'list'""", "CK_SalesInvoiceLines_PriceSource_Valid")]                                      // case matters
     [InlineData("""SET "Mrp" = 0""", "CK_SalesInvoiceLines_Mrp_Positive")]
     [InlineData("""SET "Mrp" = -1""", "CK_SalesInvoiceLines_Mrp_Positive")]
     [InlineData("""SET "MrpCheckUnitPrice" = 5""", "CK_SalesInvoiceLines_MrpCheckUnitPrice_HasMrp")]                              // checked price without MRP
@@ -82,8 +84,8 @@ public class MrpConstraintTests(PostgresFixture postgres)
 
         foreach (var sql in new[]
         {
-            $"""UPDATE "SalesInvoiceLines" SET "Mrp" = 10, "MrpCheckUnitPrice" = 23.6, "AboveMrp" = true, "AboveMrpReason" = 'old stock', "PriceSource" = 'Manual' {AnyLine}""",
-            $"""UPDATE "SalesInvoiceLines" SET "Mrp" = 10, "AboveMrp" = false, "AboveMrpReason" = NULL, "PriceSource" = 'Mrp' {AnyLine}""",
+            $"""UPDATE "SalesInvoiceLines" SET "Mrp" = 10, "MrpCheckUnitPrice" = 23.6, "AboveMrp" = true, "AboveMrpReason" = 'old stock', "PriceLevel" = NULL, "PriceScope" = NULL, "PriceSource" = 'Manual' {AnyLine}""",
+            $"""UPDATE "SalesInvoiceLines" SET "Mrp" = 10, "AboveMrp" = false, "AboveMrpReason" = NULL, "PriceLevel" = NULL, "PriceScope" = NULL, "PriceSource" = 'Mrp' {AnyLine}""",
             $"""UPDATE "PurchaseBatches" SET "Mrp" = 500, "MrpUnitFactor" = 10 {AnyBatch}""",
             $"""UPDATE "PurchaseBatches" SET "Mrp" = NULL, "MrpUnitFactor" = NULL {AnyBatch}""",
             $"""UPDATE "ProductUnits" SET "Mrp" = 120.5 {AnyUnit}""",

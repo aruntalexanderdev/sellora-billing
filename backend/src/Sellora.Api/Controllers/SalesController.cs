@@ -94,7 +94,10 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
                 .ToDictionaryAsync(s => s.ProductId, s => s.QuantityOnHand, ct);
 
         // R3b: the open rows of the active branch and the company, resolved per level by the same PriceResolver the sale uses (no active branch = company prices only, E8).
-        var priceBranch = db.BranchContext.ActiveBranchId;
+        // The branch is the one a sale is recorded at (BranchRules.ResolveWorkingBranchAsync), so the catalog and the sale cannot price from different branches.
+        Guid? priceBranch;
+        try { priceBranch = (await BranchRules.ResolveWorkingBranchAsync(db, ct)).Id; }
+        catch (DomainValidationException) { priceBranch = null; } // no usable branch: a sale would be refused too; show company prices
         var openPrices = await PriceResolver.LoadOpenAsync(db, unitIds, priceBranch, ct);
 
         var subIds = products.Where(p => p.SubcategoryId != null).Select(p => p.SubcategoryId!.Value).Distinct().ToList();

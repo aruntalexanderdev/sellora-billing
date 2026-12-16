@@ -208,7 +208,8 @@ public class PricingController(SelloraDbContext db, IPricingService pricingServi
     {
         if (branchId is { } branch) await BranchRules.EnsureCanUseAsync(db, branch, requireActive: true, "branchId", ct);
         var set = await effectivePermissions.GetCurrentAsync(ct);
-        var allowed = branchId is { } b ? set.HasAtBranch("Inventory.Price", b) : set.HasCompanyLevel("Inventory.Price");
+        // DQ1: a company price needs Inventory.Price company-wide AND membership in every branch (a user limited to some branches cannot move prices the others use).
+        var allowed = branchId is { } b ? set.HasAtBranch("Inventory.Price", b) : set.HasCompanyLevel("Inventory.Price") && db.BranchContext.AllowedBranchIds is null;
         return allowed ? null : Problem(statusCode: 403, title: branchId is null
             ? "You need company-wide price access to change company prices."
             : "You are not allowed to change prices for this branch.");

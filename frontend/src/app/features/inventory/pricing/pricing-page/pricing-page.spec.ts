@@ -10,7 +10,7 @@ import { ConfirmDialogService } from '../../../../shared/ui/confirm-dialog/confi
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import type { PricingRow } from '../pricing.models';
 import { PricingService } from '../pricing.service';
-import { PricingPage, groupPricingRows } from './pricing-page';
+import { PricingPage, groupPricingRows, startingScopes } from './pricing-page';
 
 const row = (productId: string, productUnitId: string, sortOrder: number): PricingRow => ({
   productId,
@@ -53,10 +53,17 @@ describe('groupPricingRows', () => {
 interface SetupOptions {
   companyPrice?: boolean;
   confirmAnswer?: boolean;
+  scope?: 'CompanyWide' | 'AssignedBranches';
+  priceAtWorkingBranch?: boolean;
+  working?: string;
+  /** Branch ids whose price request answers 403. */
+  forbidden?: string[];
 }
 
 function setupPage(rows: PricingRow[], options: SetupOptions = {}) {
-  const list = vi.fn((..._args: unknown[]) => of(rows));
+  const list = vi.fn((_s: string, _l: string, branch: string | null) =>
+    options.forbidden?.includes(branch ?? '-') ? throwError(() => new HttpErrorResponse({ status: 403 })) : of(rows),
+  );
   const setPrice = vi.fn((..._args: unknown[]) => of(undefined));
   const clearPrice = vi.fn((..._args: unknown[]) => of(undefined));
   const history = vi.fn((..._args: unknown[]) => of([]));
@@ -76,7 +83,9 @@ function setupPage(rows: PricingRow[], options: SetupOptions = {}) {
         provide: ContextService,
         useValue: {
           allowedBranches: signal(branches),
-          workingBranch: signal(branches[0]),
+          workingBranch: signal(branches.find((b) => b.id === (options.working ?? 'b1')) ?? null),
+          accessScope: signal(options.scope ?? 'CompanyWide'),
+          hasPermission: (code: string) => code === 'Inventory.Price' && (options.priceAtWorkingBranch ?? true),
           canCompanyView: (code: string) => code === 'Inventory.Price' && (options.companyPrice ?? true),
         },
       },
@@ -186,6 +195,31 @@ describe('PricingPage price levels and branches (R3b)', () => {
     expect(el.querySelector('[data-testid="read-only-note"]')).not.toBeNull();
   });
 
+  it('makes company prices read-only for a branch-limited user even with company-level Inventory.Price (DQ1)', () => {
+    const { fixture, el } = setupPage([priced()], { scope: 'AssignedBranches' });
+    fixture.componentInstance.scopeId.set('');
+    fixture.detectChanges();
+    expect((el.querySelector('input[type="number"]') as HTMLInputElement).disabled).toBe(true);
+    expect(el.querySelector('[data-testid="read-only-note"]')).not.toBeNull();
+  });
+
+  it('starts at the working branch when Inventory.Price is held there', () => {
+    const { list } = setupPage([priced()]);
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(list).toHaveBeenCalledWith('', 'Retail', 'b1');
+  });
+
+  it('starts at the company scope when Inventory.Price is not held at the working branch but company prices are editable', () => {
+    const { list } = setupPage([priced()], { priceAtWorkingBranch: false });
+    expect(list).toHaveBeenCalledWith('', 'Retail', null);
+  });
+
+  it('starts at another branch when neither the working branch nor company editing is available, skipping a 403', () => {
+    const { list, fixture } = setupPage([priced()], { priceAtWorkingBranch: false, companyPrice: false, scope: 'AssignedBranches', forbidden: ['b1'] });
+    expect(list.mock.calls.map((c) => c[2])).toEqual(['b1', 'b2']);
+    expect(fixture.componentInstance.scopeId()).toBe('b2');
+  });
+
   it('clears a branch price after confirming', async () => {
     const { fixture, el, clearPrice } = setupPage([priced()]);
     (el.querySelector('[data-testid="clear-price"]') as HTMLButtonElement).click();
@@ -231,5 +265,14 @@ describe('PricingPage price levels and branches (R3b)', () => {
     input.value = '120';
     input.dispatchEvent(new Event('change'));
     expect(error.mock.calls[0][0]).toContain('not allowed');
+  });
+});
+
+describe('startingScopes', () => {
+  const base = { workingBranchId: 'b2', holdsPriceAtWorkingBranch: true, canEditCompany: true, branchIds: ['b1', 'b2'] };
+  it('prefers the working branch, then company, then other branches', () => {
+    expect(startingScopes(base)).toEqual(['b2', '', 'b1']);
+    expect(startingScopes({ ...base, holdsPriceAtWorkingBranch: false })).toEqual(['', 'b1', 'b2']);
+    expect(startingScopes({ ...base, holdsPriceAtWorkingBranch: false, canEditCompany: false })).toEqual(['b1', 'b2']);
   });
 });

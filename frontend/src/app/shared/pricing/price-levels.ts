@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, of, tap } from 'rxjs';
+import { Observable, map, of, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 /** R3b: mirrors the backend `PriceLevel` / `PriceScope` enums (serialised as strings). */
@@ -28,8 +28,9 @@ export class PriceLevelsService {
   list(): Observable<PriceLevelOption[]> {
     if (this.cache) return of(this.cache);
     return this.http.get<PriceLevelOption[]>(`${environment.apiBaseUrl}/price-levels`).pipe(
-      tap((levels) => {
-        this.cache = [...levels].sort((a, b) => a.sortOrder - b.sortOrder);
+      map((levels) => [...levels].sort((a, b) => a.sortOrder - b.sortOrder)),
+      tap((sorted) => {
+        this.cache = sorted;
       }),
     );
   }
