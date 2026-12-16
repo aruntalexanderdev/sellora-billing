@@ -1,3 +1,4 @@
+import { formatMrp } from '../../../../shared/units/mrp';
 import { problemMessage, toProblem } from '../../../../core/http/api-errors';
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
@@ -66,11 +67,18 @@ export class PricingPage implements OnInit {
     this.load();
   }
 
+  /** R3a (AC-21): the unit whose price was just saved; after the reload a warning shows when it is above the MRP. */
+  private justSavedUnitId: string | null = null;
+  readonly formatMrp = formatMrp;
+
   private load(): void {
     this.loading.set(true);
     this.pricingService.list(this.search()).subscribe({
       next: (rows) => {
         this.rows.set(rows);
+        const saved = rows.find((r) => r.productUnitId === this.justSavedUnitId);
+        this.justSavedUnitId = null;
+        if (saved?.aboveMrp) this.toast.warning(`${saved.productName} · ${saved.unitLabel}: the price is above the MRP (${formatMrp(saved.mrp)}). It was saved; the till will ask for a reason.`);
         this.loading.set(false);
       },
       error: () => this.loading.set(false),
@@ -103,6 +111,7 @@ export class PricingPage implements OnInit {
       next: () => {
         this.savingUnitId.set(null);
         this.toast.show(`${row.productName} · ${row.unitLabel} price updated to ${INR(value)}.`);
+        this.justSavedUnitId = row.productUnitId;
         this.load();
       },
       error: (err) => {

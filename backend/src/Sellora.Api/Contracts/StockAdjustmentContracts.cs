@@ -14,7 +14,9 @@ public record CreateStockAdjustmentRequest(
     [Range(0, 999999999)] decimal? UnitCost,
     [MaxLength(300)] string? Reason,
     Guid? StockLocationId = null,
-    [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null
+    [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null,
+    // R3a: MRP per entered unit (tax-inclusive, base currency); increases only.
+    decimal? Mrp = null
 );
 
 /// <summary>One row of the adjustment list. Entered quantity/unit/cost are the posting-time snapshots;
@@ -29,7 +31,9 @@ public record StockAdjustmentListItemDto(
 );
 
 /// <summary>A batch the adjustment created (+) or drew from (−), from its stock movements.</summary>
-public record StockAdjustmentBatchDto(Guid PurchaseBatchId, string InternalBatchNo, decimal QuantityBaseUnits, decimal UnitCost);
+public record StockAdjustmentBatchDto(Guid PurchaseBatchId, string InternalBatchNo, decimal QuantityBaseUnits, decimal UnitCost,
+    // R3a: the batch MRP as entered and the factor of the unit it was entered in (per-base MRP = Mrp / MrpUnitFactor).
+    decimal? Mrp = null, decimal? MrpUnitFactor = null);
 
 /// <summary>Adjustment detail — returned by GET {id} and by POST (including an idempotent replay).</summary>
 public record StockAdjustmentDto(

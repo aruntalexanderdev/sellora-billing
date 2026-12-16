@@ -42,3 +42,23 @@ describe('defaultSaleUnit', () => {
     expect(defaultSaleUnit(undefined)).toBeUndefined();
   });
 });
+
+describe('R3a: reference price and manual pricing', () => {
+  it('uses the suggested (MRP) price when there is no list price', async () => {
+    const { referencePrice, isPriced: priced } = await import('./pos-units');
+    expect(referencePrice(unit({ currentPrice: null, suggestedPrice: 100 }))).toBe(100);
+    expect(referencePrice(unit({ currentPrice: 90, suggestedPrice: 90 }))).toBe(90);
+    expect(referencePrice(unit({ currentPrice: 90 }))).toBe(90);
+    expect(referencePrice(unit({ currentPrice: null }))).toBeNull();
+    expect(priced(unit({ currentPrice: null, suggestedPrice: 100 }))).toBe(true);
+    expect(priced(unit({ currentPrice: null }))).toBe(false);
+  });
+
+  it('offers an unpriced unit only to someone who may type a price', async () => {
+    const { defaultSaleUnitFor } = await import('./pos-units');
+    const units = [unit({ productUnitId: 'a', isDefault: true })];
+    expect(defaultSaleUnitFor(units, false)).toBeUndefined();
+    expect(defaultSaleUnitFor(units, true)?.productUnitId).toBe('a');
+    expect(defaultSaleUnitFor([unit({ productUnitId: 'p', currentPrice: 5 }), ...units], false)?.productUnitId).toBe('p');
+  });
+});

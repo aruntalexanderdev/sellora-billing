@@ -8,7 +8,7 @@ public sealed record PrintSettingsInput(
     string? BankAccountName, string? BankName, string? BankAccountNumber, string? BankIfsc, string? BankBranchName,
     Guid? UpiFinancialAccountId,
     bool? ShowLogo, bool? ShowBankDetails, bool? ShowUpiQr, bool? ShowHsn, bool? ShowDiscount, bool? ShowYouSaved, bool? ShowSignature, bool? ShowTerms, bool? ChallanShowValue,
-    IReadOnlyList<PrintDocumentTypeSettingInput>? DocumentTypes, bool? ShowPoweredBy = null);
+    IReadOnlyList<PrintDocumentTypeSettingInput>? DocumentTypes, bool? ShowPoweredBy = null, bool? ShowMrp = null);
 
 public sealed record PrintDocumentTypeSettingInput(PrintDocumentType DocumentType, PrintFormat? DefaultFormat, short? Copies, bool? CopyLabelsEnabled);
 

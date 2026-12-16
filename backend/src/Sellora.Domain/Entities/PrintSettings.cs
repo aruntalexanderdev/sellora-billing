@@ -37,6 +37,8 @@ public class PrintSettings : ICompanyOwned
     public bool? ChallanShowValue { get; set; }
     /// <summary>"Powered by Sellora" line at the foot of every print (default on).</summary>
     public bool? ShowPoweredBy { get; set; }
+    /// <summary>R3a: show MRP and "You saved" on prints (NULL = inherit, default on). The column also hides when no line has an MRP.</summary>
+    public bool? ShowMrp { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? UpdatedByUserId { get; set; }

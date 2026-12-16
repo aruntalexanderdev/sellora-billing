@@ -68,6 +68,9 @@ public class SalesReturnLine
     /// <summary>Snapshot of the return unit's conversion factor.</summary>
     public decimal ConversionFactorToBase { get; set; }
 
+    /// <summary>R3a: MRP snapshot in this return line's own unit (tax-inclusive); NULL when the sold line had none.</summary>
+    public decimal? Mrp { get; set; }
+
     /// <summary>Quantity returned, entered in this line's own unit (<see cref="ProductUnitId"/>).</summary>
     public decimal Qty { get; set; }
     public decimal BaseQty { get; set; }

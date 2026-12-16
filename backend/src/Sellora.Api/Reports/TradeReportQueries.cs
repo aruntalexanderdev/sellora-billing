@@ -7,6 +7,7 @@ using Sellora.Infrastructure.Data;
 namespace Sellora.Api.Reports;
 
 internal sealed record SalesReportFilter(string? Search, PaymentMethod? PaymentMethod, DateOnly? DateFrom, DateOnly? DateTo, Guid? BranchId);
+internal sealed record AboveMrpReportFilter(string? Search, Guid? UserId, DateOnly? DateFrom, DateOnly? DateTo, Guid? BranchId);
 internal sealed record ProfitReportFilter(DateOnly? DateFrom, DateOnly? DateTo, Guid? BranchId);
 internal sealed record PurchaseReportFilter(string? Search, Guid? SupplierId, DateOnly? DateFrom, DateOnly? DateTo, Guid? BranchId);
 
@@ -28,6 +29,40 @@ internal sealed class TradeReportQueries(SelloraDbContext db)
         if (f.DateFrom is not null) query = query.Where(i => i.InvoiceDate >= f.DateFrom);
         if (f.DateTo is not null) query = query.Where(i => i.InvoiceDate <= f.DateTo);
         return query;
+    }
+
+    /// <summary>R3a: lines saved above their MRP, newest first. Invoice visibility follows the branch filter of <c>SalesInvoices</c>; cancelled invoices are listed with their status.</summary>
+    public async Task<PagedResult<AboveMrpSalesRowDto>> AboveMrpSalesAsync(AboveMrpReportFilter f, ReportPaging paging, CancellationToken ct)
+    {
+        var invoices = db.SalesInvoices.AsQueryable();
+        if (f.BranchId is not null) invoices = invoices.Where(i => i.BranchId == f.BranchId);
+        if (f.UserId is not null) invoices = invoices.Where(i => i.CreatedByUserId == f.UserId);
+        if (f.DateFrom is not null) invoices = invoices.Where(i => i.InvoiceDate >= f.DateFrom);
+        if (f.DateTo is not null) invoices = invoices.Where(i => i.InvoiceDate <= f.DateTo);
+
+        var query = invoices.SelectMany(i => i.Lines.Where(l => l.AboveMrp), (i, l) => new { Invoice = i, Line = l });
+        if (!string.IsNullOrWhiteSpace(f.Search))
+        {
+            var s = f.Search.Trim().ToLower();
+            query = query.Where(x => x.Invoice.InvoiceNo.ToLower().Contains(s) || (x.Line.ProductName ?? x.Line.Product.Name).ToLower().Contains(s) || x.Line.Product.Sku.ToLower().Contains(s));
+        }
+
+        var total = await query.CountAsync(ct);
+        var ordered = query.OrderByDescending(x => x.Invoice.InvoiceDate).ThenByDescending(x => x.Invoice.InvoiceNo).ThenBy(x => x.Line.Id);
+        var paged = paging.All ? ordered : ordered.Skip((paging.Page - 1) * paging.PageSize).Take(paging.PageSize);
+        var rows = await paged.Select(x => new
+        {
+            x.Invoice.Id, x.Invoice.InvoiceNo, x.Invoice.InvoiceDate, x.Invoice.BranchId,
+            UserName = x.Invoice.CreatedByUser.FirstName + " " + x.Invoice.CreatedByUser.LastName,
+            ProductName = x.Line.ProductName ?? x.Line.Product.Name, x.Line.UnitCode, x.Line.Qty,
+            Mrp = x.Line.Mrp ?? 0m, Price = x.Line.MrpCheckUnitPrice ?? x.Line.UnitPrice, x.Line.AboveMrpReason, x.Invoice.Status,
+        }).ToListAsync(ct);
+
+        var labels = await BranchLabels.LoadAsync(db, ct);
+        var items = rows.Select(r => new AboveMrpSalesRowDto(
+            r.Id, r.InvoiceNo, r.InvoiceDate, labels.Name(r.BranchId) ?? "", r.UserName.Trim(), r.ProductName, r.UnitCode, r.Qty, r.Mrp, r.Price,
+            Math.Max(0m, r.Price - r.Mrp), Math.Max(0m, r.Price - r.Mrp) * r.Qty, r.AboveMrpReason, r.Status)).ToList(); // Mrp is truncated, so a flagged line can show a tiny negative: clamp to 0
+        return paging.All ? new PagedResult<AboveMrpSalesRowDto>(items, total, 1, total) : new PagedResult<AboveMrpSalesRowDto>(items, total, paging.Page, paging.PageSize);
     }
 
     public Task<int> CountSalesAsync(SalesReportFilter f, CancellationToken ct) => SalesQuery(f).CountAsync(ct);

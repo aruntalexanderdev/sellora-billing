@@ -531,6 +531,11 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<Guid>("BaseCurrencyId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("BlockSalesAboveMrp")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("BusinessName")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -3518,6 +3523,9 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<bool?>("ShowLogo")
                         .HasColumnType("boolean");
 
+                    b.Property<bool?>("ShowMrp")
+                        .HasColumnType("boolean");
+
                     b.Property<bool?>("ShowPoweredBy")
                         .HasColumnType("boolean");
 
@@ -3782,6 +3790,9 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
 
+                    b.Property<decimal?>("Mrp")
+                        .HasColumnType("numeric(18,4)");
+
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uuid");
 
@@ -3836,6 +3847,8 @@ namespace Sellora.Infrastructure.Data.Migrations
                             t.HasCheckConstraint("CK_ProductUnits_InnerQuantity_Positive", "\"InnerQuantity\" > 0");
 
                             t.HasCheckConstraint("CK_ProductUnits_Inner_NotSelf", "\"InnerProductUnitId\" IS NULL OR \"InnerProductUnitId\" <> \"Id\"");
+
+                            t.HasCheckConstraint("CK_ProductUnits_Mrp_Positive", "\"Mrp\" IS NULL OR \"Mrp\" > 0");
                         });
                 });
 
@@ -3856,6 +3869,12 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("Mrp")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal?>("MrpUnitFactor")
+                        .HasColumnType("numeric(18,6)");
 
                     b.Property<Guid>("OriginStockLocationId")
                         .HasColumnType("uuid");
@@ -3906,6 +3925,12 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.ToTable("PurchaseBatches", t =>
                         {
+                            t.HasCheckConstraint("CK_PurchaseBatches_MrpUnitFactor_Positive", "\"MrpUnitFactor\" IS NULL OR \"MrpUnitFactor\" > 0");
+
+                            t.HasCheckConstraint("CK_PurchaseBatches_Mrp_BothOrNeither", "(\"Mrp\" IS NULL) = (\"MrpUnitFactor\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_PurchaseBatches_Mrp_Positive", "\"Mrp\" IS NULL OR \"Mrp\" > 0");
+
                             t.HasCheckConstraint("CK_PurchaseBatches_RemainingWithinPurchased", "\"RemainingBaseQty\" >= 0 AND \"RemainingBaseQty\" <= \"PurchasedBaseQty\"");
                         });
                 });
@@ -4133,6 +4158,9 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<decimal>("LineTotal")
                         .HasColumnType("numeric(18,4)");
 
+                    b.Property<decimal?>("Mrp")
+                        .HasColumnType("numeric(18,4)");
+
                     b.Property<decimal?>("OriginalBillChargeShare")
                         .HasColumnType("numeric(18,4)");
 
@@ -4242,6 +4270,8 @@ namespace Sellora.Infrastructure.Data.Migrations
                             t.HasCheckConstraint("CK_PurchaseOrderLines_Factor_Positive", "\"ConversionFactorToBase\" > 0");
 
                             t.HasCheckConstraint("CK_PurchaseOrderLines_HsnCode_Format", "\"HsnCode\" IS NULL OR \"HsnCode\" ~ '^[0-9]{4}([0-9]{2}){0,2}$'");
+
+                            t.HasCheckConstraint("CK_PurchaseOrderLines_Mrp_Positive", "\"Mrp\" IS NULL OR \"Mrp\" > 0");
 
                             t.HasCheckConstraint("CK_PurchaseOrderLines_PlaceOfSupply", "\"PlaceOfSupply\" IS NULL OR \"PlaceOfSupply\" IN ('IntraState','InterState','NotApplicable')");
 
@@ -4975,6 +5005,15 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("AboveMrp")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("AboveMrpReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<decimal>("BaseQty")
                         .HasColumnType("numeric(18,3)");
 
@@ -5007,6 +5046,12 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<decimal?>("ListUnitPrice")
                         .HasColumnType("numeric(18,4)");
 
+                    b.Property<decimal?>("Mrp")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal?>("MrpCheckUnitPrice")
+                        .HasColumnType("numeric(18,4)");
+
                     b.Property<string>("PlaceOfSupply")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
@@ -5020,6 +5065,10 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
+
+                    b.Property<string>("PriceSource")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uuid");
@@ -5068,8 +5117,6 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SalesInvoiceId");
-
                     b.HasIndex("TaxId");
 
                     b.HasIndex("TaxProfileId")
@@ -5084,8 +5131,17 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.HasIndex("ProductId", "ProductUnitId");
 
+                    b.HasIndex(new[] { "SalesInvoiceId" }, "IX_SalesInvoiceLines_AboveMrp")
+                        .HasFilter("\"AboveMrp\"");
+
+                    b.HasIndex(new[] { "SalesInvoiceId" }, "IX_SalesInvoiceLines_SalesInvoiceId");
+
                     b.ToTable("SalesInvoiceLines", t =>
                         {
+                            t.HasCheckConstraint("CK_SalesInvoiceLines_AboveMrpReason_NeedsFlag", "\"AboveMrpReason\" IS NULL OR \"AboveMrp\"");
+
+                            t.HasCheckConstraint("CK_SalesInvoiceLines_AboveMrp_NeedsMrpAndReason", "NOT \"AboveMrp\" OR (\"Mrp\" IS NOT NULL AND \"AboveMrpReason\" IS NOT NULL)");
+
                             t.HasCheckConstraint("CK_SalesInvoiceLines_BaseQty_Arithmetic", "\"Qty\" * \"ConversionFactorToBase\" = \"BaseQty\"");
 
                             t.HasCheckConstraint("CK_SalesInvoiceLines_BillShares_NonNegative", "\"BillDiscountShare\" >= 0 AND \"BillChargeShare\" >= 0");
@@ -5096,9 +5152,15 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                             t.HasCheckConstraint("CK_SalesInvoiceLines_HsnCode_Format", "\"HsnCode\" IS NULL OR \"HsnCode\" ~ '^[0-9]{4}([0-9]{2}){0,2}$'");
 
+                            t.HasCheckConstraint("CK_SalesInvoiceLines_MrpCheckUnitPrice_HasMrp", "\"MrpCheckUnitPrice\" IS NULL OR \"Mrp\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_SalesInvoiceLines_Mrp_Positive", "\"Mrp\" IS NULL OR \"Mrp\" > 0");
+
                             t.HasCheckConstraint("CK_SalesInvoiceLines_Override_HasList", "NOT \"PriceOverridden\" OR \"ListUnitPrice\" IS NOT NULL");
 
                             t.HasCheckConstraint("CK_SalesInvoiceLines_PlaceOfSupply", "\"PlaceOfSupply\" IS NULL OR \"PlaceOfSupply\" IN ('IntraState','InterState','NotApplicable')");
+
+                            t.HasCheckConstraint("CK_SalesInvoiceLines_PriceSource_Valid", "\"PriceSource\" IS NULL OR \"PriceSource\" IN ('List', 'Mrp', 'Manual')");
 
                             t.HasCheckConstraint("CK_SalesInvoiceLines_Price_MatchesList", "\"PriceOverridden\" OR \"ListUnitPrice\" IS NULL OR \"UnitPrice\" = \"ListUnitPrice\"");
 
@@ -5408,6 +5470,9 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<decimal>("LineTotal")
                         .HasColumnType("numeric(18,4)");
 
+                    b.Property<decimal?>("Mrp")
+                        .HasColumnType("numeric(18,4)");
+
                     b.Property<string>("PlaceOfSupply")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
@@ -5468,6 +5533,8 @@ namespace Sellora.Infrastructure.Data.Migrations
                             t.HasCheckConstraint("CK_SalesReturnLines_BaseQty_Arithmetic", "\"Qty\" * \"ConversionFactorToBase\" = \"BaseQty\"");
 
                             t.HasCheckConstraint("CK_SalesReturnLines_Factor_Positive", "\"ConversionFactorToBase\" > 0");
+
+                            t.HasCheckConstraint("CK_SalesReturnLines_Mrp_Positive", "\"Mrp\" IS NULL OR \"Mrp\" > 0");
 
                             t.HasCheckConstraint("CK_SalesReturnLines_PlaceOfSupply", "\"PlaceOfSupply\" IS NULL OR \"PlaceOfSupply\" IN ('IntraState','InterState','NotApplicable')");
 

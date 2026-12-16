@@ -1086,6 +1086,186 @@ describe('POS card and bank transfer payments (CB-D1..D11)', () => {
   });
 });
 
+// ---- R3a: MRP at the till ----
+const MRP_UNIT = (over: Partial<SaleCatalogUnit> = {}) => unit({ productUnitId: 'pu-m', unitId: 'm', unitCode: 'pc', displayName: 'Piece', isDefault: true, currentPrice: null, ...over });
+const MRP_PRODUCT = (u: SaleCatalogUnit, over: Partial<SaleCatalogProduct> = {}): SaleCatalogProduct => ({
+  productId: 'soap', sku: 'SOAP', name: 'Soap', category: null, baseUnitLabel: 'pc', quantityOnHand: 100, taxRatePercent: 0, units: [u], ...over,
+});
+const OVERRIDE_PERM = ['Sales.PriceOverride'];
+
+function withProduct(p: SaleCatalogProduct, opts: Parameters<typeof setup>[0] = {}) {
+  const s = setup(opts);
+  s.component.catalog.set([p]);
+  return s;
+}
+
+describe('POS MRP (R3a)', () => {
+  it('pre-fills the MRP-suggested price when there is no list price and sells it at MRP with no override', () => {
+    const p = MRP_PRODUCT(MRP_UNIT({ mrp: 100, suggestedPrice: 100 }));
+    const { component, create } = withProduct(p);
+    component.addToCart(p);
+    expect(component.lines.at(0).controls.unitPrice.value).toBe(100);
+    expect(component.lineErrors()[0]).toBeNull();
+    settle(); component.submit();
+    expect(sentLine(create)).toMatchObject({ unitPrice: 100, overridePrice: false });
+  });
+
+  it('needs Sales.PriceOverride to lower an MRP-suggested price (DQ3)', () => {
+    const p = MRP_PRODUCT(MRP_UNIT({ mrp: 100, suggestedPrice: 100 }));
+    const { component } = withProduct(p);
+    component.addToCart(p);
+    component.lines.at(0).controls.unitPrice.setValue(90);
+    expect(component.lineErrors()[0]).toContain('not allowed to change the price');
+  });
+
+  it('refuses a unit with neither price nor MRP for a cashier, but lets a PriceOverride holder type a manual price (OQ4)', () => {
+    const p = MRP_PRODUCT(MRP_UNIT());
+    const cashier = withProduct(p);
+    cashier.component.addToCart(p);
+    expect(cashier.component.lines.length).toBe(0);
+    expect(cashier.toast.show).toHaveBeenCalled();
+    TestBed.resetTestingModule();
+    const owner = withProduct(p, { permissions: OVERRIDE_PERM });
+    owner.component.addToCart(p);
+    expect(owner.component.lines.length).toBe(1);
+    owner.component.lines.at(0).controls.unitPrice.setValue(25);
+    settle(); owner.component.submit();
+    expect(sentLine(owner.create)).toMatchObject({ unitPrice: 25, overridePrice: true });
+  });
+
+  it('shows the MRP on the line and no warning at the MRP (AC-9)', () => {
+    const p = MRP_PRODUCT(MRP_UNIT({ currentPrice: 100, mrp: 100, suggestedPrice: 100 }));
+    const { component, fixture, el } = withProduct(p);
+    component.addToCart(p);
+    settle();
+    expect(el.querySelector('[data-testid="line-mrp"]')?.textContent).toContain('₹100.00');
+    expect(el.querySelector('[data-testid="above-mrp-badge"]')).toBeNull();
+    expect(component.mrpReasonMissing()).toBe(false);
+    fixture.detectChanges();
+  });
+
+  it('warns above MRP and blocks a cashier without Sales.PriceOverride (AC-10, AC-11)', () => {
+    const p = MRP_PRODUCT(MRP_UNIT({ currentPrice: 105, mrp: 100, suggestedPrice: 105 }));
+    const { component, el, fixture } = withProduct(p);
+    component.addToCart(p);
+    settle();
+    expect(el.querySelector('[data-testid="above-mrp-badge"]')).not.toBeNull();
+    expect(component.lineErrors()[0]).toBe('You are not allowed to sell above the MRP.');
+    expect(component.completeSaleDisabledReason()).toContain('Fix the highlighted items');
+    fixture.detectChanges();
+  });
+
+  it('asks a PriceOverride holder for a reason and sends it (AC-12, AC-13)', () => {
+    const p = MRP_PRODUCT(MRP_UNIT({ currentPrice: 105, mrp: 100, suggestedPrice: 105 }));
+    const { component, create } = withProduct(p, { permissions: OVERRIDE_PERM });
+    component.addToCart(p);
+    settle();
+    expect(component.lineErrors()[0]).toBeNull();
+    expect(component.completeSaleDisabledReason()).toBe('Give a reason for each item sold above its MRP.');
+    component.lines.at(0).controls.aboveMrpReason.setValue('  old stock, loose sale ');
+    settle();
+    expect(component.completeSaleDisabledReason()).toBeNull();
+    component.submit();
+    expect(sentLine(create)).toMatchObject({ unitPrice: 105, aboveMrpReason: 'old stock, loose sale' });
+  });
+
+  it('blocks even a PriceOverride holder when the company setting is on (AC-14)', () => {
+    const p = MRP_PRODUCT(MRP_UNIT({ currentPrice: 105, mrp: 100, suggestedPrice: 105 }), { blockSalesAboveMrp: true });
+    const { component } = withProduct(p, { permissions: OVERRIDE_PERM });
+    component.addToCart(p);
+    settle();
+    expect(component.lineErrors()[0]).toContain('blocked by the company setting');
+  });
+
+  it('does not send a reason for a line that is not above its MRP', () => {
+    const p = MRP_PRODUCT(MRP_UNIT({ currentPrice: 90, mrp: 100, suggestedPrice: 90 }));
+    const { component, create } = withProduct(p, { permissions: OVERRIDE_PERM });
+    component.addToCart(p);
+    component.lines.at(0).controls.aboveMrpReason.setValue('stale text');
+    settle(); component.submit();
+    expect(sentLine(create)).not.toHaveProperty('aboveMrpReason');
+  });
+
+  it('splits a line drawing two MRP layers into one preview line per MRP (OQ3)', () => {
+    const p = MRP_PRODUCT(MRP_UNIT({ currentPrice: 100, mrp: 100, suggestedPrice: 100, mrpLayers: [{ baseQty: 3, mrp: 100 }, { baseQty: 4, mrp: 110 }] }));
+    const { component, preview } = withProduct(p);
+    component.addToCart(p);
+    component.lines.at(0).controls.qty.setValue(5);
+    settle();
+    const last = preview.mock.calls.at(-1)![0];
+    expect(last.lines.map((l) => l.qty)).toEqual([3, 2]);
+    expect(component.mrpLabel(0)).toBe('MRP ₹100.00 / ₹110.00');
+    expect(component.splitLabel(0)).toBe('3 × ₹100.00 · 2 × ₹110.00');
+    // The cart still shows one row whose total is the sum of the parts.
+    expect(component.lineViews()[0].lineTotal).toBe(500);
+  });
+
+  it('suggests each later line of the same product the MRP of its own cumulative FIFO layer', () => {
+    const layers = [{ baseQty: 3, mrp: 100 }, { baseQty: 5, mrp: 110 }];
+    const u1 = MRP_UNIT({ mrp: 100, suggestedPrice: 100, mrpLayers: layers });
+    const u2 = MRP_UNIT({ productUnitId: 'pu-m2', displayName: 'Piece B', isDefault: false, mrp: 100, suggestedPrice: 100, mrpLayers: layers });
+    const p = MRP_PRODUCT(u1, { units: [u1, u2] });
+    const { component } = withProduct(p);
+    component.addLine(p, u1);
+    component.lines.at(0).controls.qty.setValue(3);
+    component.addLine(p, u2);
+    settle();
+    expect(component.lines.at(1).controls.unitPrice.value).toBe(110);
+    expect(component.lineReferences()).toEqual([100, 110]);
+    expect(component.lineErrors()[1]).toBeNull();
+    // Lowering to the first layer's MRP is a price change for the second line.
+    component.lines.at(1).controls.unitPrice.setValue(100);
+    expect(component.lineErrors()[1]).toContain('not allowed to change the price');
+    // Earlier line shrinks: the second line's untouched price follows its new reference.
+    component.lines.at(1).controls.unitPrice.setValue(110);
+    component.lines.at(0).controls.qty.setValue(1);
+    settle();
+    expect(component.lineReferences()).toEqual([100, 100]);
+    expect(component.lines.at(1).controls.unitPrice.value).toBe(100);
+  });
+
+  it('checks above-MRP before the bill discount for a tax-exclusive line', () => {
+    const p = MRP_PRODUCT(MRP_UNIT({ currentPrice: 100, mrp: 110, suggestedPrice: 100 }));
+    // 100 + 18% tax = 118 > 110, but after a 20 bill discount the previewed line total is 94.40.
+    const preview = (r: TaxDocumentPreviewRequest) => {
+      const base = previewFor(r, { rate: 18 });
+      const l = base.lines[0] as unknown as Record<string, number>;
+      Object.assign(l, { taxable: 80, taxTotal: 14.4, lineTotal: 94.4 });
+      return of(base);
+    };
+    const { component, el } = withProduct(p, { permissions: OVERRIDE_PERM, preview });
+    component.addToCart(p);
+    settle();
+    expect(el.querySelector('[data-testid="above-mrp-badge"]')).not.toBeNull();
+    expect(component.completeSaleDisabledReason()).toBe('Give a reason for each item sold above its MRP.');
+  });
+
+  it('copies the reason to every above-MRP row ("apply to all")', () => {
+    const a = MRP_PRODUCT(MRP_UNIT({ currentPrice: 105, mrp: 100, suggestedPrice: 105 }));
+    const b = MRP_PRODUCT(MRP_UNIT({ productUnitId: 'pu-n', currentPrice: 55, mrp: 50, suggestedPrice: 55 }), { productId: 'tea', sku: 'TEA', name: 'Tea' });
+    const s = setup({ permissions: OVERRIDE_PERM });
+    s.component.catalog.set([a, b]);
+    s.component.addToCart(a);
+    s.component.addToCart(b);
+    settle();
+    expect(s.component.multipleAbove()).toBe(true);
+    s.component.lines.at(0).controls.aboveMrpReason.setValue('festival stock');
+    s.component.applyReasonToAll(s.component.lines.at(0));
+    expect(s.component.lines.at(1).controls.aboveMrpReason.value).toBe('festival stock');
+  });
+
+  it('maps lines[i].unitPrice and lines[i].aboveMrpReason server errors onto the row', () => {
+    const p = MRP_PRODUCT(MRP_UNIT({ currentPrice: 105, mrp: 100, suggestedPrice: 105 }));
+    const err = new HttpErrorResponse({ status: 400, error: { errors: { 'lines[0].aboveMrpReason': ['Give a reason for selling above the MRP.'], 'lines[0].unitPrice': ['Selling Soap above its MRP (100) is blocked.'] } } });
+    const { component } = withProduct(p, { permissions: OVERRIDE_PERM, create: () => throwError(() => err) });
+    component.addToCart(p);
+    component.lines.at(0).controls.aboveMrpReason.setValue('x');
+    settle(); component.submit();
+    expect(component.lines.at(0).controls.aboveMrpReason.errors?.['server']).toContain('Give a reason');
+    expect(component.rowServerError(component.lines.at(0))).toContain('is blocked');
+  });
+});
+
 describe('POS gateway UPI QR (payment gateway)', () => {
   const BANK_QR: AccountOption = { id: 'bank-qr', name: 'HDFC', kind: 'Bank', branchId: null, hasUpiVpa: true };
   const BANK_PLAIN: AccountOption = { id: 'bank-plain', name: 'SBI', kind: 'Bank', branchId: null, hasUpiVpa: false };

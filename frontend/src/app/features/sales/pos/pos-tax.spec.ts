@@ -16,6 +16,15 @@ describe('buildSalePreview', () => {
     });
   });
 
+  it('emits one request line per MRP part and maps each back to its cart row (R3a)', () => {
+    const plan = buildSalePreview(input({ lines: [
+      { productId: 'p', productUnitId: 'u', qty: 5, unitPrice: 50, discount: 10, parts: [{ qty: 3, discount: 6 }, { qty: 2, discount: 4 }] },
+      { productId: 'q', productUnitId: 'v', qty: 1, unitPrice: 20, discount: 0, parts: [{ qty: 1, discount: 0 }] },
+    ] }))!;
+    expect(plan.rows).toEqual([0, 0, 1]);
+    expect(plan.request.lines.map((l) => [l.qty, l.discount])).toEqual([[3, 6], [2, 4], [1, 0]]);
+  });
+
   it('is null without a customer, a date or a complete row', () => {
     expect(buildSalePreview(input({ customerId: '' }))).toBeNull();
     expect(buildSalePreview(input({ invoiceDate: '' }))).toBeNull();

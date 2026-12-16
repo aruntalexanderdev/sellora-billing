@@ -83,6 +83,9 @@ public class PurchaseOrderLine
     /// <summary>Landed cost per base unit (pre-tax) — feeds the PurchaseBatch this line creates.</summary>
     public decimal UnitCost { get; set; }
 
+    /// <summary>R3a: MRP per purchase unit as entered (tax-inclusive, base currency); receipt record that survives later batch MRP corrections.</summary>
+    public decimal? Mrp { get; set; }
+
     public ICollection<PurchaseOrderLineTax> Taxes { get; set; } = new List<PurchaseOrderLineTax>();
 
     public PurchaseBatch? Batch { get; set; }

@@ -95,6 +95,7 @@ public static class IsolationCases
         new("ReportsController.Purchases", _ => "/api/v1/reports/purchases"),
         new("ReportsController.Sales", _ => "/api/v1/reports/sales"),
         new("ReportsController.ProfitSummary", _ => "/api/v1/reports/profit-summary", ShowsRowIds: false),
+        new("ReportsController.AboveMrpSales", _ => "/api/v1/reports/above-mrp-sales", ShowsRowIds: false), // R3a: no above-MRP line is seeded, so the own list is empty
         // print-documents P4a: report print (browser model and PDF); the model carries names, not row ids.
         new("ReportPrintController.Sales", _ => "/api/v1/reports/print/sales", ShowsRowIds: false),
         new("ReportPrintController.SalesPdf", _ => "/api/v1/reports/print/sales/pdf", ShowsRowIds: false),
@@ -187,6 +188,8 @@ public static class IsolationCases
             ($"/api/v1/vehicles/{other.VehicleId}/status", new SetStatusRequest(false, "test"))),
         new("VehiclesController.Create", "other company's branch", Post, (own, other) =>
             ("/api/v1/vehicles", new CreateVehicleRequest("ISO-X", "Cross branch", "Van", other.BranchId))),
+        new("StockController.CorrectBatchMrp", "other company's batch", Put, (own, other) =>
+            ($"/api/v1/stock/batches/{other.BatchId}/mrp", new CorrectBatchMrpRequest(own.ProductUnitId, 10m, "test"))),
         new("ProductsController.Create", "other company's tax profile", Post, (own, other) =>
             ("/api/v1/products", new UpsertProductRequest("ISO-1", "Isolation", null, null, own.BaseUnitId, 0m, [EachUnit(own)], SalesTaxProfileId: other.TaxProfileId))),
         new("ProductsController.Update", "own product with other company's tax profile", Put, (own, other) =>

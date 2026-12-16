@@ -96,6 +96,7 @@
                 <th class="num">Received qty</th>
                 <th class="num">Remaining</th>
                 <th class="num">Unit cost</th>
+                <th class="num">MRP / {{ d.baseUnitLabel }}</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -118,6 +119,9 @@
                   <td class="num">{{ b.purchasedBaseQty | quantity: d.baseDecimalPlaces }}</td>
                   <td class="num" [class.depleted]="b.remainingBaseQty === 0">{{ b.remainingBaseQty | quantity: d.baseDecimalPlaces }}</td>
                   <td class="num">{{ INR(b.unitCost) }}</td>
+                  <td class="num" data-testid="batch-mrp" [title]="b.mrp != null ? 'Entered as ' + formatMrp(b.mrp) + ' for ' + b.mrpUnitFactor + ' ' + d.baseUnitLabel : ''">
+                    {{ b.mrp != null ? formatMrp(batchMrpPerBase(b)) : '—' }}
+                  </td>
                   <td>
                     <ui-badge
                       [text]="batchStatus(b)"
@@ -128,7 +132,7 @@
                 @if (expanded().has(b.id)) {
                   <tr class="batch-detail">
                     <td></td>
-                    <td colspan="8">
+                    <td colspan="9">
                       <div class="detail-box">
                         <div class="detail-line">
                           Consumed {{ consumedQty(b) | quantity: d.baseDecimalPlaces }} of {{ b.purchasedBaseQty | quantity: d.baseDecimalPlaces }} {{ d.baseUnitLabel }} ·
@@ -143,6 +147,11 @@
                             }
                           }
                         </div>
+                        @if (canCorrectMrp()) {
+                          <div class="detail-line">
+                            <button type="button" class="link-btn" data-testid="correct-mrp-btn" (click)="correcting.set(b); $event.stopPropagation()">Correct MRP</button>
+                          </div>
+                        }
                         @if (b.locations?.length) {
                           <div class="detail-line">
                             At:
@@ -248,4 +257,8 @@
   </div>
 } @else if (!loading()) {
   <div class="not-found">Item not found.</div>
+}
+
+@if (correcting(); as batch) {
+  <app-correct-mrp-dialog [productId]="detail()!.productId" [batch]="batch" (done)="onMrpCorrected($event)" (cancelled)="correcting.set(null)" />
 }

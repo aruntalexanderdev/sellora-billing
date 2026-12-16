@@ -10,7 +10,9 @@ public sealed record PurchaseLineInput(
     decimal Rate,
     decimal OtherCharges,
     decimal Discount,
-    string? SupplierBatchNumber = null
+    string? SupplierBatchNumber = null,
+    // ---- R3a: MRP per purchase unit, tax-inclusive, base currency (> 0, at most 4 decimals); null = the batch has no MRP.
+    decimal? Mrp = null
 );
 
 public sealed record CreatePurchaseInput(

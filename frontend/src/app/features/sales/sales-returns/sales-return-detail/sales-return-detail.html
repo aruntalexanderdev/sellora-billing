@@ -32,7 +32,12 @@
             <tr>
               <td class="strong">{{ l.productName }}</td>
               <td>{{ l.unitLabel }} <span class="muted">({{ formatQuantity(l.baseQty, l.baseUnitDecimalPlaces) }} {{ l.baseUnitLabel }})</span></td>
-              <td class="num">{{ formatQuantity(l.qty, 3) }} {{ l.unitCode }}</td>
+              <td class="num">
+                {{ formatQuantity(l.qty, 3) }} {{ l.unitCode }}
+                @if (l.mrp != null) {
+                  <div class="muted" data-testid="line-mrp">MRP {{ formatMrp(l.mrp) }}</div>
+                }
+              </td>
               <td class="num">{{ INR(l.taxableValue) }}</td>
               @for (code of taxCols(); track code) {
                 <td class="num" data-testid="tax-cell">

@@ -13,12 +13,12 @@ internal static class PrintSampleDocument
     public const string Number = "SAMPLE-0001";
     public const string CreatedBy = "Sample user";
 
-    private sealed record SampleLine(string Name, string Hsn, decimal Qty, string Unit, decimal Rate, decimal? ListRate, decimal Discount, decimal TaxRate);
+    private sealed record SampleLine(string Name, string Hsn, decimal Qty, string Unit, decimal Rate, decimal? ListRate, decimal Discount, decimal TaxRate, decimal? Mrp = null);
 
     private static readonly SampleLine[] Lines =
     [
-        new("Basmati Rice 5 kg", "1006", 2m, "BAG", 450m, 499m, 0m, 5m),
-        new("Sunflower Oil 1 L", "1512", 3m, "BTL", 140m, 155m, 20m, 5m),
+        new("Basmati Rice 5 kg", "1006", 2m, "BAG", 450m, 499m, 0m, 5m, 520m),
+        new("Sunflower Oil 1 L", "1512", 3m, "BTL", 140m, 155m, 20m, 5m, 160m),
         new("Toothpaste 150 g", "3306", 1m, "PCS", 95m, 99m, 0m, 18m),
         new("Detergent Powder 1 kg", "3402", 2m, "PKT", 120m, null, 0m, 18m),
     ];
@@ -51,7 +51,7 @@ internal static class PrintSampleDocument
             var discount = isReturn ? 0m : l.Discount;
             var taxable = Round(l.Qty * l.Rate - discount, decimals);
             var tax = Round(taxable * l.TaxRate / 100m, decimals);
-            lines.Add(new PrintLineDto(i + 1, l.Name, l.Hsn, l.Qty, l.Unit, l.Rate, type == PrintDocumentType.SalesInvoice ? l.ListRate : null, discount, taxable, l.TaxRate, tax, taxable + tax));
+            lines.Add(new PrintLineDto(i + 1, l.Name, l.Hsn, l.Qty, l.Unit, l.Rate, type == PrintDocumentType.SalesInvoice ? l.ListRate : null, discount, taxable, l.TaxRate, tax, taxable + tax) { Mrp = type == PrintDocumentType.SalesInvoice ? l.Mrp : null });
             var half = Round(tax / 2m, decimals);
             taxRows.Add(new PrintTaxRow("CGST", l.TaxRate / 2m, taxable, half));
             taxRows.Add(new PrintTaxRow("SGST", l.TaxRate / 2m, taxable, tax - half));
@@ -63,7 +63,7 @@ internal static class PrintSampleDocument
         decimal? youSaved = null;
         if (type == PrintDocumentType.SalesInvoice && s.ShowYouSaved)
         {
-            var saved = Lines.Sum(l => l.ListRate is { } list && list > l.Rate ? (list - l.Rate) * l.Qty : 0m);
+            var saved = Lines.Sum(l => SalesInvoicePrintBuilder.YouSaved(l.Mrp, l.Mrp is null ? null : l.Rate, l.ListRate, l.Rate, l.Qty));
             if (saved > 0) youSaved = saved;
         }
         var totals = isReturn
@@ -90,7 +90,7 @@ internal static class PrintSampleDocument
         var isInvoice = type == PrintDocumentType.SalesInvoice;
         var columns = type switch
         {
-            PrintDocumentType.SalesInvoice => new PrintColumnsDto(s.ShowHsn, false, s.ShowDiscount, s.ShowYouSaved),
+            PrintDocumentType.SalesInvoice => new PrintColumnsDto(s.ShowHsn, s.ShowMrp && lines.Any(l => l.Mrp is not null), s.ShowDiscount, s.ShowYouSaved),
             PrintDocumentType.Purchase => new PrintColumnsDto(s.ShowHsn, false, s.ShowDiscount, false),
             _ => new PrintColumnsDto(s.ShowHsn, false, false, false),
         };

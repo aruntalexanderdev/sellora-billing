@@ -275,6 +275,8 @@ public class EndpointAuthorizationTests
     [InlineData(typeof(StockAdjustmentsController), "Get", "Inventory.View")]
     [InlineData(typeof(StockController), "BatchConsumptions", "Sales.View")]
     [InlineData(typeof(StockController), "Detail", "Inventory.View")]
+    [InlineData(typeof(StockController), "CorrectBatchMrp", "Inventory.Price")] // R3a
+    [InlineData(typeof(ReportsController), "AboveMrpSales", "Reports.Sales")] // R3a
     public void StockAndBatchEndpoints_RequireTheirSpecificPermission(Type controller, string action, string policy)
     {
         var method = controller.GetMethod(action)!;
@@ -416,8 +418,10 @@ public class EndpointAuthorizationTests
     public void NoEndpointLetsAClientWriteBatchesDirectly()
     {
         // Batches are created only by purchases and stock adjustments; there must be no route that mutates them.
+        // R3a (OQ11): the one exception is the audited MRP correction (Inventory.Price, reason required); it never touches quantity or cost.
         var writers = Actions()
             .Where(x => x.Verb is "POST" or "PUT" or "PATCH" or "DELETE")
+            .Where(x => x.Action.Name != "CorrectBatchMrp")
             .Where(x => x.Controller.Name.Contains("Batch", StringComparison.OrdinalIgnoreCase) || x.Action.Name.Contains("Batch", StringComparison.OrdinalIgnoreCase))
             .Select(x => $"{x.Verb} {x.Controller.Name}.{x.Action.Name}")
             .ToList();

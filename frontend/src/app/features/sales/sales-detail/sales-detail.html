@@ -356,6 +356,15 @@
                 @if (line.unitPrice === 0) {
                   <div><ui-badge text="Free" tone="good" data-testid="free-badge" /></div>
                 }
+                @if (line.mrp != null) {
+                  <div class="muted" data-testid="line-mrp">MRP {{ formatMrp(line.mrp) }}</div>
+                }
+                @if (line.aboveMrp) {
+                  <div data-testid="above-mrp"><ui-badge text="Above MRP" tone="warn" /><span class="muted"> {{ line.aboveMrpReason }}</span></div>
+                }
+                @if (line.priceSource === 'Manual') {
+                  <div class="muted" data-testid="manual-price">Manual price</div>
+                }
                 @if (line.priceOverridden) {
                   <div><ui-badge text="Override" tone="warn" /><span class="muted"> (list {{ line.listUnitPrice === null ? 'not recorded' : INR(line.listUnitPrice) }})</span></div>
                 }
@@ -408,6 +417,9 @@
           }
         }
         <div class="totals-row"><span>Tax</span><span>{{ INR(i.taxTotal) }}</span></div>
+        @if (youSaved() > 0) {
+          <div class="totals-row sub-row" data-testid="you-saved"><span>You saved (vs MRP)</span><span>{{ INR(youSaved()) }}</span></div>
+        }
         <div class="totals-row totals-grand"><span>Grand total</span><span data-testid="grand-total">{{ INR(i.grandTotal) }}</span></div>
         @if (i.returnedAmount > 0) {
           <div class="totals-row"><span>Returned goods</span><span>−{{ INR(i.returnedAmount) }}</span></div>

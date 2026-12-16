@@ -442,14 +442,28 @@ describe('ProductUnitsEditor', () => {
       const [base, box] = toProductUnitInputs(units.getRawValue());
 
       expect(base).toEqual({
-        id: null, unitId: 'pc', innerUnitId: null, innerQuantity: 1, label: null, barcode: null,
+        id: null, unitId: 'pc', innerUnitId: null, innerQuantity: 1, label: null, barcode: null, mrp: null,
         isPurchasable: true, isSellable: true, isDefaultPurchaseUnit: false, isDefaultSalesUnit: false, isActive: true,
       });
       expect(box).toMatchObject({ innerUnitId: 'pc', innerQuantity: 10, label: null, barcode: '890' });
     });
 
+    it('maps the optional MRP (R3a): blank = null, a number is sent, invalid values fail the control', () => {
+      const units = penRows();
+      expect(toProductUnitInputs(units.getRawValue())[1].mrp).toBeNull();
+      units.at(1).controls.mrp.setValue(120.5);
+      expect(toProductUnitInputs(units.getRawValue())[1].mrp).toBe(120.5);
+      units.at(1).controls.mrp.setValue(0);
+      expect(units.at(1).controls.mrp.errors).toEqual({ mrpPositive: true });
+      units.at(1).controls.mrp.setValue(1.23456);
+      expect(units.at(1).controls.mrp.errors).toEqual({ mrpDecimals: true });
+      units.at(1).controls.mrp.setValue(null);
+      expect(units.at(1).controls.mrp.valid).toBe(true);
+    });
+
     it.each([
       ['Units[2].InnerQuantity', 'units.2.innerQuantity'],
+      ['Units[1].Mrp', 'units.1.mrp'],
       ['Units[0]', 'units.0'],
       ['Units', 'units'],
       ['BaseUnitId', 'baseUnitId'],

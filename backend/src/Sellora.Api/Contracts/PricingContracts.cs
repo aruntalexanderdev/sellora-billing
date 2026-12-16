@@ -8,7 +8,9 @@ public record PricingRowDto(
     Guid ProductId, string ProductSku, string ProductName,
     Guid ProductUnitId, string UnitCode, string UnitLabel,
     decimal ConversionFactorToBase, string BaseUnitLabel, short SortOrder, bool IsBaseUnit,
-    decimal CostPerUnit, decimal? CurrentPrice, decimal? SuggestedPrice, decimal? MarginPercent, string TaxLabel
+    decimal CostPerUnit, decimal? CurrentPrice, decimal? SuggestedPrice, decimal? MarginPercent, string TaxLabel,
+    // R3a: the unit's MRP (its own, else the nearest larger unit's converted per unit: MrpIsDerived). AboveMrp: the tax-inclusive current price exceeds it (a warning only).
+    decimal? Mrp = null, bool MrpIsDerived = false, bool AboveMrp = false
 );
 
 public record SellingPriceHistoryDto(Guid Id, decimal Price, DateTimeOffset EffectiveFrom, DateTimeOffset? EffectiveTo);

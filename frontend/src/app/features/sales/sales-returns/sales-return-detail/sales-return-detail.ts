@@ -1,3 +1,4 @@
+import { formatMrp } from '../../../../shared/units/mrp';
 import { UiButton } from '../../../../shared/ui/button/button';
 import { PrintDialog } from '../../../print/print-dialog';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
@@ -28,6 +29,7 @@ export class SalesReturnDetail implements OnInit {
 
   readonly INR = INR;
   readonly formatQuantity = formatQuantity;
+  readonly formatMrp = formatMrp;
   readonly printOpen = signal(false);
   /** PG-D26: what the gateway answered to the refund requested with this return (passed once via the router state; GET returns none). */
   readonly gatewayRefund = signal<GatewayRefund | null>(((history.state as { gatewayRefund?: GatewayRefund | null } | null)?.gatewayRefund) ?? null);

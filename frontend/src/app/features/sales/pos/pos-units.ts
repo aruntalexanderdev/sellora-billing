@@ -1,8 +1,30 @@
+import { suggestedMrpAfter } from '../../../shared/units/mrp';
 import type { SaleCatalogUnit } from '../sales.models';
 
-/** A unit can be sold at the POS only when it has a list price (D2: unpriced units are refused). */
-export function isPriced(unit: Pick<SaleCatalogUnit, 'currentPrice'> | null | undefined): boolean {
-  return !!unit && unit.currentPrice !== null && unit.currentPrice !== undefined;
+type PriceFields = Pick<SaleCatalogUnit, 'currentPrice'> & Partial<Pick<SaleCatalogUnit, 'suggestedPrice'>>;
+
+/**
+ * The price a line starts at and is compared with for the override rule: the list price, else the MRP-suggested price
+ * (R3a, DQ3). Null when the unit has neither (only a holder of Sales.PriceOverride may then type a price).
+ */
+export function referencePrice(unit: PriceFields | null | undefined): number | null {
+  return unit?.suggestedPrice ?? unit?.currentPrice ?? null;
+}
+
+/**
+ * `referencePrice` for a cart line that follows earlier lines of the same product: a list price wins; otherwise the MRP of
+ * the first layer left after `drawnBase` base units taken by those earlier lines (the server plans cumulatively).
+ */
+export function referencePriceAt(unit: SaleCatalogUnit | null | undefined, drawnBase: number): number | null {
+  if (!unit) return null;
+  if (unit.currentPrice != null) return unit.currentPrice;
+  if (!unit.mrpLayers?.length) return referencePrice(unit);
+  return suggestedMrpAfter(unit.mrpLayers, drawnBase, unit.suggestedPrice ?? null);
+}
+
+/** A unit can be sold at the POS without typing a price when it has a list price or an MRP suggestion (D2, R3a). */
+export function isPriced(unit: PriceFields | null | undefined): boolean {
+  return referencePrice(unit) !== null;
 }
 
 /**
@@ -12,6 +34,11 @@ export function isPriced(unit: Pick<SaleCatalogUnit, 'currentPrice'> | null | un
 export function defaultSaleUnit(units: readonly SaleCatalogUnit[] | null | undefined): SaleCatalogUnit | undefined {
   const priced = (units ?? []).filter(isPriced);
   return priced.find((u) => u.isDefault) ?? priced[0];
+}
+
+/** Like `defaultSaleUnit`, but for a holder of Sales.PriceOverride an unpriced unit is still sellable (manual price, OQ4). */
+export function defaultSaleUnitFor(units: readonly SaleCatalogUnit[] | null | undefined, canTypePrice: boolean): SaleCatalogUnit | undefined {
+  return defaultSaleUnit(units) ?? (canTypePrice ? ((units ?? []).find((u) => u.isDefault) ?? (units ?? [])[0]) : undefined);
 }
 
 const to4dp = (n: number) => Math.round((n + Number.EPSILON) * 1e4) / 1e4;

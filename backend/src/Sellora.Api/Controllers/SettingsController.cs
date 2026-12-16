@@ -160,6 +160,26 @@ public class SettingsController(SelloraDbContext db, IBranchService branchServic
             });
         }
 
+        // R3a (D-O9, OQ12): the company-level block on above-MRP sales. Omitted = unchanged; a change is audited.
+        if (request.BlockSalesAboveMrp is { } blockAboveMrp && blockAboveMrp != settings.BlockSalesAboveMrp)
+        {
+            var mrpJson = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = Guid.NewGuid(),
+                CompanyId = companyId,
+                OccurredAt = DateTimeOffset.UtcNow,
+                ActorUserId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")!),
+                Action = MrpAuditActions.MrpPolicyChanged,
+                TargetType = AuditTargets.BusinessSettings,
+                TargetId = settings.Id,
+                Before = JsonSerializer.Serialize(new { blockSalesAboveMrp = settings.BlockSalesAboveMrp }, mrpJson),
+                After = JsonSerializer.Serialize(new { blockSalesAboveMrp = blockAboveMrp }, mrpJson),
+                CorrelationId = HttpContext.TraceIdentifier.Length > 64 ? HttpContext.TraceIdentifier[..64] : HttpContext.TraceIdentifier,
+            });
+            settings.BlockSalesAboveMrp = blockAboveMrp;
+        }
+
         // The settings row is the company's profile (ADR-07); the company name follows it. This is the single edit point.
         var company = await db.Companies.SingleAsync(c => c.Id == companyId, ct);
         company.Name = settings.BusinessName;
@@ -182,5 +202,6 @@ public class SettingsController(SelloraDbContext db, IBranchService branchServic
         new(s.Id, s.BusinessName, s.AddressLine, s.City, s.State, s.Gstin, s.Phone, s.Email, s.InvoicePrefix, s.BaseCurrencyId, s.BaseCurrency.Code, s.BaseCurrency.Symbol, s.CompanyId, s.ReceiptPostingMode, s.ReceiptSeparationOfDuties,
             s.CountryId, geo.Country(s.CountryId), s.StateId, geo.State(s.StateId),
             s.SellingPricesIncludeTax, s.MaxBillDiscountPercent, s.HsnRequiredFrom, TransferApprovalSeparationOfDuties: s.TransferApprovalSeparationOfDuties,
-            TransferRequesterApprovalThreshold: s.TransferRequesterApprovalThreshold, NotificationRetentionDays: s.NotificationRetentionDays, GstRegistrationType: s.GstRegistrationType);
+            TransferRequesterApprovalThreshold: s.TransferRequesterApprovalThreshold, NotificationRetentionDays: s.NotificationRetentionDays, GstRegistrationType: s.GstRegistrationType,
+            BlockSalesAboveMrp: s.BlockSalesAboveMrp);
 }

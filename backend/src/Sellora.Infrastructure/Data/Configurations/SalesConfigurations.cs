@@ -173,6 +173,7 @@ public class SalesReturnLineConfiguration : IEntityTypeConfiguration<SalesReturn
         builder.Property(l => l.ConversionFactorToBase).HasColumnType("numeric(28,10)");
         builder.Property(l => l.UnitCode).HasMaxLength(10).IsRequired();
         builder.Property(l => l.BaseQty).HasColumnType("numeric(18,3)");
+        builder.Property(l => l.Mrp).HasColumnType("numeric(18,4)"); // R3a
         foreach (var money in new[] { nameof(SalesReturnLine.TaxableValue), nameof(SalesReturnLine.TaxAmount), nameof(SalesReturnLine.LineTotal), nameof(SalesReturnLine.CostRestored) })
         {
             builder.Property(money).HasColumnType("numeric(18,4)");
@@ -185,6 +186,7 @@ public class SalesReturnLineConfiguration : IEntityTypeConfiguration<SalesReturn
         {
             t.HasCheckConstraint("CK_SalesReturnLines_PlaceOfSupply", PurchaseTaxValues.PlaceOfSupplyOrNull);
             t.HasCheckConstraint("CK_SalesReturnLines_TaxProfile_VersionNeedsProfile", PurchaseTaxValues.VersionNeedsProfile);
+            t.HasCheckConstraint("CK_SalesReturnLines_Mrp_Positive", "\"Mrp\" IS NULL OR \"Mrp\" > 0");
             t.HasCheckConstraint("CK_SalesReturnLines_Qty_Positive", "\"Qty\" > 0");
             t.HasCheckConstraint("CK_SalesReturnLines_Factor_Positive", "\"ConversionFactorToBase\" > 0");
             t.HasCheckConstraint("CK_SalesReturnLines_UnitCode_NotEmpty", "char_length(\"UnitCode\") > 0");
@@ -217,6 +219,15 @@ public class SalesInvoiceLineConfiguration : IEntityTypeConfiguration<SalesInvoi
         builder.Property(l => l.ProductName).HasMaxLength(150); // PD-D29: snapshot of Products.Name
         builder.Property(l => l.ListUnitPrice).HasColumnType("numeric(18,4)");
         builder.Property(l => l.PriceOverridden).HasDefaultValue(false);
+        // R3a MRP snapshot. DB defaults keep the previous build able to insert.
+        builder.Property(l => l.Mrp).HasColumnType("numeric(18,4)");
+        builder.Property(l => l.MrpCheckUnitPrice).HasColumnType("numeric(18,4)");
+        builder.Property(l => l.AboveMrp).HasDefaultValue(false);
+        builder.Property(l => l.AboveMrpReason).HasMaxLength(200);
+        builder.Property(l => l.PriceSource).HasConversion<string>().HasMaxLength(16);
+        // Keep the conventional FK index explicitly: a second index on the same column would otherwise replace it.
+        builder.HasIndex(l => l.SalesInvoiceId, "IX_SalesInvoiceLines_SalesInvoiceId");
+        builder.HasIndex(l => l.SalesInvoiceId, "IX_SalesInvoiceLines_AboveMrp").HasFilter("\"AboveMrp\"");
         builder.Property(l => l.BaseQty).HasColumnType("numeric(18,3)");
         builder.Property(l => l.TaxRatePercent).HasColumnType("numeric(6,3)");
 
@@ -238,6 +249,11 @@ public class SalesInvoiceLineConfiguration : IEntityTypeConfiguration<SalesInvoi
             t.HasCheckConstraint("CK_SalesInvoiceLines_Factor_Positive", "\"ConversionFactorToBase\" > 0");
             t.HasCheckConstraint("CK_SalesInvoiceLines_UnitCode_NotEmpty", "char_length(\"UnitCode\") > 0");
             t.HasCheckConstraint("CK_SalesInvoiceLines_BaseQty_Arithmetic", "\"Qty\" * \"ConversionFactorToBase\" = \"BaseQty\"");
+            t.HasCheckConstraint("CK_SalesInvoiceLines_Mrp_Positive", "\"Mrp\" IS NULL OR \"Mrp\" > 0");
+            t.HasCheckConstraint("CK_SalesInvoiceLines_MrpCheckUnitPrice_HasMrp", "\"MrpCheckUnitPrice\" IS NULL OR \"Mrp\" IS NOT NULL");
+            t.HasCheckConstraint("CK_SalesInvoiceLines_AboveMrp_NeedsMrpAndReason", "NOT \"AboveMrp\" OR (\"Mrp\" IS NOT NULL AND \"AboveMrpReason\" IS NOT NULL)");
+            t.HasCheckConstraint("CK_SalesInvoiceLines_AboveMrpReason_NeedsFlag", "\"AboveMrpReason\" IS NULL OR \"AboveMrp\"");
+            t.HasCheckConstraint("CK_SalesInvoiceLines_PriceSource_Valid", "\"PriceSource\" IS NULL OR \"PriceSource\" IN ('List', 'Mrp', 'Manual')");
             t.HasCheckConstraint("CK_SalesInvoiceLines_Override_HasList", "NOT \"PriceOverridden\" OR \"ListUnitPrice\" IS NOT NULL");
             t.HasCheckConstraint("CK_SalesInvoiceLines_Price_MatchesList", "\"PriceOverridden\" OR \"ListUnitPrice\" IS NULL OR \"UnitPrice\" = \"ListUnitPrice\"");
             t.HasCheckConstraint("CK_SalesInvoiceLines_Discount_WithinGross", "\"Discount\" >= 0 AND \"Discount\" <= \"Qty\" * \"UnitPrice\"");

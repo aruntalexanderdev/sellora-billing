@@ -74,4 +74,19 @@ describe('ReportsService (branch/location scope)', () => {
     expect(other.request.params.has('scope')).toBe(false);
     other.flush(page);
   });
+
+  it('calls above-mrp-sales with the filters it was given (R3a)', () => {
+    service.aboveMrpSales({ dateFrom: '2026-12-01', dateTo: '2026-12-31', branchId: 'b1', userId: 'u1', search: 'pen', page: 2, pageSize: 20 }).subscribe();
+    const req = http.expectOne((r) => r.url === url('above-mrp-sales'));
+    expect(req.request.params.get('userId')).toBe('u1');
+    expect(req.request.params.get('branchId')).toBe('b1');
+    expect(req.request.params.get('dateFrom')).toBe('2026-12-01');
+    expect(req.request.params.get('search')).toBe('pen');
+    expect(req.request.params.get('page')).toBe('2');
+    req.flush(page);
+    service.aboveMrpSales({}).subscribe();
+    const bare = http.expectOne((r) => r.url === url('above-mrp-sales'));
+    expect(bare.request.params.has('userId')).toBe(false);
+    bare.flush(page);
+  });
 });

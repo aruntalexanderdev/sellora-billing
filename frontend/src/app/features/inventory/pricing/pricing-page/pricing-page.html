@@ -31,6 +31,7 @@
             <th>Unit</th>
             <th class="num">Cost / unit</th>
             <th class="num">Sell price</th>
+            <th class="num">MRP</th>
             <th class="num">Margin</th>
             <th>Tax</th>
             <th></th>
@@ -80,6 +81,19 @@
                         (click)="applySuggested(row, priceInput)"
                       >Use</button>
                     </div>
+                  }
+                </td>
+                <td class="num" data-testid="mrp-cell">
+                  @if (row.mrp != null) {
+                    {{ formatMrp(row.mrp) }}
+                    @if (row.mrpIsDerived) {
+                      <div class="unit-factor" title="Derived from a larger unit's MRP">derived</div>
+                    }
+                    @if (row.aboveMrp) {
+                      <div class="above-mrp-warn" data-testid="above-mrp-warning">Price above MRP</div>
+                    }
+                  } @else {
+                    —
                   }
                 </td>
                 <td class="num" [class.warn-margin]="row.marginPercent !== null && row.marginPercent < 10">

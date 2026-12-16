@@ -1,0 +1,54 @@
+<div class="page-head">
+  <div>
+    <h1>Above-MRP sales</h1>
+    <p>Sales lines saved at a price above their MRP, with who sold them and why.</p>
+  </div>
+</div>
+
+<ui-company-view-toggle permission="Reports.Sales" (changed)="onCompanyViewChange()" />
+
+<div class="report-filters">
+  <div class="report-filter-field">
+    <label class="report-filter-label" for="amr-from">From</label>
+    <input id="amr-from" type="date" class="report-filter-input" [value]="dateFrom()" (change)="onDateFromChange($any($event.target).value)" />
+  </div>
+  <div class="report-filter-field">
+    <label class="report-filter-label" for="amr-to">To</label>
+    <input id="amr-to" type="date" class="report-filter-input" [value]="dateTo()" (change)="onDateToChange($any($event.target).value)" />
+  </div>
+  <app-scope-filters [showBranch]="showBranch()" [showLocation]="false" [branchId]="branchId()" (branchIdChange)="onBranchChange($event)" />
+  @if (canFilterUsers()) {
+    <div class="report-filter-field">
+      <label class="report-filter-label" for="amr-user">User</label>
+      <select id="amr-user" class="report-filter-input" data-testid="user-filter" [value]="userId()" (change)="onUserChange($any($event.target).value)">
+        <option value="">All users</option>
+        @for (u of users(); track u.id) {
+          <option [value]="u.id">{{ u.firstName }} {{ u.lastName }}</option>
+        }
+      </select>
+    </div>
+  }
+  @if (hasDateFilter()) {
+    <button type="button" class="report-filter-clear" (click)="clearDates()">Clear dates</button>
+  }
+</div>
+
+<app-load-error [message]="errorMessage()" />
+
+<ui-data-table
+  mobileLayout="scroll"
+  [cols]="cols()"
+  [rows]="rows()"
+  [state]="state()"
+  [showSearch]="true"
+  [searchValue]="search()"
+  searchPlaceholder="Search invoice no., product or SKU…"
+  emptyTitle="No above-MRP sales"
+  emptyBody="No line was sold above its MRP for these filters."
+  (searchChange)="onSearch($event)"
+  (retry)="retry()"
+  [footerText]="total() + ' line' + (total() === 1 ? '' : 's')"
+  [page]="page()"
+  [hasMore]="hasMore()"
+  (pageChange)="onPageChange($event)"
+/>

@@ -1,3 +1,4 @@
+import { formatMrp, savedAmount } from '../../../shared/units/mrp';
 import { AiAssistTracker } from '../../../shared/ai/ai-assist-tracker';
 import { UiAiAssist } from '../../../shared/ai/ai-assist/ai-assist';
 import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
@@ -64,6 +65,9 @@ export class SalesDetail implements OnInit {
   readonly accountLabel = accountOptionLabel;
 
   readonly INR = INR;
+  readonly formatMrp = formatMrp;
+  /** R3a: Σ max(0, MRP − price after discount) × qty over lines with an MRP (the server prints the same figure). */
+  readonly youSaved = computed(() => (this.invoice()?.lines ?? []).reduce((t, l) => t + savedAmount(l.mrp, l.mrpCheckUnitPrice ?? l.unitPrice, l.qty), 0));
 
   readonly invoice = signal<SalesInvoiceDetailModel | null>(null);
   readonly loading = signal(true);

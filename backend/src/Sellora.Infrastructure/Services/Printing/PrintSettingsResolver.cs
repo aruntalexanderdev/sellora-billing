@@ -48,6 +48,7 @@ public sealed class PrintSettingsResolver(SelloraDbContext db) : IPrintSettingsR
             Flag(branch?.ShowDiscount, company?.ShowDiscount, PrintDefaults.ShowDiscount), Flag(branch?.ShowYouSaved, company?.ShowYouSaved, PrintDefaults.ShowYouSaved),
             Flag(branch?.ShowSignature, company?.ShowSignature, PrintDefaults.ShowSignature), Flag(branch?.ShowTerms, company?.ShowTerms, PrintDefaults.ShowTerms),
             Flag(branch?.ChallanShowValue, company?.ChallanShowValue, PrintDefaults.ChallanShowValue), types,
-            Flag(branch?.ShowPoweredBy, company?.ShowPoweredBy, PrintDefaults.ShowPoweredBy));
+            Flag(branch?.ShowPoweredBy, company?.ShowPoweredBy, PrintDefaults.ShowPoweredBy),
+            Flag(branch?.ShowMrp, company?.ShowMrp, PrintDefaults.ShowMrp));
     }
 }

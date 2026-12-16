@@ -133,33 +133,14 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         errors.AddRange(HsnRules.DocumentErrors(settings.HsnRequiredFrom, input.InvoiceDate, productIds, rates));
         if (errors.Count > 0) throw new DomainValidationException(errors);
 
-        // ---- 2. the calculator (base currency precision, place of supply, bill discount and charges), then the checks that need its result
-        var calc = Calculate(input, discountField, place, rates, prepared, settings, precision);
-        SalesTaxRules.EnsureBillDiscountCap(calc, settings.MaxBillDiscountPercent, precision, discountField);
-        if (input.ExpectedGrandTotal is { } expected && expected != calc.GrandTotal)
-        {
-            throw new DomainValidationException("expectedGrandTotal", $"The total is now {calc.GrandTotal.ToString("F" + precision, System.Globalization.CultureInfo.InvariantCulture)}.");
-        }
-
-        // ---- 3. build the lines; requested base quantity per product, summed across lines, so a product picked in two
-        // different units (e.g. one bag + some loose kg) can't together oversell stock.
+        // ---- 2. stock locks and the shortage check (R3a: before the calculator, because the FIFO plan decides each line's MRP). Requested base quantity per
+        // product, summed across lines, so a product picked in two different units (e.g. one bag + some loose kg) can't together oversell stock.
+        // Hold each product's stock lock from here to commit, so the availability check and the FIFO batch consumption below see the same, current quantities.
         var requestedBaseQtyByProduct = new Dictionary<Guid, decimal>();
-        var warnings = new List<SaleWarning>();
-        var warnedProducts = new HashSet<Guid>();
-        for (var i = 0; i < prepared.Count; i++)
+        foreach (var line in prepared)
         {
-            var line = BuildLine(invoice, prepared[i], calc.Lines[i], rates[prepared[i].Product.Id], settings, place.Place);
-            invoice.Lines.Add(line);
-            if (rates[line.ProductId] is { HsnWarning: true, HsnWarningMessage: { } hsnMessage } && warnedProducts.Add(line.ProductId))
-            {
-                warnings.Add(new SaleWarning($"lines[{i}].hsnCode", hsnMessage));
-            }
-
-            requestedBaseQtyByProduct[line.ProductId] = requestedBaseQtyByProduct.GetValueOrDefault(line.ProductId) + line.BaseQty;
+            requestedBaseQtyByProduct[line.Product.Id] = requestedBaseQtyByProduct.GetValueOrDefault(line.Product.Id) + line.BaseQty;
         }
-
-        // Hold each product's stock lock from here to commit, so the availability check and the FIFO batch
-        // consumption below see the same, current quantities.
         await StockLocks.LockLocationsKeyShareAsync(db, [locationId], ct);
         await StockLocationRules.ResolveAsync(db, PostingKind.Sale, locationId, branch.Id, companyLevel, ct);
         var stockItems = await StockLocks.EnsureAndLockStockItemsAsync(db, requestedBaseQtyByProduct.Keys.Select(id => (locationId, id)), ct);
@@ -172,9 +153,93 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
             throw new DomainValidationException("lines", $"Only {StockQuantity.Format(shortage.Available)} {code} of {product.Name} in stock — cannot sell {StockQuantity.Format(shortage.Requested)} {code}.");
         }
 
-        foreach (var line in invoice.Lines)
+        // ---- 3. plan FIFO per line in input order (cumulative, nothing is consumed yet), resolve each draw's MRP, settle the price of lines with no list price, then
+        // split every line by MRP (R3a-OQ3 / DQ2).
+        var unitsByProduct = (await db.ProductUnits.AsNoTracking().Where(u => productIds.Contains(u.ProductId)).ToListAsync(ct))
+            .GroupBy(u => u.ProductId).ToDictionary(g => g.Key, g => (IReadOnlyList<ProductUnit>)g.ToList());
+        var plannedByBatch = new Dictionary<Guid, decimal>();
+        var parts = new List<PreparedLine>();
+        errors.Clear();
+        foreach (var line in prepared)
         {
-            await ApplySaleLineToStockAsync(line, stockItems[(locationId, line.ProductId)], invoiceNo, createdByUserId, ct);
+            var plan = await BatchAllocator.PlanFifoAsync(db, locationId, line.Product.Id, line.BaseQty, plannedByBatch,
+                shortBy => new DomainValidationException("lines", $"Batch stock is short by {StockQuantity.Format(shortBy)} for this item — cannot complete the sale."), ct);
+            var drawMrps = plan.Select(d => MrpOf(MrpResolver.Resolve(line.Unit, unitsByProduct[line.Product.Id], d.Allocation.Batch.Mrp, d.Allocation.Batch.MrpUnitFactor))).ToList();
+
+            var settled = line;
+            if (line.ListPrice is null)
+            {
+                // Reference price rule (same on the catalog/POS side): the reference price of an MRP-sourced line is the MRP of the first layer of THAT line's own
+                // cumulative plan, i.e. after the base quantity drawn by earlier lines of the same product in this request. The catalog exposes mrpLayers (FIFO
+                // order, baseQty + mrp) so the POS computes the same offset. Only the first layer counts, even when the line later splits across MRPs.
+                if (!SettleUnlistedPrice(line, drawMrps[0]?.Snapshot, input.CanOverridePrice, precision, errors, out var source)) continue;
+                settled = line with { PriceSource = source };
+            }
+            parts.AddRange(SplitByMrp(settled, plan, drawMrps, precision));
+        }
+        if (errors.Count > 0) throw new DomainValidationException(errors.Distinct().ToList());
+
+        // ---- 4. the MRP check: tax-inclusive unit price after line discount against the MRP (R3a-OQ7). The calculator runs on the parts without bill discount or charges.
+        var checkCalc = parts.Any(p => p.Mrp is not null) ? Calculate(null, null, 0m, discountField, place, rates, parts, settings, precision) : null;
+        for (var k = 0; k < parts.Count; k++)
+        {
+            var part = parts[k];
+            if (part.Mrp is not { } mrp) continue;
+            var total = checkCalc!.Lines[k].LineTotal;
+            var above = total > Math.Round(mrp.Exact(part.Input.Qty), precision, MidpointRounding.AwayFromZero);
+            var reason = part.Input.AboveMrpReason?.Trim();
+            if (above)
+            {
+                var shown = mrp.Snapshot.ToString("F" + precision, System.Globalization.CultureInfo.InvariantCulture);
+                var name = part.Product.Name;
+                if (settings.BlockSalesAboveMrp) errors.Add(new FieldError($"lines[{part.Index}].unitPrice", $"Selling {name} above its MRP ({shown}) is blocked."));
+                else if (!input.CanOverridePrice) errors.Add(new FieldError($"lines[{part.Index}].unitPrice", $"You are not allowed to sell {name} above its MRP ({shown})."));
+                else if (string.IsNullOrEmpty(reason)) errors.Add(new FieldError($"lines[{part.Index}].aboveMrpReason", "Give a reason for selling above the MRP."));
+                else if (reason.Length > 200) errors.Add(new FieldError($"lines[{part.Index}].aboveMrpReason", "The reason can have at most 200 characters."));
+            }
+            parts[k] = part with { CheckUnitPrice = Math.Round(total / part.Input.Qty, 4, MidpointRounding.AwayFromZero), AboveMrp = above, AboveMrpReasonText = above ? reason : null };
+        }
+        if (errors.Count > 0) throw new DomainValidationException(errors.Distinct().ToList());
+
+        // ---- 5. the calculator on the parts (bill discount and charges), then the checks that need its result
+        var calc = Calculate(input.BillDiscountPercent, input.BillDiscountAmount, input.BillCharges, discountField, place, rates, parts, settings, precision);
+        SalesTaxRules.EnsureBillDiscountCap(calc, settings.MaxBillDiscountPercent, precision, discountField);
+        if (input.ExpectedGrandTotal is { } expected && expected != calc.GrandTotal)
+        {
+            throw new DomainValidationException("expectedGrandTotal", $"The total is now {calc.GrandTotal.ToString("F" + precision, System.Globalization.CultureInfo.InvariantCulture)}.");
+        }
+
+        // ---- 6. build the lines and issue the stock exactly as planned
+        var warnings = new List<SaleWarning>();
+        var warnedProducts = new HashSet<Guid>();
+        for (var k = 0; k < parts.Count; k++)
+        {
+            var part = parts[k];
+            var line = BuildLine(invoice, part, calc.Lines[k], rates[part.Product.Id], settings, place.Place);
+            invoice.Lines.Add(line);
+            if (rates[line.ProductId] is { HsnWarning: true, HsnWarningMessage: { } hsnMessage } && warnedProducts.Add(line.ProductId))
+            {
+                warnings.Add(new SaleWarning($"lines[{part.Index}].hsnCode", hsnMessage));
+            }
+
+            await ApplySaleLineToStockAsync(line, part.Draws, stockItems[(locationId, line.ProductId)], invoiceNo, createdByUserId, ct);
+
+            if (line.AboveMrp)
+            {
+                // One audit event per above-MRP line: who sold what above its MRP and why.
+                AuditLog.Append(db, createdByUserId, null, MrpAuditActions.SalesAboveMrp, AuditTargets.SalesInvoice, invoice.Id, line.AboveMrpReason, null, new
+                {
+                    invoiceNo,
+                    line = part.Index,
+                    lineId = line.Id,
+                    productId = line.ProductId,
+                    product = line.ProductName,
+                    unit = line.UnitCode,
+                    mrp = line.Mrp,
+                    checkUnitPrice = line.MrpCheckUnitPrice,
+                    qty = line.Qty,
+                });
+            }
         }
 
         // Header (BR20, BR21): sums of the rounded lines; the grand total is the sum of the line totals (the old Subtotal - Discount + Tax identity breaks for
@@ -574,6 +639,8 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
                 ConversionFactorToBase = productUnit.ConversionFactorToBase,
                 Qty = qty,
                 BaseQty = baseQty,
+                // R3a (E1): the sold line's MRP in the unit being returned; no MRP check on a return.
+                Mrp = line.Mrp is { } soldMrp && MrpRules.Truncate4(soldMrp * productUnit.ConversionFactorToBase / line.ConversionFactorToBase) is > 0 and var returnedMrp ? returnedMrp : null,
                 TaxableValue = taxable,
                 TaxAmount = tax,
                 LineTotal = taxable + tax,
@@ -729,8 +796,118 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
                 : r.Taxes.Select(ToRow))
             .ToList();
 
-    /// <summary>A line whose product, unit, quantity and price were checked (nothing calculated yet).</summary>
-    private sealed record PreparedLine(SaleLineInput Input, Product Product, ProductUnit Unit, decimal BaseQty, decimal ListPrice);
+    /// <summary>A line whose product, unit, quantity and price were checked (nothing calculated yet). R3a: <see cref="Index"/> is the line's position in the request (errors use it); a split part keeps it. <see cref="ListPrice"/> is null for a line priced from the MRP or by hand.</summary>
+    private sealed record PreparedLine(int Index, SaleLineInput Input, Product Product, ProductUnit Unit, decimal BaseQty, decimal? ListPrice)
+    {
+        public SalesLinePriceSource PriceSource { get; init; } = SalesLinePriceSource.List;
+        public IReadOnlyList<BatchAllocator.PlannedDraw> Draws { get; init; } = [];
+        public MrpValue? Mrp { get; init; }
+        public decimal? CheckUnitPrice { get; init; }
+        public bool AboveMrp { get; init; }
+        public string? AboveMrpReasonText { get; init; }
+    }
+
+    // An MRP too small to keep as a positive 4-decimal snapshot is treated as no MRP.
+    private static MrpValue? MrpOf(MrpValue? value) => value is { } v && v.Snapshot > 0 ? v : null;
+
+    // A line with no list price (R3a): priced from the MRP of its first FIFO layer, or by hand with Sales.PriceOverride (OQ4). Selling below an MRP-suggested price
+    // needs Sales.PriceOverride, like a list price (DQ3). Returns false (with the errors added) when the line cannot be sold.
+    private static bool SettleUnlistedPrice(PreparedLine line, decimal? suggested, bool canOverridePrice, int precision, List<FieldError> errors, out SalesLinePriceSource source)
+    {
+        var input = line.Input;
+        var unitDisplay = line.Unit.Label ?? line.Unit.Unit.Name;
+        string Key(string field) => $"lines[{line.Index}].{field}";
+        source = suggested is null ? SalesLinePriceSource.Manual : SalesLinePriceSource.Mrp;
+
+        if (suggested is { } reference)
+        {
+            var differs = input.UnitPrice != reference;
+            if (differs && !input.OverridePrice)
+            {
+                errors.Add(new FieldError(Key("unitPrice"), $"The price of {line.Product.Name} ({unitDisplay}) is now {reference:F2}. Refresh the item and try again."));
+                return false;
+            }
+            if ((differs || input.OverridePrice || input.Discount > 0) && !canOverridePrice)
+            {
+                errors.Add(differs || input.OverridePrice
+                    ? new FieldError(Key("unitPrice"), $"You are not allowed to change the price of {line.Product.Name}.")
+                    : new FieldError(Key("discount"), $"You are not allowed to give a discount on {line.Product.Name}."));
+                return false;
+            }
+        }
+        else if (!input.OverridePrice || !canOverridePrice)
+        {
+            errors.Add(new FieldError(Key("productUnitId"), $"{unitDisplay} of {line.Product.Name} has no price. Set a price before selling it."));
+            return false;
+        }
+
+        var gross = input.Qty * input.UnitPrice;
+        if (input.Discount > gross)
+        {
+            errors.Add(new FieldError(Key("discount"), $"Discount on {line.Product.Name} cannot exceed the line amount of {gross:F2}."));
+            return false;
+        }
+        return true;
+    }
+
+    // R3a-OQ3: one line per MRP among the batches the line draws from. The discount is split pro rata by base quantity (the last part takes the remainder). A part that
+    // is not a whole amount of the sold unit keeps the line whole at the lowest MRP (DQ2).
+    private static IReadOnlyList<PreparedLine> SplitByMrp(
+        PreparedLine line, IReadOnlyList<BatchAllocator.PlannedDraw> plan, IReadOnlyList<MrpValue?> drawMrps, int precision)
+    {
+        var groups = Enumerable.Range(0, plan.Count).GroupBy(i => drawMrps[i]?.Key).ToList();
+        if (groups.Count > 1)
+        {
+            var factor = line.Unit.ConversionFactorToBase;
+            var parts = new List<(decimal BaseQty, decimal Qty, MrpValue? Mrp, List<BatchAllocator.PlannedDraw> Draws)>();
+            foreach (var group in groups)
+            {
+                var draws = group.Select(i => plan[i]).ToList();
+                var baseQty = draws.Sum(d => d.Allocation.QtyBaseUnits);
+                var qty = baseQty / factor;
+                if (Math.Round(qty, line.Unit.Unit.DecimalPlaces, MidpointRounding.AwayFromZero) != qty || qty * factor != baseQty)
+                {
+                    parts.Clear();
+                    break;
+                }
+                parts.Add((baseQty, qty, drawMrps[group.First()], draws));
+            }
+
+            if (parts.Count > 1)
+            {
+                var result = new List<PreparedLine>();
+                var discountLeft = line.Input.Discount;
+                for (var i = 0; i < parts.Count; i++)
+                {
+                    var part = parts[i];
+                    decimal discount;
+                    if (i == parts.Count - 1)
+                    {
+                        discount = discountLeft;
+                    }
+                    else
+                    {
+                        var floor = (decimal)Math.Pow(10, precision);
+                        // Clamped to what is left so the last part is never negative (rounding up on several parts could otherwise overshoot).
+                        discount = Math.Min(Math.Min(Math.Round(line.Input.Discount * part.BaseQty / line.BaseQty, precision, MidpointRounding.AwayFromZero), discountLeft),
+                            Math.Floor(part.Qty * line.Input.UnitPrice * floor) / floor);
+                    }
+                    if (discount > part.Qty * line.Input.UnitPrice)
+                    {
+                        throw new DomainValidationException($"lines[{line.Index}].discount", "The discount cannot be split across batches with different MRPs. Reduce it or sell the batches on separate lines.");
+                    }
+                    discountLeft -= discount;
+                    result.Add(line with { Input = line.Input with { Qty = part.Qty, Discount = discount }, BaseQty = part.BaseQty, Draws = part.Draws, Mrp = part.Mrp });
+                }
+                return result;
+            }
+        }
+
+        // One MRP (or the DQ2 fallback): the whole line, checked against the lowest MRP of its draws. Draws with no MRP (null) are not part of the minimum, so
+        // under DQ2 a no-MRP draw is checked against the lowest MRP of the OTHER draws; with no MRP at all the line is unchecked.
+        var lowest = drawMrps.Where(m => m is not null).OrderBy(m => m!.Value.Key).FirstOrDefault();
+        return [line with { Draws = plan, Mrp = lowest }];
+    }
 
     // The product, unit, quantity and price rules of a sale line. Errors are keyed lines[i].field so the POS can map them to the row.
     private async Task<PreparedLine> PrepareLineAsync(int index, SaleLineInput input, bool canOverridePrice, int precision, CancellationToken ct)
@@ -793,8 +970,8 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
             .SingleOrDefaultAsync(ct);
         if (listPrice is not { } list)
         {
-            Fail("productUnitId", $"{unitDisplay} of {product.Name} has no price. Set a price before selling it.");
-            throw new DomainValidationException(errors);
+            // R3a: no list price. The MRP suggestion or a manual price is settled after the FIFO plan (the batch decides the MRP): SettleUnlistedPrice.
+            return new PreparedLine(index, input, product, productUnit, baseQty, null);
         }
 
         var priceDiffers = input.UnitPrice != list;
@@ -816,26 +993,33 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
             Fail("discount", $"Discount on {product.Name} cannot exceed the line amount of {gross:F2}.");
             throw new DomainValidationException(errors);
         }
-        return new PreparedLine(input, product, productUnit, baseQty, list);
+        return new PreparedLine(index, input, product, productUnit, baseQty, list);
     }
 
     // The tax calculator on the cart as entered (base currency precision). Its field names are mapped to the request's: the bill discount is whichever of
     // percent/amount the caller sent; lines[i].unitPrice, discount and qty are the request's own names.
     private static TaxDocumentResult Calculate(
-        CreateSaleInput input, string discountField, PlaceOfSupplyResolution place, IReadOnlyDictionary<Guid, ResolvedLineRates> rates,
-        IReadOnlyList<PreparedLine> lines, BusinessSettings settings, int precision)
+        decimal? billDiscountPercent, decimal? billDiscountAmount, decimal billCharges, string discountField, PlaceOfSupplyResolution place,
+        IReadOnlyDictionary<Guid, ResolvedLineRates> rates, IReadOnlyList<PreparedLine> lines, BusinessSettings settings, int precision)
     {
         var calcLines = lines.Select(l => new TaxCalcLine(
             l.Input.Qty, l.BaseQty, l.Input.UnitPrice, l.Input.Discount, 0m, SalesTaxRules.PriceIncludesTax(l.Product, settings), rates[l.Product.Id].Rates)).ToList();
         try
         {
             return TaxCalculator.Calculate(new TaxCalcDocument(
-                precision, place.Place, PartyTaxStatus.Unspecified, input.BillDiscountPercent, input.BillDiscountAmount, input.BillCharges, calcLines));
+                precision, place.Place, PartyTaxStatus.Unspecified, billDiscountPercent, billDiscountAmount, billCharges, calcLines));
         }
         catch (DomainValidationException ex)
         {
-            throw new DomainValidationException(ex.Errors.Select(e => e with { Field = e.Field == "billDiscount" ? discountField : e.Field }).ToList());
+            // The calculator numbers the (possibly split) lines; the request's errors use the request's own index.
+            throw new DomainValidationException(ex.Errors.Select(e => e with { Field = e.Field == "billDiscount" ? discountField : RequestIndex(e.Field, lines) }).ToList());
         }
+    }
+
+    private static string RequestIndex(string field, IReadOnlyList<PreparedLine> lines)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(field, @"^lines\[(\d+)\](.*)$");
+        return match.Success && int.Parse(match.Groups[1].Value) is var k && k < lines.Count ? $"lines[{lines[k].Index}]{match.Groups[2].Value}" : field;
     }
 
     private static SalesInvoiceLine BuildLine(
@@ -856,7 +1040,12 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
             BaseQty = prepared.BaseQty,
             UnitPrice = prepared.Input.UnitPrice,
             ListUnitPrice = prepared.ListPrice,
-            PriceOverridden = prepared.Input.UnitPrice != prepared.ListPrice,
+            PriceOverridden = prepared.ListPrice is { } listPrice && prepared.Input.UnitPrice != listPrice,
+            PriceSource = prepared.PriceSource,
+            Mrp = prepared.Mrp?.Snapshot,
+            MrpCheckUnitPrice = prepared.Mrp is null ? null : prepared.CheckUnitPrice,
+            AboveMrp = prepared.AboveMrp,
+            AboveMrpReason = prepared.AboveMrp ? prepared.AboveMrpReasonText : null,
             TaxId = rates.MirrorTaxId, // the sales profile's mirror tax: keeps the older builds and the T25 "used version" check working
             TaxRatePercent = calc.TaxRatePercent,
             Discount = calc.LineDiscount, // FI-D24: rounded like the invoice DiscountTotal
@@ -891,12 +1080,10 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         return line;
     }
 
-    private async Task ApplySaleLineToStockAsync(SalesInvoiceLine line, StockItem stockItem, string invoiceNo, Guid userId, CancellationToken ct)
+    private async Task ApplySaleLineToStockAsync(SalesInvoiceLine line, IReadOnlyList<BatchAllocator.PlannedDraw> draws, StockItem stockItem, string invoiceNo, Guid userId, CancellationToken ct)
     {
-        // Stock on hand and batch remainders are kept in step, so the shortage error is a safety net: never record a
-        // sale whose cost (and batch trail) covers only part of the quantity.
-        var allocations = await StockPosting.IssueFifoAsync(db, stockItem, line.BaseQty,
-            shortBy => new DomainValidationException("lines", $"Batch stock is short by {StockQuantity.Format(shortBy)} for this item — cannot complete the sale."), ct);
+        // R3a: consumption is exactly the plan the line's MRP split was built from. Stock on hand and batch remainders are kept in step.
+        var allocations = await StockPosting.IssuePlannedAsync(stockItem, draws);
 
         var costConsumed = 0m;
         foreach (var allocation in allocations)

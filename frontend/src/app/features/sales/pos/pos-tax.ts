@@ -14,7 +14,8 @@ export interface SalePreviewInput {
   billDiscountPercent: number | null;
   billDiscountAmount: number | null;
   billCharges: number | null;
-  lines: { productId: string; productUnitId: string; qty: number | null; unitPrice: number | null; discount: number | null }[];
+  /** `parts` (R3a): the line split by MRP; each part is previewed as its own line so the total mirrors the server's split. */
+  lines: { productId: string; productUnitId: string; qty: number | null; unitPrice: number | null; discount: number | null; parts?: { qty: number; discount: number }[] }[];
 }
 
 /**
@@ -27,8 +28,11 @@ export function buildSalePreview(input: SalePreviewInput): PreviewPlan | null {
   const rows: number[] = [];
   const lines = input.lines.flatMap((l, i) => {
     if (!l.productId || !l.productUnitId || !l.qty || l.qty <= 0 || l.unitPrice == null) return [];
-    rows.push(i);
-    return [{ productId: l.productId, productUnitId: l.productUnitId, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount ?? 0 }];
+    const parts = l.parts && l.parts.length > 1 ? l.parts : [{ qty: l.qty, discount: l.discount ?? 0 }];
+    return parts.map((part) => {
+      rows.push(i);
+      return { productId: l.productId, productUnitId: l.productUnitId, qty: part.qty, unitPrice: l.unitPrice as number, discount: part.discount };
+    });
   });
   if (lines.length === 0) return null;
   const bill = input.canBillDiscount

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Sellora.Domain.Entities;
 using Sellora.Domain.Stock;
 
@@ -31,8 +32,14 @@ public record StockBatchDto(
     decimal PurchasedBaseQty, decimal RemainingBaseQty, decimal UnitCost,
     string InternalBatchNo, string? SupplierBatchNumber, DateOnly ReceivedDate,
     Guid? PurchaseOrderId, Guid? PurchaseOrderLineId, Guid? StockAdjustmentId = null,
-    IReadOnlyList<StockBatchLocationDto>? Locations = null
+    IReadOnlyList<StockBatchLocationDto>? Locations = null,
+    // R3a: batch MRP as entered, and the factor of the unit it was entered in (per-base MRP = Mrp / MrpUnitFactor).
+    decimal? Mrp = null, decimal? MrpUnitFactor = null
 );
+
+/// <summary>R3a (OQ11): corrects a batch's MRP. <see cref="Mrp"/> is per <see cref="ProductUnitId"/> (tax-inclusive, base currency, &gt; 0, at most 4 decimals); null removes it.
+/// <see cref="Reason"/> is required and audited.</summary>
+public record CorrectBatchMrpRequest([Required] Guid? ProductUnitId, decimal? Mrp, [Required, MaxLength(500)] string? Reason);
 
 /// <summary>One sale line's draw on a batch — the batch → sale trail shown from Stock Details.</summary>
 public record BatchConsumptionDto(
