@@ -394,6 +394,10 @@ public static class IsolationCases
         // AI assist: platform admin only (PlatformPolicies.Admin); connections are platform rows (D14, AiProviderConnection has no company id, the service reads no company-owned table), no company data.
         "PlatformAiConnectionsController.Create", "PlatformAiConnectionsController.Get", "PlatformAiConnectionsController.List",
         "PlatformAiConnectionsController.Status", "PlatformAiConnectionsController.Test", "PlatformAiConnectionsController.Update",
+        // Payment gateway: platform admin only (PlatformPolicies.Admin); the offered-gateway catalogue is a platform table and Companies lists per-company status counts for the platform console, no company rows.
+        "PlatformPaymentGatewaysController.List", "PlatformPaymentGatewaysController.SetOffered", "PlatformPaymentGatewaysController.Companies",
+        // Payment gateway webhook: anonymous by design (signature-verified); the company is taken from the stored connection named by the route connection id, never from the caller.
+        "PaymentWebhooksController.Receive",
         "AuthController.Login", "AuthController.Refresh", "AuthController.SwitchCompany", "AuthController.Logout", "AuthController.Me",
         // Forgot-password step 1: anonymous like Login; it resolves the requester's single company and stamps the notification there
         // (PasswordResetRequestTests: shared accounts get nothing, the audience is that company only).
@@ -466,6 +470,14 @@ public static class IsolationCases
         "ProductCategoriesController.CreateSubcategory", "ProductCategoriesController.UpdateSubcategory", "ProductCategoriesController.SetSubcategoryActive",
         // AI assist: AiIsolationApiTests.AiSettingsCapabilitiesImproveAndAuditEvents_OfCompanyA_NeverReachCompanyB (same IsolationWorld) - A's switch, caps, usage counter and ai.* audit events
         // never show in, count against or change B's settings / capabilities / counter / governance events, and a cap reached in A does not refuse B.
+        // Payment gateway: every gateway table (PaymentGatewayConnection, GatewayPayment, GatewayRefund, GatewayWebhookEvent, PaymentLink, PaymentReferenceClaim) carries the company query filter and
+        // is asserted by CompanyQueryFilterTests (Sellora.Tests); every action below reads or writes only through those filtered sets or an invoice looked up through the filtered SalesInvoices
+        // (another company's invoice / payment / refund id is a 404). No HTTP-level two-company case exists yet: the IsolationWorld companies do not have the PaymentGateway feature switched on.
+        "PaymentGatewaySettingsController.Get", "PaymentGatewaySettingsController.Save", "PaymentGatewaySettingsController.Test", "PaymentGatewaySettingsController.Enable",
+        "PaymentGatewaySettingsController.Disable", "PaymentGatewaySettingsController.CreateTestQr", "PaymentGatewaySettingsController.GetTestQr",
+        "SalesController.GatewayAvailability", "SalesController.GatewayExcess", "SalesController.ApplyGatewayExcess", "SalesController.CreateGatewayQr",
+        "SalesController.CreatePaymentLink", "SalesController.ListPaymentLinks", "SalesController.CancelPaymentLink", "SalesController.ListGatewayPayments",
+        "SalesController.CreateGatewayRefund", "SalesController.ListGatewayRefunds", "SalesController.RetryGatewayRefund", "SalesController.RecordManualGatewayRefund",
         "AiController.Capabilities", "AiController.Improve", "AiSettingsController.Get", "AiSettingsController.Update",
     ];
 }

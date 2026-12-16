@@ -22,7 +22,12 @@ public record PaymentReportRowDto(
     // Card payments: last 4 digits and network; bank transfers: received-on date (sales payments only; null otherwise).
     string? CardLast4 = null, CardNetwork? CardNetwork = null, DateOnly? ReceivedOn = null,
     // R1b: the document's branch (the Branch column in the Company view).
-    Guid? BranchId = null, string? BranchCode = null
+    Guid? BranchId = null, string? BranchCode = null,
+    // Payment gateway (sales payments only; null otherwise): who confirmed the entry, and the gateway payment it books with the provider's payment id.
+    // Omitted from the JSON when null, so purchase rows and manual sales rows read exactly as before.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PaymentProvider? Provider = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? GatewayPaymentId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ProviderPaymentId = null
 );
 
 /// <param name="Payments">Money paid or received.</param>

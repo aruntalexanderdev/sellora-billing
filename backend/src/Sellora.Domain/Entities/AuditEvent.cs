@@ -121,6 +121,32 @@ public static class AuditActions
     // AI assist (docs/features/ai-assist.md): one event per accepted field (flags only, never text) and company switch changes.
     public const string AiAssistAccepted = "ai.assist_accepted";
     public const string AiSettingsChanged = "ai.settings_changed";
+    // Payment gateway (docs/features/payment-gateway.md): payloads are state snapshots, never secret values (only "changed" flags).
+    public const string GatewayConnectionSaved = "payment.gateway_connection_saved";
+    public const string GatewayConnectionTested = "payment.gateway_connection_tested";
+    public const string GatewayConnectionEnabled = "payment.gateway_connection_enabled";
+    public const string GatewayConnectionDisabled = "payment.gateway_connection_disabled";
+    public const string GatewayAttemptCreated = "payment.gateway_attempt_created";
+    public const string GatewayAttemptCancelled = "payment.gateway_attempt_cancelled";
+    public const string GatewayAttemptExpired = "payment.gateway_attempt_expired";
+    public const string GatewayAttemptConfirmed = "payment.gateway_attempt_confirmed";
+    public const string GatewayAttemptNeedsReview = "payment.gateway_attempt_needs_review";
+    public const string GatewayFallbackUsed = "payment.gateway_fallback_used";
+    public const string GatewayLinkCreated = "payment.gateway_link_created";
+    public const string GatewayLinkCancelled = "payment.gateway_link_cancelled";
+    public const string GatewayLinkExpired = "payment.gateway_link_expired";
+    public const string GatewayLinkPaid = "payment.gateway_link_paid";
+    public const string GatewayPaymentMatched = "payment.gateway_payment_matched";
+    public const string GatewayExcessCreated = "payment.gateway_excess_created";
+    public const string GatewayExcessResolved = "payment.gateway_excess_resolved";
+    public const string GatewayWebhookRejected = "payment.gateway_webhook_rejected";
+    public const string GatewayWebhookDuplicate = "payment.gateway_webhook_duplicate";
+    public const string GatewayWebhookUnmatched = "payment.gateway_webhook_unmatched";
+    public const string GatewayRefundRequested = "payment.gateway_refund_requested";
+    public const string GatewayRefundSucceeded = "payment.gateway_refund_succeeded";
+    public const string GatewayRefundFailed = "payment.gateway_refund_failed";
+    public const string GatewayRefundNeedsReview = "payment.gateway_refund_needs_review";
+    public const string GatewayRefundRecordedManually = "payment.gateway_refund_recorded_manually";
 }
 
 /// <summary>Values of <see cref="AuditEvent.TargetType"/>.</summary>
@@ -155,6 +181,12 @@ public static class AuditTargets
     public const string ConsignmentSendBack = "ConsignmentSendBack";
     public const string PrintSettings = "PrintSettings";
     public const string Role = "Role";
+    public const string PaymentGatewayConnection = "PaymentGatewayConnection";
+    public const string UpiPaymentAttempt = "UpiPaymentAttempt";
+    public const string PaymentLink = "PaymentLink";
+    public const string GatewayPayment = "GatewayPayment";
+    public const string GatewayRefund = "GatewayRefund";
+    public const string GatewayWebhookEvent = "GatewayWebhookEvent";
 }
 
 /// <summary>R2: actions written for role definition changes (target <see cref="AuditTargets.Role"/>); read by the role History tab.</summary>

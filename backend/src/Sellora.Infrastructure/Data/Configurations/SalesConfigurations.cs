@@ -111,6 +111,8 @@ public class SalesPaymentConfiguration : IEntityTypeConfiguration<SalesPayment>
             t.HasCheckConstraint("CK_SalesPayments_UpiSnapshot", "(\"UpiVpa\" IS NULL) = (\"UpiPayeeName\" IS NULL) AND (\"UpiVpa\" IS NULL OR \"PaymentMethod\" = 'Upi')");
             // Only a reversal names the payment it undoes.
             t.HasCheckConstraint("CK_SalesPayments_ReversalLink", "(\"Kind\" = 'Reversal') = (\"ReversesPaymentId\" IS NOT NULL)");
+            // PG-D18: a gateway-applied entry names its GatewayPayment; manual and legacy entries never do.
+            t.HasCheckConstraint("CK_SalesPayments_GatewayProvider", "(\"GatewayPaymentId\" IS NULL) = (\"Provider\" IS NULL OR \"Provider\" = 'Manual')");
         });
         // A payment can be reversed at most once.
         builder.HasIndex(p => p.ReversesPaymentId).IsUnique();
@@ -118,11 +120,13 @@ public class SalesPaymentConfiguration : IEntityTypeConfiguration<SalesPayment>
         builder.HasIndex(p => new { p.SalesInvoiceId, p.CreatedAt });
         // UPI-D11: UTR search on the sales payment list.
         builder.HasIndex(p => p.Reference);
+        builder.HasIndex(p => p.GatewayPaymentId);
 
         builder.HasOne(p => p.SalesInvoice).WithMany(i => i.Payments).HasForeignKey(p => p.SalesInvoiceId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(p => p.ReversesPayment).WithMany().HasForeignKey(p => p.ReversesPaymentId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(p => p.SalesReturn).WithMany().HasForeignKey(p => p.SalesReturnId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(p => p.CreatedByUser).WithMany().HasForeignKey(p => p.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<GatewayPayment>().WithMany().HasForeignKey(p => p.GatewayPaymentId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -302,19 +306,31 @@ public class UpiPaymentAttemptConfiguration : IEntityTypeConfiguration<UpiPaymen
         builder.Property(a => a.Provider).HasConversion<string>().HasMaxLength(20);
         builder.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
         builder.Property(a => a.Amount).HasColumnType("numeric(18,2)");
-        builder.Property(a => a.PayeeVpa).HasMaxLength(255).IsRequired();
-        builder.Property(a => a.PayeeName).HasMaxLength(100).IsRequired();
+        builder.Property(a => a.PayeeVpa).HasMaxLength(255);
+        builder.Property(a => a.PayeeName).HasMaxLength(100);
+        builder.Property(a => a.ProviderQrId).HasMaxLength(64);
+        builder.Property(a => a.QrImageUrl).HasMaxLength(500);
+        builder.Property(a => a.QrPayload).HasMaxLength(1000);
+        builder.Property(a => a.CheckFailures).HasDefaultValue(0);
+        builder.Property(a => a.LastCheckError).HasMaxLength(500);
+        builder.Property(a => a.CloseReason).HasMaxLength(30);
 
         builder.ToTable(t =>
         {
             t.HasCheckConstraint("CK_UpiPaymentAttempts_Amount_Positive", "\"Amount\" > 0");
             t.HasCheckConstraint("CK_UpiPaymentAttempts_Confirmed", "(\"Status\" = 'Confirmed') = (\"ConfirmedSalesPaymentId\" IS NOT NULL)");
             t.HasCheckConstraint("CK_UpiPaymentAttempts_Closed", "(\"Status\" IN ('Cancelled', 'Expired')) = (\"ClosedAt\" IS NOT NULL)");
+            // Payment gateway: manual QRs carry the payee snapshot; gateway QRs carry a connection instead.
+            t.HasCheckConstraint("CK_UpiPaymentAttempts_Payee", "\"Provider\" <> 'Manual' OR (\"PayeeVpa\" IS NOT NULL AND \"PayeeName\" IS NOT NULL)");
+            t.HasCheckConstraint("CK_UpiPaymentAttempts_Connection", "(\"Provider\" = 'Manual') = (\"ConnectionId\" IS NULL)");
         });
 
         // UPI-D8: at most one Pending attempt per sale.
         builder.HasIndex(a => a.SalesInvoiceId, "IX_UpiPaymentAttempts_SalesInvoiceId_Pending").IsUnique().HasFilter("\"Status\" = 'Pending'");
         builder.HasIndex(a => a.ConfirmedSalesPaymentId).IsUnique();
+        builder.HasAlternateKey(a => new { a.CompanyId, a.Id });
+        builder.HasIndex(a => new { a.ConnectionId, a.ProviderQrId }, "IX_UpiPaymentAttempts_ConnectionId_ProviderQrId").IsUnique().HasFilter("\"ProviderQrId\" IS NOT NULL");
+        builder.HasIndex(a => a.NextCheckAt, "IX_UpiPaymentAttempts_NextCheckAt_Gateway").HasFilter("\"Status\" = 'Pending' AND \"Provider\" <> 'Manual'");
         builder.HasIndex(a => new { a.CompanyId, a.SalesInvoiceId, a.CreatedAt }, "IX_UpiPaymentAttempts_CompanyId_SalesInvoiceId_CreatedAt");
         builder.HasIndex(a => new { a.CompanyId, a.AccountId }, "IX_UpiPaymentAttempts_CompanyId_AccountId");
 
@@ -325,6 +341,9 @@ public class UpiPaymentAttemptConfiguration : IEntityTypeConfiguration<UpiPaymen
         builder.HasOne<FinancialAccount>().WithMany().HasForeignKey(a => new { a.CompanyId, a.AccountId })
             .HasPrincipalKey(f => new { f.CompanyId, f.Id }).OnDelete(DeleteBehavior.Restrict)
             .HasConstraintName("FK_UpiPaymentAttempts_FinancialAccounts_CompanyId_AccountId");
+        builder.HasOne<PaymentGatewayConnection>().WithMany().HasForeignKey(a => new { a.CompanyId, a.ConnectionId })
+            .HasPrincipalKey(c => new { c.CompanyId, c.Id }).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("FK_UpiPaymentAttempts_PaymentGatewayConnections_ConnectionId");
         builder.HasOne<SalesPayment>().WithMany().HasForeignKey(a => a.ConfirmedSalesPaymentId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<User>().WithMany().HasForeignKey(a => a.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<User>().WithMany().HasForeignKey(a => a.ConfirmedByUserId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
@@ -341,15 +360,22 @@ public class PaymentReferenceClaimConfiguration : IEntityTypeConfiguration<Payme
         builder.Property(c => c.Reference).HasMaxLength(50).IsRequired();
 
         // UPI-D28: a claim is released together with the reversal entry that released it, never half.
-        builder.ToTable(t => t.HasCheckConstraint("CK_PaymentReferenceClaims_Released", "(\"ReleasedAt\" IS NULL) = (\"ReleasedBySalesPaymentId\" IS NULL)"));
+        builder.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_PaymentReferenceClaims_Released", "(\"ReleasedAt\" IS NULL) = (\"ReleasedBySalesPaymentId\" IS NULL)");
+            // Payment gateway: a claim is owned by exactly one of a payment entry or a gateway payment.
+            t.HasCheckConstraint("CK_PaymentReferenceClaims_Owner", "num_nonnulls(\"SalesPaymentId\", \"GatewayPaymentId\") = 1");
+        });
 
         // UPI-D3/D13: one active claim per (company, method, reference); a released claim frees the reference.
         builder.HasIndex(c => new { c.CompanyId, c.PaymentMethod, c.Reference }, "IX_PaymentReferenceClaims_Active")
             .IsUnique().HasFilter("\"ReleasedAt\" IS NULL");
         builder.HasIndex(c => c.SalesPaymentId).IsUnique();
         builder.HasIndex(c => c.ReleasedBySalesPaymentId);
+        builder.HasIndex(c => c.GatewayPaymentId).IsUnique();
 
-        builder.HasOne<SalesPayment>().WithMany().HasForeignKey(c => c.SalesPaymentId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<SalesPayment>().WithMany().HasForeignKey(c => c.SalesPaymentId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<GatewayPayment>().WithMany().HasForeignKey(c => c.GatewayPaymentId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<SalesPayment>().WithMany().HasForeignKey(c => c.ReleasedBySalesPaymentId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
     }
 }

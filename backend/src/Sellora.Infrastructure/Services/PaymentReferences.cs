@@ -143,6 +143,20 @@ internal static partial class PaymentReferences
         });
     }
 
+    /// <summary>Payment gateway: the reference a gateway payment may claim and carry on its sales payment row. A UPI reference must be a 12-digit UTR, a bank transfer
+    /// 6 to 22 letters or digits (upper-cased); anything else (card, odd formats) is not claimable and stays only on the gateway payment (PG-D18).</summary>
+    public static string? TryGatewayReference(PaymentMethod method, string? utr)
+    {
+        var value = utr?.Trim().ToUpperInvariant();
+        if (string.IsNullOrEmpty(value)) return null;
+        return method switch
+        {
+            PaymentMethod.Upi when UtrPattern().IsMatch(value) => value,
+            PaymentMethod.BankTransfer when BankUtrPattern().IsMatch(value) => value,
+            _ => null,
+        };
+    }
+
     /// <summary>Reversing a payment frees its UTR: stamps ReleasedAt and the reversal entry together.</summary>
     public static async Task ReleaseAsync(SelloraDbContext db, SalesPayment payment, SalesPayment reversal, CancellationToken ct)
     {
@@ -151,6 +165,11 @@ internal static partial class PaymentReferences
         claim.ReleasedAt = reversal.CreatedAt; // same instant as the reversal entry (UPI-D28: both set, or neither)
         claim.ReleasedBySalesPaymentId = reversal.Id;
     }
+
+    /// <summary>Payment gateway: the gateway payment (not a sales payment) holds the claim, so even money waiting as excess blocks the same UTR typed by hand. Call inside the
+    /// operation's transaction after <see cref="LockAsync"/>.</summary>
+    public static void ClaimForGateway(SelloraDbContext db, Guid gatewayPaymentId, PaymentMethod method, string reference) =>
+        db.PaymentReferenceClaims.Add(new PaymentReferenceClaim { Id = Guid.NewGuid(), PaymentMethod = method, Reference = reference, GatewayPaymentId = gatewayPaymentId });
 
     /// <summary>The duplicate message names the method (field stays <c>Utr</c>).</summary>
     public static DomainValidationException DuplicateUtr(PaymentMethod method = PaymentMethod.Upi) =>

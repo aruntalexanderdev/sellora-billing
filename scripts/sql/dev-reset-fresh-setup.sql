@@ -16,7 +16,8 @@
 --                             Consignments (+ lines, receipts, dispositions)
 --                  Purchases  PurchaseOrders (+ lines), PurchaseReturns (+ lines), PurchasePayments
 --                  Sales      SalesInvoices (+ lines, batch consumptions), SalesReturns (+ lines), SalesPayments,
---                             UpiPaymentAttempts, PaymentReferenceClaims
+--                             UpiPaymentAttempts, PaymentReferenceClaims, PaymentGatewayConnections (keys entered again),
+--                             PaymentLinks, GatewayPayments, GatewayRefunds, GatewayWebhookEvents
 --                  Accounts   FinancialTransactions, Expenses, ExpenseCategories, FinancialAccounts
 --                  System     PrintLogs, PrintDocumentTypeSettings, PrintSettings, PrintLogos (print setup and print history)
 --                  System     IdempotencyKeys (request replay cache; its stored responses point at removed documents)
@@ -171,6 +172,11 @@ BEGIN
             ('4 Sales',     'SalesPayments',                     NULL,                 'truncate', 'remove all'),
             ('4 Sales',     'UpiPaymentAttempts',                NULL,                 'truncate', 'remove all'),
             ('4 Sales',     'PaymentReferenceClaims',            NULL,                 'truncate', 'remove all'),
+            ('4 Sales',     'PaymentGatewayConnections',         NULL,                 'truncate', 'remove all (points at removed bank accounts; keys must be entered again)'),
+            ('4 Sales',     'PaymentLinks',                      NULL,                 'truncate', 'remove all'),
+            ('4 Sales',     'GatewayPayments',                   NULL,                 'truncate', 'remove all'),
+            ('4 Sales',     'GatewayRefunds',                    NULL,                 'truncate', 'remove all'),
+            ('4 Sales',     'GatewayWebhookEvents',              NULL,                 'truncate', 'remove all'),
             ('4 Sales',     'Customers',                         'customers',          'delete',   'remove all except the walk-in customer'),
             ('5 Accounts',  'FinancialTransactions',             NULL,                 'truncate', 'remove all'),
             ('5 Accounts',  'Expenses',                          NULL,                 'truncate', 'remove all'),

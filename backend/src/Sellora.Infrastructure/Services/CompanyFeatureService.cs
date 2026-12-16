@@ -67,6 +67,16 @@ public sealed class CompanyFeatureService(SelloraDbContext db, CompanyContext co
         var current = row?.IsEnabled ?? false;
         if (current == enabled) return CompanyFeatureOutcome.Unchanged;
 
+        // AC2: the payment gateway can be switched on only while the platform offers at least one gateway that has an adapter.
+        if (enabled && code == CompanyFeatureCatalog.PaymentGateway)
+        {
+            var offered = await db.PaymentGatewayCatalogItems.AsNoTracking().Where(i => i.IsOffered).Select(i => i.Provider).ToListAsync(ct);
+            if (!offered.Any(p => Payments.PaymentGatewayRegistry.ImplementedProviders.Contains(p)))
+            {
+                throw new DomainValidationException("code", "No payment gateway is offered. Offer a gateway in Payment gateways first.");
+            }
+        }
+
         // A platform session has no company context: the new row carries its CompanyId explicitly (the scoped context is not mutated).
         var now = DateTimeOffset.UtcNow;
         if (row is null)

@@ -2,6 +2,10 @@
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="upi-qr-title">
     <div class="title" id="upi-qr-title">UPI payment{{ attempt() ? ' for ' + attempt()!.invoiceNo : '' }}</div>
 
+    @if (notice()) {
+      <div class="notice" role="status" data-testid="upi-fallback-notice">{{ notice() }}</div>
+    }
+
     @switch (phase()) {
       @case ('creating') {
         <p class="muted" data-testid="upi-creating">Creating the QR…</p>
@@ -16,11 +20,13 @@
       @default {
         @if (attempt(); as a) {
           <div class="amount" data-testid="upi-amount">{{ INR(a.amount) }}</div>
-          <div class="payee">
-            <div><span class="label">Pay to</span> <strong data-testid="upi-payee">{{ a.payeeName }}</strong></div>
-            <div><span class="label">VPA</span> <span data-testid="upi-vpa">{{ a.payeeVpa }}</span></div>
-            <div><span class="label">Account</span> {{ a.accountName }}</div>
-          </div>
+          @if (!isGateway()) {
+            <div class="payee">
+              <div><span class="label">Pay to</span> <strong data-testid="upi-payee">{{ a.payeeName }}</strong></div>
+              <div><span class="label">VPA</span> <span data-testid="upi-vpa">{{ a.payeeVpa }}</span></div>
+              <div><span class="label">Account</span> {{ a.accountName }}</div>
+            </div>
+          }
 
           @if (phase() === 'pending') {
             <div class="qr-box" data-testid="upi-qr">
@@ -29,20 +35,34 @@
                   <rect [attr.width]="q.size" [attr.height]="q.size" fill="#fff" />
                   <path [attr.d]="q.path" fill="#000" />
                 </svg>
+              } @else if (a.qrImageUrl) {
+                <img [src]="a.qrImageUrl" [alt]="'UPI QR for ' + a.invoiceNo" data-testid="upi-qr-image" />
               }
             </div>
             <div class="countdown" [class.urgent]="urgent()" data-testid="upi-countdown">Valid for {{ countdown() }}</div>
+            @if (isGateway()) {
+              <div class="field-hint" data-testid="upi-check-text">
+                Checking with {{ providerLabel() }} every 30 s{{ checkedAt() ? ' · last check ' + checkedAt() : '' }}.
+                The payment is confirmed automatically.
+              </div>
+              @if (a.checkState === 'delayed') {
+                <div class="field-hint" data-testid="upi-check-delayed">{{ providerLabel() }} did not answer the last check. Still trying.</div>
+              }
+            }
+          } @else if (phase() === 'checking') {
+            <div class="qr-box ended" data-testid="upi-checking"><span>Making a final check with {{ providerLabel() }}…</span></div>
           } @else {
             <div class="qr-box ended" data-testid="upi-ended">
               @switch (phase()) {
                 @case ('expired') { <span>QR expired</span> }
                 @case ('cancelled') { <span>QR cancelled</span> }
+                @case ('review') { <span>Needs review</span> }
                 @default { <span>Payment confirmed</span> }
               }
             </div>
           }
 
-          @if (phase() === 'pending') {
+          @if (phase() === 'pending' && !isGateway()) {
             <label class="field-label" for="upi-utr">UTR (12 digits)</label>
             <input
               id="upi-utr"
@@ -66,6 +86,11 @@
             }
           } @else if (phase() === 'expired') {
             <p class="muted">The customer can no longer pay with this QR. Nothing was paid; the invoice is still due.</p>
+          } @else if (phase() === 'review') {
+            <p class="muted" data-testid="upi-review-text">
+              {{ providerLabel() }} has not given a final answer for this QR. If the customer paid, the payment is recorded when it arrives;
+              an administrator has been notified to review it. The invoice is still due until then.
+            </p>
           }
 
           @if (error()) {
@@ -73,18 +98,27 @@
           }
 
           <div class="actions">
-            @if (phase() === 'pending') {
+            @if (phase() === 'pending' || phase() === 'checking') {
               <ui-button variant="secondary" data-testid="upi-cancel" [disabled]="cancelling() || confirming()" (onClick)="cancel()">
                 {{ cancelling() ? 'Cancelling…' : 'Cancel QR' }}
               </ui-button>
-              <ui-button variant="primary" data-testid="upi-confirm" [disabled]="confirming() || cancelling()" (onClick)="confirm()">
-                {{ confirming() ? 'Confirming…' : 'Confirm payment' }}
-              </ui-button>
+              @if (!isGateway()) {
+                <ui-button variant="primary" data-testid="upi-confirm" [disabled]="confirming() || cancelling()" (onClick)="confirm()">
+                  {{ confirming() ? 'Confirming…' : 'Confirm payment' }}
+                </ui-button>
+              } @else if (canFallback()) {
+                <ui-button variant="secondary" data-testid="upi-enter-utr" [disabled]="creating() || cancelling()" (onClick)="useShopQr()">
+                  Customer paid but not showing? Enter UTR
+                </ui-button>
+              }
             } @else {
-              <ui-button variant="secondary" data-testid="upi-close" (onClick)="close()">Close</ui-button>
+              <ui-button variant="secondary" data-testid="upi-close" (onClick)="close()">{{ isGateway() && phase() !== 'confirmed' ? 'Use another method' : 'Close' }}</ui-button>
               @if (phase() !== 'confirmed') {
+                @if (isGateway() && canFallback()) {
+                  <ui-button variant="secondary" data-testid="upi-use-shop-qr" [disabled]="creating()" (onClick)="useShopQr()">Use shop UPI QR (manual UTR)</ui-button>
+                }
                 <ui-button variant="primary" data-testid="upi-regenerate" [disabled]="creating()" (onClick)="generate()">
-                  {{ creating() ? 'Creating…' : 'Generate new QR' }}
+                  {{ creating() ? 'Creating…' : isGateway() ? 'Show a new QR' : 'Generate new QR' }}
                 </ui-button>
               }
             }

@@ -43,6 +43,9 @@ public class SalesPayment
     /// <summary>How the payment was confirmed; <see cref="PaymentProvider.Manual"/> on every new UPI payment, null on older rows.</summary>
     public PaymentProvider? Provider { get; set; }
 
+    /// <summary>The gateway payment this entry applies money from; set iff Provider is a gateway (DB CHECK, PG-D18). The provider payment id never goes into Reference.</summary>
+    public Guid? GatewayPaymentId { get; set; }
+
     /// <summary>Payee VPA / name shown on the QR this payment was confirmed from (QR payments only; both or neither).</summary>
     public string? UpiVpa { get; set; }
     public string? UpiPayeeName { get; set; }

@@ -22,3 +22,14 @@ describe('sales payment report reference cell (CB-D7)', () => {
     expect(saleReferenceCell(row({ paymentMethod: 'Card' }))).toBe('');
   });
 });
+
+describe('sales payment report gateway reference', () => {
+  it('shows the provider and payment id next to the UTR', () => {
+    expect(saleReferenceCell(row({ paymentMethod: 'Upi', reference: '123456789012', provider: 'Razorpay', providerPaymentId: 'pay_A1', gatewayPaymentId: 'g1' }))).toBe('123456789012 · Razorpay pay_A1');
+  });
+
+  it('shows the payment id alone for a card payment through the gateway and nothing extra for manual rows', () => {
+    expect(saleReferenceCell(row({ paymentMethod: 'Card', provider: 'Razorpay', providerPaymentId: 'pay_B2' }))).toBe('Razorpay pay_B2');
+    expect(saleReferenceCell(row({ paymentMethod: 'Upi', reference: '123456789012', provider: 'Manual' }))).toBe('123456789012');
+  });
+});

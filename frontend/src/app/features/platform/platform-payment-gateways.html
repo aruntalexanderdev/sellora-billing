@@ -1,0 +1,37 @@
+<div class="page-head">
+  <div>
+    <h1>Payment gateways</h1>
+    <p>
+      Which payment gateways companies can use, and which companies have the feature. Each company brings its own merchant account:
+      merchant keys are entered by the company and are never shown here.
+    </p>
+  </div>
+</div>
+
+@if (target(); as t) {
+  <app-reason-prompt
+    [title]="promptTitle()"
+    confirmLabel="Confirm"
+    [destructive]="promptDestructive()"
+    [busy]="busy()"
+    [error]="error()"
+    (confirmed)="confirm($event ?? '')"
+    (cancelled)="target.set(null)"
+  />
+}
+
+<h2 class="section-title" data-testid="gateways-title">Gateways</h2>
+<ui-data-table [cols]="gatewayCols" [rows]="gatewayRows()" [state]="gatewayState()" emptyTitle="No gateways" emptyBody="No gateway is in the catalogue." (retry)="loadGateways()" />
+
+<h2 class="section-title" style="margin-top: 24px" data-testid="companies-title">Companies</h2>
+<input
+  type="search"
+  class="field-input"
+  style="max-width: 320px; margin-bottom: 10px"
+  placeholder="Search companies…"
+  aria-label="Search companies"
+  data-testid="company-search"
+  [value]="search()"
+  (change)="onSearch($any($event.target).value)"
+/>
+<ui-data-table [cols]="companyCols" [rows]="companyRows()" [state]="companyState()" emptyTitle="No companies" emptyBody="No company matches." (retry)="loadCompanies()" />

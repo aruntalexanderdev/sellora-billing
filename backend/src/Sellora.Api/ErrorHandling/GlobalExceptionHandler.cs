@@ -31,6 +31,14 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
                 };
                 break;
 
+            // Payment gateway: our own status, machine code and fixed message (never provider text beyond the sanitised line), plus counts / flags.
+            case Sellora.Domain.Payments.GatewayProblemException gateway:
+                logger.LogWarning("Payment gateway answer {Status} {Code} on {Path}", gateway.Status, gateway.Code, httpContext.Request.Path);
+                problem = new ProblemDetails { Status = gateway.Status, Title = gateway.Message };
+                problem.Extensions["code"] = gateway.Code;
+                foreach (var (name, value) in gateway.Extensions) problem.Extensions[name] = value;
+                break;
+
             // AI assist: only our own fixed messages and the code are returned (BR4: never provider text).
             case Sellora.Domain.Ai.AiUnavailableException ai:
                 logger.LogWarning("AI unavailable on {Path}: {Code}", httpContext.Request.Path, ai.Code);

@@ -285,8 +285,16 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
         var hasBranchAddress = !string.IsNullOrWhiteSpace(branch?.AddressLine) || !string.IsNullOrWhiteSpace(branch?.City);
         var sellerAddress = string.Join(", ", (hasBranchAddress ? new[] { branch!.AddressLine, branch.City } : [company.AddressLine, company.City]).Where(x => !string.IsNullOrWhiteSpace(x)));
 
-        return Ok(ToDetail(invoice, batchSources, profileNames) with
+        // Payment gateway: the provider's payment id of every gateway-booked entry (the entry only holds the link).
+        var gatewayIds = invoice.Payments.Where(p => p.GatewayPaymentId != null).Select(p => p.GatewayPaymentId!.Value).Distinct().ToList();
+        var providerIds = gatewayIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await db.GatewayPayments.AsNoTracking().Where(g => gatewayIds.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.ProviderPaymentId, ct);
+
+        var detail = ToDetail(invoice, batchSources, profileNames);
+        return Ok(detail with
         {
+            Payments = detail.Payments.Select(p => p.GatewayPaymentId is { } gid ? p with { ProviderPaymentId = providerIds.GetValueOrDefault(gid) } : p).ToList(),
             PlaceOfSupplyStateName = invoice.PlaceOfSupplyStateId is { } ps ? stateNames.GetValueOrDefault(ps) : null,
             SellerStateName = sellerStateId is { } ss ? stateNames.GetValueOrDefault(ss) ?? (!string.IsNullOrWhiteSpace(branch?.State) ? branch!.State : company.State) : null,
             SellerStateGstCode = sellerStateId is { } sc && states.TryGetValue(sc, out var sellerState) ? sellerState.Code : null,
@@ -501,5 +509,5 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
         pay.Id, pay.Kind, pay.PaymentDate, pay.Amount, pay.PaymentMethod,
         $"{pay.CreatedByUser.FirstName} {pay.CreatedByUser.LastName}", pay.CreatedAt,
         reversed.Contains(pay.Id), pay.Reason, pay.SalesReturn?.ReturnNo, pay.Reference, pay.Provider, pay.UpiVpa, pay.UpiPayeeName,
-        pay.CardLast4, pay.CardNetwork, pay.ReceivedOn);
+        pay.CardLast4, pay.CardNetwork, pay.ReceivedOn, pay.GatewayPaymentId);
 }

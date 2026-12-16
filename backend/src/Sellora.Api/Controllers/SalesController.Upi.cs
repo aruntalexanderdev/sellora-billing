@@ -14,6 +14,7 @@ namespace Sellora.Api.Controllers;
 // every read goes through the branch-filtered invoice.
 public partial class SalesController
 {
+    // Payment gateway endpoints live in SalesController.Gateway.cs.
     private IUpiPaymentService Upi => upiPayments ?? HttpContext.RequestServices.GetRequiredService<IUpiPaymentService>();
 
     [HttpPost("{id:guid}/upi-attempts")]
@@ -56,6 +57,15 @@ public partial class SalesController
     public async Task<ActionResult<UpiPaymentAttemptDto>> GetUpiAttempt(Guid id, Guid attemptId, CancellationToken ct)
     {
         if (!await db.SalesInvoices.AnyAsync(i => i.Id == id, ct)) return NotFound();
+        // Payment gateway: the POS polls this endpoint, so a due status check runs here too (confirmation works even if the background job is asleep).
+        var due = await db.UpiPaymentAttempts.AsNoTracking()
+            .AnyAsync(a => a.Id == attemptId && a.SalesInvoiceId == id && a.Provider != PaymentProvider.Manual && a.Status == UpiPaymentAttemptStatus.Pending
+                && a.NextCheckAt != null && a.NextCheckAt <= DateTimeOffset.UtcNow, ct);
+        if (due)
+        {
+            try { await HttpContext.RequestServices.GetRequiredService<IPaymentGatewayService>().CheckAttemptAsync(attemptId, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { /* the job and the next poll retry */ }
+        }
         var dtos = await AttemptDtosAsync(id, [attemptId], null, ct);
         return dtos.Count == 0 ? NotFound() : Ok(dtos[0]);
     }
@@ -128,10 +138,20 @@ public partial class SalesController
         return attempts
             .Select(a => new UpiPaymentAttemptDto(
                 a.Id, a.SalesInvoiceId, invoiceNo,
-                a.Status == UpiPaymentAttemptStatus.Pending && now >= a.ExpiresAt ? UpiPaymentAttemptStatus.Expired : a.Status,
+                // Only a manual QR expires lazily; a gateway QR stays Pending until its final check settles it (PG-D4).
+                a.Provider == PaymentProvider.Manual && a.Status == UpiPaymentAttemptStatus.Pending && now >= a.ExpiresAt ? UpiPaymentAttemptStatus.Expired : a.Status,
                 a.Provider, a.Amount, a.AccountId, names.GetValueOrDefault(a.AccountId) ?? "", a.PayeeVpa, a.PayeeName, a.ExpiresAt, a.CreatedAt, now,
-                UpiIntentUri.Build(a.PayeeVpa, a.PayeeName, a.Amount, invoiceNo), a.ConfirmedSalesPaymentId))
+                a.PayeeVpa is not null && a.PayeeName is not null ? UpiIntentUri.Build(a.PayeeVpa, a.PayeeName, a.Amount, invoiceNo) : null, a.ConfirmedSalesPaymentId,
+                a.QrImageUrl, a.QrPayload, CheckState(a), a.LastCheckedAt))
             .Where(d => status is null || d.Status == status)
             .ToList();
     }
+
+    // Gateway QR: where the automatic check stands. Null for a manual QR and once the attempt has finished.
+    private static string? CheckState(UpiPaymentAttempt a) => a.Provider == PaymentProvider.Manual ? null : a.Status switch
+    {
+        UpiPaymentAttemptStatus.NeedsReview => "needs_review",
+        UpiPaymentAttemptStatus.Pending => a.CheckFailures > 0 ? "delayed" : "checking",
+        _ => null,
+    };
 }

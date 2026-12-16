@@ -7,6 +7,7 @@ import type {
   UpdateCountryRequest, UpdateStateRequest,
 } from '../../shared/geo/geo.models';
 import type { AiConnection, AiConnectionTest, AiPlatformStatus, CreateAiConnectionRequest, UpdateAiConnectionRequest } from '../../shared/ai/ai.models';
+import type { PlatformGateway, PlatformGatewayCompany } from '../../shared/payments/gateway.models';
 import type {
   CompanyFeature, CreatePlatformCompanyRequest, CreatedPlatformCompany, CurrencyItem, DataResetOptions, DataResetReport, DataResetStatus, DbReleaseRetryResponse, DbReleaseRunDetailDto, DbReleasesOverviewDto, DbScriptDetailDto, PlatformCompany, PlatformCurrencyOption,
   RetryDbReleaseRequest, SetCompanyFeatureRequest, SetPlatformCompanyStatusRequest, UnitItem, UpsertCurrencyRequest, UpsertUnitRequest,
@@ -175,5 +176,20 @@ export class PlatformService implements GeographyApi, GeoLookup {
 
   testAiConnection(id: string): Observable<AiConnectionTest> {
     return this.http.post<AiConnectionTest>(`${BASE_URL}/ai/connections/${id}/test`, {});
+  }
+
+  // ---- Payment gateways (docs/features/payment-gateway.md; platform admins never see merchant keys) ----
+
+  paymentGateways(): Observable<PlatformGateway[]> {
+    return this.http.get<PlatformGateway[]>(`${BASE_URL}/payment-gateways`);
+  }
+
+  setPaymentGatewayOffered(provider: string, isOffered: boolean, reason: string): Observable<void> {
+    return this.http.put<void>(`${BASE_URL}/payment-gateways/${encodeURIComponent(provider)}`, { isOffered, reason });
+  }
+
+  paymentGatewayCompanies(search?: string): Observable<PlatformGatewayCompany[]> {
+    const params: Record<string, string> = search ? { search } : {};
+    return this.http.get<PlatformGatewayCompany[]>(`${BASE_URL}/payment-gateways/companies`, { params });
   }
 }
