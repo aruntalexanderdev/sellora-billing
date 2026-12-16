@@ -1,3 +1,4 @@
+import type { BranchScopedRow } from '../../../shared/scope/branch-scope';
 export type StockStatus = 'Normal' | 'Low' | 'OutOfStock';
 import type { BreakdownUnit } from '../../../shared/units/unit.models';
 import type { StockLocationType } from '../../../shared/locations/locations.models';
@@ -28,7 +29,7 @@ export interface StockBatchLocation {
   qty: number;
 }
 
-export interface StockOverviewItem {
+export interface StockOverviewItem extends BranchScopedRow {
   productId: string;
   sku: string;
   name: string;

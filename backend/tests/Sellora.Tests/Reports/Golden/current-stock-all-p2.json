@@ -43,36 +43,14 @@
         }
       ],
       "categoryId": null,
-      "subcategoryName": null
-    },
-    {
-      "productId": "00000070-0000-4000-8000-000000000004",
-      "sku": "SALT",
-      "name": "Salt",
-      "category": "Grocery",
-      "baseUnitLabel": "kg",
-      "quantityOnHand": 0,
-      "averageCost": 0,
-      "stockValue": 0,
-      "sellingPricePerBaseUnit": null,
-      "sellingValue": null,
-      "status": "OutOfStock",
-      "locations": null,
-      "baseDecimalPlaces": 3,
-      "breakdownUnits": [
-        {
-          "productUnitId": "00000071-0000-4000-8000-000000000007",
-          "unitCode": "kg",
-          "label": "Kilogram",
-          "factor": 1,
-          "isBaseUnit": true
-        }
-      ],
-      "categoryId": null,
-      "subcategoryName": null
+      "subcategoryName": null,
+      "branchId": "0c0a1f00-0000-4000-8000-000000000002",
+      "branchCode": "MAIN",
+      "branchName": "Main",
+      "scopeGroup": "Branch"
     }
   ],
-  "total": 4,
+  "total": 3,
   "page": 2,
   "pageSize": 2
 }

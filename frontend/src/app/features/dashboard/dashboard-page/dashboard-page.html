@@ -15,7 +15,7 @@
   }
 </div>
 
-<ui-company-view-toggle permission="Reports.Sales" (changed)="onCompanyViewChange()" />
+<ui-company-view-toggle permission="Reports.Sales" [requireAllBranches]="true" (changed)="onCompanyViewChange()" />
 
 <app-pending-actions-card />
 

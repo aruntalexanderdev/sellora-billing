@@ -41,7 +41,7 @@ public class PricingController(SelloraDbContext db, IPricingService pricingServi
 
         // Phase 8: company weighted average over the per-location rows: sum(qty x avg) / sum(qty); with nothing on hand, the highest stored average.
         // Phase 01 (G4): cost is derived only from the locations the caller may see (branch access + Inventory.View scope + company-level locations).
-        var visibleLocations = (await StockVisibility.LoadAsync(db, effectivePermissions, "Inventory.View", ct)).Ids.ToList();
+        var visibleLocations = (await StockVisibility.LoadForBalancesAsync(db, effectivePermissions, "Inventory.View", ct)).Ids.ToList();
         var stockRows = await db.StockItems
             .Where(s => productIds.Contains(s.ProductId) && visibleLocations.Contains(s.StockLocationId))
             .Select(s => new { s.ProductId, s.QuantityOnHand, s.AverageCost })

@@ -87,7 +87,37 @@ internal sealed class TradeReportQueries(SelloraDbContext db)
         var grossProfit = salesRevenue - cogs;
         var grossMarginPercent = salesRevenue > 0 ? Math.Round(grossProfit / salesRevenue * 100, 2) : (decimal?)null;
 
-        return new ProfitSummaryDto(f.DateFrom, f.DateTo, invoiceCount, salesRevenue, cogs, grossProfit, grossMarginPercent, f.BranchId);
+        // R1 (D2): the Company view (no single-branch filter) is branch-wise: one line per branch, grouped in SQL. A branch-assigned member
+        // gets the lines without a combined figure (IncludesTotal = false); an all-branch member gets both.
+        if (!db.BranchContext.IsCompanyScope || f.BranchId is not null)
+            return new ProfitSummaryDto(f.DateFrom, f.DateTo, invoiceCount, salesRevenue, cogs, grossProfit, grossMarginPercent, f.BranchId);
+
+        var counts = await query.GroupBy(i => i.BranchId).Select(g => new { BranchId = g.Key, Count = g.Count() }).ToListAsync(ct);
+        var lineSums = await query.SelectMany(i => i.Lines.Select(l => new { i.BranchId, l.TaxableValue, l.CostOfGoodsSold }))
+            .GroupBy(x => x.BranchId)
+            .Select(g => new { BranchId = g.Key, Revenue = g.Sum(x => x.TaxableValue), Cogs = g.Sum(x => x.CostOfGoodsSold) })
+            .ToListAsync(ct);
+        var returnSums = await returnedLines
+            .GroupBy(l => l.SalesReturn.SalesInvoice.BranchId)
+            .Select(g => new { BranchId = g.Key, Revenue = g.Sum(l => l.TaxableValue), Cost = g.Sum(l => l.CostRestored) })
+            .ToListAsync(ct);
+
+        var labels = await BranchLabels.LoadAsync(db, ct);
+        var branches = counts.Select(c =>
+            {
+                var sold = lineSums.FirstOrDefault(x => x.BranchId == c.BranchId);
+                var back = returnSums.FirstOrDefault(x => x.BranchId == c.BranchId);
+                var revenue = (sold?.Revenue ?? 0m) - (back?.Revenue ?? 0m);
+                var cost = (sold?.Cogs ?? 0m) - (back?.Cost ?? 0m);
+                return new ProfitBranchLineDto(c.BranchId, labels.Code(c.BranchId), labels.Name(c.BranchId), c.Count,
+                    revenue, cost, revenue - cost, revenue > 0 ? Math.Round((revenue - cost) / revenue * 100, 2) : null);
+            })
+            .OrderBy(b => b.BranchCode, StringComparer.Ordinal)
+            .ToList();
+        var includesTotal = db.BranchContext.AllowedBranchIds is null;
+        return includesTotal
+            ? new ProfitSummaryDto(f.DateFrom, f.DateTo, invoiceCount, salesRevenue, cogs, grossProfit, grossMarginPercent, null, branches, true)
+            : new ProfitSummaryDto(f.DateFrom, f.DateTo, 0, 0m, 0m, 0m, null, null, branches, false);
     }
 
     // ------------------------------------------------------------------ purchases

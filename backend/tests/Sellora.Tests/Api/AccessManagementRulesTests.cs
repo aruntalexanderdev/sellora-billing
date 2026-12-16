@@ -451,4 +451,51 @@ public class AccessManagementRulesTests
         var result = await Roles(f, f.ManagerUser).Create(new CreateRoleRequest("Viewer", null, ["Sales.View"]), default);
         Assert.Equal("role_management_forbidden", ForbiddenCode(result.Result));
     }
+
+    // ---- R2: role history ------------------------------------------------------------------------------------------------------------
+
+    private static PagedResult<AuditEventDto> History(ActionResult<PagedResult<AuditEventDto>> r) =>
+        Assert.IsType<PagedResult<AuditEventDto>>(Assert.IsType<OkObjectResult>(r.Result).Value);
+
+    private static string[] Codes(System.Text.Json.JsonElement? snapshot) =>
+        snapshot!.Value.GetProperty("permissions").EnumerateArray().Select(c => c.GetString()!).ToArray();
+
+    [Fact]
+    public async Task RoleHistory_RecordsCreateEditDeactivateReactivate_NewestFirst_WithWhoAndWhat_AndSkipsNoOpSaves()
+    {
+        var f = await SeedAsync();
+        var created = Assert.IsType<RoleDetailDto>(Assert.IsType<CreatedAtActionResult>((await Roles(f, f.AdminUser).Create(new CreateRoleRequest("Auditor", null, ["Reports.Profit"]), default)).Result).Value);
+
+        await Roles(f, f.AdminUser).Update(created.Id, new UpdateRoleRequest("Auditors", "Reads reports", ["Reports.Profit", "Sales.View"]), default);
+        await Roles(f, f.AdminUser).Update(created.Id, new UpdateRoleRequest("Auditors", "Reads reports", ["Sales.View", "Reports.Profit"]), default); // no change: not recorded
+        await Roles(f, f.AdminUser).SetActive(created.Id, new SetRoleActiveRequest(false), default);
+        await Roles(f, f.AdminUser).SetActive(created.Id, new SetRoleActiveRequest(true), default);
+
+        var history = History(await Roles(f, f.AdminUser).History(created.Id));
+
+        Assert.Equal([RoleAuditActions.Reactivated, RoleAuditActions.Deactivated, RoleAuditActions.Updated, RoleAuditActions.Created], history.Items.Select(e => e.Action));
+        Assert.All(history.Items, e => Assert.Equal(f.AdminUser.Id, e.ActorUserId));
+        Assert.All(history.Items, e => Assert.False(string.IsNullOrEmpty(e.ActorName)));
+        var edit = history.Items[2];
+        Assert.Equal("Auditor", edit.Before!.Value.GetProperty("name").GetString());
+        Assert.Equal("Auditors", edit.After!.Value.GetProperty("name").GetString());
+        Assert.Equal(["Reports.Profit"], Codes(edit.Before));
+        Assert.Equal(["Reports.Profit", "Sales.View"], Codes(edit.After));
+        Assert.Equal(["Reports.Profit"], Codes(history.Items[3].After));
+        Assert.False(history.Items[1].After!.Value.GetProperty("isActive").GetBoolean());
+    }
+
+    [Fact]
+    public async Task RoleHistory_Duplicate_IsRecordedOnTheCopy_WithItsSource_AndUnknownRoleIs404()
+    {
+        var f = await SeedAsync();
+
+        var copy = Assert.IsType<RoleDetailDto>(Assert.IsType<CreatedAtActionResult>((await Roles(f, f.AdminUser).Duplicate(f.Cashier.Id, default)).Result).Value);
+        var history = History(await Roles(f, f.AdminUser).History(copy.Id));
+
+        var entry = Assert.Single(history.Items);
+        Assert.Equal(RoleAuditActions.Duplicated, entry.Action);
+        Assert.Equal(f.Cashier.Id, entry.After!.Value.GetProperty("sourceRoleId").GetGuid());
+        Assert.IsType<NotFoundResult>((await Roles(f, f.AdminUser).History(Guid.NewGuid())).Result);
+    }
 }

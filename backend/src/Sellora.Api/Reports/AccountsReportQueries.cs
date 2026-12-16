@@ -14,7 +14,91 @@ internal sealed record OutstandingReportFilter(string? Search, bool OnlyOutstand
 /// <summary>Accounts report queries (PD-D49), shared by the screen endpoint and the report print endpoint.</summary>
 internal sealed class AccountsReportQueries(SelloraDbContext db)
 {
-    public async Task<OutstandingReportDto> CustomerOutstandingAsync(OutstandingReportFilter f, ReportPaging paging, CancellationToken ct)
+    // ------------------------------------------------------------------ R1b: per-branch figures (see BranchSplit)
+    // A member limited to some branches, in the Company view, gets the rows as they are (each belongs to one branch) but every total per branch only:
+    // the top-level totals are zero, IncludesTotal = false and Branches holds the same report for each branch (rows left out: they are already above).
+    // Outstanding (owner decision B2) is one row per party x branch. Everyone else gets the report unchanged.
+
+    private static readonly ReportPaging TotalsOnly = new(1, 1);
+
+    public async Task<PaymentReportDto> PurchasePaymentsAsync(PaymentReportFilter f, ReportPaging paging, CancellationToken ct)
+    {
+        var full = await PurchasePaymentsCoreAsync(f, paging, ct);
+        return BranchSplit.Branches(db) is { } branches
+            ? SplitTotals(full, await BranchSplit.RunAsync(db, branches, async () => (await PurchasePaymentsCoreAsync(f, TotalsOnly, ct)) with { Items = [] }, ct))
+            : full;
+    }
+
+    public async Task<PaymentReportDto> SalesPaymentsAsync(PaymentReportFilter f, ReportPaging paging, CancellationToken ct)
+    {
+        var full = await SalesPaymentsCoreAsync(f, paging, ct);
+        return BranchSplit.Branches(db) is { } branches
+            ? SplitTotals(full, await BranchSplit.RunAsync(db, branches, async () => (await SalesPaymentsCoreAsync(f, TotalsOnly, ct)) with { Items = [] }, ct))
+            : full;
+    }
+
+    private static PaymentReportDto SplitTotals(PaymentReportDto full, IReadOnlyList<BranchSection<PaymentReportDto>> branches) =>
+        full with { Payments = 0m, Refunds = 0m, Reversals = 0m, Net = 0m, Branches = branches, IncludesTotal = false };
+
+    public async Task<ExpenseReportDto> ExpensesAsync(ExpenseReportFilter f, ReportPaging paging, CancellationToken ct)
+    {
+        var full = await ExpensesCoreAsync(f, paging, ct);
+        if (BranchSplit.Branches(db) is not { } branches) return full;
+        var sections = await BranchSplit.RunAsync(db, branches, async () => (await ExpensesCoreAsync(f, TotalsOnly, ct)) with { Items = [] }, ct);
+        return full with { TotalBase = 0m, ByCategory = [], Branches = sections, IncludesTotal = false };
+    }
+
+    public Task<OutstandingReportDto> CustomerOutstandingAsync(OutstandingReportFilter f, ReportPaging paging, CancellationToken ct) =>
+        OutstandingAsync(f, paging, (p, c) => CustomerOutstandingCoreAsync(f, p, c), ct);
+
+    public Task<OutstandingReportDto> SupplierOutstandingAsync(OutstandingReportFilter f, ReportPaging paging, CancellationToken ct) =>
+        OutstandingAsync(f, paging, (p, c) => SupplierOutstandingCoreAsync(f, p, c), ct);
+
+    private async Task<OutstandingReportDto> OutstandingAsync(
+        OutstandingReportFilter f, ReportPaging paging, Func<ReportPaging, CancellationToken, Task<OutstandingReportDto>> core, CancellationToken ct)
+    {
+        if (BranchSplit.Branches(db) is not { } branches) return await core(paging, ct);
+        var sections = await BranchSplit.RunAsync(db, branches, () => core(ReportPaging.EveryRow, ct), ct);
+        var rows = sections.SelectMany(s => s.Report.Items.Select(r => r with { BranchId = s.BranchId, BranchCode = s.BranchCode, BranchName = s.BranchName })).ToList();
+        var report = ToOutstandingReport(rows, f.OnlyOutstanding, paging, sections.Count > 0 ? sections[0].Report.BaseCurrency : await BaseCurrencyAsync(ct));
+        return report with
+        {
+            TotalNet = 0m, TotalPaid = 0m, TotalOutstanding = 0m, TotalCredit = 0m, IncludesTotal = false,
+            Branches = sections.Select(s => s with { Report = s.Report with { Items = [] } }).ToList(),
+        };
+    }
+
+    public async Task<CashFlowReportDto> CashFlowAsync(DateOnly? dateFrom, DateOnly? dateTo, CancellationToken ct) =>
+        BranchSplit.Branches(db) is { } branches
+            ? (await BranchSplit.NoneAsync(db, () => CashFlowCoreAsync(dateFrom, dateTo, ct))) with
+            {
+                Branches = await BranchSplit.RunAsync(db, branches, () => CashFlowCoreAsync(dateFrom, dateTo, ct), ct), IncludesTotal = false,
+            }
+            : await CashFlowCoreAsync(dateFrom, dateTo, ct);
+
+    public async Task<CashBankReportDto> CashBankAsync(DateOnly? dateFrom, DateOnly? dateTo, bool sharedVisible, CancellationToken ct) =>
+        BranchSplit.Branches(db) is { } branches
+            ? (await BranchSplit.NoneAsync(db, () => CashBankCoreAsync(dateFrom, dateTo, sharedVisible, ct))) with
+            {
+                Branches = await BranchSplit.RunAsync(db, branches, () => CashBankCoreAsync(dateFrom, dateTo, sharedVisible, ct), ct), IncludesTotal = false,
+            }
+            : await CashBankCoreAsync(dateFrom, dateTo, sharedVisible, ct);
+
+    public async Task<PaymentMethodSummaryDto> PaymentMethodsAsync(DateOnly? dateFrom, DateOnly? dateTo, CancellationToken ct) =>
+        BranchSplit.Branches(db) is { } branches
+            ? (await BranchSplit.NoneAsync(db, () => PaymentMethodsCoreAsync(dateFrom, dateTo, ct))) with
+            {
+                Branches = await BranchSplit.RunAsync(db, branches, () => PaymentMethodsCoreAsync(dateFrom, dateTo, ct), ct), IncludesTotal = false,
+            }
+            : await PaymentMethodsCoreAsync(dateFrom, dateTo, ct);
+
+    private async Task<List<PaymentReportRowDto>> WithBranchCodesAsync(List<PaymentReportRowDto> items, CancellationToken ct)
+    {
+        var labels = await Controllers.BranchLabels.LoadAsync(db, ct);
+        return items.Select(i => i with { BranchCode = labels.Code(i.BranchId) }).ToList();
+    }
+
+    private async Task<OutstandingReportDto> CustomerOutstandingCoreAsync(OutstandingReportFilter f, ReportPaging paging, CancellationToken ct)
     {
         var docs = db.SalesInvoices.AsQueryable();
         if (!string.IsNullOrWhiteSpace(f.Search))
@@ -86,7 +170,7 @@ internal sealed class AccountsReportQueries(SelloraDbContext db)
 
     public Task<int> CountPurchasePaymentsAsync(PaymentReportFilter f, CancellationToken ct) => PurchasePaymentsQuery(f).CountAsync(ct);
 
-    public async Task<PaymentReportDto> PurchasePaymentsAsync(PaymentReportFilter f, ReportPaging paging, CancellationToken ct)
+    private async Task<PaymentReportDto> PurchasePaymentsCoreAsync(PaymentReportFilter f, ReportPaging paging, CancellationToken ct)
     {
         var query = PurchasePaymentsQuery(f);
         var total = await query.CountAsync(ct);
@@ -102,9 +186,10 @@ internal sealed class AccountsReportQueries(SelloraDbContext db)
                     || p.PurchaseOrder.OriginalPaidAmount >= p.PurchaseOrder.OriginalGrandTotal - p.PurchaseOrder.OriginalReturnedAmount ? PaymentStatus.Paid
                     : p.PurchaseOrder.OriginalPaidAmount <= 0 ? PaymentStatus.Due : PaymentStatus.PartiallyPaid,
                 db.FinancialTransactions.Where(t => t.PurchasePaymentId == p.Id).Select(t => t.Account!.Name).FirstOrDefault(),
-                p.Reason, p.Reference))
+                p.Reason, p.Reference, null, null, null, p.PurchaseOrder.BranchId))
             .ToListAsync(ct);
 
+        items = await WithBranchCodesAsync(items, ct);
         return ToPaymentReport(items, total, paging, sums.ToDictionary(x => x.Kind, x => x.Base), await BaseCurrencyAsync(ct));
     }
 
@@ -128,7 +213,7 @@ internal sealed class AccountsReportQueries(SelloraDbContext db)
 
     public Task<int> CountSalesPaymentsAsync(PaymentReportFilter f, CancellationToken ct) => SalesPaymentsQuery(f).CountAsync(ct);
 
-    public async Task<PaymentReportDto> SalesPaymentsAsync(PaymentReportFilter f, ReportPaging paging, CancellationToken ct)
+    private async Task<PaymentReportDto> SalesPaymentsCoreAsync(PaymentReportFilter f, ReportPaging paging, CancellationToken ct)
     {
         var baseCurrency = await BaseCurrencyAsync(ct);
         var query = SalesPaymentsQuery(f);
@@ -145,10 +230,11 @@ internal sealed class AccountsReportQueries(SelloraDbContext db)
                     || p.SalesInvoice.PaidAmount >= p.SalesInvoice.GrandTotal - p.SalesInvoice.ReturnedAmount ? PaymentStatus.Paid
                     : p.SalesInvoice.PaidAmount <= 0 ? PaymentStatus.Due : PaymentStatus.PartiallyPaid,
                 db.FinancialTransactions.Where(t => t.SalesPaymentId == p.Id).Select(t => t.Account!.Name).FirstOrDefault(),
-                p.Reason, p.Reference, p.CardLast4, p.CardNetwork, p.ReceivedOn,
+                p.Reason, p.Reference, p.CardLast4, p.CardNetwork, p.ReceivedOn, p.SalesInvoice.BranchId, null,
                 p.Provider, p.GatewayPaymentId, db.GatewayPayments.Where(g => g.Id == p.GatewayPaymentId).Select(g => g.ProviderPaymentId).FirstOrDefault()))
             .ToListAsync(ct);
 
+        items = await WithBranchCodesAsync(items, ct);
         return ToPaymentReport(items, total, paging, sums.ToDictionary(x => x.Kind, x => x.Base), baseCurrency);
     }
 
@@ -162,7 +248,7 @@ internal sealed class AccountsReportQueries(SelloraDbContext db)
 
     // ------------------------------------------------------------------ supplier outstanding
 
-    public async Task<OutstandingReportDto> SupplierOutstandingAsync(OutstandingReportFilter f, ReportPaging paging, CancellationToken ct)
+    private async Task<OutstandingReportDto> SupplierOutstandingCoreAsync(OutstandingReportFilter f, ReportPaging paging, CancellationToken ct)
     {
         var docs = db.PurchaseOrders.AsQueryable();
         if (!string.IsNullOrWhiteSpace(f.Search))
@@ -224,7 +310,7 @@ internal sealed class AccountsReportQueries(SelloraDbContext db)
 
     public Task<int> CountExpensesAsync(ExpenseReportFilter f, CancellationToken ct) => ExpensesQuery(f).CountAsync(ct);
 
-    public async Task<ExpenseReportDto> ExpensesAsync(ExpenseReportFilter f, ReportPaging paging, CancellationToken ct)
+    private async Task<ExpenseReportDto> ExpensesCoreAsync(ExpenseReportFilter f, ReportPaging paging, CancellationToken ct)
     {
         var query = ExpensesQuery(f);
         var total = await query.CountAsync(ct);
@@ -239,16 +325,18 @@ internal sealed class AccountsReportQueries(SelloraDbContext db)
             .Select(e => new ExpenseReportRowDto(
                 e.Id, e.ExpenseNo, e.ExpenseDate, e.Category.Name, e.Reference, e.PaymentMethod,
                 e.Amount, e.Currency.Code, e.ExchangeRateToBase, e.BaseAmount, e.Status,
-                db.FinancialTransactions.Where(t => t.ExpenseId == e.Id).Select(t => t.Account!.Name).FirstOrDefault()))
+                db.FinancialTransactions.Where(t => t.ExpenseId == e.Id).Select(t => t.Account!.Name).FirstOrDefault(), e.BranchId, null))
             .ToListAsync(ct);
 
+        var labels = await Controllers.BranchLabels.LoadAsync(db, ct);
+        items = items.Select(i => i with { BranchCode = labels.Code(i.BranchId) }).ToList();
         return new ExpenseReportDto(items, total, paging.All ? 1 : paging.Page, paging.All ? total : paging.PageSize, byCategory.Sum(c => c.BaseTotal),
             byCategory.OrderByDescending(c => c.BaseTotal).ToList(), await BaseCurrencyAsync(ct));
     }
 
     // ------------------------------------------------------------------ cash flow
 
-    public async Task<CashFlowReportDto> CashFlowAsync(DateOnly? dateFrom, DateOnly? dateTo, CancellationToken ct)
+    private async Task<CashFlowReportDto> CashFlowCoreAsync(DateOnly? dateFrom, DateOnly? dateTo, CancellationToken ct)
     {
         // Opening balances are not money movement; everything else is, active only.
         var query = db.FinancialTransactions.VisibleTo(db).Where(t => t.Status == FinancialTransactionStatus.Active && t.Type != FinancialTransactionType.OpeningBalance);
@@ -326,7 +414,7 @@ internal sealed class AccountsReportQueries(SelloraDbContext db)
     public static async Task<bool> SharedAccountsVisibleAsync(SelloraDbContext db, IEffectivePermissionService effectivePermissions, CancellationToken ct) =>
         db.BranchContext.AllowedBranchIds is null && (await effectivePermissions.GetCurrentAsync(ct)).PermittedBranches("Reports.Accounts") is null;
 
-    public async Task<CashBankReportDto> CashBankAsync(DateOnly? dateFrom, DateOnly? dateTo, bool sharedVisible, CancellationToken ct)
+    private async Task<CashBankReportDto> CashBankCoreAsync(DateOnly? dateFrom, DateOnly? dateTo, bool sharedVisible, CancellationToken ct)
     {
         // Balances as at the end of the period: everything dated on or before it.
         var query = db.FinancialTransactions.Where(t => t.AccountId != null && t.Status == FinancialTransactionStatus.Active);
@@ -385,7 +473,7 @@ internal sealed class AccountsReportQueries(SelloraDbContext db)
 
     // ------------------------------------------------------------------ payment methods
 
-    public async Task<PaymentMethodSummaryDto> PaymentMethodsAsync(DateOnly? dateFrom, DateOnly? dateTo, CancellationToken ct)
+    private async Task<PaymentMethodSummaryDto> PaymentMethodsCoreAsync(DateOnly? dateFrom, DateOnly? dateTo, CancellationToken ct)
     {
         // Only movements that came from a payment, refund or expense have a real method; opening balances, transfers between
         // accounts, funding and the reversals of manual entries do not.

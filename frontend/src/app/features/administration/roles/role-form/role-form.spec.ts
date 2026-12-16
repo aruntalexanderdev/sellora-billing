@@ -26,7 +26,7 @@ function setup(id: string | null, role?: Partial<RoleDetail>) {
       {
         provide: RolesService,
         useValue: {
-          create, update,
+          create, update, history: () => of({ items: [], total: 0, page: 1, pageSize: 20 }),
           get: () => of({ id: 'r1', name: 'Cashier', description: null, isSystem: false, isActive: true, permissionCodes: ['Sales.View'],
             scopeType: 'Branch', branchId: 'b1', branchName: 'North', ...role }),
         },

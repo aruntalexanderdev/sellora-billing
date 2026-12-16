@@ -38,7 +38,7 @@ internal sealed class ReportPrintRunner(SelloraDbContext db, IPrintSettingsResol
         var all = await queries.SalesAsync(f, ReportPaging.EveryRow, ct);
         var filters = new FilterList().Add("Search", f.Search).Add("Payment method", f.PaymentMethod?.ToString()).Add("Branch", await BranchNameAsync(f.BranchId, ct));
         var frame = await FrameAsync("sales", "Sales Report", orientation, f.BranchId, filters, ReportPrintMappers.Period(f.DateFrom, f.DateTo), userId, ct);
-        return ReportPrintMappers.Sales(all, frame);
+        return ReportPrintMappers.Sales(all, frame, perBranch: BranchSplit.Branches(db) is not null);
     }
 
     public async Task<ReportPrintDto> CurrentStockAsync(StockVisibility visibility, StockReportFilter f, PrintFormat orientation, Guid userId, CancellationToken ct)
@@ -91,7 +91,7 @@ internal sealed class ReportPrintRunner(SelloraDbContext db, IPrintSettingsResol
             .Add("Supplier", f.SupplierId is { } sid ? await db.Suppliers.AsNoTracking().Where(x => x.Id == sid).Select(x => x.Name).FirstOrDefaultAsync(ct) ?? Unknown : null)
             .Add("Branch", await BranchNameAsync(f.BranchId, ct));
         var frame = await FrameAsync("purchases", "Purchase Report", orientation, f.BranchId, filters, ReportPrintMappers.Period(f.DateFrom, f.DateTo), userId, ct);
-        return ReportPrintMappers.Purchases(all, frame);
+        return ReportPrintMappers.Purchases(all, frame, perBranch: BranchSplit.Branches(db) is not null);
     }
 
     public async Task<ReportPrintDto> StockMovementAsync(StockVisibility visibility, StockMovementReportFilter f, PrintFormat orientation, Guid userId, CancellationToken ct)

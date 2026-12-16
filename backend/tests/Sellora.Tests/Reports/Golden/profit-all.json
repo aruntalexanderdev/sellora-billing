@@ -6,5 +6,28 @@
   "costOfGoodsSold": 2430,
   "grossProfit": 1630,
   "grossMarginPercent": 40.15,
-  "branchId": null
+  "branchId": null,
+  "branches": [
+    {
+      "branchId": "000000b0-0000-4000-8000-000000000001",
+      "branchCode": "BLR",
+      "branchName": "Bengaluru",
+      "invoiceCount": 2,
+      "salesRevenue": 1260,
+      "costOfGoodsSold": 750,
+      "grossProfit": 510,
+      "grossMarginPercent": 40.48
+    },
+    {
+      "branchId": "0c0a1f00-0000-4000-8000-000000000002",
+      "branchCode": "MAIN",
+      "branchName": "Main",
+      "invoiceCount": 2,
+      "salesRevenue": 2800,
+      "costOfGoodsSold": 1680,
+      "grossProfit": 1120,
+      "grossMarginPercent": 40.0
+    }
+  ],
+  "includesTotal": true
 }

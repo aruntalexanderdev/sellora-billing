@@ -32,8 +32,12 @@ public class IgnoreQueryFiltersBypassTests
         "StockSearchProviders.cs",
         // #80: the business clock reads the time zone of a document's branch, which may be outside the caller's working branches.
         "BusinessClock.cs",
-        // Payment gateway: the settlement account may be a branch-tagged account outside the admin's working branch; only its kind and active flag are read.
+        // Payment gateway: the settlement account is looked up outside the admin's working branch so a branch-tagged account can be refused by name
+        // (PG-D15/D39: company-level Bank accounts only); only its kind, branch and active flag are read.
         "PaymentGatewayConnectionService.cs",
+        // R1 (D5): company-level accounts are hidden from branch-limited members but stay a transfer destination (deposit to head office): the
+        // destinations list reads active BranchId NULL accounts by name only (FinancialAccountService's transfer lookup is already approved above).
+        "FinancialAccountsController.cs",
     ];
 
     // Phase 5: auth/middleware read assignments/branches before a company context exists; they bypass "Company" with explicit CompanyId predicates.

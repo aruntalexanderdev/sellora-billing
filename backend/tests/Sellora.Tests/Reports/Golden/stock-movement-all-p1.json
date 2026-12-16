@@ -21,7 +21,10 @@
       "stockLocationId": "0c0a1f00-0000-4000-8000-000000000003",
       "stockLocationCode": "MAIN",
       "stockLocationName": "Main",
-      "referenceId": "00000081-0000-4000-8000-000000000005"
+      "referenceId": "00000081-0000-4000-8000-000000000005",
+      "branchId": "0c0a1f00-0000-4000-8000-000000000002",
+      "branchCode": "MAIN",
+      "branchName": "Main"
     },
     {
       "id": "00000080-0000-4000-8000-000000000004",
@@ -44,7 +47,10 @@
       "stockLocationId": "0c0a1f00-0000-4000-8000-000000000003",
       "stockLocationCode": "MAIN",
       "stockLocationName": "Main",
-      "referenceId": "00000081-0000-4000-8000-000000000004"
+      "referenceId": "00000081-0000-4000-8000-000000000004",
+      "branchId": "0c0a1f00-0000-4000-8000-000000000002",
+      "branchCode": "MAIN",
+      "branchName": "Main"
     }
   ],
   "total": 5,

@@ -28,7 +28,7 @@ public class FinancialTransactionsController(SelloraDbContext db, IFinancialAcco
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
-        // Phase 01 (G7): an explicit account filter must be a visible account (Branch filter = read scope; company-level accounts are visible); else one 403, no existence leak.
+        // Phase 01 (G7): an explicit account filter must be a visible account (Branch filter = read scope; company-level accounts only for all-branch members, R1 D5); else one 403, no existence leak.
         if (accountId is { } filterAccount && !await db.FinancialAccounts.AnyAsync(x => x.Id == filterAccount, ct))
         {
             return Problem(

@@ -188,3 +188,14 @@ public static class AuditTargets
     public const string GatewayRefund = "GatewayRefund";
     public const string GatewayWebhookEvent = "GatewayWebhookEvent";
 }
+
+/// <summary>R2: actions written for role definition changes (target <see cref="AuditTargets.Role"/>); read by the role History tab.</summary>
+public static class RoleAuditActions
+{
+    public const string Prefix = "role.";
+    public const string Created = "role.created";
+    public const string Updated = "role.updated";
+    public const string Duplicated = "role.duplicated";
+    public const string Deactivated = "role.deactivated";
+    public const string Reactivated = "role.reactivated";
+}

@@ -20,7 +20,7 @@ public class DashboardController(SelloraDbContext db, IEffectivePermissionServic
     private readonly IBusinessClock clock = businessClock ?? new BusinessClock(db);
 
     [HttpGet]
-    [CompanyScopeRead(Permission = "Reports.Sales")]
+    [CompanyScopeRead(Permission = "Reports.Sales", RequireAllBranches = true)]
     public async Task<ActionResult<DashboardDto>> Get(CancellationToken ct)
     {
         // Phase 7: sections are shown by effective permission at the working branch. Branch-scoped holders see only their branch's documents:
@@ -88,7 +88,7 @@ public class DashboardController(SelloraDbContext db, IEffectivePermissionServic
         if (canViewInventory)
         {
             // Phase 8: only locations visible under Inventory.View (branch access + permitted branches + company-level locations).
-            var visibility = await StockVisibility.LoadAsync(db, effectivePermissions, "Inventory.View", ct);
+            var visibility = await StockVisibility.LoadForBalancesAsync(db, effectivePermissions, "Inventory.View", ct);
             var scope = visibility.Scope(null);
             currentStockValue = await db.StockItems.Where(s => scope.Contains(s.StockLocationId)).SumAsync(s => s.QuantityOnHand * s.AverageCost, ct);
 

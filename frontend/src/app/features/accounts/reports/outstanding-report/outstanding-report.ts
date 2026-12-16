@@ -7,6 +7,8 @@ import { ReportDateFilter } from '../report-date-filter/report-date-filter';
 import type { OutstandingReport as OutstandingReportModel } from '../accounts-reports.models';
 import { ReportPrintActions } from '../../../print/report-print-actions';
 import { UiCompanyViewToggle } from '../../../../shared/ui/company-view-toggle/company-view-toggle';
+import { UiBranchSwitch } from '../../../../shared/ui/branch-switch/branch-switch';
+import { isSplit, sectionReport } from '../../../../shared/scope/branch-scope';
 
 const PAGE_SIZE = 20;
 const money = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -15,7 +17,7 @@ const money = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 
 @Component({
   selector: 'app-outstanding-report',
   standalone: true,
-  imports: [ReportPrintActions, UiCompanyViewToggle, UiDataTable, ReportDateFilter],
+  imports: [ReportPrintActions, UiCompanyViewToggle, UiBranchSwitch, UiDataTable, ReportDateFilter],
   templateUrl: './outstanding-report.html',
   styleUrl: '../accounts-report.scss',
 })
@@ -33,6 +35,11 @@ export class OutstandingReport implements OnInit {
   readonly page = signal(1);
   readonly state = signal<DataTableState>('loading');
   readonly report = signal<OutstandingReportModel | null>(null);
+  /** R1b: Company view of a user limited to some branches: rows of every branch with a Branch column; the tiles show one branch at a time. */
+  readonly branch = signal<string | null>(null);
+  readonly split = computed(() => isSplit(this.report()));
+  readonly branches = computed(() => (this.split() ? this.report()!.branches! : []));
+  readonly figures = computed(() => sectionReport(this.report(), this.branch()));
 
   readonly printQuery = computed<Record<string, string | null | undefined>>(() => ({
     search: this.search(),
@@ -41,6 +48,7 @@ export class OutstandingReport implements OnInit {
     dateTo: this.dateTo(),
   }));
   readonly cols = computed<DataTableColumn[]>(() => [
+    ...(this.split() ? [{ label: 'Branch', align: 'left' as const }] : []),
     { label: this.supplier ? 'Supplier' : 'Customer', align: 'left' },
     { label: this.supplier ? 'Purchases' : 'Sales', align: 'right' },
     { label: 'Total', align: 'right' },
@@ -60,6 +68,7 @@ export class OutstandingReport implements OnInit {
   readonly rows = computed<DataTableRow[]>(() =>
     (this.report()?.items ?? []).map((r) => ({
       cells: [
+        ...(this.split() ? [{ kind: 'text' as const, text: r.branchCode ?? '—', color: 'var(--color-text-muted)' }] : []),
         { kind: 'text', text: r.partyName, weight: '600' },
         { kind: 'text', text: String(r.documentCount), align: 'right', color: 'var(--color-text-muted)' },
         { kind: 'text', text: money(r.total), align: 'right', color: 'var(--color-text-muted)' },

@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ContextService } from '../../../core/context/context.service';
 import { UiDataTable } from '../../../shared/ui/data-table/data-table';
 import type { DataTableColumn, DataTableRow, DataTableState } from '../../../shared/ui/data-table/data-table.types';
 import { problemMessage, toProblem } from '../../../core/http/api-errors';
@@ -83,15 +84,30 @@ export class PurchaseReport implements OnInit {
   readonly hasMore = computed(() => this.page() * PAGE_SIZE < this.total());
   readonly isPartialTotals = computed(() => this.page() > 1 || this.hasMore());
 
-  readonly totals = computed(() => {
+  private readonly context = inject(ContextService);
+
+  /** R1b: Company view of a user limited to some branches: one totals bar per branch, never a total across them. */
+  readonly perBranchTotals = signal(false);
+
+  readonly totalGroups = computed(() => {
     const rows = this.items();
+    if (!this.perBranchTotals()) return [{ label: null as string | null, totals: this.sum(rows) }];
+    const byBranch = new Map<string, PurchaseReportRow[]>();
+    for (const r of rows) {
+      const key = r.branchCode ?? r.branchName ?? 'Branch';
+      byBranch.set(key, [...(byBranch.get(key) ?? []), r]);
+    }
+    return [...byBranch.keys()].sort().map((label) => ({ label: label as string | null, totals: this.sum(byBranch.get(label)!) }));
+  });
+
+  private sum(rows: readonly PurchaseReportRow[]) {
     return {
       subtotal: rows.reduce((s, r) => s + r.subtotal, 0),
       tax: rows.reduce((s, r) => s + r.taxTotal, 0),
       grandTotal: rows.reduce((s, r) => s + r.grandTotal, 0),
       due: rows.reduce((s, r) => s + r.dueAmount, 0),
     };
-  });
+  }
 
   readonly rows = computed<DataTableRow[]>(() =>
     this.items().map((p) => ({
@@ -169,12 +185,15 @@ export class PurchaseReport implements OnInit {
   private load(): void {
     this.state.set('loading');
     this.errorMessage.set(null);
+    // R1b: the scope this request is sent with (the service adds scope=company from the same state).
+    const perBranch = this.context.companyViewActive('Reports.Purchase') && this.context.accessScope() !== 'CompanyWide';
     this.reportsService
       .purchases({ search: this.search(), branchId: this.branchId(), dateFrom: this.dateFrom() || undefined, dateTo: this.dateTo() || undefined, page: this.page(), pageSize: PAGE_SIZE })
       .subscribe({
         next: (res) => {
           this.items.set(res.items);
           this.total.set(res.total);
+          this.perBranchTotals.set(perBranch);
           this.state.set('ready');
         },
         error: (err) => {

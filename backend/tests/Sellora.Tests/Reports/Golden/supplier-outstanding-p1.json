@@ -12,7 +12,10 @@
       "creditBalance": 0,
       "unpaidCount": 1,
       "partialCount": 0,
-      "paidCount": 0
+      "paidCount": 0,
+      "branchId": null,
+      "branchCode": null,
+      "branchName": null
     }
   ],
   "total": 2,
@@ -26,5 +29,7 @@
     "code": "INR",
     "symbol": "\u20B9",
     "decimalPrecision": 2
-  }
+  },
+  "branches": null,
+  "includesTotal": true
 }

@@ -126,6 +126,13 @@ public class FinancialAccountService(SelloraDbContext db, IBusinessClock? busine
 
         var accounts = await db.FinancialAccounts
             .Where(a => a.Id == input.FromAccountId || a.Id == input.ToAccountId).ToListAsync(ct);
+        // R1 (D5, owner decision 2026-12-15): company-level accounts are hidden from branch-limited members, but stay usable as a transfer
+        // DESTINATION (a branch deposits its cash to head office). Only the destination bypasses the Branch filter, and only for BranchId NULL.
+        if (accounts.All(a => a.Id != input.ToAccountId))
+        {
+            accounts.AddRange(await db.FinancialAccounts.IgnoreQueryFilters([BranchQueryFilter.Name])
+                .Where(a => a.Id == input.ToAccountId && a.BranchId == null).ToListAsync(ct));
+        }
         var from = accounts.SingleOrDefault(a => a.Id == input.FromAccountId)
             ?? throw new DomainValidationException("FromAccountId", "Select a valid account to transfer from.");
         var to = accounts.SingleOrDefault(a => a.Id == input.ToAccountId)
