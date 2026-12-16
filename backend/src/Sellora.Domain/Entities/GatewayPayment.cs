@@ -4,7 +4,7 @@ namespace Sellora.Domain.Entities;
 
 /// <summary>
 /// One row per provider payment (PG-D18 unique key). Its gross <see cref="Amount"/> splits into applied <see cref="SalesPayment"/>s,
-/// unapplied excess (off-ledger until resolved, PG-D5/D14/D31) and refunds. Excess = Amount - AppliedAmount - ExcessRefundedAmount.
+/// unapplied excess (off-ledger until resolved, PG-D5/D14/D31) and refunds. Excess = Amount - AppliedAmount (gross booked; reversals count in RefundedAmount, PG-D46) - ExcessRefundedAmount.
 /// </summary>
 public class GatewayPayment : ICompanyOwned
 {

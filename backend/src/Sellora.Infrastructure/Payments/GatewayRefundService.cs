@@ -393,7 +393,8 @@ public sealed class GatewayRefundService(
             var original = await FindReversiblePaymentAsync(gp, ct) ?? throw new InvalidOperationException("The payment to reverse disappeared.");
             entry = await SalesPaymentLedger.RecordEntryAsync(db, invoice, PaymentEntryKind.Reversal, original.Amount, original.PaymentMethod, date, refund.CreatedByUserId,
                 accountId, refund.Reason, original.Id, null, extras, ct);
-            gp.AppliedAmount = Math.Max(0m, gp.AppliedAmount - original.Amount);
+            // AppliedAmount stays the gross amount booked: the reversed money is counted in RefundedAmount, so Excess (Amount - Applied - ExcessRefunded)
+            // stays 0 and the applied-refundable (Applied - (Refunded - ExcessRefunded)) drops to 0. Lowering Applied here would show the reversed money as excess.
         }
         else
         {

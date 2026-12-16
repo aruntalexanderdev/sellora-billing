@@ -873,13 +873,14 @@ namespace Sellora.Infrastructure.Data.Migrations
                 name: "GatewayPaymentId",
                 table: "PaymentReferenceClaims");
 
+            // No defaultValue: the guard at the top of Down refuses while gateway rows (NULL payee or claim owner) exist, and a default left behind
+            // would make the schema differ from AddPrintSettingsShowPoweredBy.
             migrationBuilder.AlterColumn<string>(
                 name: "PayeeVpa",
                 table: "UpiPaymentAttempts",
                 type: "character varying(255)",
                 maxLength: 255,
                 nullable: false,
-                defaultValue: "",
                 oldClrType: typeof(string),
                 oldType: "character varying(255)",
                 oldMaxLength: 255,
@@ -891,7 +892,6 @@ namespace Sellora.Infrastructure.Data.Migrations
                 type: "character varying(100)",
                 maxLength: 100,
                 nullable: false,
-                defaultValue: "",
                 oldClrType: typeof(string),
                 oldType: "character varying(100)",
                 oldMaxLength: 100,
@@ -902,7 +902,6 @@ namespace Sellora.Infrastructure.Data.Migrations
                 table: "PaymentReferenceClaims",
                 type: "uuid",
                 nullable: false,
-                defaultValue: new Guid("00000000-0000-0000-0000-000000000000"),
                 oldClrType: typeof(Guid),
                 oldType: "uuid",
                 oldNullable: true);

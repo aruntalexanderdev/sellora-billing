@@ -33,7 +33,8 @@ public class GatewayEnabledCheckMigrationTests(PostgresFixture postgres)
     [Fact]
     public async Task Up_EnabledConnectionWithNullLastTestResult_WasAcceptedBeforeTheFixAndIsRejectedAfterIt()
     {
-        await using var database = await CreateAtAsync(postgres, AddGateway);
+        await using var database = await CreateAtAsync(postgres);
+        await MigrateToAsync(database, AddGateway);
         await ExecuteAsync(database, AccountSql);
         await ExecuteAsync(database, Connection(lastTestResult: null)); // the hole: NULL = 'Success' is NULL, which a CHECK lets through
         await ExecuteAsync(database, Wipe);
@@ -54,7 +55,8 @@ public class GatewayEnabledCheckMigrationTests(PostgresFixture postgres)
     [InlineData("Failed", "Draft", "Test", true)]
     public async Task EnabledCheck_AfterTheFix_AcceptsOnlyLiveEnabledConnectionsThatPassedTheirTest(string? lastTestResult, string status, string mode, bool accepted)
     {
-        await using var database = await postgres.CreateDatabaseAsync(); // head schema, includes the fix
+        await using var database = await CreateAtAsync(postgres); // carries fixture user 12 and the default company (FK targets of the account row)
+        await MigrateToAsync(database); // head schema, includes the fix
         await ExecuteAsync(database, AccountSql);
 
         var insert = () => ExecuteAsync(database, Connection(lastTestResult, status, mode));
@@ -66,7 +68,8 @@ public class GatewayEnabledCheckMigrationTests(PostgresFixture postgres)
     [Fact]
     public async Task Down_GoingBackToTheFirstVersionOfTheCheck_AcceptsTheNullTestResultAgain()
     {
-        await using var database = await CreateAtAsync(postgres, FixCheck);
+        await using var database = await CreateAtAsync(postgres);
+        await MigrateToAsync(database, FixCheck);
         await ExecuteAsync(database, AccountSql);
         await AssertRaisesAsync(() => ExecuteAsync(database, Connection(lastTestResult: null)), Check);
 

@@ -300,7 +300,7 @@ public class GatewayConcurrencyTests(PostgresFixture postgres)
         await using var world = await GatewayPgWorld.CreateAsync(database);
         var (invoiceId, attempt) = await world.NewQrAsync(1000m);
         var outcome = await world.ApplyAsync(attempt, world.Pay(attempt, 1500m, "pay_excess_1")); // 1000 booked, 500 excess
-        Assert.Equal((ApplyOutcomeKind.Excess, 500m), (outcome.Kind, outcome.Excess));
+        Assert.Equal((ApplyOutcomeKind.Applied, 500m), (outcome.Kind, outcome.Excess)); // 1000 booked + 500 excess is Applied with Excess = 500 (Excess kind = nothing applied)
         var paymentId = outcome.GatewayPaymentId!.Value;
 
         await using var race = await LockRace.BeginAsync(database, LockRace.LockRow("SalesInvoices", "Id", invoiceId));
@@ -351,7 +351,7 @@ public class GatewayConcurrencyTests(PostgresFixture postgres)
         Assert.Equal(1, await check.SalesPayments.CountAsync(p => p.SalesInvoiceId == invoiceId && p.Kind == PaymentEntryKind.Reversal));
         Assert.Equal(0m, (await check.SalesInvoices.SingleAsync(i => i.Id == invoiceId)).PaidAmount);
         var gp = await check.GatewayPayments.SingleAsync(g => g.Id == paymentId);
-        Assert.Equal((1000m, 0m), (gp.RefundedAmount, gp.AppliedAmount));
+        Assert.Equal((1000m, 1000m, 0m), (gp.RefundedAmount, gp.AppliedAmount, GatewayPaymentMath.Excess(gp))); // PG-D46: gross applied, no phantom excess
         await GatewayValidation.AssertCleanAsync(database, "after concurrent reversals");
     }
 

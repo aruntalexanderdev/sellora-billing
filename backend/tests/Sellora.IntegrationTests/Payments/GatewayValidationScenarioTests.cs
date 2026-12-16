@@ -29,7 +29,7 @@ public class GatewayValidationScenarioTests(PostgresFixture postgres)
         // excess: 1500 paid on a 1000 sale, 200 of the 500 excess refunded
         var (excessInvoice, excessAttempt) = await world.NewQrAsync(1000m);
         var excess = await world.ApplyAsync(excessAttempt, world.Pay(excessAttempt, 1500m, "pay_day_excess", "400000000012"));
-        Assert.Equal((ApplyOutcomeKind.Excess, 500m), (excess.Kind, excess.Excess));
+        Assert.Equal((ApplyOutcomeKind.Applied, 500m), (excess.Kind, excess.Excess)); // Excess kind means NOTHING was applied; 1000 booked + 500 left over is Applied with Excess = 500
         await using (var db = database.CreateDbContext())
         {
             var refund = await world.Refunds(db).RequestAsync(excessInvoice, new RequestGatewayRefundInput(excess.GatewayPaymentId!.Value, 200m, GatewayRefundPurpose.Excess, null, "customer overpaid", null, null), world.UserId);
@@ -60,7 +60,7 @@ public class GatewayValidationScenarioTests(PostgresFixture postgres)
         Assert.Equal(4, byId.Count);
         Assert.Equal((1000m, GatewayReviewStatus.None), (byId["pay_day_applied"].AppliedAmount, byId["pay_day_applied"].ReviewStatus));
         Assert.Equal((1000m, 200m, 200m, GatewayReviewStatus.Open), (byId["pay_day_excess"].AppliedAmount, byId["pay_day_excess"].RefundedAmount, byId["pay_day_excess"].ExcessRefundedAmount, byId["pay_day_excess"].ReviewStatus));
-        Assert.Equal((0m, 1000m), (byId["pay_day_reversed"].AppliedAmount, byId["pay_day_reversed"].RefundedAmount));
+        Assert.Equal((1000m, 1000m), (byId["pay_day_reversed"].AppliedAmount, byId["pay_day_reversed"].RefundedAmount));
         Assert.Equal((0m, GatewayReviewStatus.Resolved), (byId["pay_day_matched"].AppliedAmount, byId["pay_day_matched"].ReviewStatus));
         Assert.NotNull(byId["pay_day_matched"].MatchedSalesPaymentId);
         Assert.Equal(1000m, (await check.SalesInvoices.SingleAsync(i => i.Id == appliedInvoice)).PaidAmount);

@@ -216,8 +216,10 @@ public class GatewayRefundTests
         Assert.Equal(PaymentEntryKind.Reversal, reversal.Kind);
         Assert.NotNull(reversal.ReversesPaymentId);
         var after = await w.Db.GatewayPayments.AsNoTracking().SingleAsync();
-        Assert.Equal(0m, after.AppliedAmount);
+        Assert.Equal(1365m, after.AppliedAmount); // gross booked; the reversal is counted in RefundedAmount (PG-D46)
         Assert.Equal(1365m, after.RefundedAmount);
+        Assert.Equal(0m, GatewayPaymentMath.Excess(after)); // the reversed money is never shown as excess to review
+        Assert.Equal(0m, GatewayPaymentMath.Refundable(after));
         Assert.Equal(0m, (await w.ReloadAsync(sale)).PaidAmount);
         await GatewayWorld.FailsAsync(() => w.Request(sale.Id, Req(gp.Id, 1m, GatewayRefundPurpose.PaymentReversal)), "Amount"); // fully refunded
     }

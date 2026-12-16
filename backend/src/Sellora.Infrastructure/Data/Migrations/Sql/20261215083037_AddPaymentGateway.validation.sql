@@ -20,14 +20,12 @@ SELECT "Id" FROM "PaymentReferenceClaims" WHERE num_nonnulls("SalesPaymentId", "
 -- G4 gateway-provider SalesPayment without GatewayPaymentId, or the reverse.
 SELECT "Id" FROM "SalesPayments" WHERE ("GatewayPaymentId" IS NULL) <> ("Provider" IS NULL OR "Provider" = 'Manual');
 
--- G5 AppliedAmount differs from the net of linked payments less reversals.
-SELECT g."Id", g."AppliedAmount", COALESCE(s.net, 0) AS linked_net FROM "GatewayPayments" g
-LEFT JOIN (SELECT p."GatewayPaymentId" gid,
-                  SUM(CASE WHEN p."Kind" = 'Payment' THEN p."Amount" ELSE 0 END)
-                - COALESCE(SUM(r."Amount"), 0) AS net
-           FROM "SalesPayments" p LEFT JOIN "SalesPayments" r ON r."ReversesPaymentId" = p."Id"
-           WHERE p."GatewayPaymentId" IS NOT NULL GROUP BY p."GatewayPaymentId") s ON s.gid = g."Id"
-WHERE g."AppliedAmount" <> COALESCE(s.net, 0);
+-- G5 AppliedAmount differs from the gross of linked payment entries (PG-D46: a reversal is counted in RefundedAmount, not subtracted here).
+SELECT g."Id", g."AppliedAmount", COALESCE(s.gross, 0) AS linked_gross FROM "GatewayPayments" g
+LEFT JOIN (SELECT p."GatewayPaymentId" gid, SUM(p."Amount") AS gross
+           FROM "SalesPayments" p
+           WHERE p."GatewayPaymentId" IS NOT NULL AND p."Kind" = 'Payment' GROUP BY p."GatewayPaymentId") s ON s.gid = g."Id"
+WHERE g."AppliedAmount" <> COALESCE(s.gross, 0);
 
 -- G6 RefundedAmount differs from the sum of non-Failed refunds.
 SELECT g."Id" FROM "GatewayPayments" g

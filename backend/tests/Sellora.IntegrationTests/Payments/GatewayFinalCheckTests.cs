@@ -13,6 +13,9 @@ namespace Sellora.IntegrationTests.Payments;
 [Collection(PostgresCollection.Name)]
 public class GatewayFinalCheckTests(PostgresFixture postgres)
 {
+    /// <summary>PostgreSQL <c>timestamptz</c> keeps microseconds and Npgsql truncates the 100 ns ticks of a <see cref="DateTimeOffset"/> on write: compare at that precision (the 30-minute rule itself is unchanged).</summary>
+    private static DateTimeOffset Micro(DateTimeOffset value) => new(value.Ticks - value.Ticks % 10, value.Offset);
+
     private static async Task<UpiPaymentAttempt> ReloadAsync(TestDatabase database, Guid attemptId)
     {
         await using var db = database.CreateDbContext();
@@ -37,7 +40,7 @@ public class GatewayFinalCheckTests(PostgresFixture postgres)
         }
 
         Assert.Equal(UpiPaymentAttemptStatus.NeedsReview, current.Status);
-        Assert.Equal(TimeSpan.FromMinutes(30), world.Clock.GetUtcNow() - attempt.ExpiresAt); // retried until, and only until, 30 minutes after expiry
+        Assert.Equal(TimeSpan.FromMinutes(30), Micro(world.Clock.GetUtcNow()) - Micro(attempt.ExpiresAt)); // retried until, and only until, 30 minutes after expiry
         Assert.Null(current.NextCheckAt);
         Assert.Null(current.ClosedAt); // NeedsReview is outside the one-Pending index and is not "closed"
         Assert.True(current.CheckFailures >= 30, $"CheckFailures {current.CheckFailures}");
@@ -76,7 +79,7 @@ public class GatewayFinalCheckTests(PostgresFixture postgres)
 
         var row = await ReloadAsync(database, attempt.Id);
         Assert.Equal(UpiPaymentAttemptStatus.Pending, row.Status);
-        Assert.Equal((1, world.Clock.GetUtcNow().AddSeconds(60)), (row.CheckFailures, row.NextCheckAt));
+        Assert.Equal((1, Micro(world.Clock.GetUtcNow().AddSeconds(60))), (row.CheckFailures, row.NextCheckAt));
 
         world.Clock.Advance(TimeSpan.FromSeconds(1));
         await using (var db = database.CreateDbContext()) Assert.True(await world.Gateway(db).CheckAttemptAsync(attempt.Id));

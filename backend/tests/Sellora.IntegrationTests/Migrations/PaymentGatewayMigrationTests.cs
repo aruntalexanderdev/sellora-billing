@@ -370,7 +370,8 @@ public class PaymentGatewayMigrationTests(PostgresFixture postgres)
     [Theory]
     [InlineData("Mode", "Test")]
     [InlineData("LastTestResult", "Failed")]
-    [InlineData("LastTestResult", null)]
+    // A NULL LastTestResult is deliberately not here: at AddPaymentGateway the check accepts it (known defect D1, `LastTestResult = 'Success'` is UNKNOWN for NULL);
+    // FixPaymentGatewayEnabledCheck rejects it, covered by GatewayEnabledCheckMigrationTests.
     [InlineData("SettlementAccountId", null)]
     [InlineData("KeyIdProtected", null)]
     [InlineData("KeySecretProtected", null)]
@@ -792,7 +793,7 @@ public class PaymentGatewayMigrationTests(PostgresFixture postgres)
         var database = await SharedAsync();
 
         var catalog = await QueryAsync(database, """SELECT "Provider" || ':' || "IsOffered"::text FROM "PaymentGatewayCatalogItems" ORDER BY 1""", r => r.GetString(0));
-        Assert.Equal(["Cashfree:False", "PhonePe:False", "Razorpay:True"], catalog);
+        Assert.Equal(["Cashfree:false", "PhonePe:false", "Razorpay:true"], catalog);
         var permission = await QueryAsync(database, """SELECT "Id"::text || '|' || "Module" || '|' || "Action" FROM "Permissions" WHERE "Code" = 'Payments.GatewayManage'""", r => r.GetString(0));
         Assert.Equal([$"{Md5Guid("perm:Payments.GatewayManage")}|Accounts|Manage gateway"], permission);
     }
@@ -817,7 +818,7 @@ public class PaymentGatewayMigrationTests(PostgresFixture postgres)
         var afterSeed = await QueryAsync(database, State, r => (r.GetString(0), r.GetString(1), r.GetInt64(2)));
 
         var (catalog, permissionId, _) = Assert.Single(afterSeed);
-        Assert.Equal("Cashfree:False,PhonePe:False,Razorpay:True", catalog);
+        Assert.Equal("Cashfree:false,PhonePe:false,Razorpay:true", catalog);
         Assert.Equal(Assert.Single(afterMigration).Item2, permissionId);   // the seeder keeps the migration's id (ON CONFLICT)
         Assert.DoesNotContain(',', permissionId);                          // exactly one row
     }
@@ -846,7 +847,10 @@ public class PaymentGatewayMigrationTests(PostgresFixture postgres)
             ORDER BY 1
             """, r => r.GetString(0));
         Assert.Equal(["PaymentReferenceClaims.SalesPaymentId", "UpiPaymentAttempts.PayeeName", "UpiPaymentAttempts.PayeeVpa"], notNull);
-        Assert.Equal(expected, await SchemaSignatureAsync(database));
+        var actual = await SchemaSignatureAsync(database);
+        // Two empty-set assertions (not one HashSet equality) so a failure names the exact columns / constraints / indexes that differ.
+        Assert.Empty(expected.Except(actual).Order().ToList());   // in the previous schema, missing after Down
+        Assert.Empty(actual.Except(expected).Order().ToList());   // left behind by Down (e.g. a DEFAULT kept by AlterColumn on PayeeVpa / PayeeName / SalesPaymentId)
         // Level 1 rows are intact, with their payees and owners
         Assert.Equal(2L, await ScalarAsync<long>(database, """SELECT COUNT(*) FROM "UpiPaymentAttempts" WHERE "PayeeVpa" = 'store@okhdfc' AND "PayeeName" = 'Sellora Mart'"""));
         Assert.Equal(1L, await ScalarAsync<long>(database, $"""SELECT COUNT(*) FROM "PaymentReferenceClaims" WHERE "SalesPaymentId" = '{G(LegacyPaid)}' AND "Reference" = '{LegacyUtr}'"""));
