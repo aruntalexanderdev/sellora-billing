@@ -16,6 +16,14 @@ public class AddMrpMigrationTests(PostgresFixture postgres)
 
     private static readonly string[] Tables = ["ProductUnits", "PurchaseBatches", "PurchaseOrderLines", "SalesInvoiceLines", "SalesReturnLines", "BusinessSettings", "PrintSettings"];
 
+    /// <summary>A legacy fixture database migrated like a release (<see cref="MigrateToAsync"/> prepares it for the AddTaxProfiles preflight).</summary>
+    private async Task<TestDatabase> CreatedAtAsync(string target)
+    {
+        var database = await CreateAtAsync(postgres);
+        await MigrateToAsync(database, target);
+        return database;
+    }
+
     private static string ValidationSql()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
@@ -37,7 +45,7 @@ public class AddMrpMigrationTests(PostgresFixture postgres)
     [Fact]
     public async Task Up_AddsTheColumns_KeepsEveryRow_AndBackfillsNothing()
     {
-        await using var database = await CreateAtAsync(postgres, Previous);
+        await using var database = await CreatedAtAsync(Previous);
         var before = await RowCountsAsync(database, Tables);
         Assert.Equal(0, await ColumnCountAsync(database));
 
@@ -55,7 +63,7 @@ public class AddMrpMigrationTests(PostgresFixture postgres)
     [Fact]
     public async Task ValidationSql_OnTheMigratedDatabase_ReturnsZeroRowsForEveryStatement()
     {
-        await using var database = await CreateAtAsync(postgres, This);
+        await using var database = await CreatedAtAsync(This);
         await using var connection = new NpgsqlConnection(database.ConnectionString);
         await connection.OpenAsync();
 
@@ -75,9 +83,9 @@ public class AddMrpMigrationTests(PostgresFixture postgres)
     [Fact]
     public async Task Down_RestoresThePreviousSchemaExactly()
     {
-        await using var reference = await CreateAtAsync(postgres, Previous);
+        await using var reference = await CreatedAtAsync(Previous);
         var expected = await SchemaSignatureAsync(reference);
-        await using var database = await CreateAtAsync(postgres, This);
+        await using var database = await CreatedAtAsync(This);
         Assert.Equal(12, await ColumnCountAsync(database));
 
         await MigrateToAsync(database, Previous);
