@@ -35,4 +35,16 @@ describe('UiBranchSwitch', () => {
     expect(chips[1].getAttribute('aria-pressed')).toBe('true');
     expect(el.textContent).toContain('no combined total');
   });
+
+  it('shows each branch entry count on paged reports only', () => {
+    const { el } = mount([
+      { branchId: 'b1', branchCode: 'BLR', branchName: null, report: { total: 25 } },
+      { branchId: 'b2', branchCode: 'MAIN', branchName: null, report: { total: 1 } },
+      { branchId: 'b4', branchCode: 'TVM', branchName: null, report: { total: 0 } },
+      { branchId: 'b3', branchCode: 'KOC', branchName: null, report: { net: 10 } },
+    ]);
+    const chips = Array.from(el.querySelectorAll<HTMLButtonElement>('button.chip'));
+    expect(chips.map((c) => c.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['BLR · 25', 'MAIN · 1', 'TVM · 0', 'KOC']);
+    expect(chips[1].querySelector('.count')?.getAttribute('aria-label')).toBe('1 entry');
+  });
 });
