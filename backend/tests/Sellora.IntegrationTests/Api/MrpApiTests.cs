@@ -83,7 +83,7 @@ public class MrpApiTests(PostgresFixture postgres)
         var audit = await db.AuditEvents.AsNoTracking().SingleAsync(a => a.Action == "sales.above_mrp" && a.TargetId == invoiceId);
         Assert.Equal("old stock, loose sale", audit.Reason);
         Assert.Equal(w.AdminId, audit.ActorUserId);
-        Assert.Contains("\"mrp\":10", audit.After);
+        Assert.Equal(10m, Field(audit.After, "mrp").GetDecimal());
     }
 
     [Fact]
@@ -202,9 +202,9 @@ public class MrpApiTests(PostgresFixture postgres)
         await using var db = w.Host.Database.CreateDbContext(w.CompanyId);
         var events = await db.AuditEvents.AsNoTracking().Where(a => a.Action == "settings.mrp_policy_changed").OrderBy(a => a.OccurredAt).ToListAsync();
         Assert.Equal(2, events.Count);
-        Assert.Contains("\"blockSalesAboveMrp\":false", events[0].Before);
-        Assert.Contains("\"blockSalesAboveMrp\":true", events[0].After);
-        Assert.Contains("\"blockSalesAboveMrp\":true", events[1].Before);
+        Assert.False(Field(events[0].Before, "blockSalesAboveMrp").GetBoolean());
+        Assert.True(Field(events[0].After, "blockSalesAboveMrp").GetBoolean());
+        Assert.True(Field(events[1].Before, "blockSalesAboveMrp").GetBoolean());
         Assert.All(events, e => Assert.Equal(w.AdminId, e.ActorUserId));
     }
 
@@ -303,10 +303,14 @@ public class MrpApiTests(PostgresFixture postgres)
         await using var db = w.Host.Database.CreateDbContext(w.CompanyId);
         var audit = await db.AuditEvents.AsNoTracking().SingleAsync(a => a.Action == "purchase_batch.mrp_corrected" && a.TargetId == batchId);
         Assert.Equal("sticker said 40", audit.Reason);
-        Assert.Contains("\"mrp\":30", audit.Before);
-        Assert.Contains("\"mrp\":40", audit.After);
+        Assert.Equal(30m, Field(audit.Before, "mrp").GetDecimal());
+        Assert.Equal(40m, Field(audit.After, "mrp").GetDecimal());
 
         var reread = await JsonAsync(await w.SendAsync(HttpMethod.Get, $"/api/v1/sales/{sold.GetProperty("id").GetGuid()}"));
         Assert.Equal(30m, reread.GetProperty("lines").EnumerateArray().Single().GetProperty("mrp").GetDecimal()); // the snapshot stays
     }
+
+    /// <summary>One property of an audit event's JSON (jsonb reformats spacing and keeps decimal scale, so compare values, not text).</summary>
+    private static JsonElement Field(string? json, string name) =>
+        JsonDocument.Parse(json ?? throw new Xunit.Sdk.XunitException("Audit JSON is missing.")).RootElement.GetProperty(name).Clone();
 }
