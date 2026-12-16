@@ -230,6 +230,7 @@
             <dt>Powered by Sellora</dt><dd>{{ yesNo(e.showPoweredBy !== false) }}</dd>
             <dt>Columns: HSN / discount / you saved</dt><dd>{{ yesNo(e.showHsn) }} / {{ yesNo(e.showDiscount) }} / {{ yesNo(e.showYouSaved) }}</dd>
             <dt>MRP column</dt><dd>{{ yesNo(e.showMrp !== false) }}</dd>
+            <dt>Price level</dt><dd>{{ yesNo(e.showPriceLevel === true) }}</dd>
             <dt>Challan shows value</dt><dd>{{ yesNo(e.challanShowValue) }}</dd>
             @for (d of e.documentTypes; track d.documentType) {
               <dt>{{ d.documentType }}</dt><dd>{{ d.defaultFormat }}, {{ d.copies }} cop{{ d.copies === 1 ? 'y' : 'ies' }}, labels {{ d.copyLabelsEnabled ? 'on' : 'off' }}</dd>

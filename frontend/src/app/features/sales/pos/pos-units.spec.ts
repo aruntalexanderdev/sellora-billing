@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SaleCatalogUnit } from '../sales.models';
-import { defaultSaleUnit, isPriced } from './pos-units';
+import { defaultSaleUnit, isPriced, unitAtLevel } from './pos-units';
 
 const unit = (over: Partial<SaleCatalogUnit>): SaleCatalogUnit => ({
   productUnitId: 'u',
@@ -60,5 +60,41 @@ describe('R3a: reference price and manual pricing', () => {
     expect(defaultSaleUnitFor(units, false)).toBeUndefined();
     expect(defaultSaleUnitFor(units, true)?.productUnitId).toBe('a');
     expect(defaultSaleUnitFor([unit({ productUnitId: 'p', currentPrice: 5 }), ...units], false)?.productUnitId).toBe('p');
+  });
+});
+
+describe('unitAtLevel (R3b)', () => {
+  const base = { productUnitId: 'u', unitId: 'pc', unitCode: 'pc', displayName: 'Piece', conversionFactorToBase: 1, decimalPlaces: 0, isBaseUnit: true, isDefault: true, barcode: null } as const;
+  const leveled = {
+    ...base, currentPrice: 100, mrp: 120, suggestedPrice: 100, priceLevelUsed: 'Retail', priceScope: 'Company',
+    levelPrices: [
+      { level: 'Retail', price: 100, levelUsed: 'Retail', scope: 'Company' },
+      { level: 'Wholesale', price: 90, levelUsed: 'Wholesale', scope: 'Branch' },
+      { level: 'Special', price: null, levelUsed: null, scope: null },
+    ],
+  } as SaleCatalogUnit;
+
+  it('prices the unit from the chosen level and keeps the level and scope that supplied it', () => {
+    const w = unitAtLevel(leveled, 'Wholesale');
+    expect(w.currentPrice).toBe(90);
+    expect(w.suggestedPrice).toBe(90);
+    expect(w.priceLevelUsed).toBe('Wholesale');
+    expect(w.priceScope).toBe('Branch');
+  });
+
+  it('returns the same unit when the level gives the same price', () => {
+    expect(unitAtLevel(leveled, 'Retail')).toBe(leveled);
+  });
+
+  it('falls back to the MRP suggestion when the level has no list price', () => {
+    const s = unitAtLevel(leveled, 'Special');
+    expect(s.currentPrice).toBeNull();
+    expect(s.suggestedPrice).toBe(120);
+    expect(s.priceLevelUsed).toBeNull();
+  });
+
+  it('leaves a unit without per-level data untouched', () => {
+    const plain = { ...base, currentPrice: 10 } as SaleCatalogUnit;
+    expect(unitAtLevel(plain, 'Wholesale')).toBe(plain);
   });
 });

@@ -34,7 +34,10 @@
     </div>
     <div class="summary-card">
       <div class="summary-label">Reorder level</div>
-      <div class="summary-value">{{ d.reorderLevel | quantity: d.baseDecimalPlaces }} {{ d.baseUnitLabel }}</div>
+      <div class="summary-value" data-testid="reorder-level">{{ d.reorderLevel | quantity: d.baseDecimalPlaces }} {{ d.baseUnitLabel }}</div>
+      <div class="summary-sub" data-testid="reorder-source">
+        {{ d.reorderLevelSource === 'Branch' ? 'Branch level' : 'Product level' }}@if (d.reorderLevel === 0) { · no alert }
+      </div>
     </div>
     <div class="summary-card">
       <div class="summary-label">Tax</div>

@@ -1,6 +1,6 @@
 # R3b: price levels, branch prices and per-branch reorder level
 
-status: backend-done
+status: frontend-done
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 

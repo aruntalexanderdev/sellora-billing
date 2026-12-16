@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import type { PagedResult } from '../../../core/api.models';
 import type {
+  ProductBranchSetting,
   ProductDetail,
   ProductListItem,
   UnitPreviewRequest,
@@ -57,5 +58,15 @@ export class ProductsService {
 
   setActive(id: string, isActive: boolean): Observable<void> {
     return this.http.post<void>(`${BASE_URL}/${id}/status`, { isActive });
+  }
+
+  /** R3b: per-branch reorder levels for the branches the caller can access. */
+  getBranchSettings(productId: string): Observable<ProductBranchSetting[]> {
+    return this.http.get<ProductBranchSetting[]>(`${BASE_URL}/${productId}/branch-settings`);
+  }
+
+  /** R3b: `reorderLevel` null clears the branch value (the product level applies); 0 means no alert (DQ8). */
+  setBranchSetting(productId: string, branchId: string, reorderLevel: number | null): Observable<void> {
+    return this.http.put<void>(`${BASE_URL}/${productId}/branch-settings/${branchId}`, { reorderLevel });
   }
 }

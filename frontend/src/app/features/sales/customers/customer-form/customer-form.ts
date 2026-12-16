@@ -3,6 +3,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { GSTIN_LENGTH, GSTIN_MESSAGE, gstinValidator, normalizeGstin } from '../../../../shared/tax/gstin';
+import { PriceLevelsService, type PriceLevel, type PriceLevelOption } from '../../../../shared/pricing/price-levels';
 import { GeoSelect } from '../../../../shared/geo/geo-select';
 import type { GeoStoredLink } from '../../../../shared/geo/geo.models';
 import { AuthService } from '../../../../core/auth/auth.service';
@@ -31,6 +32,7 @@ export class CustomerForm implements OnInit, HasUnsavedChanges {
   private readonly settingsService = inject(SettingsService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly levelsService = inject(PriceLevelsService);
 
   readonly customerId = this.route.snapshot.paramMap.get('id');
   readonly isEdit = computed(() => this.customerId !== null && this.customerId !== 'new');
@@ -42,7 +44,12 @@ export class CustomerForm implements OnInit, HasUnsavedChanges {
     gstin: ['', gstinValidator],
     countryId: [''],
     stateId: [''],
+    defaultPriceLevel: ['Retail' as PriceLevel],
   });
+
+  readonly levels = signal<PriceLevelOption[]>(PriceLevelsService.fallback());
+  /** R3b-OQ3: the walk-in customer is a shared record and always uses Retail. */
+  readonly isWalkIn = signal(false);
 
   readonly storedCountry = signal<GeoStoredLink | null>(null);
   readonly storedState = signal<GeoStoredLink | null>(null);
@@ -56,11 +63,14 @@ export class CustomerForm implements OnInit, HasUnsavedChanges {
 
   ngOnInit(): void {
     this.defaultCountry();
+    this.levelsService.list().subscribe({ next: (l) => this.levels.set(l), error: () => undefined });
     if (this.isEdit()) {
       this.customersService.get(this.customerId!).subscribe({
         next: (c) => {
           this.setStored(c);
-          this.form.patchValue({ name: c.name, phone: c.phone ?? '', address: c.address ?? '', gstin: c.gstin ?? '', countryId: c.countryId ?? '', stateId: c.stateId ?? '' });
+          this.isWalkIn.set(c.isWalkIn);
+          if (c.isWalkIn) this.form.controls.defaultPriceLevel.disable({ emitEvent: false });
+          this.form.patchValue({ name: c.name, phone: c.phone ?? '', address: c.address ?? '', gstin: c.gstin ?? '', countryId: c.countryId ?? '', stateId: c.stateId ?? '', defaultPriceLevel: c.isWalkIn ? 'Retail' : (c.defaultPriceLevel ?? 'Retail') });
         },
       });
     }
@@ -85,7 +95,7 @@ export class CustomerForm implements OnInit, HasUnsavedChanges {
   /** Always posts the current links (null clears, D22). */
   private buildRequest() {
     const v = this.form.getRawValue();
-    return { ...v, gstin: normalizeGstin(v.gstin), countryId: v.countryId || null, stateId: v.countryId ? v.stateId || null : null };
+    return { ...v, gstin: normalizeGstin(v.gstin), countryId: v.countryId || null, stateId: v.countryId ? v.stateId || null : null, defaultPriceLevel: this.isWalkIn() ? ('Retail' as PriceLevel) : v.defaultPriceLevel };
   }
 
   submit(): void {

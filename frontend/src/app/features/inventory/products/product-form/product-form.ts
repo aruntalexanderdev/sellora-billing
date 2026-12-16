@@ -15,6 +15,7 @@ import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import { ProductCategoriesService } from '../../../../shared/product-categories/product-categories.service';
 import type { ProductCategory, ProductSubcategory } from '../../../../shared/product-categories/product-categories.models';
 import { ProductsService } from '../products.service';
+import { ProductBranchSettings } from '../product-branch-settings/product-branch-settings';
 import { UnitsService } from '../../../masters/units/units.service';
 import type { UnitItem } from '../../../masters/units/units.models';
 import type { ApiProblem } from '../../../../core/auth/auth.models';
@@ -39,7 +40,7 @@ import {
 @Component({
   selector: 'app-product-form',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton, UiCombobox, ClassificationEditorDialog, ProductUnitsEditor, ProductTaxSection],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, UiCombobox, ClassificationEditorDialog, ProductUnitsEditor, ProductTaxSection, ProductBranchSettings],
   templateUrl: './product-form.html',
   styleUrl: './product-form.scss',
 })
@@ -60,6 +61,8 @@ export class ProductForm implements OnInit, HasUnsavedChanges {
   readonly allUnits = signal<UnitItem[]>([]);
   /** Base unit of the loaded product (edit only); always kept selectable so edit never blanks. */
   private readonly currentBaseUnitId = signal<string | null>(null);
+  /** R3b: the base unit the branch reorder levels are expressed in. */
+  readonly baseUnit = computed(() => this.allUnits().find((u) => u.id === this.currentBaseUnitId()) ?? null);
 
   /** Base-unit options: active, non-Packaging units, plus the product's current base unit. */
   readonly units = computed<UnitItem[]>(() => {

@@ -3,6 +3,9 @@ import { problemMessage, toProblem } from '../../../../core/http/api-errors';
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
+import { ContextService } from '../../../../core/context/context.service';
+import { ConfirmDialogService } from '../../../../shared/ui/confirm-dialog/confirm-dialog.service';
+import { PriceLevelsService, canClearPrice, levelName, priceSourceLabel, type PriceLevel, type PriceLevelOption } from '../../../../shared/pricing/price-levels';
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import { PricingService } from '../pricing.service';
 import type { PricingProductGroup, PricingRow, SellingPriceHistoryEntry } from '../pricing.models';
@@ -43,6 +46,9 @@ export class PricingPage implements OnInit {
   private readonly pricingService = inject(PricingService);
   private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
+  private readonly context = inject(ContextService);
+  private readonly confirm = inject(ConfirmDialogService);
+  private readonly levelsService = inject(PriceLevelsService);
 
   readonly INR = INR;
   readonly FACTOR = FACTOR;
@@ -52,13 +58,47 @@ export class PricingPage implements OnInit {
   readonly loading = signal(true);
   readonly savingUnitId = signal<string | null>(null);
 
+  /** R3b: the level and scope the grid is shown for. '' = company prices, else a branch id. */
+  readonly levels = signal<PriceLevelOption[]>(PriceLevelsService.fallback());
+  readonly level = signal<PriceLevel>('Retail');
+  readonly scopeId = signal<string>('');
+  readonly branches = computed(() => this.context.allowedBranches());
+  /** DQ1: company prices are edited only by users holding Inventory.Price company-level. */
+  readonly canCompany = computed(() => this.context.canCompanyView('Inventory.Price'));
+  /** Company scope needs company-level Inventory.Price; a branch scope is checked per branch by the server (403/400 are shown). */
+  readonly canEdit = computed(() => (this.scopeId() ? true : this.canCompany()));
+  readonly scopeIsBranch = computed(() => this.scopeId() !== '');
+  readonly levelLabel = computed(() => levelName(this.levels(), this.level()));
+  readonly scopeLabel = computed(() => {
+    const id = this.scopeId();
+    return id ? (this.branches().find((b) => b.id === id)?.name ?? 'Branch') : 'Company';
+  });
+  readonly sourceLabel = (row: PricingRow): string => priceSourceLabel(this.levels(), row.effectiveLevel, row.effectiveScope);
+  readonly canClear = (row: PricingRow): boolean =>
+    this.canEdit() && row.currentPrice != null && canClearPrice(this.level(), this.scopeId() || null);
+
   readonly historyRow = signal<PricingRow | null>(null);
+  readonly historyLevel = signal<PriceLevel | ''>('');
+  readonly historyAllScopes = signal(false);
   readonly historyEntries = signal<SellingPriceHistoryEntry[]>([]);
   readonly historyLoading = signal(false);
 
   ngOnInit(): void {
     const preselect = this.route.snapshot.queryParamMap.get('search');
     if (preselect) this.search.set(preselect);
+    this.levelsService.list().subscribe({ next: (l) => this.levels.set(l), error: () => undefined });
+    // Start at the working branch; a company-level user with none starts at the company prices.
+    this.scopeId.set(this.context.workingBranch()?.id ?? '');
+    this.load();
+  }
+
+  onLevelChange(event: Event): void {
+    this.level.set((event.target as HTMLSelectElement).value as PriceLevel);
+    this.load();
+  }
+
+  onScopeChange(event: Event): void {
+    this.scopeId.set((event.target as HTMLSelectElement).value);
     this.load();
   }
 
@@ -73,7 +113,7 @@ export class PricingPage implements OnInit {
 
   private load(): void {
     this.loading.set(true);
-    this.pricingService.list(this.search()).subscribe({
+    this.pricingService.list(this.search(), this.level(), this.scopeId() || null).subscribe({
       next: (rows) => {
         this.rows.set(rows);
         const saved = rows.find((r) => r.productUnitId === this.justSavedUnitId);
@@ -98,6 +138,31 @@ export class PricingPage implements OnInit {
     this.savePrice(row, row.suggestedPrice, input);
   }
 
+  async clear(row: PricingRow): Promise<void> {
+    if (!this.canClear(row)) return;
+    const ok = await this.confirm.ask({
+      title: 'Clear price',
+      body: `Remove the ${this.scopeLabel()} ${this.levelLabel()} price of ${row.productName} · ${row.unitLabel}? ${
+        this.scopeIsBranch() ? 'This branch will use the company price again.' : 'Bills at this level fall back to Retail.'
+      }`,
+      confirmLabel: 'Clear price',
+      destructive: true,
+    });
+    if (!ok) return;
+    this.savingUnitId.set(row.productUnitId);
+    this.pricingService.clearPrice(row.productUnitId, this.level(), this.scopeId() || null).subscribe({
+      next: () => {
+        this.savingUnitId.set(null);
+        this.toast.show(`${row.productName} · ${row.unitLabel} price cleared.`);
+        this.load();
+      },
+      error: (err) => {
+        this.savingUnitId.set(null);
+        this.toast.error(problemMessage(toProblem(err), 'Could not clear this price.'));
+      },
+    });
+  }
+
   private savePrice(row: PricingRow, value: number | null, input: HTMLInputElement): void {
     if (value === null || Number.isNaN(value) || value < 0) {
       this.toast.show('Enter a price of 0 or more.');
@@ -107,7 +172,7 @@ export class PricingPage implements OnInit {
     if (value === row.currentPrice) return;
 
     this.savingUnitId.set(row.productUnitId);
-    this.pricingService.setPrice(row.productUnitId, value).subscribe({
+    this.pricingService.setPrice(row.productUnitId, value, this.level(), this.scopeId() || null).subscribe({
       next: () => {
         this.savingUnitId.set(null);
         this.toast.show(`${row.productName} · ${row.unitLabel} price updated to ${INR(value)}.`);
@@ -124,14 +189,40 @@ export class PricingPage implements OnInit {
 
   viewHistory(row: PricingRow): void {
     this.historyRow.set(row);
+    this.historyLevel.set('');
+    this.historyAllScopes.set(false);
+    this.loadHistory();
+  }
+
+  onHistoryLevel(event: Event): void {
+    this.historyLevel.set((event.target as HTMLSelectElement).value as PriceLevel | '');
+    this.loadHistory();
+  }
+
+  onHistoryScope(event: Event): void {
+    this.historyAllScopes.set((event.target as HTMLSelectElement).value === 'all');
+    this.loadHistory();
+  }
+
+  private loadHistory(): void {
+    const row = this.historyRow();
+    if (!row) return;
     this.historyLoading.set(true);
-    this.pricingService.history(row.productUnitId).subscribe({
+    this.pricingService.history(row.productUnitId, { level: this.historyLevel() || null, branchId: this.scopeId() || null, all: this.historyAllScopes() }).subscribe({
       next: (entries) => {
         this.historyEntries.set(entries);
         this.historyLoading.set(false);
       },
       error: () => this.historyLoading.set(false),
     });
+  }
+
+  historyScopeLabel(entry: SellingPriceHistoryEntry): string {
+    return entry.branchId ? (entry.branchName ?? 'Branch') : 'Company';
+  }
+
+  historyLevelLabel(entry: SellingPriceHistoryEntry): string {
+    return levelName(this.levels(), entry.level ?? 'Retail');
   }
 
   closeHistory(): void {

@@ -1,3 +1,4 @@
+import { PriceLevelsService, levelName, priceSourceLabel, type PriceLevelOption } from '../../../shared/pricing/price-levels';
 import { formatMrp, savedAmount } from '../../../shared/units/mrp';
 import { AiAssistTracker } from '../../../shared/ai/ai-assist-tracker';
 import { UiAiAssist } from '../../../shared/ai/ai-assist/ai-assist';
@@ -58,6 +59,11 @@ export class SalesDetail implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly cashBank = inject(CashBankService);
   private readonly gatewayAvailability = inject(GatewayAvailabilityService);
+  private readonly levelsService = inject(PriceLevelsService);
+  /** R3b: level display names (seeded per company). */
+  readonly levels = signal<PriceLevelOption[]>(PriceLevelsService.fallback());
+  readonly levelName = (level: Parameters<typeof levelName>[1]) => levelName(this.levels(), level);
+  readonly lineLevelLabel = (level: Parameters<typeof levelName>[1], scope: Parameters<typeof priceSourceLabel>[2]) => priceSourceLabel(this.levels(), level, scope);
   readonly gatewayCard = viewChild(GatewayExcessCard);
   readonly gatewayLabel = gatewayProviderLabel;
   readonly accountOptions = signal<AccountOption[]>([]);
@@ -351,6 +357,7 @@ export class SalesDetail implements OnInit {
 
   ngOnInit(): void {
     this.gatewayAvailability.load().subscribe();
+    this.levelsService.list().subscribe({ next: (l) => this.levels.set(l), error: () => undefined });
     this.load();
     this.refundForm.controls.paymentMethod.valueChanges.subscribe((m) => {
       this.refundForm.patchValue({ accountId: this.defaultRefundAccount(m) });

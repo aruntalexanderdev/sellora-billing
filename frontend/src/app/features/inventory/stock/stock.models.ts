@@ -1,5 +1,7 @@
 import type { BranchScopedRow } from '../../../shared/scope/branch-scope';
 export type StockStatus = 'Normal' | 'Low' | 'OutOfStock';
+/** R3b: mirrors the backend `ReorderLevelSource` enum. */
+export type ReorderLevelSource = 'Company' | 'Branch';
 import type { BreakdownUnit } from '../../../shared/units/unit.models';
 import type { StockLocationType } from '../../../shared/locations/locations.models';
 import type { StockMovementType, StockReasonCode } from '../../../shared/units/stock-movement';
@@ -126,6 +128,8 @@ export interface StockDetail {
   averageCost: number;
   stockValue: number;
   reorderLevel: number;
+  /** R3b: where `reorderLevel` and `status` come from: this branch's own setting, or the product (company) level. Absent on older servers = Company. */
+  reorderLevelSource?: ReorderLevelSource;
   status: StockStatus;
   movements: StockMovement[];
   batches: StockBatch[];

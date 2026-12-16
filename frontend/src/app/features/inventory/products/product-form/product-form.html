@@ -108,6 +108,10 @@
       <a routerLink="/inventory/products" class="cancel-link">Cancel</a>
     </div>
   </form>
+
+  @if (isEdit()) {
+    <app-product-branch-settings [productId]="productId!" [baseUnitLabel]="baseUnit()?.shortCode ?? ''" [decimalPlaces]="baseUnit()?.decimalPlaces ?? 3" />
+  }
 </div>
 
 @if (subcategoryEditor(); as target) {

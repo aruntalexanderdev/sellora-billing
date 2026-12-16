@@ -26,7 +26,7 @@ import {
 import { PrintSettingsPreview } from '../print-settings-preview/print-settings-preview';
 import { PrintSettingsService } from '../print-settings.service';
 
-type ToggleKey = 'showLogo' | 'showBankDetails' | 'showUpiQr' | 'showSignature' | 'showTerms' | 'showHsn' | 'showDiscount' | 'showYouSaved' | 'challanShowValue' | 'showPoweredBy' | 'showMrp';
+type ToggleKey = 'showLogo' | 'showBankDetails' | 'showUpiQr' | 'showSignature' | 'showTerms' | 'showHsn' | 'showDiscount' | 'showYouSaved' | 'challanShowValue' | 'showPoweredBy' | 'showMrp' | 'showPriceLevel';
 type TextKey = 'headerLines' | 'footerText' | 'termsText' | 'signatureLabel' | 'bankAccountName' | 'bankName' | 'bankAccountNumber' | 'bankIfsc' | 'bankBranchName';
 type FieldKey = ToggleKey | TextKey | 'upiFinancialAccountId';
 
@@ -78,6 +78,7 @@ export class PrintSettingsPage implements OnInit, HasUnsavedChanges {
   readonly columnToggles: { key: ToggleKey; label: string }[] = [
     { key: 'showHsn', label: 'HSN column' },
     { key: 'showMrp', label: 'MRP column (sales invoices)' },
+    { key: 'showPriceLevel', label: 'Show price level (sales invoices)' },
     { key: 'showDiscount', label: 'Discount column' },
     { key: 'showYouSaved', label: 'You saved' },
   ];
@@ -104,6 +105,7 @@ export class PrintSettingsPage implements OnInit, HasUnsavedChanges {
     challanShowValue: ['inherit' as TriState],
     showPoweredBy: ['inherit' as TriState],
     showMrp: ['inherit' as TriState],
+    showPriceLevel: ['inherit' as TriState],
     documentTypes: this.fb.nonNullable.array(
       DOC_TYPE_ROWS.map((d) => this.fb.nonNullable.group({
         documentType: [d.type as string], defaultFormat: ['' as string], copies: [''],

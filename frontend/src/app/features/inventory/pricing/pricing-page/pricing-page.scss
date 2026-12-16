@@ -223,3 +223,45 @@
   font-weight: 650;
   color: var(--color-warn-text, #8a5a00);
 }
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+.scope-pickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--color-text-muted);
+  min-width: 190px;
+}
+.scope-note {
+  padding: 10px 16px;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  background: var(--color-surface-subtle);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.history-filters {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.history-scope {
+  display: block;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.actions-cell {
+  display: flex;
+  gap: 6px;
+}

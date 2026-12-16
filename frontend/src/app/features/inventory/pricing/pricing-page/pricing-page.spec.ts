@@ -1,7 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { of } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { signal } from '@angular/core';
+import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
+import { ContextService } from '../../../../core/context/context.service';
+import { PriceLevelsService } from '../../../../shared/pricing/price-levels';
+import { ConfirmDialogService } from '../../../../shared/ui/confirm-dialog/confirm-dialog.service';
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import type { PricingRow } from '../pricing.models';
 import { PricingService } from '../pricing.service';
@@ -45,23 +50,60 @@ describe('groupPricingRows', () => {
   });
 });
 
+interface SetupOptions {
+  companyPrice?: boolean;
+  confirmAnswer?: boolean;
+}
+
+function setupPage(rows: PricingRow[], options: SetupOptions = {}) {
+  const list = vi.fn((..._args: unknown[]) => of(rows));
+  const setPrice = vi.fn((..._args: unknown[]) => of(undefined));
+  const clearPrice = vi.fn((..._args: unknown[]) => of(undefined));
+  const history = vi.fn((..._args: unknown[]) => of([]));
+  const warning = vi.fn();
+  const error = vi.fn();
+  const ask = vi.fn(() => Promise.resolve(options.confirmAnswer ?? true));
+  const branches = [
+    { id: 'b1', code: 'B1', name: 'Main', isPrimary: true, isDefault: true },
+    { id: 'b2', code: 'B2', name: 'North', isPrimary: false, isDefault: false },
+  ];
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: PricingService, useValue: { list, setPrice, clearPrice, history } },
+      { provide: ToastService, useValue: { show: vi.fn(), error, warning } },
+      { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
+      {
+        provide: ContextService,
+        useValue: {
+          allowedBranches: signal(branches),
+          workingBranch: signal(branches[0]),
+          canCompanyView: (code: string) => code === 'Inventory.Price' && (options.companyPrice ?? true),
+        },
+      },
+      { provide: ConfirmDialogService, useValue: { ask } },
+      {
+        provide: PriceLevelsService,
+        useValue: { list: () => of([{ code: 'Retail', name: 'Retail', sortOrder: 0 }, { code: 'Wholesale', name: 'Trade', sortOrder: 1 }, { code: 'Special', name: 'Special', sortOrder: 2 }]) },
+      },
+    ],
+  });
+  const fixture = TestBed.createComponent(PricingPage);
+  fixture.detectChanges();
+  const el = fixture.nativeElement as HTMLElement;
+  return { fixture, el, list, setPrice, clearPrice, history, warning, error, ask };
+}
+
 describe('PricingPage MRP (R3a)', () => {
-  function setup(rows: PricingRow[]) {
-    const list = vi.fn(() => of(rows));
-    const setPrice = vi.fn(() => of(undefined));
-    const warning = vi.fn();
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: PricingService, useValue: { list, setPrice, history: vi.fn(() => of([])) } },
-        { provide: ToastService, useValue: { show: vi.fn(), error: vi.fn(), warning } },
-        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
-      ],
-    });
-    const fixture = TestBed.createComponent(PricingPage);
-    fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
-    return { fixture, el, list, setPrice, warning };
-  }
+  const setup = (rows: PricingRow[]) => {
+    const s = setupPage(rows);
+    // The MRP specs exercise the company grid.
+    const scope = s.el.querySelector('[data-testid="scope-select"]') as HTMLSelectElement;
+    scope.value = '';
+    scope.dispatchEvent(new Event('change'));
+    s.fixture.detectChanges();
+    s.list.mockClear();
+    return s;
+  };
 
   it('shows the MRP of a unit, marks a derived one, and badges a price above the MRP', () => {
     const { el } = setup([
@@ -89,9 +131,105 @@ describe('PricingPage MRP (R3a)', () => {
     input!.dispatchEvent(new Event('change'));
     fixture.detectChanges();
 
-    expect(setPrice).toHaveBeenCalledWith('pc', 12);
+    expect(setPrice).toHaveBeenCalledWith('pc', 12, 'Retail', null);
     expect(warning).toHaveBeenCalledTimes(1);
     expect(warning.mock.calls[0][0]).toContain('above the MRP');
     expect(warning.mock.calls[0][0]).toContain('It was saved');
+  });
+});
+
+describe('PricingPage price levels and branches (R3b)', () => {
+  const priced = (extra: Partial<PricingRow> = {}): PricingRow => ({ ...row('pen', 'pc', 0), currentPrice: 105, ...extra });
+
+  it('loads the working branch at Retail and shows company and effective prices', () => {
+    const { el, list } = setupPage([priced({ companyPrice: 100, effectivePrice: 105, effectiveLevel: 'Retail', effectiveScope: 'Branch', branchId: 'b1' })]);
+    expect(list).toHaveBeenCalledWith('', 'Retail', 'b1');
+    expect(el.querySelector('[data-testid="company-price-cell"]')!.textContent).toContain('100.00');
+    const effective = el.querySelector('[data-testid="effective-cell"]')!.textContent!;
+    expect(effective).toContain('105.00');
+    expect(effective).toContain('Retail · branch price');
+  });
+
+  it('reloads with the chosen level and sends it with the price and branch', () => {
+    const { fixture, el, list, setPrice } = setupPage([priced()]);
+    const level = el.querySelector('[data-testid="level-select"]') as HTMLSelectElement;
+    level.value = 'Wholesale';
+    level.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(list).toHaveBeenLastCalledWith('', 'Wholesale', 'b1');
+
+    const input = el.querySelector('input[type="number"]') as HTMLInputElement;
+    input.value = '88';
+    input.dispatchEvent(new Event('change'));
+    expect(setPrice).toHaveBeenCalledWith('pc', 88, 'Wholesale', 'b1');
+  });
+
+  it('lets a company-level user pick the company scope and hides it from others', () => {
+    const a = setupPage([priced()]);
+    const options = Array.from(a.el.querySelectorAll('[data-testid="scope-select"] option')).map((o) => o.textContent!.trim());
+    expect(options[0]).toContain('Company');
+    TestBed.resetTestingModule();
+    const b = setupPage([priced()], { companyPrice: false });
+    const names = Array.from(b.el.querySelectorAll('[data-testid="scope-select"] option')).map((o) => o.textContent!.trim());
+    expect(names.some((n) => n.includes('Company'))).toBe(false);
+  });
+
+  it('makes company scope read-only without company-level Inventory.Price (DQ1)', () => {
+    const { fixture, el } = setupPage([priced()], { companyPrice: false });
+    // Branch scope is editable...
+    expect((el.querySelector('input[type="number"]') as HTMLInputElement).disabled).toBe(false);
+    // ...the company scope is not offered, so no company edit is possible.
+    expect(el.querySelector('[data-testid="read-only-note"]')).toBeNull();
+    fixture.componentInstance.scopeId.set('');
+    fixture.detectChanges();
+    expect((el.querySelector('input[type="number"]') as HTMLInputElement).disabled).toBe(true);
+    expect(el.querySelector('[data-testid="read-only-note"]')).not.toBeNull();
+  });
+
+  it('clears a branch price after confirming', async () => {
+    const { fixture, el, clearPrice } = setupPage([priced()]);
+    (el.querySelector('[data-testid="clear-price"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(clearPrice).toHaveBeenCalledWith('pc', 'Retail', 'b1');
+  });
+
+  it('does not offer clear for the company Retail price (DQ5) but does for company Wholesale', () => {
+    const { fixture, el } = setupPage([priced()]);
+    fixture.componentInstance.scopeId.set('');
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="clear-price"]')).toBeNull();
+    fixture.componentInstance.level.set('Wholesale');
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="clear-price"]')).not.toBeNull();
+  });
+
+  it('does not clear when the confirmation is declined', async () => {
+    const { fixture, el, clearPrice } = setupPage([priced()], { confirmAnswer: false });
+    (el.querySelector('[data-testid="clear-price"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(clearPrice).not.toHaveBeenCalled();
+  });
+
+  it('filters the history by level and scope', () => {
+    const { fixture, el, history } = setupPage([priced()]);
+    fixture.componentInstance.viewHistory(priced());
+    fixture.detectChanges();
+    expect(history).toHaveBeenLastCalledWith('pc', { level: null, branchId: 'b1', all: false });
+    const level = el.querySelector('[data-testid="history-level"]') as HTMLSelectElement;
+    level.value = 'Wholesale';
+    level.dispatchEvent(new Event('change'));
+    const scope = el.querySelector('[data-testid="history-scope"]') as HTMLSelectElement;
+    scope.value = 'all';
+    scope.dispatchEvent(new Event('change'));
+    expect(history).toHaveBeenLastCalledWith('pc', { level: 'Wholesale', branchId: 'b1', all: true });
+  });
+
+  it('shows the server error when a price cannot be set for a branch', () => {
+    const { el, setPrice, error } = setupPage([priced()]);
+    setPrice.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403, error: { title: 'You are not allowed to set prices for this branch.' } })));
+    const input = el.querySelector('input[type="number"]') as HTMLInputElement;
+    input.value = '120';
+    input.dispatchEvent(new Event('change'));
+    expect(error.mock.calls[0][0]).toContain('not allowed');
   });
 });
