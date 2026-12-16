@@ -270,3 +270,50 @@ Owner answers at the design gate (2026-12-16):
 - R3b-DQ8: Clearing a branch reorder level means "use the product level" (NULL); 0 means "no alert". The UI shows the difference.
 
 ## Deployment notes
+
+**Migration.** `20261216094740_AddPriceLevels`. Every change is additive. It has a pre-check (aborts on duplicate open prices or negative prices) and seeds 3 `PriceLevels` rows per company. Apply it with the release migration script, never with startup auto-migrate (D10).
+- **Before:** take the pre-deploy DB snapshot. Run the AC-20 capture block (commented at the top of `Data/Migrations/Sql/20261216094740_AddPriceLevels.validation.sql`). Both pre-check queries must return 0 rows.
+- **After:** run the validation SQL (every query must return 0 rows) and the AC-20 compare. Then drop the capture table by hand, and rerun stock reconciliation.
+- **Deploy order (important):** deploy the new app **straight after** the migration. The old build's single-open-price lookups (`SingleOrDefault`) throw once a unit has a second open price. Add no branch or level prices until the new build is live.
+- **Rollback:** `Down()` **deletes every branch and non-Retail price row (including history)** so that one open price per unit remains, then drops the new objects. Use the pre-deploy snapshot for a lossless rollback.
+
+**Permissions.**
+- No new codes. The description of `Sales.PriceOverride` gains "cheaper price level"; `R__seed-permissions.sql` only inserts, so already-seeded databases keep the old text.
+- **Behaviour change (DQ1):** company prices can now be set or cleared only by all-branch members with `Inventory.Price`. Users limited to some branches edit only their branches' prices and see company prices read-only.
+
+**Data and settings.**
+- Existing prices become company Retail; existing customers become Retail. `PrintSettings.ShowPriceLevel` defaults to off.
+- The developer reset script (`scripts/sql/dev-reset-fresh-setup.sql`) now also clears `ProductBranchSettings`.
+
+**API shape change.** In the Company view, the dashboard's low-stock list is one row per product per branch (`BranchId`/`BranchName`); the all-branches total row is no longer listed. Everything else adds trailing optional fields.
+
+## Completion report (2026-12-16, owner-away)
+
+**Verification.**
+- `scripts/verify.sh unit`: backend build OK; 3,956 passed, 1 failed. The failure is `GatewayStateMachineTests.CancellingTheSale_CancelsItsOpenGatewayQrAndLinks`, which predates R3b: it fails identically on a clean `analyse_copy` (checked in a separate worktree; time-dependent, the QR reads "Expired").
+- `scripts/verify.sh frontend`: build OK, 2,539 passed.
+- Integration tests on a local PostgreSQL 16 (`SELLORA_TEST_POSTGRES`): the R3a and R3b suites pass 83 of 83, and the data-reset suite passes 11 of 11. The full suite has 2,362 passing and 4 skipped. Its other 15 failures all need `psql` inside a Testcontainers container, which this sandbox does not have (grant-admin script, release rehearsal, idempotent-script migration tests). None touch R3b, and CI covers them.
+
+**Acceptance criteria → evidence.** Backend unit tests are `Pricing/PriceLevelTests.cs`; integration tests are `Api/PriceLevelsApiTests.cs`, `Constraints/PriceLevelConstraintTests.cs` and `Migrations/AddPriceLevelsMigrationTests.cs`; frontend specs are `shared/pricing/price-levels.spec.ts`, `product-branch-settings.spec.ts`, the POS levels describe, and the pricing, customer, dashboard, stock detail and sales-detail specs.
+
+| AC | Evidence |
+|---|---|
+| AC-1 | `Customer_DefaultLevelIsRetail…`, walk-in CHECK constraint tests |
+| AC-2 to AC-6 | `Catalog_AtABranch_Resolves…` (all four steps + other branch), `Sale_LevelWithoutAPrice_FallsBackToRetail` |
+| AC-7, AC-8 | `Catalog_NoListPrice…Mrp`, `Sale_NoPriceAtAnyLevel…` |
+| AC-9, AC-10 | `Sale_BelowTheResolvedBranchLevelPrice…`, `Sale_AtABranchPriceAboveTheMrp…` |
+| AC-11 to AC-13 | `CreateSale_AtABranch…Snapshots…`, `SavedInvoice_Keeps…`, `SalesReturn_CreditsTheOriginalLinePrice…` |
+| AC-14 to AC-16 | `SetPrice_ABranchPrice_IsAudited…`, `SetPrice_ABranchTheUserCannotUse_Is400OnBranchId…`, `SetPrice_AUserLimitedToSomeBranches_CannotSetOrClearCompanyPrices_DQ1`, `SetPrice_TheSamePriceTwice_…` |
+| AC-17 to AC-19 | `LowStock_UsesTheBranchLevel…`, `BranchSettings_Put…`, dashboard spec |
+| AC-20 | `AddPriceLevelsMigrationTests.Up_KeepsEveryRow…` (prices unchanged) |
+| AC-21 to AC-24 | `SetPrice_AboveTheMrp_SucceedsAndTheGridWarns_AC21`, `CreateSale_ACheaperLevel…`, `Catalog_ADeactivatedProductUnit…_AC23`, `Sale_StockAndBatchQuantitiesAreIdentical…` |
+
+**Review.** Approved with fixes.
+- Fixed: the Major (the price change now saves the closed row before inserting the next) and the minors (branch-settings first-write lock and read scoping, POS and server branch parity, pricing page starting scope).
+- The test run also found that DQ1 wasn't enforced for branch-limited users; that is now fixed.
+
+**Open items for the owner.**
+- **Accepted risk:** a user with only `Customers.Edit` can change a customer's default level to Wholesale, after which that customer is billed Wholesale without the price-override check. This matches the approved spec. Tighten later if wanted.
+- **Database backstop gap:** `CK_SalesInvoiceLines_PriceScope_IsList` passes a line with a scope and a NULL `PriceSource`. Writers always set the source; changing the check means editing the migration's generated files, which this session cannot read.
+- **EF `ProductVersion` stamp:** the AddPriceLevels Designer and the model snapshot could not be read here. The migration was generated with dotnet-ef 10.0.16, so the stamp should read 10.0.16. Please confirm.
+- **Pre-existing failure:** the gateway test above fails on `analyse_copy` too; worth fixing separately.
