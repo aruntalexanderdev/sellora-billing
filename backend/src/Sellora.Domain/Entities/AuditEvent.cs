@@ -155,6 +155,8 @@ public static class AuditTargets
     public const string ConsignmentSendBack = "ConsignmentSendBack";
     public const string PrintSettings = "PrintSettings";
     public const string Role = "Role";
+    public const string SalesInvoice = "SalesInvoice";
+    public const string PurchaseBatch = "PurchaseBatch";
 }
 
 /// <summary>R2: actions written for role definition changes (target <see cref="AuditTargets.Role"/>); read by the role History tab.</summary>
@@ -166,4 +168,13 @@ public static class RoleAuditActions
     public const string Duplicated = "role.duplicated";
     public const string Deactivated = "role.deactivated";
     public const string Reactivated = "role.reactivated";
+}
+
+/// <summary>R3a: MRP audit actions. <c>sales.above_mrp</c> targets <see cref="AuditTargets.SalesInvoice"/>; <c>purchase_batch.mrp_corrected</c> targets <see cref="AuditTargets.PurchaseBatch"/>;
+/// <c>settings.mrp_policy_changed</c> targets <see cref="AuditTargets.BusinessSettings"/>.</summary>
+public static class MrpAuditActions
+{
+    public const string SalesAboveMrp = "sales.above_mrp";
+    public const string BatchMrpCorrected = "purchase_batch.mrp_corrected";
+    public const string MrpPolicyChanged = "settings.mrp_policy_changed";
 }

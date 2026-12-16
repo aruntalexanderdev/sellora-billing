@@ -28,7 +28,12 @@
             @for (l of lines(); track l.id) {
               <tr role="row">
                 <td role="cell" data-label="" class="strong">{{ l.productName }}</td>
-                <td role="cell" data-label="Sold" class="num">{{ formatQuantity(l.qty, l.unitDecimalPlaces) }} {{ l.unitCode }}</td>
+                <td role="cell" data-label="Sold" class="num">
+                  {{ formatQuantity(l.qty, l.unitDecimalPlaces) }} {{ l.unitCode }}
+                  @if (l.mrp != null) {
+                    <div class="muted" data-testid="line-mrp">MRP {{ formatMrp(l.mrp) }}</div>
+                  }
+                </td>
                 <td role="cell" data-label="Already returned" class="num">{{ formatQuantity(l.returnedBaseQty, l.baseUnitDecimalPlaces) }} {{ l.baseUnitLabel }}</td>
                 <td role="cell" data-label="Can return" class="num">
                   {{ formatQuantity(l.returnableBaseQty, l.baseUnitDecimalPlaces) }} {{ l.baseUnitLabel }}

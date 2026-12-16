@@ -163,6 +163,17 @@
           }
         </div>
         <div>
+          <label class="field-label" for="blockSalesAboveMrp">MRP policy</label>
+          <label class="check">
+            <input id="blockSalesAboveMrp" type="checkbox" formControlName="blockSalesAboveMrp" data-testid="block-above-mrp" />
+            Block sales above MRP
+          </label>
+          <div class="field-hint">Off by default. When on, no one can sell an item above its MRP, even with the price override permission. When off, a line above MRP needs the override permission and a reason.</div>
+          @if (form.get('blockSalesAboveMrp')?.errors?.['server']) {
+            <div class="field-error">{{ form.get('blockSalesAboveMrp')?.errors?.['server'] }}</div>
+          }
+        </div>
+        <div>
           <label class="field-label" for="maxBillDiscountPercent">Maximum bill discount (%)</label>
           <input id="maxBillDiscountPercent" type="number" min="0" max="100" step="any" formControlName="maxBillDiscountPercent" class="field-input" placeholder="No limit" data-testid="max-bill-discount" />
           <div class="field-hint">Cap for a whole-bill discount on a sale. Leave empty for no cap.</div>

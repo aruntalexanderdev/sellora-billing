@@ -115,6 +115,12 @@
               <div class="field-error">{{ message }}</div>
             }
           </div>
+          <div class="detail-field">
+            <input type="number" inputmode="decimal" step="0.01" min="0" formControlName="mrp" class="field-input" placeholder="MRP (optional)" aria-label="MRP" data-testid="unit-mrp" />
+            @if (controlError(i, 'mrp'); as message) {
+              <div class="field-error">{{ message }}</div>
+            }
+          </div>
           <div class="flags">
             <label class="flag">
               <input type="checkbox" formControlName="isPurchasable" (change)="setFlag(i, 'isPurchasable', $any($event.target).checked)" />

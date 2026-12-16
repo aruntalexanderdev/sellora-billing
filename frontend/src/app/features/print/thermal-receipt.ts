@@ -46,7 +46,7 @@ import { qrDrawing } from '../../shared/upi/qr-matrix';
             <div class="line">
               <div class="line-name">{{ ln.sn }}. {{ ln.name }}</div>
               <div class="line-row">
-                <span class="line-qty">{{ qty(ln.enteredQty, ln.unitCode) }} x {{ m(ln.rate) }}</span>
+                <span class="line-qty">{{ qty(ln.enteredQty, ln.unitCode) }} x {{ m(ln.rate) }}@if (doc().columns.mrp && ln.mrp != null) { (MRP {{ m(ln.mrp) }}) }</span>
                 <span class="line-amt">{{ m(ln.lineTotal) }}</span>
               </div>
             </div>

@@ -61,6 +61,14 @@ public class PricingController(SelloraDbContext db, IPricingService pricingServi
                 return currentPrices[anchor.Id] / anchor.ConversionFactorToBase;
             });
 
+        // R3a: the master MRP per unit (own, else derived from the nearest larger unit), compared with the tax-inclusive current price.
+        var allUnits = (await db.ProductUnits.AsNoTracking().Where(u => productIds.Contains(u.ProductId) && u.IsActive).ToListAsync(ct))
+            .GroupBy(u => u.ProductId).ToDictionary(g => g.Key, g => g.ToList());
+        var settings = await db.BusinessSettings.AsNoTracking().FirstAsync(ct);
+        var percents = settings.CountryId is { } countryId
+            ? await taxResolver.ResolveCurrentSalesPercentsAsync(countryId, await TaxDates.TodayAsync(db, countryId, null, ct), productIds, ct)
+            : new Dictionary<Guid, decimal>();
+
         var rows = units.Select(u =>
         {
             var avgCost = avgCosts.GetValueOrDefault(u.ProductId, 0m);
@@ -71,11 +79,17 @@ public class PricingController(SelloraDbContext db, IPricingService pricingServi
                 ? Math.Round(perBase * u.ConversionFactorToBase, 2, MidpointRounding.AwayFromZero)
                 : null;
 
+            var mrp = MrpResolver.Resolve(u, allUnits.GetValueOrDefault(u.ProductId) ?? [], null, null);
+            var mrpValue = mrp?.Snapshot is > 0 ? mrp?.Snapshot : null;
+            var inclusive = hasPrice ? (u.Product.PriceIncludesTax ?? settings.SellingPricesIncludeTax ? price : price * (1m + percents.GetValueOrDefault(u.ProductId, 0m) / 100m)) : (decimal?)null;
+            var above = mrp is { } m && mrpValue is not null && inclusive is { } incl && incl > m.Exact(1m);
+
             return new PricingRowDto(
                 u.ProductId, u.Product.Sku, u.Product.Name,
                 u.Id, u.Unit.ShortCode, u.Label ?? u.Unit.Name,
                 u.ConversionFactorToBase, u.Product.BaseUnit.ShortCode, u.SortOrder, u.IsBaseUnit,
-                costPerUnit, hasPrice ? price : null, suggested, margin, SalesTaxLookup.Label(taxes, u.ProductId));
+                costPerUnit, hasPrice ? price : null, suggested, margin, SalesTaxLookup.Label(taxes, u.ProductId),
+                mrpValue, mrpValue is not null && u.Mrp is null, above);
         }).ToList();
 
         return Ok(rows);

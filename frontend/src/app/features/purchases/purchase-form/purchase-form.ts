@@ -1,3 +1,4 @@
+import { mrpErrorMessage, mrpValidator } from '../../../shared/units/mrp';
 import { AiAssistTracker } from '../../../shared/ai/ai-assist-tracker';
 import { UiAiAssist } from '../../../shared/ai/ai-assist/ai-assist';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -46,6 +47,8 @@ type LineGroup = FormGroup<{
   otherCharges: FormControl<number>;
   discount: FormControl<number>;
   supplierBatchNumber: FormControl<string>;
+  /** R3a: MRP per purchase unit (optional); defaults from the selected unit's master MRP. */
+  mrp: FormControl<number | null>;
 }>;
 
 /** Client-side facts of one row (quantity conversion) plus the gross fallback used until the server breakdown arrives. */
@@ -459,10 +462,22 @@ export class PurchaseForm implements OnInit, HasUnsavedChanges {
         otherCharges: [0],
         discount: [0],
         supplierBatchNumber: ['', [Validators.maxLength(60)]],
+        mrp: [null as number | null, mrpValidator],
       });
-    group.controls.productUnitId.valueChanges.subscribe(() => this.applyQtyRules(group));
+    group.controls.productUnitId.valueChanges.subscribe(() => {
+      this.applyQtyRules(group);
+      this.defaultMrp(group);
+    });
     this.lines.push(group);
   }
+
+  /** R3a (AC-3): the line's MRP defaults to the selected unit's master MRP (editable); a unit change resets it. */
+  defaultMrp(row: LineGroup): void {
+    const unit = this.productDetail(row.controls.productId.value)?.units.find((u) => u.id === row.controls.productUnitId.value);
+    row.controls.mrp.setValue(unit?.mrp ?? null);
+  }
+
+  readonly mrpError = mrpErrorMessage;
 
   removeLine(index: number): void {
     this.lines.removeAt(index);
@@ -506,6 +521,7 @@ export class PurchaseForm implements OnInit, HasUnsavedChanges {
           otherCharges: l.otherCharges,
           discount: l.discount,
           supplierBatchNumber: l.supplierBatchNumber.trim() === '' ? null : l.supplierBatchNumber,
+          mrp: l.mrp === null || (l.mrp as unknown) === '' ? null : Number(l.mrp),
         })),
       };
     this.purchasesService

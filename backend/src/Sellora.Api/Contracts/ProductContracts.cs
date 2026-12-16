@@ -11,7 +11,9 @@ public record ProductUnitDto(
     Guid Id, Guid UnitId, string UnitCode, string UnitName, MeasurementCategory UnitCategory, short DecimalPlaces,
     Guid? InnerProductUnitId, Guid? InnerUnitId, decimal InnerQuantity, decimal ConversionFactorToBase, bool IsBaseUnit,
     string? Label, string DisplayName, string? Barcode, bool IsPurchasable, bool IsSellable,
-    bool IsDefaultPurchaseUnit, bool IsDefaultSalesUnit, short SortOrder, int Depth, bool IsActive, bool IsLocked, string? LockReason);
+    bool IsDefaultPurchaseUnit, bool IsDefaultSalesUnit, short SortOrder, int Depth, bool IsActive, bool IsLocked, string? LockReason,
+    // R3a: master MRP of this unit (tax-inclusive, base currency); null = none.
+    decimal? Mrp = null);
 
 /// <summary>A submitted unit row. The base row has <see cref="InnerUnitId"/> = null, <see cref="UnitId"/> = the
 /// product's base unit and <see cref="InnerQuantity"/> null or 1. Other rows name their contained row by its UnitId,
@@ -27,7 +29,9 @@ public record UpsertProductUnitRequest(
     bool IsSellable = true,
     bool IsDefaultPurchaseUnit = false,
     bool IsDefaultSalesUnit = false,
-    bool IsActive = true
+    bool IsActive = true,
+    // R3a: master MRP of this unit (tax-inclusive, base currency, > 0, at most 4 decimals); null = none.
+    decimal? Mrp = null
 );
 
 /// <summary><see cref="Category"/> is the legacy name field and equals <see cref="CategoryName"/>.</summary>

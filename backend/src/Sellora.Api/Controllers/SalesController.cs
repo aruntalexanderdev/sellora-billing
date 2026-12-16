@@ -107,18 +107,55 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
         var companyId = db.CompanyContext.RequireCompanyId();
         var settings = await db.BusinessSettings.AsNoTracking().Where(s => s.CompanyId == companyId).SingleAsync(ct);
 
+        // R3a: the FIFO layers at the selling location (draw order) and every active unit of the product (an MRP can come from a larger unit).
+        var layersByProduct = new Dictionary<Guid, List<(decimal Qty, decimal? Mrp, decimal? Factor)>>();
+        if (locationId is { } layerLocation)
+        {
+            var layerRows = await (
+                from balance in db.BatchLocationBalances.AsNoTracking()
+                join batch in db.PurchaseBatches.AsNoTracking() on balance.PurchaseBatchId equals batch.Id
+                where balance.StockLocationId == layerLocation && productIds.Contains(balance.ProductId) && balance.RemainingBaseQty > 0
+                orderby batch.CreatedAt, batch.BatchSequence
+                select new { balance.ProductId, balance.RemainingBaseQty, batch.Mrp, batch.MrpUnitFactor }).ToListAsync(ct);
+            foreach (var row in layerRows)
+            {
+                if (!layersByProduct.TryGetValue(row.ProductId, out var list)) layersByProduct[row.ProductId] = list = [];
+                list.Add((row.RemainingBaseQty, row.Mrp, row.MrpUnitFactor));
+            }
+        }
+        var activeUnitsByProduct = (await db.ProductUnits.AsNoTracking().Where(u => productIds.Contains(u.ProductId) && u.IsActive).ToListAsync(ct))
+            .GroupBy(u => u.ProductId).ToDictionary(g => g.Key, g => g.ToList());
+
+        SaleCatalogUnitDto ToUnitDto(Product p, ProductUnit u)
+        {
+            var current = priceByUnit.TryGetValue(u.Id, out var price) ? price : (decimal?)null;
+            var all = activeUnitsByProduct.GetValueOrDefault(p.Id) ?? [];
+            var layers = new List<SaleMrpLayerDto>();
+            foreach (var (qty, batchMrp, factor) in layersByProduct.GetValueOrDefault(p.Id) ?? [])
+            {
+                var mrp = MrpResolver.Resolve(u, all, batchMrp, factor);
+                var shown = mrp is { } value && value.Snapshot > 0 ? value.Snapshot : (decimal?)null;
+                if (layers.Count > 0 && layers[^1].Mrp == shown) layers[^1] = layers[^1] with { BaseQty = layers[^1].BaseQty + qty };
+                else layers.Add(new SaleMrpLayerDto(qty, shown));
+            }
+            var master = MrpResolver.Resolve(u, all, null, null);
+            var firstMrp = layers.Count > 0 ? layers[0].Mrp : master is { } m && m.Snapshot > 0 ? m.Snapshot : (decimal?)null;
+            return new SaleCatalogUnitDto(
+                u.Id, u.UnitId, u.Unit.ShortCode, u.Label ?? u.Unit.Name,
+                u.ConversionFactorToBase, u.Unit.DecimalPlaces, u.IsBaseUnit, u.IsDefaultSalesUnit,
+                current, u.Barcode, firstMrp, current ?? firstMrp, layers);
+        }
+
         return products.Select(p => new SaleCatalogProductDto(
             p.Id, p.Sku, p.Name, p.Category, p.BaseUnit.ShortCode,
             qtyByProduct.GetValueOrDefault(p.Id, 0m), percents.GetValueOrDefault(p.Id, 0m),
-            p.Units.OrderBy(u => u.SortOrder).Select(u => new SaleCatalogUnitDto(
-                u.Id, u.UnitId, u.Unit.ShortCode, u.Label ?? u.Unit.Name,
-                u.ConversionFactorToBase, u.Unit.DecimalPlaces, u.IsBaseUnit, u.IsDefaultSalesUnit,
-                priceByUnit.TryGetValue(u.Id, out var price) ? price : null, u.Barcode)).ToList(),
+            p.Units.OrderBy(u => u.SortOrder).Select(u => ToUnitDto(p, u)).ToList(),
             locationId,
             p.CategoryId, p.SubcategoryId is { } sid && subs.TryGetValue(sid, out var sub) ? sub.Name : null,
             SalesTaxRules.PriceIncludesTax(p, settings),
             !string.IsNullOrEmpty(p.HsnCode) ? p.HsnCode : p.SubcategoryId is { } hid && subs.TryGetValue(hid, out var hsnSub) ? hsnSub.Hsn : null,
-            percents.ContainsKey(p.Id) ? null : "No tax rate applies to this product today: it shows 0%. Assign a tax profile with a valid version."
+            percents.ContainsKey(p.Id) ? null : "No tax rate applies to this product today: it shows 0%. Assign a tax profile with a valid version.",
+            settings.BlockSalesAboveMrp
         )).ToList();
     }
 
@@ -314,7 +351,7 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
 
         var input = new CreateSaleInput(
             request.CustomerId!.Value, request.InvoiceDate, request.PaymentMethod, request.PaidAmount,
-            request.Lines.Select(l => new SaleLineInput(l.ProductId!.Value, l.ProductUnitId!.Value, l.Qty, l.UnitPrice, l.Discount, l.OverridePrice)).ToList(),
+            request.Lines.Select(l => new SaleLineInput(l.ProductId!.Value, l.ProductUnitId!.Value, l.Qty, l.UnitPrice, l.Discount, l.OverridePrice, l.AboveMrpReason)).ToList(),
             request.AccountId, key, await HasPermissionAsync("Sales.PriceOverride", ct), request.StockLocationId,
             request.BillDiscountPercent, request.BillDiscountAmount, request.BillCharges, request.ExpectedGrandTotal, request.Utr,
             request.Reference, request.CardLast4, request.CardNetwork, request.ReceivedOn);
@@ -466,7 +503,8 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
                 batchSources[c.PurchaseBatchId].PurchaseOrderId,
                 c.QtyBaseUnits, c.ReturnedQtyBaseUnits, c.UnitCost)).ToList(),
             ToTaxDtos(l.Taxes), l.TaxProfileId, l.TaxProfileId is { } pid ? profileNames.GetValueOrDefault(pid) : null, l.TaxProfileVersionId,
-            l.PlaceOfSupply, l.PriceIncludesTax, l.HsnCode, l.BillDiscountShare, l.BillChargeShare
+            l.PlaceOfSupply, l.PriceIncludesTax, l.HsnCode, l.BillDiscountShare, l.BillChargeShare,
+            l.Mrp, l.MrpCheckUnitPrice, l.AboveMrp, l.AboveMrpReason, l.PriceSource
         )).ToList(),
         i.Payments.OrderBy(pay => pay.CreatedAt).Select(pay => ToPaymentDto(pay, reversed)).ToList(),
         i.ReturnedAmount, i.NetTotal, i.RefundableAmount,

@@ -88,6 +88,16 @@ export interface StockBatch {
   /** Set when the batch was created by a stock adjustment (optional field added in Phase 3). */
   stockAdjustmentId?: string | null;
   locations?: StockBatchLocation[] | null;
+  /** R3a: batch MRP as entered and the factor of the unit it was entered in (per-base MRP = mrp / mrpUnitFactor). */
+  mrp?: number | null;
+  mrpUnitFactor?: number | null;
+}
+
+/** Mirrors `CorrectBatchMrpRequest` (PUT stock/batches/{id}/mrp). `mrp` null removes the batch MRP. */
+export interface CorrectBatchMrpRequest {
+  productUnitId: string;
+  mrp: number | null;
+  reason: string;
 }
 
 export interface BatchConsumption {

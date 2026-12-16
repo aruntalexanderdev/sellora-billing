@@ -866,6 +866,16 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
             errors.AddRange(ex.Errors);
         }
 
+        // R3a: the MRP is stored as entered, with this unit's factor (DQ1).
+        try
+        {
+            MrpRules.Validate(input.Mrp, Key("mrp"));
+        }
+        catch (DomainValidationException ex)
+        {
+            errors.AddRange(ex.Errors);
+        }
+
         var product = await db.Products.Include(p => p.BaseUnit).SingleOrDefaultAsync(p => p.Id == input.ProductId, ct);
         if (product is null)
         {
@@ -889,6 +899,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         if (!productUnit.IsActive) Fail("productUnitId", $"{unitDisplay} is no longer active.");
         else if (!productUnit.IsPurchasable) Fail("productUnitId", $"{unitDisplay} cannot be purchased for {product.Name}.");
         if (errors.Count > 0) throw new DomainValidationException(errors);
+        if (input.Mrp is not null) MrpRules.EnsureFactorStorable(productUnit.ConversionFactorToBase, Key("mrp"));
 
         // The stored factor is snapshotted onto the line; history is never recomputed from configuration.
         StockQuantity.EnsureEnteredDecimals(input.Qty, productUnit.Unit.DecimalPlaces, unitDisplay, Key("qty"));
@@ -977,6 +988,7 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
             ConversionFactorToBase = prepared.Unit.ConversionFactorToBase,
             BaseQty = prepared.BaseQty,
             Rate = rateToBase == 1m ? prepared.Input.Rate : Math.Round(prepared.Input.Rate * rateToBase, 4, MidpointRounding.AwayFromZero),
+            Mrp = prepared.Input.Mrp, // R3a: as entered per purchase unit, base currency (E8): never converted by the rate
             TaxId = rates.MirrorTaxId, // the purchase profile's mirror tax: keeps the TP-2 build and the T25 "used version" check working
             TaxRatePercent = calc.TaxRatePercent,
             OtherCharges = otherCharges,
@@ -1016,6 +1028,8 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
             ReceivedDate = receivedDate,
             PurchasedBaseQty = line.BaseQty,
             UnitCost = line.UnitCost,
+            Mrp = line.Mrp,
+            MrpUnitFactor = line.Mrp is null ? null : line.ConversionFactorToBase,
         };
         db.PurchaseBatches.Add(batch);
 

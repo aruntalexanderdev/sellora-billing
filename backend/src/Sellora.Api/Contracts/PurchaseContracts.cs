@@ -27,7 +27,9 @@ public record PurchaseLineDto(
     decimal BillDiscountShare = 0m, decimal BillChargeShare = 0m,
     decimal? OriginalRate = null, decimal? OriginalDiscount = null, decimal? OriginalOtherCharges = null,
     decimal? OriginalBillDiscountShare = null, decimal? OriginalBillChargeShare = null,
-    decimal? OriginalTaxableValue = null, decimal? OriginalTaxAmount = null, decimal? OriginalLineTotal = null
+    decimal? OriginalTaxableValue = null, decimal? OriginalTaxAmount = null, decimal? OriginalLineTotal = null,
+    // R3a: MRP per purchase unit as entered (the receipt record; the batch's current MRP may have been corrected since).
+    decimal? Mrp = null
 );
 
 /// <summary>One tax row of a purchase or purchase-return line (BR23). For a per-base-unit row <see cref="BaseAmount"/> is the base quantity, not money.
@@ -90,7 +92,9 @@ public record CreatePurchaseLineRequest(
     [Range(0, 999999999)] decimal Rate,
     [Range(0, 999999999)] decimal OtherCharges,
     [Range(0, 999999999)] decimal Discount,
-    [MaxLength(60)] string? SupplierBatchNumber = null
+    [MaxLength(60)] string? SupplierBatchNumber = null,
+    // R3a: MRP per purchase unit, tax-inclusive, base currency; null = no batch MRP.
+    decimal? Mrp = null
 );
 
 public record CreatePurchaseRequest(

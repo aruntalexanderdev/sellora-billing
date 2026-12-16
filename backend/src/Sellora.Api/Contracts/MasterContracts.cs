@@ -39,7 +39,8 @@ public record BusinessSettingsDto(
     int NotificationRetentionDays = 90, // Notifications N4 (NT-D31/D49): days a notification stays visible, 7-365
     Sellora.Domain.Printing.GstRegistrationType GstRegistrationType = Sellora.Domain.Printing.GstRegistrationType.Regular, // BR13/PD-D24: Regular or Composition
     string? TimeZoneId = null, // #80: stored business time zone (IANA id); null = automatic from the country
-    string? EffectiveTimeZoneId = null // #80: the zone in effect (stored, else the country's, else Asia/Kolkata)
+    string? EffectiveTimeZoneId = null, // #80: the zone in effect (stored, else the country's, else Asia/Kolkata)
+    bool BlockSalesAboveMrp = false // R3a (D-O9): above-MRP sales lines are refused for everyone (default off)
 );
 
 /// <summary>The settings PUT is a full replace for the nullable fields marked below: an omitted <c>maxBillDiscountPercent</c> clears the cap and an omitted
@@ -70,7 +71,8 @@ public record UpdateBusinessSettingsRequest(
     bool? ClearTransferRequesterApprovalThreshold = null,
     int? NotificationRetentionDays = null, // Notifications N4 (NT-D49): 7-365; omitted/null = unchanged (an old client must not reset it)
     Sellora.Domain.Printing.GstRegistrationType? GstRegistrationType = null, // BR13/PD-D24: omitted = unchanged
-    [MaxLength(64)] string? TimeZoneId = null // #80: omitted/null = unchanged (old clients), blank = automatic, IANA id = override
+    [MaxLength(64)] string? TimeZoneId = null, // #80: omitted/null = unchanged (old clients), blank = automatic, IANA id = override
+    bool? BlockSalesAboveMrp = null // R3a: omitted/null = unchanged; a change is audited (settings.mrp_policy_changed)
 );
 
 public record SetActiveRequest(bool IsActive);

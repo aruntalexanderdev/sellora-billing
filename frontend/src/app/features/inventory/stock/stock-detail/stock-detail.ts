@@ -7,6 +7,8 @@ import { AuthService } from '../../../../core/auth/auth.service';
 import { StockService } from '../stock.service';
 import type { BatchConsumption, BatchStatus, StockBatch, StockDetail as StockDetailModel, StockMovement } from '../stock.models';
 
+import { CorrectMrpDialog } from '../correct-mrp-dialog/correct-mrp-dialog';
+import { batchMrpInUnit, formatMrp } from '../../../../shared/units/mrp';
 import { QuantityPipe } from '../../../../shared/units/quantity.pipe';
 import { formatBreakdown, formatQuantity } from '../../../../shared/units/unit-conversion';
 import { enteredLabel, movementTone, movementTypeLabel } from '../../../../shared/units/stock-movement';
@@ -16,7 +18,7 @@ const INR = (n: number) => '₹' + n.toLocaleString('en-IN', { minimumFractionDi
 @Component({
   selector: 'app-stock-detail',
   standalone: true,
-  imports: [RouterLink, UiBadge, UiButton, DatePipe, QuantityPipe],
+  imports: [RouterLink, UiBadge, UiButton, DatePipe, QuantityPipe, CorrectMrpDialog],
   templateUrl: './stock-detail.html',
   styleUrl: './stock-detail.scss',
 })
@@ -46,6 +48,21 @@ export class StockDetail implements OnInit {
   }
 
   readonly canAdjust = computed(() => this.auth.hasPermission('Inventory.Adjust'));
+  /** R3a (OQ11): Inventory.Price holders may correct a batch's MRP. */
+  readonly canCorrectMrp = computed(() => this.auth.hasPermission('Inventory.Price'));
+  readonly correcting = signal<StockBatch | null>(null);
+  readonly formatMrp = formatMrp;
+
+  /** The batch MRP per base unit (stored as entered plus the entry unit's factor); null when none. */
+  batchMrpPerBase(b: StockBatch): number | null {
+    return batchMrpInUnit(b.mrp, b.mrpUnitFactor, 1);
+  }
+
+  onMrpCorrected(updated: StockBatch): void {
+    this.correcting.set(null);
+    this.detail.update((d) => (d ? { ...d, batches: d.batches.map((b) => (b.id === updated.id ? { ...b, mrp: updated.mrp, mrpUnitFactor: updated.mrpUnitFactor } : b)) } : d));
+  }
+
   readonly canViewPurchases = computed(() => this.auth.hasPermission('Purchase.View'));
   readonly canViewSales = computed(() => this.auth.hasPermission('Sales.View'));
 

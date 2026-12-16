@@ -46,7 +46,7 @@ export interface PrintSettingsFormValue {
   /** '' = inherit. */
   upiFinancialAccountId: string;
   showLogo: TriState; showBankDetails: TriState; showUpiQr: TriState; showHsn: TriState; showDiscount: TriState;
-  showYouSaved: TriState; showSignature: TriState; showTerms: TriState; challanShowValue: TriState; showPoweredBy: TriState;
+  showYouSaved: TriState; showSignature: TriState; showTerms: TriState; challanShowValue: TriState; showPoweredBy: TriState; showMrp: TriState;
   documentTypes: DocTypeFormValue[];
 }
 
@@ -60,7 +60,7 @@ export function formValueFromRow(row: PrintSettingsRow | null): PrintSettingsFor
     upiFinancialAccountId: row?.upiFinancialAccountId ?? '',
     showLogo: toTri(row?.showLogo), showBankDetails: toTri(row?.showBankDetails), showUpiQr: toTri(row?.showUpiQr), showHsn: toTri(row?.showHsn),
     showDiscount: toTri(row?.showDiscount), showYouSaved: toTri(row?.showYouSaved), showSignature: toTri(row?.showSignature),
-    showTerms: toTri(row?.showTerms), challanShowValue: toTri(row?.challanShowValue), showPoweredBy: toTri(row?.showPoweredBy),
+    showTerms: toTri(row?.showTerms), challanShowValue: toTri(row?.challanShowValue), showPoweredBy: toTri(row?.showPoweredBy), showMrp: toTri(row?.showMrp),
     documentTypes: DOC_TYPE_ROWS.map((d) => {
       const s = types.find((t) => t.documentType === d.type);
       // A type without copy labels never sends the toggle (inherit).
@@ -81,7 +81,7 @@ export function requestFromFormValue(v: PrintSettingsFormValue): PrintSettingsRe
     upiFinancialAccountId: v.upiFinancialAccountId || null,
     showLogo: fromTri(v.showLogo), showBankDetails: fromTri(v.showBankDetails), showUpiQr: fromTri(v.showUpiQr), showHsn: fromTri(v.showHsn),
     showDiscount: fromTri(v.showDiscount), showYouSaved: fromTri(v.showYouSaved), showSignature: fromTri(v.showSignature),
-    showTerms: fromTri(v.showTerms), challanShowValue: fromTri(v.challanShowValue), showPoweredBy: fromTri(v.showPoweredBy),
+    showTerms: fromTri(v.showTerms), challanShowValue: fromTri(v.challanShowValue), showPoweredBy: fromTri(v.showPoweredBy), showMrp: fromTri(v.showMrp),
     documentTypes,
   };
 }

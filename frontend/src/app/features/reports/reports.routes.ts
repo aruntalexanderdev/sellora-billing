@@ -27,6 +27,12 @@ export const REPORTS_ROUTES: Routes = [
     data: { group: 'Reports', page: 'Sales Report' },
   },
   {
+    path: 'above-mrp-sales',
+    loadComponent: () => import('./above-mrp-sales-report/above-mrp-sales-report').then((m) => m.AboveMrpSalesReport),
+    canActivate: [permissionGuard('Reports.Sales')],
+    data: { group: 'Reports', page: 'Above-MRP Sales' },
+  },
+  {
     path: 'profit',
     loadComponent: () => import('./profit-summary-report/profit-summary-report').then((m) => m.ProfitSummaryReport),
     canActivate: [permissionGuard('Reports.Profit')],

@@ -332,6 +332,7 @@ public class ProductService(SelloraDbContext db, INotificationPublisher? notific
                 InnerQuantity = r.Input.InnerQuantity,
                 Label = Clean(r.Input.Label),
                 Barcode = Clean(r.Input.Barcode),
+                Mrp = r.Input.Mrp,
                 IsPurchasable = r.Input.IsPurchasable,
                 IsSellable = r.Input.IsSellable,
                 IsDefaultPurchaseUnit = r.Input.IsDefaultPurchaseUnit,
@@ -370,6 +371,7 @@ public class ProductService(SelloraDbContext db, INotificationPublisher? notific
                 InnerQuantity = s.InnerQuantity,
                 Label = s.Label,
                 Barcode = s.Barcode,
+                Mrp = s.Mrp,
                 IsPurchasable = s.IsPurchasable,
                 IsSellable = s.IsSellable,
                 IsActive = s.IsBaseUnit,
@@ -453,6 +455,7 @@ public class ProductService(SelloraDbContext db, INotificationPublisher? notific
         }
         row.Label = draft.Label;
         row.Barcode = draft.Barcode;
+        row.Mrp = draft.Mrp;
         row.IsPurchasable = draft.IsPurchasable;
         row.IsSellable = draft.IsSellable;
         row.IsDefaultPurchaseUnit = draft.IsDefaultPurchaseUnit;

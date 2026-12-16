@@ -91,7 +91,7 @@
                 <div class="pl pl-flat pl-unit" data-label="Unit">
                   <select formControlName="productUnitId" class="field-input" (change)="onUnitChange(row)">
                     @for (u of unitsFor(row.controls.productId.value); track u.productUnitId) {
-                      <option [value]="u.productUnitId">{{ u.displayName }}{{ u.currentPrice === null ? ' (no price)' : '' }}</option>
+                      <option [value]="u.productUnitId">{{ u.displayName }}{{ u.currentPrice === null && u.suggestedPrice == null ? ' (no price)' : '' }}</option>
                     }
                   </select>
                 </div>
@@ -106,6 +106,12 @@
                   }
                   @if (lineViews()[i]?.priceIncludesTax) {
                     <div class="line-total-sub" data-testid="incl-tax">incl. tax</div>
+                  }
+                  @if (mrpLabel(i); as mrpText) {
+                    <div class="line-total-sub" data-testid="line-mrp">{{ mrpText }}</div>
+                  }
+                  @if (lineMrp()[i]?.above) {
+                    <ui-badge text="Above MRP" tone="warn" data-testid="above-mrp-badge" />
                   }
                   @if (canOverridePrice() && isOverride(row) && listPriceFor(row) !== null) {
                     <div class="line-total-sub" data-testid="line-list-price">List {{ '₹' + listPriceFor(row)!.toFixed(2) }}</div>
@@ -152,6 +158,20 @@
 
                 <button type="button" class="remove-line-btn" (click)="removeLine(i)" [attr.aria-label]="'Remove ' + productName(row.controls.productId.value)">✕</button>
               </div>
+              @if (splitLabel(i); as split) {
+                <div class="mrp-note" data-testid="mrp-split">Split by MRP: {{ split }}</div>
+              }
+              @if (lineMrp()[i]?.above) {
+                <div class="mrp-note mrp-above" data-testid="above-mrp-note">
+                  <span>Above MRP ({{ mrpLabel(i) }}).</span>
+                  @if (!lineErrors()[i]) {
+                    <input type="text" maxlength="200" [formControl]="row.controls.aboveMrpReason" class="field-input" placeholder="Reason for selling above MRP" data-testid="above-mrp-reason" [attr.aria-label]="'Reason for selling ' + productName(row.controls.productId.value) + ' above MRP'" />
+                    @if (multipleAbove()) {
+                      <button type="button" class="tax-toggle" (click)="applyReasonToAll(row)" data-testid="above-mrp-apply-all">Apply to all above-MRP lines</button>
+                    }
+                  }
+                </div>
+              }
               @if (isExpanded(row) && lineViews()[i]; as view) {
                 @if (!view.estimated) {
                   <div class="tax-detail" data-testid="line-tax-detail">
@@ -219,6 +239,9 @@
             <div class="totals-row sub-row" data-testid="tax-component"><span>{{ c.code }}</span><span>{{ money(c.taxAmount) }}</span></div>
           }
           <div class="totals-row"><span>Tax{{ totals().estimated ? ' (calculated once items are complete)' : '' }}</span><span data-testid="total-tax">{{ money(totals().tax) }}</span></div>
+          @if (totalSaved() > 0) {
+            <div class="totals-row sub-row" data-testid="total-saved"><span>You save (vs MRP)</span><span>{{ money(totalSaved()) }}</span></div>
+          }
           <div class="totals-row totals-grand"><span>Grand total</span><span data-testid="grand-total">{{ money(totals().grandTotal) }}</span></div>
         </div>
 

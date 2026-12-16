@@ -39,6 +39,9 @@ public sealed record ProductUnitDraft
     public decimal? InnerQuantity { get; init; }
     public string? Label { get; init; }
     public string? Barcode { get; init; }
+
+    /// <summary>R3a: master MRP of this unit (tax-inclusive, base currency); null = none. Editable on locked rows.</summary>
+    public decimal? Mrp { get; init; }
     public bool IsPurchasable { get; init; }
     public bool IsSellable { get; init; }
     public bool IsDefaultPurchaseUnit { get; init; }
@@ -352,6 +355,12 @@ public static class ProductUnitConfigurationValidator
         foreach (var d in drafts.Where(d => d.Index >= 0))
         {
             if (d.Label is { Length: > MaxLabelLength }) Error(Key(d, "Label"), $"Label can be at most {MaxLabelLength} characters.");
+
+            if (d.Mrp is { } mrp)
+            {
+                if (mrp <= 0) Error(Key(d, "Mrp"), "MRP must be greater than zero.");
+                else if (Math.Round(mrp, 4, MidpointRounding.AwayFromZero) != mrp) Error(Key(d, "Mrp"), "MRP can have at most 4 decimal places.");
+            }
 
             if (d.Barcode is not { } barcode) continue;
             if (barcode.Length > MaxBarcodeLength) Error(Key(d, "Barcode"), $"Barcode can be at most {MaxBarcodeLength} characters.");

@@ -33,6 +33,8 @@ export interface ProductUnit {
   /** Referenced by transactions/prices (or contained in such a unit): structure is immutable. */
   isLocked: boolean;
   lockReason: ProductUnitLockReason | null;
+  /** R3a: master MRP of this unit (tax-inclusive, base currency); null = none. */
+  mrp?: number | null;
 }
 
 /**
@@ -52,6 +54,8 @@ export interface ProductUnitInput {
   isDefaultPurchaseUnit: boolean;
   isDefaultSalesUnit: boolean;
   isActive: boolean;
+  /** R3a: master MRP (> 0, at most 4 decimals); null = none. */
+  mrp?: number | null;
 }
 
 export interface ProductListItem {

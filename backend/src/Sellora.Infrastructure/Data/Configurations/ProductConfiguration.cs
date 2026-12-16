@@ -54,6 +54,7 @@ public class ProductUnitConfiguration : IEntityTypeConfiguration<ProductUnit>
         builder.Property(u => u.Barcode).HasMaxLength(50);
         builder.Property(u => u.InnerQuantity).HasColumnType("numeric(18,6)");
         builder.Property(u => u.ConversionFactorToBase).HasColumnType("numeric(28,10)");
+        builder.Property(u => u.Mrp).HasColumnType("numeric(18,4)"); // R3a
 
         builder.HasOne(u => u.Product).WithMany(p => p.Units).HasForeignKey(u => u.ProductId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(u => u.Unit).WithMany().HasForeignKey(u => u.UnitId).OnDelete(DeleteBehavior.Restrict);
@@ -85,6 +86,7 @@ public class ProductUnitConfiguration : IEntityTypeConfiguration<ProductUnit>
         // materialisation) are enforced by the product service.
         builder.ToTable(t =>
         {
+            t.HasCheckConstraint("CK_ProductUnits_Mrp_Positive", "\"Mrp\" IS NULL OR \"Mrp\" > 0");
             t.HasCheckConstraint("CK_ProductUnits_Base_NoInner", "\"IsBaseUnit\" = (\"InnerProductUnitId\" IS NULL)");
             t.HasCheckConstraint("CK_ProductUnits_InnerQuantity_Positive", "\"InnerQuantity\" > 0");
             t.HasCheckConstraint("CK_ProductUnits_Factor_Positive", "\"ConversionFactorToBase\" > 0");

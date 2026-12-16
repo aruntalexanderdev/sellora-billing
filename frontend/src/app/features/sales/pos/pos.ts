@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { IdempotentSubmission } from '../../../core/idempotency';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormArray, FormBuilder, FormGroup, FormControl, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -28,7 +28,8 @@ import {
   type CardNetwork,
 } from '../../../shared/payments/payment-references';
 import { MAX_DECIMALS_MESSAGE, UTR_MESSAGE, maxTwoDecimalsValidator, normalizeUtr, utrValidator, upiAccounts } from '../../../shared/upi/upi-rules';
-import { defaultSaleUnit, isPriced, needsPriceOverride } from './pos-units';
+import { defaultSaleUnitFor, isPriced, needsPriceOverride, priceDiffers, referencePrice, referencePriceAt } from './pos-units';
+import { formatMrp, isAboveMrp, savedAmount, splitByMrp, type MrpPart } from '../../../shared/units/mrp';
 import { convert, formatQuantity } from '../../../shared/units/unit-conversion';
 import { quantityStep, quantityValidators } from '../../../shared/forms/quantity-input';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -57,7 +58,21 @@ type LineGroup = FormGroup<{
   discount: FormControl<number>;
   /** Optional % entry (0-100); only converts to `discount`, never sent. */
   discountPercent: FormControl<number | null>;
+  /** R3a: why the line is sold above its MRP (sent only when it is above). */
+  aboveMrpReason: FormControl<string>;
 }>;
+
+/** R3a: the MRP facts of one cart row (its parts after the split by MRP, and the above-MRP verdict). */
+export interface LineMrp {
+  parts: MrpPart[];
+  /** Distinct known MRPs of the parts, in part order. */
+  mrps: number[];
+  above: boolean;
+  /** Sum of (MRP - price) x qty over parts with an MRP above the price ("You saved"). */
+  saved: number;
+}
+
+const NO_MRP: LineMrp = { parts: [], mrps: [], above: false, saved: 0 };
 
 interface LinePreview {
   baseQty: number;
@@ -264,25 +279,97 @@ export class Pos implements OnInit, HasUnsavedChanges {
     });
   });
 
+  /** R3a: each row's quantity split by MRP, mirroring the server (FIFO layers, cumulative per product in cart order). */
+  readonly lineSplits = computed<MrpPart[][]>(() => {
+    const catalog = this.catalog();
+    const drawn = new Map<string, number>();
+    return this.linesValue().map((row) => {
+      const product = row?.productId ? catalog.find((p) => p.productId === row.productId) : undefined;
+      const unit = product?.units.find((u) => u.productUnitId === row?.productUnitId);
+      if (!product || !unit || !row?.qty || row.qty <= 0) return [];
+      const drawnBase = drawn.get(product.productId) ?? 0;
+      const parts = splitByMrp({
+        qty: row.qty, factor: unit.conversionFactorToBase, decimalPlaces: unit.decimalPlaces, discount: row.discount ?? 0,
+        layers: unit.mrpLayers, drawnBase, fallbackMrp: unit.mrp ?? null, moneyDecimals: BASE_CURRENCY_DECIMALS,
+      });
+      drawn.set(product.productId, drawnBase + parts.reduce((s, p) => s + p.baseQty, 0));
+      return parts;
+    });
+  });
+
+  /** Base units each row's own plan skips: drawn by earlier cart rows of the same product. */
+  private readonly lineOffsets = computed<number[]>(() => {
+    const drawn = new Map<string, number>();
+    const splits = this.lineSplits();
+    return this.linesValue().map((row, i) => {
+      const id = row?.productId ?? '';
+      const before = drawn.get(id) ?? 0;
+      drawn.set(id, Math.round((before + (splits[i] ?? []).reduce((s, p) => s + p.baseQty, 0) + Number.EPSILON) * 1000) / 1000);
+      return before;
+    });
+  });
+
+  /** R3a: per row, the list price or (no list price) the MRP of the first layer of the row's own cumulative FIFO plan. */
+  readonly lineReferences = computed<(number | null)[]>(() => {
+    const catalog = this.catalog();
+    const offsets = this.lineOffsets();
+    return this.linesValue().map((row, i) => {
+      const unit = catalog.find((p) => p.productId === row?.productId)?.units.find((u) => u.productUnitId === row?.productUnitId);
+      return referencePriceAt(unit, offsets[i] ?? 0);
+    });
+  });
+
+  private readonly lastReferences = new WeakMap<object, number | null>();
+
+  private readonly keepSuggestedPrices = effect(() => {
+    const refs = this.lineReferences();
+    untracked(() => {
+      this.lines.controls.forEach((row, i) => {
+        const ref = refs[i] ?? null;
+        const prev = this.lastReferences.get(row);
+        this.lastReferences.set(row, ref);
+        // An un-overridden price follows its reference when earlier lines change quantity.
+        if (prev !== undefined && prev !== null && ref !== null && ref !== prev && !priceDiffers(row.controls.unitPrice.value, prev)) {
+          row.controls.unitPrice.setValue(ref);
+        }
+      });
+    });
+  });
+
   readonly hasStockError = computed(() => this.previews().some((p) => p.exceedsStock));
 
   /** Per-line blocking problem (unpriced unit, or a price/discount change the user may not make); null when fine. */
   readonly lineErrors = computed<(string | null)[]>(() => {
     const catalog = this.catalog();
     const canOverride = this.canOverridePrice();
-    return this.linesValue().map((row) => {
+    return this.linesValue().map((row, i) => {
       const unit = catalog.find((p) => p.productId === row?.productId)?.units.find((u) => u.productUnitId === row?.productUnitId);
       if (!unit) return null;
-      if (!isPriced(unit)) return `${unit.displayName} has no price — set it in Pricing.`;
+      if (!isPriced(unit) && !canOverride) return `${unit.displayName} has no price — set it in Pricing.`;
       if (hasTooManyDecimals(row.discount)) return `Discount can have at most ${BASE_CURRENCY_DECIMALS} decimal places.`;
       if (discountExceedsGross(row.qty, row.unitPrice, row.discount)) return 'Discount cannot be more than quantity × unit price.';
       if (row.discountPercent != null && !isValidPercent(row.discountPercent)) return 'Discount % must be between 0 and 100.';
-      if (!canOverride && needsPriceOverride(row.unitPrice, unit.currentPrice, row.discount)) {
+      if (!canOverride && needsPriceOverride(row.unitPrice, this.lineReferences()[i] ?? null, row.discount)) {
         return 'You are not allowed to change the price or give a discount.';
       }
-      return null;
+      return this.mrpBlock(i);
     });
   });
+
+  /** R3a: why an above-MRP line cannot be sold at all (company block, or no Sales.PriceOverride); null when it may be sold with a reason. */
+  private mrpBlock(i: number): string | null {
+    if (!this.lineMrp()[i]?.above) return null;
+    const row = this.linesValue()[i];
+    const product = this.catalog().find((p) => p.productId === row?.productId);
+    if (product?.blockSalesAboveMrp) return 'Selling above the MRP is blocked by the company setting.';
+    if (!this.canOverridePrice()) return 'You are not allowed to sell above the MRP.';
+    return null;
+  }
+
+  /** R3a: rows above MRP that may be sold but still need a reason. */
+  readonly mrpReasonMissing = computed(() =>
+    this.linesValue().some((row, i) => this.lineMrp()[i]?.above && !this.mrpBlock(i) && !(row.aboveMrpReason ?? '').trim()),
+  );
 
   // ---- Live tax breakdown: debounced, newest request wins (switchMap cancels the one in flight) ----
   /** Bumped to re-request an unchanged preview (after "the total is now X" / "rate changed"). */
@@ -298,8 +385,9 @@ export class Pos implements OnInit, HasUnsavedChanges {
       billDiscountPercent: v.billDiscountPercent ?? null,
       billDiscountAmount: v.billDiscountAmount ?? null,
       billCharges: v.billCharges ?? 0,
-      lines: (v.lines ?? []).map((l) => ({
+      lines: (v.lines ?? []).map((l, i) => ({
         productId: l.productId ?? '', productUnitId: l.productUnitId ?? '', qty: l.qty ?? null, unitPrice: l.unitPrice ?? null, discount: l.discount ?? 0,
+        parts: this.lineSplits()[i]?.map((p) => ({ qty: p.qty, discount: p.discount })),
       })),
     });
     return plan ? { ...plan, nonce: this.previewNonce() } : null;
@@ -357,10 +445,11 @@ export class Pos implements OnInit, HasUnsavedChanges {
 
   private readonly previewRows = computed(() => {
     const s = this.previewState();
-    const map = new Map<number, TaxPreviewLine>();
+    const map = new Map<number, TaxPreviewLine[]>();
     // While a newer breakdown is pending, the shown one was planned for the old rows (a deleted row would shift the
     // figures onto the wrong lines), so lines fall back to a tax-less estimate until it arrives (TP-3 review).
-    if (s.kind === 'ok' && !this.previewPending()) for (const l of s.preview.lines) map.set(s.plan.rows[l.index], l);
+    // R3a: a split cart row has one preview line per part.
+    if (s.kind === 'ok' && !this.previewPending()) for (const l of s.preview.lines) map.set(s.plan.rows[l.index], [...(map.get(s.plan.rows[l.index]) ?? []), l]);
     return map;
   });
 
@@ -372,7 +461,10 @@ export class Pos implements OnInit, HasUnsavedChanges {
     const catalog = this.catalog();
     const places = this.precision();
     return this.linesValue().map((row, i) => {
-      const line = server.get(i);
+      const parts = server.get(i);
+      const line = parts && parts.length > 1
+        ? { ...parts[0], taxable: sumOf(parts, 'taxable'), taxTotal: sumOf(parts, 'taxTotal'), lineTotal: sumOf(parts, 'lineTotal'), rows: parts.flatMap((p) => p.rows) }
+        : parts?.[0];
       if (line) {
         const percentRows = line.rows.filter((r) => r.method === 'Percent');
         return {
@@ -388,6 +480,66 @@ export class Pos implements OnInit, HasUnsavedChanges {
       };
     });
   });
+
+  /** R3a: MRP per cart row: the parts, their MRPs, whether a part is above its MRP, and "You saved". */
+  readonly lineMrp = computed<LineMrp[]>(() => {
+    const catalog = this.catalog();
+    const places = this.precision();
+    const server = this.previewRows();
+    return this.linesValue().map((row, i) => {
+      const parts = this.lineSplits()[i] ?? [];
+      if (parts.length === 0) return NO_MRP;
+      const product = catalog.find((p) => p.productId === row.productId);
+      const inclusive = !!product?.priceIncludesTax;
+      const preview = server.get(i);
+      let above = false;
+      let saved = 0;
+      parts.forEach((part, k) => {
+        if (part.mrp == null) return;
+        // Tax-inclusive total after discount: from the price when prices include tax, else from the server preview of that part.
+        const price = row.unitPrice ?? 0;
+        const exact = roundMoney(part.qty * price - part.discount, places);
+        // The server checks the unit price after the line discount only (no bill-discount share): scale the part's tax to that net.
+        let total: number | null = exact;
+        if (!inclusive) {
+          const pl = preview?.length === parts.length ? preview[k] : null;
+          total = pl === null ? null : pl.taxable > 0 ? roundMoney(exact + (pl.taxTotal * exact) / pl.taxable, places) : roundMoney(exact + pl.taxTotal, places);
+        }
+        if (total != null && isAboveMrp(total, part.qty, part.mrp, places)) above = true;
+        saved += savedAmount(part.mrp, part.qty > 0 ? (total ?? exact) / part.qty : price, part.qty);
+      });
+      return { parts, mrps: [...new Set(parts.map((p) => p.mrp).filter((m): m is number => m != null))], above, saved: roundMoney(saved, places) };
+    });
+  });
+
+  /** "MRP ₹100.00" or "MRP ₹100.00 / ₹110.00" for a split row; null without an MRP. */
+  mrpLabel(i: number): string | null {
+    const m = this.lineMrp()[i];
+    return m && m.mrps.length > 0 ? 'MRP ' + m.mrps.map(formatMrp).join(' / ') : null;
+  }
+
+  /** "3 × ₹100.00 · 2 × ₹110.00" when the row was split by MRP, else null. */
+  splitLabel(i: number): string | null {
+    const m = this.lineMrp()[i];
+    if (!m || m.parts.length < 2) return null;
+    return m.parts.map((p) => `${formatQuantity(p.qty, 0)} × ${p.mrp == null ? 'no MRP' : formatMrp(p.mrp)}`).join(' · ');
+  }
+
+  readonly formatMrp = formatMrp;
+
+  /** R3a (OQ10): copies this row's reason to every other above-MRP row. */
+  applyReasonToAll(row: LineGroup): void {
+    const reason = row.controls.aboveMrpReason.value;
+    this.lines.controls.forEach((r, i) => {
+      if (r !== row && this.lineMrp()[i]?.above) r.controls.aboveMrpReason.setValue(reason);
+    });
+  }
+
+  /** R3a: "You saved" over the whole cart (lines with an MRP only). */
+  readonly totalSaved = computed(() => roundMoney(this.lineMrp().reduce((t, m) => t + m.saved, 0), this.precision()));
+
+  /** True when more than one cart row is above its MRP (offers "apply to all"). */
+  readonly multipleAbove = computed(() => this.lineMrp().filter((m) => m.above).length > 1);
 
   readonly totals = computed(() => {
     const p = this.preview();
@@ -422,6 +574,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
     if (this.linesValue().length === 0) return 'Add at least one item to the cart first.';
     if (this.lineErrors().some((e) => !!e)) return 'Fix the highlighted items — a unit has no price or a price is not allowed.';
     if (this.hasStockError()) return 'Reduce quantity — not enough stock for one or more items.';
+    if (this.mrpReasonMissing()) return 'Give a reason for each item sold above its MRP.';
     if (this.previewPending()) return 'Calculating tax…';
     if (this.previewError()) return `Tax could not be calculated: ${this.previewError()}`;
     if (!this.preview() || this.previewPlan() === null) return 'Waiting for the tax calculation — check the customer and quantities.';
@@ -446,7 +599,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
   /** Server message(s) stored on the controls of a cart row (qty, price, discount, unit), shown under the row. */
   rowServerError(row: LineGroup): string | null {
     const c = row.controls;
-    const messages = [c.productId, c.productUnitId, c.qty, c.unitPrice, c.discount]
+    const messages = [c.productId, c.productUnitId, c.qty, c.unitPrice, c.discount, c.aboveMrpReason]
       .map((x) => x.errors?.['server'] as string | undefined)
       .filter((m): m is string => !!m);
     return messages.length > 0 ? messages.join(' ') : null;
@@ -617,7 +770,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
   }
 
   addToCart(product: SaleCatalogProduct): void {
-    const unit = defaultSaleUnit(product.units);
+    const unit = defaultSaleUnitFor(product.units, this.canOverridePrice());
     if (!unit) {
       this.toast.show(`${product.name} has no priced unit — set a price in Pricing.`);
       return;
@@ -628,7 +781,8 @@ export class Pos implements OnInit, HasUnsavedChanges {
 
   /** Adds a cart line in the given unit, or bumps the quantity of an existing line in that same unit. */
   addLine(product: SaleCatalogProduct, unit: SaleCatalogUnit): void {
-    if (!isPriced(unit)) {
+    // No price and no MRP: only a holder of Sales.PriceOverride may type one (OQ4).
+    if (!isPriced(unit) && !this.canOverridePrice()) {
       this.toast.show(`${product.name} ${unit.displayName} has no price — set it in Pricing.`);
       return;
     }
@@ -639,15 +793,19 @@ export class Pos implements OnInit, HasUnsavedChanges {
       existing.controls.qty.setValue(Math.round((existing.controls.qty.value + 1) * 1000) / 1000);
       return;
     }
+    // A new line plans after the earlier lines of the same product.
+    const offset = this.lineSplits().reduce(
+      (sum, parts, i) => sum + (this.linesValue()[i]?.productId === product.productId ? parts.reduce((s, p) => s + p.baseQty, 0) : 0), 0);
     this.lines.push(
       this.fb.group(
         {
           productId: this.fb.nonNullable.control(product.productId, Validators.required),
           productUnitId: this.fb.nonNullable.control(unit.productUnitId, Validators.required),
           qty: this.fb.nonNullable.control(1, quantityValidators(unit.decimalPlaces)),
-          unitPrice: this.fb.nonNullable.control(unit.currentPrice ?? 0, [Validators.required, Validators.min(0)]),
+          unitPrice: this.fb.nonNullable.control(referencePriceAt(unit, offset) ?? 0, [Validators.required, Validators.min(0)]),
           discount: this.fb.nonNullable.control(0, [Validators.min(0)]),
           discountPercent: new FormControl<number | null>(null, [Validators.min(0), Validators.max(100)]),
+          aboveMrpReason: this.fb.nonNullable.control('', [Validators.maxLength(200)]),
         },
         { validators: discountWithinGross },
       ) as LineGroup,
@@ -682,7 +840,8 @@ export class Pos implements OnInit, HasUnsavedChanges {
   onUnitChange(row: LineGroup): void {
     const unit = this.selectedUnit(row);
     // A new unit means a new list price: any earlier override is cleared.
-    row.controls.unitPrice.setValue(unit?.currentPrice ?? 0);
+    const i = this.lines.controls.indexOf(row);
+    row.controls.unitPrice.setValue(referencePriceAt(unit, i >= 0 ? (this.lineOffsets()[i] ?? 0) : 0) ?? 0);
     row.controls.qty.setValidators(quantityValidators(unit?.decimalPlaces));
     row.controls.qty.updateValueAndValidity();
   }
@@ -694,7 +853,8 @@ export class Pos implements OnInit, HasUnsavedChanges {
 
   /** List price of a line's selected unit (null when unpriced). */
   listPriceFor(row: LineGroup): number | null {
-    return this.selectedUnit(row)?.currentPrice ?? null;
+    const i = this.lines.controls.indexOf(row);
+    return referencePriceAt(this.selectedUnit(row), i >= 0 ? (this.lineOffsets()[i] ?? 0) : 0);
   }
 
   /** Free item: unit price 0 (needs Sales.PriceOverride like any price change). */
@@ -741,7 +901,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
   }
 
   private unitPriceOf(productId: string, productUnitId: string): number | null {
-    return this.unitsFor(productId).find((u) => u.productUnitId === productUnitId)?.currentPrice ?? null;
+    return referencePrice(this.unitsFor(productId).find((u) => u.productUnitId === productUnitId));
   }
 
   /** After a "price is now X" rejection: reload the carted products and move un-overridden lines to the new list price. */
@@ -755,7 +915,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
           for (const product of fresh.filter((p) => p.sku === sku)) {
             for (const row of this.lines.controls.filter((r) => r.controls.productId.value === product.productId)) {
               const oldList = this.unitPriceOf(product.productId, row.controls.productUnitId.value);
-              const newList = product.units.find((u) => u.productUnitId === row.controls.productUnitId.value)?.currentPrice;
+              const newList = referencePrice(product.units.find((u) => u.productUnitId === row.controls.productUnitId.value));
               if (newList != null && !needsPriceOverride(row.controls.unitPrice.value, oldList, 0)) row.controls.unitPrice.setValue(newList);
             }
             this.catalog.update((c) => c.map((p) => (p.productId === product.productId ? product : p)));
@@ -838,14 +998,19 @@ export class Pos implements OnInit, HasUnsavedChanges {
           : { billDiscountPercent: null, billDiscountAmount: null }),
         billCharges: v.billCharges ?? 0,
         expectedGrandTotal: preview.grandTotal,
-        lines: v.lines.map((l) => ({
-          productId: l.productId,
-          productUnitId: l.productUnitId,
-          qty: l.qty,
-          unitPrice: l.unitPrice,
-          discount: l.discount,
-          overridePrice: this.canOverridePrice() && needsPriceOverride(l.unitPrice, this.unitPriceOf(l.productId, l.productUnitId), l.discount),
-        })),
+        lines: v.lines.map((l, i) => {
+          const reference = this.unitPriceOf(l.productId, l.productUnitId);
+          return {
+            productId: l.productId,
+            productUnitId: l.productUnitId,
+            qty: l.qty,
+            unitPrice: l.unitPrice,
+            discount: l.discount,
+            // No list price and no MRP: the typed price is a manual price (needs Sales.PriceOverride, OQ4).
+            overridePrice: this.canOverridePrice() && (reference === null || needsPriceOverride(l.unitPrice, reference, l.discount)),
+            ...(this.lineMrp()[i]?.above && l.aboveMrpReason.trim() ? { aboveMrpReason: l.aboveMrpReason.trim() } : {}),
+          };
+        }),
       };
     this.salesService
       .create(body, this.submission.keyFor(body))
@@ -905,3 +1070,5 @@ export class Pos implements OnInit, HasUnsavedChanges {
 /** Warning text for a `lines[i].hsnCode` field of the create response, prefixed with the item number. */
 export const saleWarningLabel = hsnLineMessage;
 
+
+const sumOf = (lines: readonly TaxPreviewLine[], key: 'taxable' | 'taxTotal' | 'lineTotal'): number => lines.reduce((t, l) => t + l[key], 0);

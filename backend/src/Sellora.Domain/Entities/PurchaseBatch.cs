@@ -50,5 +50,11 @@ public class PurchaseBatch : ICompanyOwned
     public decimal RemainingBaseQty { get; set; }
     public decimal UnitCost { get; set; }
 
+    /// <summary>R3a: MRP as entered at receipt (tax-inclusive, per entry unit, max 4 dp). Both-or-neither with <see cref="MrpUnitFactor"/>.</summary>
+    public decimal? Mrp { get; set; }
+
+    /// <summary>R3a: conversion factor of the unit the <see cref="Mrp"/> was entered in; per-base MRP = Mrp / MrpUnitFactor, computed at check time.</summary>
+    public decimal? MrpUnitFactor { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

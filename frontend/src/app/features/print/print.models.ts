@@ -88,6 +88,8 @@ export interface PrintLine {
   unitCode: string;
   rate: number;
   listRate?: number | null;
+  /** R3a: the line's MRP snapshot per printed unit (tax-inclusive); null when none. Sales invoices only. */
+  mrp?: number | null;
   discount: number;
   taxableValue: number;
   taxRate: number;

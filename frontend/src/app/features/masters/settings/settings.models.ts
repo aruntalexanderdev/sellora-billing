@@ -45,6 +45,8 @@ export interface BusinessSettings {
   timeZoneId?: string | null;
   /** #80: the zone in effect (stored, else the country's, else Asia/Kolkata). */
   effectiveTimeZoneId?: string | null;
+  /** R3a (D-O9): above-MRP sales lines are refused for everyone; the UI treats a missing value as off. */
+  blockSalesAboveMrp?: boolean;
 }
 
 export interface UpdateBusinessSettingsRequest {
@@ -80,4 +82,6 @@ export interface UpdateBusinessSettingsRequest {
   gstRegistrationType?: GstRegistrationType;
   /** #80: '' = automatic (from the country), an IANA id = override; omitted = unchanged. */
   timeZoneId?: string;
+  /** R3a: omitted = unchanged; a change is audited server-side. */
+  blockSalesAboveMrp?: boolean;
 }

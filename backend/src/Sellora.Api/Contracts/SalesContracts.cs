@@ -6,7 +6,13 @@ namespace Sellora.Api.Contracts;
 /// <summary>An active, sellable unit of a catalog product. <c>IsDefault</c> mirrors IsDefaultSalesUnit;
 /// <c>CurrentPrice</c> is null when the unit is not priced (POS refuses it).</summary>
 public record SaleCatalogUnitDto(Guid ProductUnitId, Guid UnitId, string UnitCode, string DisplayName,
-    decimal ConversionFactorToBase, short DecimalPlaces, bool IsBaseUnit, bool IsDefault, decimal? CurrentPrice, string? Barcode);
+    decimal ConversionFactorToBase, short DecimalPlaces, bool IsBaseUnit, bool IsDefault, decimal? CurrentPrice, string? Barcode,
+    // ---- R3a: Mrp = MRP of the first FIFO layer at the location in this unit (else the unit's master MRP); SuggestedPrice = CurrentPrice ?? Mrp; MrpLayers = the FIFO batches
+    // in draw order, adjacent ones with the same MRP merged, so the POS can mirror the split by MRP (the server decides at save).
+    decimal? Mrp = null, decimal? SuggestedPrice = null, IReadOnlyList<SaleMrpLayerDto>? MrpLayers = null);
+
+/// <summary>R3a: <see cref="BaseQty"/> base units on hand whose MRP in the sold unit is <see cref="Mrp"/> (null = no MRP).</summary>
+public record SaleMrpLayerDto(decimal BaseQty, decimal? Mrp);
 
 public record SaleBarcodeMatchDto(SaleCatalogProductDto Product, Guid ProductUnitId);
 
@@ -18,7 +24,9 @@ public record SaleCatalogProductDto(
     // ---- TP-4: the price basis the unit prices are in (product setting, else the company's) and the effective HSN/SAC (product, else subcategory).
     bool PriceIncludesTax = false, string? HsnCode = null,
     // ---- TP-5a (F7): set when the product has no sales profile or valid version today, so TaxRatePercent (0) is not a real rate.
-    string? TaxWarning = null
+    string? TaxWarning = null,
+    // ---- R3a: the company setting "Block sales above MRP" (above-MRP lines are refused for everyone).
+    bool BlockSalesAboveMrp = false
 );
 
 public record SalesInvoiceListItemDto(
@@ -61,7 +69,10 @@ public record SalesInvoiceLineDto(
     IReadOnlyList<SalesLineTaxDto>? Taxes = null,
     Guid? TaxProfileId = null, string? TaxProfileName = null, Guid? TaxProfileVersionId = null,
     PlaceOfSupply? PlaceOfSupply = null, bool PriceIncludesTax = false, string? HsnCode = null,
-    decimal BillDiscountShare = 0m, decimal BillChargeShare = 0m
+    decimal BillDiscountShare = 0m, decimal BillChargeShare = 0m,
+    // ---- R3a: MRP snapshot per sold unit (null = none), the tax-inclusive unit price after line discount it was checked against, the override flag and reason, and where
+    // the unit price came from (List / Mrp / Manual; null on history).
+    decimal? Mrp = null, decimal? MrpCheckUnitPrice = null, bool AboveMrp = false, string? AboveMrpReason = null, SalesLinePriceSource? PriceSource = null
 );
 
 public record SalesPaymentDto(
@@ -106,7 +117,9 @@ public record CreateSaleLineRequest(
     [Range(0.001, 999999999)] decimal Qty,
     [Range(0, 999999999)] decimal UnitPrice,
     [Range(0, 999999999)] decimal Discount,
-    bool OverridePrice = false
+    bool OverridePrice = false,
+    // R3a: why a line above its MRP is sold anyway (needs Sales.PriceOverride; unused otherwise).
+    [MaxLength(200)] string? AboveMrpReason = null
 );
 
 public record CreateSaleRequest(
@@ -189,7 +202,9 @@ public record SalesReturnLineDto(
     Guid Id, string ProductName, string UnitLabel, string UnitCode, decimal Qty, decimal BaseQty, string BaseUnitLabel, short BaseUnitDecimalPlaces,
     decimal TaxableValue, decimal TaxAmount, decimal LineTotal,
     // ---- TP-4: the reversed tax rows of the return line (empty on history that missed the catch-up) and the original line's place of supply
-    IReadOnlyList<SalesLineTaxDto>? Taxes = null, PlaceOfSupply? PlaceOfSupply = null
+    IReadOnlyList<SalesLineTaxDto>? Taxes = null, PlaceOfSupply? PlaceOfSupply = null,
+    // ---- R3a: the sold line's MRP in this return line's own unit (null = none)
+    decimal? Mrp = null
 );
 
 public record SalesReturnDetailDto(

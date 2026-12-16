@@ -22,7 +22,9 @@ public sealed record ProductUnitInputItem(
     bool IsSellable,
     bool IsDefaultPurchaseUnit,
     bool IsDefaultSalesUnit,
-    bool IsActive
+    bool IsActive,
+    // R3a: master MRP of this unit (tax-inclusive, base currency, > 0, at most 4 decimals); null = none.
+    decimal? Mrp = null
 );
 
 /// <summary>

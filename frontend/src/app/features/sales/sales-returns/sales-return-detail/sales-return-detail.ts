@@ -1,3 +1,4 @@
+import { formatMrp } from '../../../../shared/units/mrp';
 import { UiButton } from '../../../../shared/ui/button/button';
 import { PrintDialog } from '../../../print/print-dialog';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
@@ -27,6 +28,7 @@ export class SalesReturnDetail implements OnInit {
 
   readonly INR = INR;
   readonly formatQuantity = formatQuantity;
+  readonly formatMrp = formatMrp;
   readonly printOpen = signal(false);
   readonly ret = signal<SalesReturnDetailModel | null>(null);
   readonly loading = signal(true);

@@ -16,6 +16,11 @@ export interface PricingRow {
   suggestedPrice: number | null;
   marginPercent: number | null;
   taxLabel: string;
+  /** R3a: the unit's MRP (own, else the nearest larger unit's converted per unit). */
+  mrp?: number | null;
+  mrpIsDerived?: boolean;
+  /** Tax-inclusive current price exceeds the MRP (warning only). */
+  aboveMrp?: boolean;
 }
 
 export interface SellingPriceHistoryEntry {

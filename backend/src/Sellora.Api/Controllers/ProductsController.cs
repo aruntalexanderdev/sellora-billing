@@ -160,7 +160,7 @@ public class ProductsController(SelloraDbContext db, IProductService productServ
 
     private static List<ProductUnitInputItem> ToUnitInputs(IEnumerable<UpsertProductUnitRequest> units) => units
         .Select(u => new ProductUnitInputItem(u.Id, u.UnitId!.Value, u.InnerUnitId, u.InnerQuantity, u.Label, u.Barcode,
-            u.IsPurchasable, u.IsSellable, u.IsDefaultPurchaseUnit, u.IsDefaultSalesUnit, u.IsActive))
+            u.IsPurchasable, u.IsSellable, u.IsDefaultPurchaseUnit, u.IsDefaultSalesUnit, u.IsActive, u.Mrp))
         .ToList();
 
     private async Task<ProductDetailDto?> LoadDetailAsync(Guid id, CancellationToken ct)
@@ -184,7 +184,7 @@ public class ProductsController(SelloraDbContext db, IProductService productServ
                 u.InnerQuantity, u.ConversionFactorToBase, u.IsBaseUnit,
                 u.Label, u.Label ?? u.Unit.Name, u.Barcode, u.IsPurchasable, u.IsSellable,
                 u.IsDefaultPurchaseUnit, u.IsDefaultSalesUnit, u.SortOrder, graph.TryGetValue(u.Id, out var r) ? r.Depth ?? 0 : 0,
-                u.IsActive, locks.ContainsKey(u.Id), locks.GetValueOrDefault(u.Id)))
+                u.IsActive, locks.ContainsKey(u.Id), locks.GetValueOrDefault(u.Id), u.Mrp))
             .ToList();
 
         var subcategoryName = product.SubcategoryId is { } subId

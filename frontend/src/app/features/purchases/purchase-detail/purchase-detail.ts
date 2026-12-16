@@ -1,3 +1,4 @@
+import { formatMrp } from '../../../shared/units/mrp';
 import { AiAssistTracker } from '../../../shared/ai/ai-assist-tracker';
 import { UiAiAssist } from '../../../shared/ai/ai-assist/ai-assist';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
@@ -45,6 +46,7 @@ const FORMAT = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits:
 export class PurchaseDetail implements OnInit {
   private readonly aiTracker = inject(AiAssistTracker);
   readonly formatQuantity = formatQuantity;
+  readonly formatMrp = formatMrp;
   private readonly fb = inject(FormBuilder);
   private readonly purchasesService = inject(PurchasesService);
   private readonly toast = inject(ToastService);

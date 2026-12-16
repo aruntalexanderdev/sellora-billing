@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -34,6 +35,37 @@ public class StockController(SelloraDbContext db, IEffectivePermissionService ef
         if (visibility.DenyUnlessVisible(this, stockLocationId) is { } denied) return denied;
         var filter = new StockReportFilter(search, category, categoryId, subcategoryId, status, stockLocationId, unitId);
         return Ok(await new StockReportQueries(db).OverviewAsync(visibility, filter, page, pageSize, ct));
+    }
+
+    /// <summary>R3a (OQ11): audited correction of a batch's MRP. Saved invoices keep their snapshot. Returns the batch as Stock Details shows it.</summary>
+    [HttpPut("batches/{batchId:guid}/mrp")]
+    [Authorize(Policy = "Inventory.Price")]
+    public async Task<ActionResult<StockBatchDto>> CorrectBatchMrp(Guid batchId, CorrectBatchMrpRequest request, [FromServices] IStockAdjustmentService adjustments, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+
+        // The batch must live (origin or remaining balance) in a location the caller may see; otherwise 404 (no existence leak).
+        var visibility = await StockVisibility.LoadAsync(db, effectivePermissions, "Inventory.View", ct);
+        var visibleIds = visibility.Ids.ToList();
+        var visible = await db.PurchaseBatches.AsNoTracking().Where(b => b.Id == batchId
+                && (visibleIds.Contains(b.OriginStockLocationId)
+                    || db.BatchLocationBalances.Any(x => x.PurchaseBatchId == b.Id && visibleIds.Contains(x.StockLocationId))))
+            .Select(b => (Guid?)b.ProductId).SingleOrDefaultAsync(ct);
+        if (visible is not { } productId) return NotFound();
+
+        try
+        {
+            var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")!);
+            if (await adjustments.CorrectBatchMrpAsync(batchId, new CorrectBatchMrpInput(request.ProductUnitId!.Value, request.Mrp, request.Reason), userId, HttpContext.TraceIdentifier, ct) is null) return NotFound();
+        }
+        catch (DomainValidationException ex)
+        {
+            foreach (var error in ex.Errors) ModelState.AddModelError(error.Field, error.Message);
+            return ValidationProblem(ModelState);
+        }
+
+        var dto = (await LoadBatchDtosAsync(productId, visibility, visibleIds, batchId, ct)).SingleOrDefault();
+        return dto is null ? NotFound() : Ok(dto);
     }
 
     /// <summary>Which sales drew stock from this batch, and how much. Needs Sales.View as well, since it lists invoices.</summary>
@@ -95,39 +127,7 @@ public class StockController(SelloraDbContext db, IEffectivePermissionService ef
             m.ReasonCode, m.EnteredQuantity, m.EnteredProductUnitId, m.EnteredUnitCode, m.ConversionFactorSnapshot, m.EnteredDecimalPlaces, product.BaseUnit.DecimalPlaces,
             m.StockLocationId, visibility.Code(m.StockLocationId), visibility.Name(m.StockLocationId), m.ReferenceId)).ToList();
 
-        // Documented "Branch"-filter bypass (D7): the batch's source reference (PO / adjustment number) is company-internal
-        // traceability; a batch bought at another branch must not turn into a null/"Adjustment" label for a restricted user.
-        var batchRows = await db.PurchaseBatches.IgnoreQueryFilters([BranchQueryFilter.Name])
-            .Where(b => b.ProductId == productId
-                && (scope.Contains(b.OriginStockLocationId) || db.BatchLocationBalances.Any(x => x.PurchaseBatchId == b.Id && scope.Contains(x.StockLocationId))))
-            .OrderByDescending(b => b.CreatedAt)
-            .Select(b => new
-            {
-                b.Id, b.CreatedAt, b.BatchSequence, b.SupplierBatchNumber, b.ReceivedDate,
-                b.PurchasedBaseQty, b.RemainingBaseQty, b.UnitCost,
-                IsPurchase = b.PurchaseOrderLineId != null,
-                RefNo = b.PurchaseOrderLineId != null ? b.PurchaseOrderLine!.PurchaseOrder.PurchaseNo : b.StockAdjustment!.AdjustmentNo,
-                PurchaseOrderId = b.PurchaseOrderLineId != null ? b.PurchaseOrderLine!.PurchaseOrderId : (Guid?)null,
-                b.PurchaseOrderLineId,
-                b.StockAdjustmentId,
-            })
-            .ToListAsync(ct);
-
-        // Per-batch remainders at the scoped locations (the batch total can span locations once stock moves between them).
-        var balanceRows = await db.BatchLocationBalances.AsNoTracking()
-            .Where(x => x.ProductId == productId && scope.Contains(x.StockLocationId))
-            .Select(x => new { x.PurchaseBatchId, x.StockLocationId, x.RemainingBaseQty })
-            .ToListAsync(ct);
-        var balancesByBatch = balanceRows.GroupBy(x => x.PurchaseBatchId).ToDictionary(g => g.Key, g => g
-            .Select(x => new StockBatchLocationDto(x.StockLocationId, visibility.Code(x.StockLocationId) ?? "", visibility.Name(x.StockLocationId) ?? "", x.RemainingBaseQty))
-            .OrderBy(x => x.Code, StringComparer.Ordinal).ToList());
-
-        var batches = batchRows.Select(b => new StockBatchDto(
-            b.Id, b.CreatedAt, b.IsPurchase ? "Purchase" : "Adjustment", b.RefNo,
-            b.PurchasedBaseQty, balancesByBatch.TryGetValue(b.Id, out var at) ? at.Sum(x => x.Qty) : 0m, b.UnitCost,
-            PurchaseBatch.FormatInternalBatchNo(b.BatchSequence), b.SupplierBatchNumber, b.ReceivedDate,
-            b.PurchaseOrderId, b.PurchaseOrderLineId, b.StockAdjustmentId,
-            balancesByBatch.GetValueOrDefault(b.Id))).ToList();
+        var batches = await LoadBatchDtosAsync(productId, visibility, scope, null, ct);
 
         var breakdown = (await BreakdownUnits.LoadAsync(db, [productId], ct)).GetValueOrDefault(productId) ?? [];
         var subcategoryName = product.SubcategoryId is { } subId
@@ -141,5 +141,43 @@ public class StockController(SelloraDbContext db, IEffectivePermissionService ef
             qty, avgCost, stockValue, product.ReorderLevel, StockStatusCalculator.Calculate(qty, product.ReorderLevel),
             movements, batches, locationRows, product.BaseUnit.DecimalPlaces, breakdown,
             product.CategoryId, subcategoryName));
+    }
+
+    private async Task<List<StockBatchDto>> LoadBatchDtosAsync(Guid productId, StockVisibility visibility, List<Guid> scope, Guid? onlyBatchId, CancellationToken ct)
+    {
+        // Documented "Branch"-filter bypass (D7): the batch's source reference (PO / adjustment number) is company-internal
+        // traceability; a batch bought at another branch must not turn into a null/"Adjustment" label for a restricted user.
+        var batchRows = await db.PurchaseBatches.IgnoreQueryFilters([BranchQueryFilter.Name])
+            .Where(b => b.ProductId == productId && (onlyBatchId == null || b.Id == onlyBatchId)
+                && (scope.Contains(b.OriginStockLocationId) || db.BatchLocationBalances.Any(x => x.PurchaseBatchId == b.Id && scope.Contains(x.StockLocationId))))
+            .OrderByDescending(b => b.CreatedAt)
+            .Select(b => new
+            {
+                b.Id, b.CreatedAt, b.BatchSequence, b.SupplierBatchNumber, b.ReceivedDate,
+                b.PurchasedBaseQty, b.RemainingBaseQty, b.UnitCost,
+                IsPurchase = b.PurchaseOrderLineId != null,
+                RefNo = b.PurchaseOrderLineId != null ? b.PurchaseOrderLine!.PurchaseOrder.PurchaseNo : b.StockAdjustment!.AdjustmentNo,
+                PurchaseOrderId = b.PurchaseOrderLineId != null ? b.PurchaseOrderLine!.PurchaseOrderId : (Guid?)null,
+                b.PurchaseOrderLineId,
+                b.StockAdjustmentId,
+                b.Mrp, b.MrpUnitFactor,
+            })
+            .ToListAsync(ct);
+
+        // Per-batch remainders at the scoped locations (the batch total can span locations once stock moves between them).
+        var balanceRows = await db.BatchLocationBalances.AsNoTracking()
+            .Where(x => x.ProductId == productId && scope.Contains(x.StockLocationId))
+            .Select(x => new { x.PurchaseBatchId, x.StockLocationId, x.RemainingBaseQty })
+            .ToListAsync(ct);
+        var balancesByBatch = balanceRows.GroupBy(x => x.PurchaseBatchId).ToDictionary(g => g.Key, g => g
+            .Select(x => new StockBatchLocationDto(x.StockLocationId, visibility.Code(x.StockLocationId) ?? "", visibility.Name(x.StockLocationId) ?? "", x.RemainingBaseQty))
+            .OrderBy(x => x.Code, StringComparer.Ordinal).ToList());
+
+        return batchRows.Select(b => new StockBatchDto(
+            b.Id, b.CreatedAt, b.IsPurchase ? "Purchase" : "Adjustment", b.RefNo,
+            b.PurchasedBaseQty, balancesByBatch.TryGetValue(b.Id, out var at) ? at.Sum(x => x.Qty) : 0m, b.UnitCost,
+            PurchaseBatch.FormatInternalBatchNo(b.BatchSequence), b.SupplierBatchNumber, b.ReceivedDate,
+            b.PurchaseOrderId, b.PurchaseOrderLineId, b.StockAdjustmentId,
+            balancesByBatch.GetValueOrDefault(b.Id), b.Mrp, b.MrpUnitFactor)).ToList();
     }
 }

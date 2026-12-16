@@ -9,7 +9,9 @@ public sealed record SaleLineInput(
     decimal Qty,
     decimal UnitPrice,
     decimal Discount,
-    bool OverridePrice = false
+    bool OverridePrice = false,
+    // ---- R3a: why a line above its MRP is sold anyway (needs Sales.PriceOverride); max 200 characters.
+    string? AboveMrpReason = null
 );
 
 /// <summary>A payment received against a saved invoice's outstanding due. <see cref="ExpectedDue"/> is the due

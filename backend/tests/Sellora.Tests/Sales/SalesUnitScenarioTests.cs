@@ -439,10 +439,10 @@ public class SalesUnitScenarioTests
         Assert.False(sale.Lines.Single().PriceOverridden); // flagged only when the charged price really differs
     }
 
+    // R3a (OQ4): an item with no price and no MRP is refused for everyone without Sales.PriceOverride; with it, the price may be typed (PriceSource Manual).
     [Theory]
     [InlineData(false)]
-    [InlineData(true)]
-    public async Task CreateSaleAsync_UnpricedUnit_RefusedWithAndWithoutTheOverridePermission(bool canOverride)
+    public async Task CreateSaleAsync_UnpricedUnit_RefusedWithoutTheOverridePermission(bool canOverride)
     {
         var f = await SeedAsync();
         var (_, rows) = await CreateTrayPenAsync(f);

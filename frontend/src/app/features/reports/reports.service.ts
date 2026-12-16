@@ -14,6 +14,7 @@ import type {
   ProfitSummary,
   PurchaseReportRow,
   SalesReportRow,
+  AboveMrpSalesRow,
   StockMovementReportRow,
   StockMovementType,
   StockStatus,
@@ -85,6 +86,17 @@ export class ReportsService {
     if (query.dateTo) params['dateTo'] = query.dateTo;
     if (query.branchId) params['branchId'] = query.branchId;
     return this.http.get<PagedResult<SalesReportRow>>(`${BASE_URL}/sales`, { params: this.withScope(params, 'Reports.Sales') });
+  }
+
+  /** R3a: sales lines saved above their MRP (Reports.Sales). */
+  aboveMrpSales(query: DateRangeQuery & BranchQuery & { userId?: string | null; search?: string }): Observable<PagedResult<AboveMrpSalesRow>> {
+    const params: Record<string, string> = { page: String(query.page ?? 1), pageSize: String(query.pageSize ?? 20) };
+    if (query.search) params['search'] = query.search;
+    if (query.userId) params['userId'] = query.userId;
+    if (query.dateFrom) params['dateFrom'] = query.dateFrom;
+    if (query.dateTo) params['dateTo'] = query.dateTo;
+    if (query.branchId) params['branchId'] = query.branchId;
+    return this.http.get<PagedResult<AboveMrpSalesRow>>(`${BASE_URL}/above-mrp-sales`, { params: this.withScope(params, 'Reports.Sales') });
   }
 
   profitSummary(query: BranchQuery & { dateFrom?: string; dateTo?: string }): Observable<ProfitSummary> {

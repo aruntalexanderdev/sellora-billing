@@ -87,7 +87,7 @@ public class SalesReturnsController(SelloraDbContext db, ISalesService salesServ
             $"{r.CreatedByUser.FirstName} {r.CreatedByUser.LastName}", r.CreatedAt,
             r.Lines.Select(l => new SalesReturnLineDto(
                 l.Id, l.Product.Name, l.ProductUnit.Label ?? l.ProductUnit.Unit.Name, l.UnitCode, l.Qty, l.BaseQty, l.Product.BaseUnit.ShortCode, l.Product.BaseUnit.DecimalPlaces,
-                l.TaxableValue, l.TaxAmount, l.LineTotal, SalesController.ToTaxDtos(l.Taxes), l.PlaceOfSupply)).ToList(),
+                l.TaxableValue, l.TaxAmount, l.LineTotal, SalesController.ToTaxDtos(l.Taxes), l.PlaceOfSupply, l.Mrp)).ToList(),
             refunds.Select(p => SalesController.ToPaymentDto(p, noReversed)).ToList(),
             r.BranchId, labels.Code(r.BranchId), labels.Name(r.BranchId),
             r.StockLocationId, locLabels.Code(r.StockLocationId), locLabels.Name(r.StockLocationId)));

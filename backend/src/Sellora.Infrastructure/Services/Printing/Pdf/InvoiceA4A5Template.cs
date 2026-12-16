@@ -105,7 +105,7 @@ internal sealed class InvoiceA4A5Template(PdfData d)
                     col.Item().ShowEntire().Column(foot => Closing(foot, doc, VoucherTotal));
                     break;
                 default:
-                    InvoiceLines(col, showHsn, showDisc);
+                    InvoiceLines(col, showHsn, showDisc, doc.Columns.Mrp && doc.Lines.Any(l => l.Mrp is not null));
                     col.Item().ShowEntire().Column(foot => Closing(foot, doc, InvoiceTotals));
                     break;
             }
@@ -113,7 +113,7 @@ internal sealed class InvoiceA4A5Template(PdfData d)
     }
 
 
-    private void InvoiceLines(ColumnDescriptor col, bool showHsn, bool showDisc)
+    private void InvoiceLines(ColumnDescriptor col, bool showHsn, bool showDisc, bool showMrp)
     {
         var doc = d.Doc;
         col.Item().Table(table =>
@@ -125,6 +125,7 @@ internal sealed class InvoiceA4A5Template(PdfData d)
                 if (showHsn) cd.ConstantColumn(IsA5 ? 40 : 50);
                 cd.ConstantColumn(IsA5 ? 44 : 54);
                 cd.ConstantColumn(IsA5 ? 44 : 54);
+                if (showMrp) cd.ConstantColumn(IsA5 ? 44 : 54);
                 if (showDisc) cd.ConstantColumn(IsA5 ? 38 : 46);
                 cd.ConstantColumn(IsA5 ? 50 : 60);
                 cd.ConstantColumn(28);
@@ -138,6 +139,7 @@ internal sealed class InvoiceA4A5Template(PdfData d)
                 if (showHsn) HeadCell(h, "HSN", false);
                 HeadCell(h, "Qty", true);
                 HeadCell(h, "Rate", true);
+                if (showMrp) HeadCell(h, "MRP", true);
                 if (showDisc) HeadCell(h, "Disc", true);
                 HeadCell(h, "Taxable", true);
                 HeadCell(h, "Tax%", true);
@@ -151,6 +153,7 @@ internal sealed class InvoiceA4A5Template(PdfData d)
                 if (showHsn) Cell(table, l.Hsn ?? "", false);
                 Cell(table, $"{d.Qty(l.EnteredQty)} {l.UnitCode}", true);
                 Cell(table, d.Money(l.Rate), true);
+                if (showMrp) Cell(table, l.Mrp is { } mrp ? d.Money(mrp) : "", true);
                 if (showDisc) Cell(table, d.Money(l.Discount), true);
                 Cell(table, d.Money(l.TaxableValue), true);
                 Cell(table, $"{l.TaxRate:0.##}", true);

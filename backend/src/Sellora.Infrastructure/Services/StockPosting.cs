@@ -41,6 +41,21 @@ public static class StockPosting
         return allocations;
     }
 
+    /// <summary>Applies draws planned earlier with <see cref="BatchAllocator.PlanFifoAsync(SelloraDbContext, Guid, Guid, decimal, Dictionary{Guid, decimal}, Func{decimal, Sellora.Domain.Abstractions.DomainValidationException}, CancellationToken)"/>
+    /// (R3a): the sale consumes exactly what its MRP grouping was built from. Same effect as <see cref="IssueFifoAsync"/>.</summary>
+    public static Task<IReadOnlyList<BatchAllocator.Allocation>> IssuePlannedAsync(StockItem item, IEnumerable<BatchAllocator.PlannedDraw> draws)
+    {
+        var applied = new List<BatchAllocator.Allocation>();
+        foreach (var draw in draws)
+        {
+            draw.Balance.RemainingBaseQty -= draw.Allocation.QtyBaseUnits;
+            draw.Allocation.Batch.RemainingBaseQty -= draw.Allocation.QtyBaseUnits;
+            item.QuantityOnHand -= draw.Allocation.QtyBaseUnits;
+            applied.Add(draw.Allocation);
+        }
+        return Task.FromResult<IReadOnlyList<BatchAllocator.Allocation>>(applied);
+    }
+
     /// <summary>Issue from one named batch (purchase return), valued at the batch cost. The caller has checked
     /// <see cref="BalanceAsync"/> covers <paramref name="qty"/>.</summary>
     public static async Task IssueFromBatchAsync(SelloraDbContext db, StockItem item, PurchaseBatch batch, decimal qty, CancellationToken ct)

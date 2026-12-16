@@ -26,8 +26,18 @@ public static class BatchAllocator
     /// <paramref name="shortageError"/>(shortBy) if they cannot cover <paramref name="baseQty"/>. Mutates nothing: the
     /// consume and move operations in <see cref="StockPosting"/> apply the plan.
     /// </summary>
-    public static async Task<IReadOnlyList<PlannedDraw>> PlanFifoAsync(
+    public static Task<IReadOnlyList<PlannedDraw>> PlanFifoAsync(
         SelloraDbContext db, Guid locationId, Guid productId, decimal baseQty,
+        Func<decimal, DomainValidationException> shortageError, CancellationToken ct) =>
+        PlanFifoAsync(db, locationId, productId, baseQty, new Dictionary<Guid, decimal>(), shortageError, ct);
+
+    /// <summary>
+    /// Cumulative plan (R3a): <paramref name="alreadyPlanned"/> holds, per batch id, what earlier plans of the same document drew but
+    /// did not yet apply, so several lines for one product plan one after the other without mutating anything. The dictionary is
+    /// updated with this plan's draws.
+    /// </summary>
+    public static async Task<IReadOnlyList<PlannedDraw>> PlanFifoAsync(
+        SelloraDbContext db, Guid locationId, Guid productId, decimal baseQty, Dictionary<Guid, decimal> alreadyPlanned,
         Func<decimal, DomainValidationException> shortageError, CancellationToken ct)
     {
         // The DB filter sees saved values; EF hands back tracked instances, whose remainder may already be lower.
@@ -43,9 +53,10 @@ public static class BatchAllocator
         foreach (var candidate in candidates)
         {
             if (remaining <= 0) break;
-            if (candidate.Balance.RemainingBaseQty <= 0) continue;
+            var available = candidate.Balance.RemainingBaseQty - alreadyPlanned.GetValueOrDefault(candidate.Batch.Id);
+            if (available <= 0) continue;
 
-            var take = Math.Min(candidate.Balance.RemainingBaseQty, remaining);
+            var take = Math.Min(available, remaining);
             plan.Add(new PlannedDraw(candidate.Balance, new Allocation(candidate.Batch, take, candidate.Batch.UnitCost)));
             remaining -= take;
         }
@@ -55,6 +66,10 @@ public static class BatchAllocator
             throw shortageError(remaining);
         }
 
+        foreach (var draw in plan)
+        {
+            alreadyPlanned[draw.Allocation.Batch.Id] = alreadyPlanned.GetValueOrDefault(draw.Allocation.Batch.Id) + draw.Allocation.QtyBaseUnits;
+        }
         return plan;
     }
 

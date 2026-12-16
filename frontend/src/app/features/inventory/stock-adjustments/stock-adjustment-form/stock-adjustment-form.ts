@@ -1,3 +1,4 @@
+import { mrpErrorMessage, mrpValidator } from '../../../../shared/units/mrp';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -85,6 +86,8 @@ export class StockAdjustmentForm implements OnInit, HasUnsavedChanges {
     direction: ['Decrease' as AdjustmentDirection, Validators.required],
     quantity: [null as number | null, quantityValidators(0)],
     unitCost: [null as number | null, Validators.min(0)],
+    /** R3a: optional MRP per entered unit (Increase only); defaults from the unit's master MRP. */
+    mrp: [null as number | null, mrpValidator],
     reason: [''],
   });
 
@@ -122,6 +125,8 @@ export class StockAdjustmentForm implements OnInit, HasUnsavedChanges {
     return `= ${formatQuantity(base, this.baseDecimals())} ${this.baseCode()}`;
   });
 
+  readonly mrpError = () => mrpErrorMessage(this.form.controls.mrp);
+  readonly mrpLabel = computed(() => `MRP per ${this.selectedUnit()?.displayName ?? this.quantityLabel()} (₹, optional)`);
   readonly costLabel = computed(() => `Unit cost per ${this.selectedUnit()?.displayName ?? this.quantityLabel()} (₹)`);
   readonly costHint = computed(() => {
     const unit = this.selectedUnit();
@@ -167,7 +172,10 @@ export class StockAdjustmentForm implements OnInit, HasUnsavedChanges {
 
   constructor() {
     // Quantity validators follow the selected unit's decimal places (1.5 Box is invalid when Box has 0 dp).
-    this.form.controls.productUnitId.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.applyUnitValidators());
+    this.form.controls.productUnitId.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.applyUnitValidators();
+      this.form.controls.mrp.setValue(this.selectedUnitFor(this.form.controls.productUnitId.value)?.mrp ?? null);
+    });
     // The before/after preview is per location, so a different location reloads the current quantity.
     effect(() => {
       const location = this.locationId();
@@ -331,6 +339,8 @@ export class StockAdjustmentForm implements OnInit, HasUnsavedChanges {
           direction,
           quantity: v.quantity!,
           unitCost: direction === 'Increase' ? v.unitCost : null,
+          // R3a: only sent when entered (increase only).
+          ...(direction === 'Increase' && v.mrp != null && (v.mrp as unknown) !== '' ? { mrp: Number(v.mrp) } : {}),
           reason: v.reason || null,
           stockLocationId: this.locationId(),
           // Only present when a suggestion was accepted (a plain save keeps the payload unchanged).

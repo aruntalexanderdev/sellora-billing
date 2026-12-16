@@ -104,7 +104,7 @@ public class PrintSettingsController(SelloraDbContext db, IPrintSettingsService 
     private static PrintSettingsInput ToInput(PrintSettingsRequest r) =>
         new(r.HeaderLines, r.FooterText, r.TermsText, r.SignatureLabel, r.BankAccountName, r.BankName, r.BankAccountNumber, r.BankIfsc, r.BankBranchName,
             r.UpiFinancialAccountId, r.ShowLogo, r.ShowBankDetails, r.ShowUpiQr, r.ShowHsn, r.ShowDiscount, r.ShowYouSaved, r.ShowSignature, r.ShowTerms, r.ChallanShowValue,
-            r.DocumentTypes?.Select(t => new PrintDocumentTypeSettingInput(t.DocumentType, t.DefaultFormat, t.Copies, t.CopyLabelsEnabled)).ToList(), r.ShowPoweredBy);
+            r.DocumentTypes?.Select(t => new PrintDocumentTypeSettingInput(t.DocumentType, t.DefaultFormat, t.Copies, t.CopyLabelsEnabled)).ToList(), r.ShowPoweredBy, r.ShowMrp);
 
     private static PrintPreviewInput ToPreviewInput(PrintSettingsPreviewRequest r) =>
         new(r.BranchId, r.DocumentType!.Value, r.Format!.Value, ToInput(r.Settings!));
@@ -130,7 +130,7 @@ public class PrintSettingsController(SelloraDbContext db, IPrintSettingsService 
             p.UpiFinancialAccountId, p.LogoId, p.LogoId is { } l && hashes.TryGetValue(l, out var h) ? h : null,
             p.ShowLogo, p.ShowBankDetails, p.ShowUpiQr, p.ShowHsn, p.ShowDiscount, p.ShowYouSaved, p.ShowSignature, p.ShowTerms, p.ChallanShowValue, p.UpdatedAt,
             p.DocumentTypes.OrderBy(d => d.DocumentType).Select(d => new PrintDocumentTypeSettingDto(d.DocumentType, d.DefaultFormat, d.Copies, d.CopyLabelsEnabled)).ToList(),
-            p.ShowPoweredBy, p.UpdatedByUserId is { } u && editors.TryGetValue(u, out var name) ? name : null);
+            p.ShowPoweredBy, p.UpdatedByUserId is { } u && editors.TryGetValue(u, out var name) ? name : null, p.ShowMrp);
 
     private Guid CurrentUserId() => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")!);
 }
