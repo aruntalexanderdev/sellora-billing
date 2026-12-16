@@ -11,7 +11,7 @@ namespace Sellora.Infrastructure.Services;
 /// or, with no header, the company's default branch. Every lookup carries an explicit CompanyId predicate in addition to
 /// the global filter, and finds the branch by id (branch foreign keys are navigation-less by design).
 /// </summary>
-internal static class BranchRules
+public static class BranchRules
 {
     public const string Field = "branchId";
 

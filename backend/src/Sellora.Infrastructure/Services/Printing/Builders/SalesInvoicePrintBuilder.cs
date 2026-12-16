@@ -61,11 +61,18 @@ public sealed class SalesInvoicePrintBuilder(SelloraDbContext db) : IPrintDocume
         }
 
         var createdBy = PrintBuilderCommon.FullName(invoice.CreatedByUser);
+        // R3b-OQ10: the level name is printed only when the setting is on and the invoice has a level (pre-R3b invoices print nothing).
+        var details = new List<PrintDetailDto>();
+        if (s.ShowPriceLevel && invoice.PriceLevel is { } billLevel)
+        {
+            var levelName = await db.PriceLevels.AsNoTracking().Where(l => l.Code == billLevel).Select(l => l.Name).FirstOrDefaultAsync(ct) ?? billLevel.ToString();
+            details.Add(new PrintDetailDto("Price level", levelName));
+        }
         var references = await PaymentReferencesAsync(invoice.Id, ct);
 
         return new PrintDocumentDto(PrintFormats.ToSlug(DocumentType), context.Format, Title(settings.GstRegistrationType, invoice), context.CopyLabels, context.CopyNo,
             context.CopyNo >= 2, invoice.Status == SalesStatus.Cancelled, seller, party,
-            new PrintMetaDto(invoice.InvoiceNo, invoice.InvoiceDate, ctx.BranchName, references, null, null, null, createdBy),
+            new PrintMetaDto(invoice.InvoiceNo, invoice.InvoiceDate, ctx.BranchName, references, null, null, null, createdBy) { Details = details },
             lines, taxSummary, totals, new PrintCurrencyDto(currency.Code, currency.Symbol, 1m, currency.DecimalPrecision, currency.Code), words, upi, bank,
             s.FooterText, s.ShowTerms ? s.TermsText : null, PrintBuilderCommon.SignatureLabel(s),
             new PrintColumnsDto(s.ShowHsn, s.ShowMrp && lines.Any(l => l.Mrp is not null), s.ShowDiscount, s.ShowYouSaved));

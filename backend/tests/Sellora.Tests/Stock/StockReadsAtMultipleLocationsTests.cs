@@ -174,7 +174,7 @@ public class StockReadsAtMultipleLocationsTests
     }
 
     [Fact]
-    public async Task Dashboard_StockValueAndLowStock_UseTheSumOverLocations()
+    public async Task Dashboard_StockValueIsTheSumOverLocations_AndLowStockIsPerBranch()
     {
         var lw = await SeedAsync();
         await using (var db = lw.W.Db())
@@ -191,8 +191,12 @@ public class StockReadsAtMultipleLocationsTests
         var dashboard = Ok(await new DashboardController(scoped, new FakeEffectivePermissions("Inventory.View"), branch).Get(default));
 
         Assert.Equal(2600m, dashboard.CurrentStockValue);
-        var low = Assert.Single(dashboard.LowStockItems!);
-        Assert.Equal(150m, low.QuantityOnHand);
+        // R3b (DQ4, AC-19): low stock is listed per branch group against that branch's level, never one summed figure across branches or locations.
+        var low = dashboard.LowStockItems!;
+        Assert.Equal(3, low.Count);
+        Assert.DoesNotContain(low, l => l.QuantityOnHand == 150m);
+        Assert.Equal(150m, low.Sum(l => l.QuantityOnHand));
+        Assert.Equal(2, low.Count(l => l.BranchId is not null));
     }
 
     [Fact]

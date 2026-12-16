@@ -92,27 +92,47 @@ public class DashboardController(SelloraDbContext db, IEffectivePermissionServic
             var scope = visibility.Scope(null);
             currentStockValue = await db.StockItems.Where(s => scope.Contains(s.StockLocationId)).SumAsync(s => s.QuantityOnHand * s.AverageCost, ct);
 
-            var candidates = await db.Products.Where(p => p.IsActive)
-                .Select(p => new
+            // R3b: each row is compared with its own effective level: COALESCE(the branch's setting, the product level). Branch groups use their branch; the single-branch view the
+            // active branch; "Company locations" the product level. The all-branches total is not listed (no sum of branches against one level, DQ4 / AC-19).
+            var labels = await BranchLabels.LoadAsync(db, ct);
+            var items = new List<DashboardLowStockItemDto>();
+            foreach (var group in visibility.Groups(db, labels, null))
+            {
+                if (group.Kind == StockScopeGroupKind.Total) continue;
+                var groupScope = group.LocationIds;
+                Guid? levelBranch = group.Kind switch
                 {
-                    p.Id,
-                    p.Name,
-                    p.ReorderLevel,
-                    BaseUnitLabel = p.BaseUnit.ShortCode,
-                    BaseDecimalPlaces = (int)p.BaseUnit.DecimalPlaces,
-                    // Summed over the visible locations; compared with the product-level ReorderLevel (per-location reorder levels are a later phase).
-                    QuantityOnHand = db.StockItems.Where(s => s.ProductId == p.Id && scope.Contains(s.StockLocationId)).Sum(s => s.QuantityOnHand),
-                })
-                .Where(p => p.QuantityOnHand < p.ReorderLevel)
-                .ToListAsync(ct);
+                    StockScopeGroupKind.Branch => group.BranchId,
+                    StockScopeGroupKind.Ungrouped => db.BranchContext.ActiveBranchId,
+                    _ => null,
+                };
+                var products = db.Products.Where(p => p.IsActive);
+                if (group.Kind is StockScopeGroupKind.Branch or StockScopeGroupKind.Company)
+                    products = products.Where(p => db.StockItems.Any(s => s.ProductId == p.Id && groupScope.Contains(s.StockLocationId)));
 
-            lowStockItems = candidates
-                .OrderBy(p => p.QuantityOnHand - p.ReorderLevel)
-                .Take(10)
-                .Select(p => new DashboardLowStockItemDto(
+                var candidates = await products
+                    .Select(p => new
+                    {
+                        p.Id,
+                        p.Name,
+                        ReorderLevel = levelBranch == null
+                            ? p.ReorderLevel
+                            : db.ProductBranchSettings.Where(b => b.ProductId == p.Id && b.BranchId == levelBranch).Select(b => b.ReorderLevel).FirstOrDefault() ?? p.ReorderLevel,
+                        BaseUnitLabel = p.BaseUnit.ShortCode,
+                        BaseDecimalPlaces = (int)p.BaseUnit.DecimalPlaces,
+                        // Summed over this group's visible locations of ONE product; never across products.
+                        QuantityOnHand = db.StockItems.Where(s => s.ProductId == p.Id && groupScope.Contains(s.StockLocationId)).Sum(s => s.QuantityOnHand),
+                    })
+                    .Where(p => p.QuantityOnHand < p.ReorderLevel)
+                    .ToListAsync(ct);
+
+                items.AddRange(candidates.Select(p => new DashboardLowStockItemDto(
                     p.Id, p.Name, p.BaseUnitLabel, p.QuantityOnHand, p.ReorderLevel,
-                    StockStatusCalculator.Calculate(p.QuantityOnHand, p.ReorderLevel), p.BaseDecimalPlaces))
-                .ToList();
+                    StockStatusCalculator.Calculate(p.QuantityOnHand, p.ReorderLevel), p.BaseDecimalPlaces,
+                    group.Kind == StockScopeGroupKind.Branch ? group.BranchId : null, group.Kind == StockScopeGroupKind.Branch ? group.BranchName : null)));
+            }
+
+            lowStockItems = items.OrderBy(p => p.QuantityOnHand - p.ReorderLevel).ThenBy(p => p.Name, StringComparer.Ordinal).Take(10).ToList();
         }
 
         return Ok(new DashboardDto(todaysSales, todaysPurchases, currentStockValue, outstandingCustomerDue, lowStockItems, recentSales, recentPurchases));

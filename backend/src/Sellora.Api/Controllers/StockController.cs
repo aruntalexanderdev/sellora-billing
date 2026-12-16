@@ -136,11 +136,21 @@ public class StockController(SelloraDbContext db, IEffectivePermissionService ef
 
         var taxes = await SalesTaxLookup.ForCompanyAsync(db, taxResolver, [product.Id], ct);
 
+        // R3b: in a single-branch view the status uses the active branch's own level when it has one; the Company view (all branches) keeps the product level (DQ4).
+        var reorderLevel = product.ReorderLevel;
+        var reorderSource = ReorderLevelSource.Company;
+        if (!db.BranchContext.IsCompanyScope && db.BranchContext.ActiveBranchId is { } levelBranch
+            && await db.ProductBranchSettings.AsNoTracking().Where(s => s.ProductId == productId && s.BranchId == levelBranch).Select(s => s.ReorderLevel).FirstOrDefaultAsync(ct) is { } branchLevel)
+        {
+            reorderLevel = branchLevel;
+            reorderSource = ReorderLevelSource.Branch;
+        }
+
         return Ok(new StockDetailDto(
             product.Id, product.Sku, product.Name, product.Category, product.BaseUnit.ShortCode, SalesTaxLookup.Label(taxes, product.Id),
-            qty, avgCost, stockValue, product.ReorderLevel, StockStatusCalculator.Calculate(qty, product.ReorderLevel),
+            qty, avgCost, stockValue, reorderLevel, StockStatusCalculator.Calculate(qty, reorderLevel),
             movements, batches, locationRows, product.BaseUnit.DecimalPlaces, breakdown,
-            product.CategoryId, subcategoryName));
+            product.CategoryId, subcategoryName, reorderSource));
     }
 
     private async Task<List<StockBatchDto>> LoadBatchDtosAsync(Guid productId, StockVisibility visibility, List<Guid> scope, Guid? onlyBatchId, CancellationToken ct)
