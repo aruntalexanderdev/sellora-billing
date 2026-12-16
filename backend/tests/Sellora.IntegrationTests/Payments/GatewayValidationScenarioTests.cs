@@ -54,6 +54,8 @@ public class GatewayValidationScenarioTests(PostgresFixture postgres)
         Assert.Equal(ApplyOutcomeKind.Matched, matched.Kind);
 
         await GatewayValidation.AssertCleanAsync(database, "after a realistic gateway day");
+        // The deploy-time copy (backend/db/validation, run by Sellora.DbMigrator on every deploy) must agree.
+        await ValidationScripts.AssertZeroRowsAsync(database, "payment-gateway-validation.sql", minimumStatements: 10, "after a realistic gateway day (V__ script)");
 
         await using var check = database.CreateDbContext();
         var byId = await check.GatewayPayments.ToDictionaryAsync(g => g.ProviderPaymentId);
@@ -74,5 +76,6 @@ public class GatewayValidationScenarioTests(PostgresFixture postgres)
     {
         await using var database = await postgres.CreateDatabaseAsync();
         await GatewayValidation.AssertCleanAsync(database, "on a fresh database");
+        await ValidationScripts.AssertZeroRowsAsync(database, "payment-gateway-validation.sql", minimumStatements: 10, "on a fresh database (V__ script)");
     }
 }
