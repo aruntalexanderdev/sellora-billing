@@ -23,4 +23,7 @@ public class Customer : ICompanyOwned
 
     /// <summary>PD-D28: buyer GSTIN (15 characters) for B2B tax invoices. Format validation is the service's job.</summary>
     public string? Gstin { get; set; }
+
+    /// <summary>R3b: the level this customer is billed at by default. The walk-in customer is always Retail (CHECK).</summary>
+    public PriceLevel DefaultPriceLevel { get; set; } = PriceLevel.Retail;
 }

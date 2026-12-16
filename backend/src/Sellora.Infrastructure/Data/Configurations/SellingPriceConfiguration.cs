@@ -16,5 +16,22 @@ public class SellingPriceConfiguration : IEntityTypeConfiguration<SellingPrice>
         builder.HasOne(p => p.CreatedByUser).WithMany().HasForeignKey(p => p.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(p => new { p.ProductUnitId, p.EffectiveFrom });
+
+        // R3b: level and branch scope. The default backfills every existing row as a company Retail price.
+        builder.Property(p => p.PriceLevel).HasConversion<string>().HasMaxLength(16).HasDefaultValue(PriceLevel.Retail);
+        // Simple FK (R3b-DQ3): the service checks that the branch belongs to the product's company.
+        builder.HasOne<Branch>().WithMany().HasForeignKey(p => p.BranchId).IsRequired(false).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("FK_SellingPrices_Branches_BranchId");
+        builder.HasIndex(p => p.BranchId, "IX_SellingPrices_BranchId").HasFilter("\"BranchId\" IS NOT NULL");
+        // One open price per (unit, level) for the company and per (unit, level, branch) for a branch.
+        builder.HasIndex(p => new { p.ProductUnitId, p.PriceLevel }, "UX_SellingPrices_Open_Company").IsUnique()
+            .HasFilter("\"EffectiveTo\" IS NULL AND \"BranchId\" IS NULL");
+        builder.HasIndex(p => new { p.ProductUnitId, p.PriceLevel, p.BranchId }, "UX_SellingPrices_Open_Branch").IsUnique()
+            .HasFilter("\"EffectiveTo\" IS NULL AND \"BranchId\" IS NOT NULL");
+        builder.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_SellingPrices_PriceLevel_Valid", PrintCheck.In<PriceLevel>("PriceLevel"));
+            t.HasCheckConstraint("CK_SellingPrices_Price_NonNegative", "\"Price\" >= 0");
+        });
     }
 }

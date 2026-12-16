@@ -84,7 +84,7 @@ public class CompanyQueryFilterTests
         string[] expected =
         [
             "AiUsageCounter", "Announcement", "AnnouncementTarget", "AuditEvent", "BatchLocationBalance", "Branch", "BusinessSettings", "CompanyAiSettings", "CompanyFeature", "CompanyGovernanceMember", "Consignment", "ConsignmentDisposition", "ConsignmentDispositionLine", "ConsignmentLine", "ConsignmentReceipt", "ConsignmentReceiptLine", "ConsignmentSendBack", "ConsignmentSendBackLine", "Customer", "DocumentSequence", "ExchangeRate", "Expense", "ExpenseCategory", "FinancialAccount",
-            "FinancialTransaction", "GatewayPayment", "GatewayRefund", "GatewayWebhookEvent", "GovernanceMemberPermission", "IdempotencyKey", "Notification", "NotificationAudience", "NotificationRead", "NotificationReadState", "PaymentGatewayConnection", "PaymentLink", "PaymentReferenceClaim", "PrintDocumentTypeSettings", "PrintLog", "PrintLogo", "PrintSettings", "Product", "ProductCategory", "ProductSubcategory", "ProductUnit", "PurchaseBatch", "PurchaseOrder", "PurchaseReturn", "PushSubscription",
+            "FinancialTransaction", "GatewayPayment", "GatewayRefund", "GatewayWebhookEvent", "GovernanceMemberPermission", "IdempotencyKey", "Notification", "NotificationAudience", "NotificationRead", "NotificationReadState", "PaymentGatewayConnection", "PaymentLink", "PaymentReferenceClaim", "PriceLevelLabel", "PrintDocumentTypeSettings", "PrintLog", "PrintLogo", "PrintSettings", "Product", "ProductBranchSetting", "ProductCategory", "ProductSubcategory", "ProductUnit", "PurchaseBatch", "PurchaseOrder", "PurchaseReturn", "PushSubscription",
             "Role", "SalesInvoice", "SalesReturn", "Shipment", "ShipmentVehicle", "StockAdjustment", "StockItem", "StockLocation", "StockMovement", "StockReservation", "StockTransfer", "StockTransferLine", "StockTransferLineBatch", "StockTransferReceipt", "StockTransferReceiptLine", "Supplier", "Tax", "TaxAssignment", "TaxComponent", "TaxProfile", "TaxProfileVersion", "TaxProfileVersionComponent", "UpiPaymentAttempt", "UserBranchAssignment", "UserRoleAssignment", "Vehicle", "Warehouse",
         ];
         Assert.Equal(expected, owned);
@@ -109,6 +109,10 @@ public class CompanyQueryFilterTests
         string[] notificationLabel = ["Notification", "AnnouncementTarget"];
         // Print documents: PrintSettings.BranchId NULL = the company row; PrintLog.BranchId is a label of where it was printed. Neither is a document tag.
         string[] printScope = ["PrintSettings", "PrintLog"];
+        // R3b: SellingPrice.BranchId is the optional branch scope of a price (NULL = company price); the row has no CompanyId (its company filter goes through ProductUnit) and a simple FK (R3b-DQ3), so it is the one BranchId holder that is not company-owned.
+        // ProductBranchSetting.BranchId is the mandatory branch of a per-branch product setting, not a document tag; it is NOT branch-filtered (readers pick the branch explicitly).
+        string[] priceScope = ["SellingPrice"];
+        string[] branchSettings = ["ProductBranchSetting"];
 
         var required_ = new List<string>();
         var optional_ = new List<string>();
@@ -117,12 +121,12 @@ public class CompanyQueryFilterTests
             var property = type.FindProperty("BranchId");
             if (property is null) continue;
             (property.IsNullable ? optional_ : required_).Add(type.ClrType.Name);
-            Assert.True(typeof(ICompanyOwned).IsAssignableFrom(type.ClrType), $"{type.ClrType.Name} carries a BranchId so it must be company-owned.");
+            Assert.True(typeof(ICompanyOwned).IsAssignableFrom(type.ClrType) || priceScope.Contains(type.ClrType.Name), $"{type.ClrType.Name} carries a BranchId so it must be company-owned.");
         }
         // Phase 5: UserBranchAssignment.BranchId is mandatory (an allocation, not a document tag); it is NOT branch-filtered (the middleware reads it).
         string[] allocations = ["UserBranchAssignment"];
-        Assert.Equal(required.Concat(allocations).Order(), required_.Order());
-        Assert.Equal(optional.Concat(counterScope).Concat(locations).Concat(roleScope).Concat(notificationLabel).Concat(printScope).Order(), optional_.Order());
+        Assert.Equal(required.Concat(allocations).Concat(branchSettings).Order(), required_.Order());
+        Assert.Equal(optional.Concat(counterScope).Concat(locations).Concat(roleScope).Concat(notificationLabel).Concat(printScope).Concat(priceScope).Order(), optional_.Order());
         Assert.Null(db.Model.FindEntityType(typeof(Branch))!.FindProperty("BranchId"));
     }
 

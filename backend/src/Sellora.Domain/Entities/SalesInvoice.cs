@@ -34,6 +34,9 @@ public class SalesInvoice : ICompanyOwned
 
     public DateOnly InvoiceDate { get; set; }
 
+    /// <summary>R3b: the price level the bill was made at. NULL on invoices from before R3b (no backfill); every new invoice sets it.</summary>
+    public PriceLevel? PriceLevel { get; set; }
+
     /// <summary>The method of the most recent payment (each payment also records its own).</summary>
     public PaymentMethod PaymentMethod { get; set; }
     /// <summary>Net money held from the customer: payments received less refunds and reversals.</summary>
