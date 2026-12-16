@@ -16,7 +16,7 @@ import { LocationSelect } from '../locations/location-select';
       <app-branch-select data-testid="branch-filter" [(value)]="branchId" />
     }
     @if (showLocation()) {
-      <app-location-select data-testid="location-filter" purpose="filter" [branchId]="branchId()" [(value)]="stockLocationId" />
+      <app-location-select data-testid="location-filter" purpose="filter" [branchId]="branchId()" [balanceScope]="balanceScope()" [(value)]="stockLocationId" />
     }
   `,
   styleUrl: './scope-filters.scss',
@@ -24,6 +24,8 @@ import { LocationSelect } from '../locations/location-select';
 export class ScopeFilters {
   readonly showBranch = input(true);
   readonly showLocation = input(true);
+  /** R1: permission code of a stock balance page; narrows the location filter (see LocationSelect.balanceScope). */
+  readonly balanceScope = input<string | null>(null);
   /** Selected branch id; null = all branches. */
   readonly branchId = model<string | null>(null);
   /** Selected location id; null = all locations. */

@@ -107,6 +107,7 @@ FROM (VALUES
   ('CashBank.Reconcile', 'Accounts', 'Reconcile', 'Reconcile account transactions against statements.'),
   ('CashBank.Fund', 'Accounts', 'Fund', 'Record funding (capital, loan, deposit, customer receipt) into cash and bank accounts.'),
   ('CashBank.Reverse', 'Accounts', 'Reverse', 'Reverse funding, transfers and opening balances posted in error.'),
+  ('Payments.GatewayManage', 'Accounts', 'Manage gateway', 'Connect and manage the company''s payment gateway (merchant keys, mode, settlement account, switches).'),
   ('Reports.Stock', 'Reports', 'View', 'View the current stock report.'),
   ('Reports.Movement', 'Reports', 'View', 'View the stock movement report.'),
   ('Reports.Purchase', 'Reports', 'View', 'View the purchase report.'),

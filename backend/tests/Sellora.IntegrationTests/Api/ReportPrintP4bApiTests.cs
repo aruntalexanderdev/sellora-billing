@@ -508,10 +508,10 @@ public class ReportPrintP4bApiTests(PostgresFixture postgres)
     // ---- BR12 / FI-D12: hidden shared-account figures --------------------------------------------------------------------------------
 
     [Fact]
-    public async Task CashBank_HiddenSharedAccountFigures_PrintAnEmDashAndStayOutOfTheTotals_ForABranchLimitedReader_OnPostgres()
+    public async Task CashBank_SharedAccount_IsNotListedForABranchLimitedReader_AndStaysOutOfTheTotals_OnPostgres()
     {
-        // FI-D12 (amended): a member limited to some branches who holds Reports.Accounts through a company role gets null figures for company-level accounts on the screen
-        // (ActiveBranchScopeApiTests.CompanyAccountBalance_...); the print must show exactly that: an em dash per figure, and no hidden amount in the totals.
+        // R1 (D5, owner decision 2026-12-15, replaces FI-D12's em-dash rows): a member limited to some branches does not see company-level accounts at all,
+        // on the screen or in the print, and the totals are their own branch's accounts only.
         var r = await RestrictedUserWorld.GetWorldAsync(postgres); var w = r.World;
         var (x, _) = await w.NewBranchAsync();
         var sharedName = "Shared " + Guid.NewGuid().ToString("N")[..8];
@@ -524,25 +524,15 @@ public class ReportPrintP4bApiTests(PostgresFixture postgres)
         var report = await OkAsync(w, RouteOf(PrintPath("cash-bank")), x, reader.Client);
 
         var screenRows = screen.GetProperty("items").EnumerateArray().ToList();
-        var hiddenScreen = screenRows.Single(i => i.GetProperty("accountId").GetGuid() == shared);
-        var ownScreen = screenRows.Single(i => i.GetProperty("accountId").GetGuid() == own);
-        Assert.Equal(JsonValueKind.Null, hiddenScreen.GetProperty("closing").ValueKind);
-        Assert.Equal(50m, Dec(ownScreen, "closing"));
+        Assert.DoesNotContain(screenRows, i => i.GetProperty("accountId").GetGuid() == shared);
+        Assert.Equal(50m, Dec(screenRows.Single(i => i.GetProperty("accountId").GetGuid() == own), "closing"));
 
         var printRows = Rows(report);
-        var hidden = printRows.Single(p => CellText(p, "account") == sharedName);
-        foreach (var cell in new[] { "opening", "moneyIn", "moneyOut", "transfersIn", "transfersOut", "closing", "unreconciled" })
-            Assert.Equal(Hidden, CellText(hidden, cell));
-        var visible = printRows.Single(p => CellText(p, "account") == ownName);
-        Assert.Equal(50m, Cell(visible, "closing"));
-
-        // The totals cover the visible rows only: the screen's totals, which are the sum of the non-null figures, never the hidden 100.
-        var visibleClosing = screenRows.Where(i => i.GetProperty("closing").ValueKind != JsonValueKind.Null).Sum(i => Dec(i, "closing"));
-        Assert.Equal(visibleClosing, Dec(screen, "closing"));
+        Assert.DoesNotContain(printRows, p => CellText(p, "account") == sharedName);
+        Assert.Equal(50m, Cell(printRows.Single(p => CellText(p, "account") == ownName), "closing"));
         Assert.Equal(Dec(screen, "closing"), Total(report, "closing"));
-        Assert.Equal(screenRows.Sum(i => i.GetProperty("opening").ValueKind == JsonValueKind.Null ? 0m : Dec(i, "opening")), Total(report, "opening"));
-        Assert.Equal(Money(report, Dec(screen, "closing")), SummaryOf(report, "Closing"));
-        Assert.True(AnyNote(report, "company-level accounts"), "the print explains the dashes");
+        Assert.Equal(screenRows.Sum(i => Dec(i, "closing")), Dec(screen, "closing")); // never the hidden 100
+        Assert.False(AnyNote(report, "company-level accounts"));
 
         // The unrestricted admin sees the same account with its figures, and its total includes them.
         var adminScreen = await OkAsync(w, RouteOf(ScreenPath("cash-bank")));

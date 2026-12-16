@@ -235,10 +235,10 @@ public class CashBankFundingTests
 
         // Fund every account above first (the all-branch context of the fixture); then act as members.
         var limited = new FinancialAccountService(Scoped(f, a, new HashSet<Guid> { a, b }));
-        Assert.Equal("fromAccountId", await FieldOf(() => limited.TransferAsync(new(shared.Id, accountA.Id, 10m, Past, null), f.UserId)));  // company-level: not for a limited member
+        Assert.Equal("FromAccountId", await FieldOf(() => limited.TransferAsync(new(shared.Id, accountA.Id, 10m, Past, null), f.UserId)));  // company-level: hidden from a limited member (R1, D5), so not found
         Assert.Equal("fromAccountId", await FieldOf(() => limited.TransferAsync(new(accountB.Id, accountA.Id, 10m, Past, null), f.UserId))); // another branch than the active one
         Assert.Equal("accountId", await FieldOf(() => limited.FundAsync(Fund(shared.Id), f.UserId)));
-        await limited.TransferAsync(new(accountA.Id, shared.Id, 10m, Past, null), f.UserId);   // active-branch source, company-level destination: fine
+        await limited.TransferAsync(new(accountA.Id, shared.Id, 10m, Past, null), f.UserId);   // active-branch source, company-level destination: still fine (R1, D5: deposit to head office)
         await limited.TransferAsync(new(accountA.Id, accountB.Id, 10m, Past, null), f.UserId); // destination may be any accessible account
         await limited.FundAsync(Fund(accountA.Id), f.UserId);
 
@@ -247,7 +247,7 @@ public class CashBankFundingTests
         Assert.Equal("fromAccountId", await FieldOf(() => everywhere.TransferAsync(new(accountB.Id, accountA.Id, 10m, Past, null), f.UserId)));
 
         var restricted = new FinancialAccountService(Scoped(f, a, new HashSet<Guid> { a }));
-        Assert.Equal("fromAccountId", await FieldOf(() => restricted.TransferAsync(new(shared.Id, accountA.Id, 10m, Past, null), f.UserId)));
+        Assert.Equal("FromAccountId", await FieldOf(() => restricted.TransferAsync(new(shared.Id, accountA.Id, 10m, Past, null), f.UserId)));
     }
 
     // ---------------------------------------------------------------- reversal
@@ -429,7 +429,7 @@ public class CashBankFundingTests
     }
 
     [Fact]
-    public async Task Statement_Rules_BadRangeIsRejected_UnknownIs404_HiddenSharedAccountIs403()
+    public async Task Statement_Rules_BadRangeIsRejected_UnknownIs404_HiddenSharedAccountIs404()
     {
         var f = await SeedAsync();
         var shared = await Account(f, "Till", opening: 10m);
@@ -440,8 +440,8 @@ public class CashBankFundingTests
 
         var limited = Scoped(f, Guid.NewGuid(), new HashSet<Guid> { Guid.NewGuid() });
         var hidden = new FinancialAccountsController(limited, new FinancialAccountService(limited), new FakeEffectivePermissions("CashBank.View"));
-        var forbidden = Assert.IsType<ObjectResult>((await hidden.Statement(shared.Id, null, null, default)).Result);
-        Assert.Equal(403, forbidden.StatusCode);
+        // R1 (D5): a company-level account is hidden from a branch-limited member altogether: same answer as an unknown id.
+        Assert.IsType<NotFoundResult>((await hidden.Statement(shared.Id, null, null, default)).Result);
         var defaults = Ok(await f.AccountsApi.Statement(shared.Id, null, null, default));
         Assert.Equal(1, defaults.From.Day);
         Assert.Equal(DateTime.DaysInMonth(defaults.To.Year, defaults.To.Month), defaults.To.Day);

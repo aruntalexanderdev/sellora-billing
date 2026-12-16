@@ -348,4 +348,70 @@ public class ReportPrintP4bTests
 
     private static string? Policy(Type controller, MethodInfo action) =>
         (action.GetCustomAttribute<AuthorizeAttribute>() ?? controller.GetCustomAttribute<AuthorizeAttribute>())?.Policy;
+
+    // ---- R1 (D2): no combined value for a member limited to some branches ----------------------------------------------------------
+
+    private static CurrentStockReportRowDto StockRow(Guid product, Guid? branch, string? group, decimal value) =>
+        new(product, "SKU", "Rice", null, "kg", 10m, 1m, value, 2m, value * 2, Sellora.Domain.Stock.StockStatus.Normal, BranchId: branch, BranchCode: branch is null ? null : "B" + value, ScopeGroup: group);
+
+    [Fact]
+    public void CurrentStock_BranchWiseWithoutATotalRow_PrintsNoCombinedValue()
+    {
+        var p = Guid.NewGuid();
+        var rows = new[] { StockRow(p, Guid.NewGuid(), "Branch", 100m), StockRow(p, Guid.NewGuid(), "Branch", 30m) };
+
+        var r = ReportPrintMappers.CurrentStock(new PagedResult<CurrentStockReportRowDto>(rows, 2, 1, 2), Frame());
+
+        Assert.Null(r.Tables.Single().Totals);
+        Assert.Single(r.Summary); // product count only
+        Assert.Contains(r.Notes, n => n.Contains("no combined total"));
+    }
+
+    [Fact]
+    public void CurrentStock_BranchWiseWithATotalRow_TotalsTheBranchRowsOnce()
+    {
+        var p = Guid.NewGuid();
+        var rows = new[] { StockRow(p, Guid.NewGuid(), "Branch", 100m), StockRow(p, Guid.NewGuid(), "Branch", 30m), StockRow(p, null, "Total", 130m) };
+
+        var r = ReportPrintMappers.CurrentStock(new PagedResult<CurrentStockReportRowDto>(rows, 3, 1, 3), Frame());
+
+        Assert.Equal(130m, r.Tables.Single().Totals!["stockValue"]);
+    }
+
+    // ---- R1b: accounts and trade prints per branch for a member limited to some branches ------------------------------------------
+
+    [Fact]
+    public void Payments_PerBranch_RowsWithABranchColumn_HeadlineFiguresPerBranch_NoCombinedNet()
+    {
+        var cur = new BaseCurrencyDto("INR", "₹", 2);
+        PaymentReportRowDto Row(string branch) =>
+            new(Guid.NewGuid(), Sep1, PaymentEntryKind.Payment, "Party", Guid.NewGuid(), "D-1", PaymentMethod.Cash, 10m, "INR", 1m, 10m, PaymentStatus.Paid, null, null, BranchCode: branch);
+        PaymentReportDto Totals(decimal net) => new([], 1, 1, 1, net, 0m, 0m, net, cur);
+        var dto = new PaymentReportDto([Row("BLR"), Row("MAIN")], 2, 1, 2, 0m, 0m, 0m, 0m, cur,
+            [new(Guid.NewGuid(), "BLR", "Bengaluru", Totals(30m)), new(Guid.NewGuid(), "MAIN", "Main", Totals(100m))], IncludesTotal: false);
+
+        var r = ReportPrintMappers.Payments(dto, Frame(), purchases: false);
+
+        var table = r.Tables.Single();
+        Assert.Equal("branch", table.Columns[0].Key);
+        Assert.Equal(["BLR", "MAIN"], table.Rows.Select(x => x.Cells["branch"]));
+        Assert.Contains(r.Summary, x => x.Label == "BLR: Net");
+        Assert.Contains(r.Summary, x => x.Label == "MAIN: Net");
+        Assert.DoesNotContain(r.Summary, x => x.Label == "Net");
+        Assert.Contains(ReportPrintMappers.PerBranchNote, r.Notes);
+    }
+
+    [Fact]
+    public void Sales_PerBranch_HeadlineFiguresPerBranch_NoTableTotal()
+    {
+        SalesReportRowDto Row(string branch, decimal total) => new(Guid.NewGuid(), "INV-" + branch, Sep1, "C", total, 0m, 0m, total, total, 0m, SalesStatus.Completed, Guid.NewGuid(), branch, branch);
+        var all = new PagedResult<SalesReportRowDto>([Row("MAIN", 100m), Row("BLR", 30m), Row("BLR", 20m)], 3, 1, 3);
+
+        var split = ReportPrintMappers.Sales(all, Frame(), perBranch: true);
+        var whole = ReportPrintMappers.Sales(all, Frame());
+
+        Assert.Null(split.Tables.Single().Totals);
+        Assert.Equal(["BLR: Invoices", "BLR: Total", "BLR: Paid", "BLR: Due", "MAIN: Invoices", "MAIN: Total", "MAIN: Paid", "MAIN: Due"], split.Summary.Select(x => x.Label));
+        Assert.Equal(150m, whole.Tables.Single().Totals!["grandTotal"]); // unchanged for everyone else
+    }
 }

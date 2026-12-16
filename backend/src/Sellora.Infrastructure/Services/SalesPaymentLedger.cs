@@ -7,7 +7,9 @@ namespace Sellora.Infrastructure.Services;
 /// <summary>What a UPI, card or bank transfer payment entry carries beyond the common fields (UPI QR payments).</summary>
 internal sealed record PaymentExtras(
     string? Reference = null, PaymentProvider? Provider = null, string? UpiVpa = null, string? UpiPayeeName = null,
-    string? CardLast4 = null, CardNetwork? CardNetwork = null, DateOnly? ReceivedOn = null);
+    string? CardLast4 = null, CardNetwork? CardNetwork = null, DateOnly? ReceivedOn = null,
+    // Payment gateway: the gateway payment this entry books, and the text copied to the money transaction when it differs from the reference (UTR, else provider payment id).
+    Guid? GatewayPaymentId = null, string? SourceReference = null);
 
 /// <summary>
 /// The one place money is recorded against a sales invoice, shared by <see cref="SalesService"/> and <see cref="UpiPaymentService"/>:
@@ -52,6 +54,7 @@ internal static class SalesPaymentLedger
             CardLast4 = extras?.CardLast4,
             CardNetwork = extras?.CardNetwork,
             ReceivedOn = extras?.ReceivedOn,
+            GatewayPaymentId = extras?.GatewayPaymentId,
             CreatedByUserId = userId,
         };
         invoice.Payments.Add(payment);
@@ -61,7 +64,7 @@ internal static class SalesPaymentLedger
         var baseCurrencyId = (await db.GetCurrentCompanySettingsAsync(ct)).BaseCurrencyId;
         var transaction = FinancialTransaction.ForSalesPayment(payment, baseCurrencyId, accountId);
         // The UTR, card approval code (or refund reference) is also copied to the money transaction so statements and reconciliation can find it.
-        if (extras?.Reference is { } reference) transaction.SourceReference = reference;
+        if ((extras?.SourceReference ?? extras?.Reference) is { } reference) transaction.SourceReference = reference;
         db.FinancialTransactions.Add(transaction);
         return payment;
     }

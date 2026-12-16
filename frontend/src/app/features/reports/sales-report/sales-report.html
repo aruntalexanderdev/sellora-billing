@@ -45,11 +45,16 @@
 />
 
 @if (items().length > 0) {
-  <div class="report-totals-bar">
-    <div><span>Subtotal{{ isPartialTotals() ? ' (this page)' : '' }}</span><strong>₹{{ totals().subtotal.toLocaleString('en-IN') }}</strong></div>
-    <div><span>Tax{{ isPartialTotals() ? ' (this page)' : '' }}</span><strong>₹{{ totals().tax.toLocaleString('en-IN') }}</strong></div>
-    <div><span>Discount{{ isPartialTotals() ? ' (this page)' : '' }}</span><strong>₹{{ totals().discount.toLocaleString('en-IN') }}</strong></div>
-    <div><span>Grand total{{ isPartialTotals() ? ' (this page)' : '' }}</span><strong>₹{{ totals().grandTotal.toLocaleString('en-IN') }}</strong></div>
-    <div><span>Due{{ isPartialTotals() ? ' (this page)' : '' }}</span><strong>₹{{ totals().due.toLocaleString('en-IN') }}</strong></div>
-  </div>
+  @for (g of totalGroups(); track g.label) {
+    <div class="report-totals-bar">
+      @if (g.label) {
+        <div><span>Branch</span><strong>{{ g.label }}</strong></div>
+      }
+      <div><span>Subtotal{{ isPartialTotals() ? ' (this page)' : '' }}</span><strong>₹{{ g.totals.subtotal.toLocaleString('en-IN') }}</strong></div>
+      <div><span>Tax{{ isPartialTotals() ? ' (this page)' : '' }}</span><strong>₹{{ g.totals.tax.toLocaleString('en-IN') }}</strong></div>
+      <div><span>Discount{{ isPartialTotals() ? ' (this page)' : '' }}</span><strong>₹{{ g.totals.discount.toLocaleString('en-IN') }}</strong></div>
+      <div><span>Grand total{{ isPartialTotals() ? ' (this page)' : '' }}</span><strong>₹{{ g.totals.grandTotal.toLocaleString('en-IN') }}</strong></div>
+      <div><span>Due{{ isPartialTotals() ? ' (this page)' : '' }}</span><strong>₹{{ g.totals.due.toLocaleString('en-IN') }}</strong></div>
+    </div>
+  }
 }

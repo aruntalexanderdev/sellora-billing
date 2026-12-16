@@ -17,7 +17,9 @@ namespace Sellora.Api.Controllers;
 [ApiController]
 [Route("api/v1/reports/tax")]
 [Authorize(Policy = "Reports.Tax")]
-[CompanyScopeRead]
+// R1b (owner decision B1, 2026-12-15): the Company view of the tax reports is only for users who work in every branch; a member
+// limited to some branches reads one branch at a time (a GSTIN block would otherwise add up two branches of one state).
+[CompanyScopeRead(RequireAllBranches = true)]
 public class TaxReportsController(SelloraDbContext db) : ControllerBase
 {
     [HttpGet("gst-summary")]

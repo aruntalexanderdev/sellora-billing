@@ -1,0 +1,191 @@
+@if (allowed() && !loading()) {
+  <div class="form-card" data-testid="payment-gateway-settings" style="margin-top: 16px">
+    <h2 class="section-title">Payment gateway</h2>
+    @if (failed()) {
+      <div class="server-error" role="alert">Payment gateway settings could not be loaded.</div>
+    } @else {
+      <p class="field-hint">
+        Let customers pay by UPI QR, payment link or card and have the payment confirmed automatically. Use your own merchant account:
+        the money is paid to your bank account and Sellora never holds it.
+      </p>
+
+      @if (connection(); as c) {
+        <div class="field-hint" data-testid="gateway-status" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+          <ui-badge [text]="c.status" [tone]="statusTone()" />
+          @if (c.mode === 'Test') { <ui-badge text="Test mode" tone="warn" /> }
+          <span>{{ labels[c.provider] }}</span>
+          @if (c.lastTestedAt) {
+            <span data-testid="gateway-last-test">
+              · Last test {{ c.lastTestResult === 'Success' ? 'succeeded' : 'failed' }} {{ c.lastTestedAt | date: 'medium' }}{{ c.lastTestLatencyMs !== null ? ' (' + c.lastTestLatencyMs + ' ms)' : '' }}
+            </span>
+          }
+        </div>
+        @if (c.lastTestResult && c.lastTestResult !== 'Success' && c.lastTestError) {
+          <div class="field-error" data-testid="gateway-last-test-error">{{ c.lastTestError }}</div>
+        }
+        @if (c.lastWebhookFailedAt) {
+          <div class="field-error" data-testid="gateway-webhook-failed">
+            The last webhook failed {{ c.lastWebhookFailedAt | date: 'medium' }}{{ c.lastWebhookError ? ': ' + c.lastWebhookError : '' }}.
+            Check that the webhook secret here matches the one at the gateway.
+          </div>
+        } @else if (c.lastWebhookAt) {
+          <div class="field-hint" data-testid="gateway-last-webhook">Last webhook received {{ c.lastWebhookAt | date: 'medium' }}.</div>
+        }
+        @if (c.openItems > 0) {
+          <div class="field-hint" data-testid="gateway-open-items">{{ c.openItems }} payment(s) are still open. Keys, mode and gateway can be changed once they finish.</div>
+        }
+      }
+
+      @if (serverError()) {
+        <div class="server-error" role="alert" data-testid="gateway-error">
+          {{ serverError() }}
+          @if (openItems(); as o) {
+            <div data-testid="gateway-open-counts">Open QR codes: {{ o.attempts }} · payment links: {{ o.links }} · refunds: {{ o.refunds }}.</div>
+          }
+        </div>
+      }
+
+      <form [formGroup]="form" (ngSubmit)="save()" autocomplete="off">
+        <div class="grid-2" style="margin-top: 12px">
+          <div>
+            <label class="field-label" for="pg-provider">Gateway</label>
+            <select id="pg-provider" class="field-input" formControlName="provider" data-testid="pg-provider">
+              @for (p of providers(); track p) { <option [value]="p">{{ labels[p] }}</option> }
+            </select>
+            @if (form.controls.provider.errors?.['server']) { <div class="field-error">{{ form.controls.provider.errors?.['server'] }}</div> }
+          </div>
+          <div>
+            <label class="field-label" for="pg-mode">Mode</label>
+            <select id="pg-mode" class="field-input" formControlName="mode" data-testid="pg-mode">
+              <option value="Test">Test</option>
+              <option value="Live">Live</option>
+            </select>
+            <div class="field-hint">Test mode is for setup only: nothing is recorded in your books.</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label class="field-label" for="pg-key-id">Key ID</label>
+            <input id="pg-key-id" type="password" class="field-input" formControlName="keyId" autocomplete="new-password" data-testid="pg-key-id" placeholder="Leave blank to keep" />
+            @if (savedHint(connection()?.keyIdHint); as h) { <div class="field-hint" data-testid="pg-key-id-hint">{{ h }}</div> }
+            @if (form.controls.keyId.errors?.['server']) { <div class="field-error" data-testid="pg-key-id-error">{{ form.controls.keyId.errors?.['server'] }}</div> }
+          </div>
+          <div>
+            <label class="field-label" for="pg-key-secret">Key secret</label>
+            <input id="pg-key-secret" type="password" class="field-input" formControlName="keySecret" autocomplete="new-password" data-testid="pg-key-secret" placeholder="Leave blank to keep" />
+            @if (savedHint(connection()?.keySecretHint); as h) { <div class="field-hint" data-testid="pg-key-secret-hint">{{ h }}</div> }
+            @if (form.controls.keySecret.errors?.['server']) { <div class="field-error">{{ form.controls.keySecret.errors?.['server'] }}</div> }
+          </div>
+        </div>
+        <div class="field-hint">Keys are stored encrypted and never shown again; only the last 4 characters are kept for reference.</div>
+
+        <label class="field-label" for="pg-webhook-secret" style="margin-top: 12px">Webhook secret</label>
+        <input id="pg-webhook-secret" type="password" class="field-input" formControlName="webhookSecret" autocomplete="new-password" data-testid="pg-webhook-secret" placeholder="Leave blank to keep" />
+        @if (savedHint(connection()?.webhookSecretHint); as h) { <div class="field-hint" data-testid="pg-webhook-secret-hint">{{ h }}</div> }
+        @if (form.controls.webhookSecret.errors?.['server']) { <div class="field-error">{{ form.controls.webhookSecret.errors?.['server'] }}</div> }
+
+        <label class="field-label" for="pg-webhook-url" style="margin-top: 12px">Webhook URL</label>
+        @if (connection(); as c) {
+          @if (c.webhookUrlConfigured && c.webhookUrl) {
+            <div style="display: flex; gap: 8px; align-items: center">
+              <input id="pg-webhook-url" type="text" class="field-input" [value]="c.webhookUrl" readonly data-testid="pg-webhook-url" />
+              <ui-button variant="secondary" data-testid="pg-webhook-copy" (onClick)="copyWebhook()">{{ copied() ? 'Copied' : 'Copy' }}</ui-button>
+            </div>
+            <div class="field-hint">Add this address as a webhook in your gateway dashboard and use the same webhook secret there.</div>
+          } @else {
+            <div class="field-hint" data-testid="pg-webhook-not-configured">
+              The public address for webhooks is not configured on this server yet, so the gateway cannot be enabled. Ask your administrator.
+            </div>
+          }
+        } @else {
+          <div class="field-hint" data-testid="pg-webhook-after-save">The webhook URL appears after you save these settings.</div>
+        }
+
+        <div class="grid-2" style="margin-top: 12px">
+          <div>
+            <label class="field-label" for="pg-account">Settlement bank account</label>
+            <select id="pg-account" class="field-input" formControlName="settlementAccountId" data-testid="pg-account">
+              <option value="">Choose a bank account</option>
+              @for (a of bankAccounts(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }
+            </select>
+            <div class="field-hint">Where the gateway pays out. Every gateway payment is recorded here at the full amount. Company-level bank accounts only.</div>
+            @if (form.controls.settlementAccountId.errors?.['server']) { <div class="field-error" data-testid="pg-account-error">{{ form.controls.settlementAccountId.errors?.['server'] }}</div> }
+          </div>
+          <div>
+            <label class="field-label" for="pg-validity">QR validity (minutes)</label>
+            <select id="pg-validity" class="field-input" formControlName="qrValidityMinutes" data-testid="pg-validity">
+              @for (m of qrValidityOptions; track m) { <option [ngValue]="m">{{ m }}</option> }
+            </select>
+            @if (form.controls.qrValidityMinutes.errors?.['server']) { <div class="field-error">{{ form.controls.qrValidityMinutes.errors?.['server'] }}</div> }
+          </div>
+        </div>
+
+        <fieldset style="border: 0; padding: 0; margin: 14px 0 0">
+          <legend class="field-label">Use gateway for</legend>
+          <label class="check" style="display: flex; gap: 8px; align-items: center">
+            <input type="checkbox" formControlName="useForPosUpi" data-testid="pg-use-upi" /> UPI at POS (dynamic QR on the bill)
+          </label>
+          @if (feeWarningOn()) {
+            <div class="field-hint" data-testid="pg-fee-warning" role="note">{{ feeWarning }}</div>
+          }
+          <label class="check" style="display: flex; gap: 8px; align-items: center; margin-top: 6px">
+            <input type="checkbox" formControlName="useForPaymentLinks" data-testid="pg-use-links" /> Payment links
+          </label>
+          <label class="check" style="display: flex; gap: 8px; align-items: center; margin-top: 6px">
+            <input type="checkbox" formControlName="useForCards" data-testid="pg-use-cards" /> Card payments
+          </label>
+        </fieldset>
+
+        <div class="actions">
+          <ui-button type="submit" variant="primary" [disabled]="saving()" data-testid="pg-save">{{ saving() ? 'Saving…' : 'Save payment gateway' }}</ui-button>
+          @if (serverError() && !openItems()) {
+            <ui-button variant="secondary" (onClick)="reload()">Reload</ui-button>
+          }
+        </div>
+      </form>
+
+      @if (connection(); as c) {
+        <hr style="margin: 16px 0" />
+        <div class="actions" style="margin-top: 0">
+          <ui-button variant="secondary" data-testid="pg-test" [disabled]="busy() !== null || !c.hasKeys" (onClick)="test()">
+            {{ busy() === 'test' ? 'Testing…' : 'Test connection' }}
+          </ui-button>
+          @if (c.status === 'Enabled') {
+            <ui-button variant="destructive" data-testid="pg-disable" [disabled]="busy() !== null" (onClick)="setEnabled(false)">{{ busy() === 'disable' ? 'Disabling…' : 'Disable' }}</ui-button>
+          } @else {
+            <ui-button variant="primary" data-testid="pg-enable" [disabled]="busy() !== null" (onClick)="setEnabled(true)">{{ busy() === 'enable' ? 'Enabling…' : 'Enable' }}</ui-button>
+          }
+          @if (isTestMode()) {
+            <ui-button variant="secondary" data-testid="pg-test-qr" [disabled]="busy() !== null" (onClick)="showTestQr()">{{ busy() === 'qr' ? 'Creating…' : 'Show test QR' }}</ui-button>
+          }
+        </div>
+        @if (testResult(); as r) {
+          @if (r.ok) {
+            <div class="field-hint" data-testid="pg-test-result" role="status">Connection works ({{ r.latencyMs }} ms).</div>
+          } @else {
+            <div class="field-error" data-testid="pg-test-result" role="alert">Connection failed{{ r.error ? ': ' + r.error : '.' }}</div>
+          }
+        }
+        @if (statusError()) {
+          <div class="server-error" role="alert" data-testid="pg-status-error">{{ statusError() }}</div>
+        }
+        @if (testQr(); as q) {
+          <div data-testid="pg-test-qr-box" style="margin-top: 12px; max-width: 240px">
+            <ui-badge [text]="q.label || 'TEST'" tone="warn" />
+            @if (testQrDrawing(); as d) {
+              <svg [attr.viewBox]="'0 0 ' + d.size + ' ' + d.size" shape-rendering="crispEdges" role="img" aria-label="TEST QR" style="width: 100%; display: block">
+                <rect [attr.width]="d.size" [attr.height]="d.size" fill="#fff" />
+                <path [attr.d]="d.path" fill="#000" />
+              </svg>
+            } @else if (q.qrImageUrl) {
+              <img [src]="q.qrImageUrl" alt="TEST QR" style="width: 100%; display: block" />
+            }
+            <div class="field-hint">Test QR: pay it from the gateway's test tools. Nothing is recorded in your books. Status: {{ q.status }}.</div>
+            <ui-button variant="secondary" (onClick)="checkTestQr()">Check status</ui-button>
+          </div>
+        }
+      }
+    }
+  </div>
+}

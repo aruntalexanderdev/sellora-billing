@@ -19,6 +19,7 @@ import { ContextService } from '../../../../core/context/context.service';
 import type { AiAssistedFieldRequest } from '../../../../shared/ai/ai.models';
 import type { RoleScope } from '../roles.models';
 import type { HasUnsavedChanges } from '../../../../core/unsaved-changes.guard';
+import { RoleHistory } from '../role-history/role-history';
 
 interface FeatureGroup {
   feature: string;
@@ -37,7 +38,7 @@ function featureOf(entry: PermissionCatalogEntry): string {
 @Component({
   selector: 'app-role-form',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton, UiAiAssist],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, UiAiAssist, RoleHistory],
   providers: [AiAssistTracker],
   templateUrl: './role-form.html',
   styleUrl: './role-form.scss',

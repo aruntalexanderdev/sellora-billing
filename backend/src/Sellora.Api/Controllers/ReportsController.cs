@@ -23,7 +23,7 @@ public class ReportsController(SelloraDbContext db, IEffectivePermissionService 
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] Guid? stockLocationId = null, CancellationToken ct = default,
         [FromQuery] Guid? categoryId = null, [FromQuery] Guid? subcategoryId = null)
     {
-        var visibility = await StockVisibility.LoadAsync(db, effectivePermissions, "Reports.Stock", ct);
+        var visibility = await StockVisibility.LoadForBalancesAsync(db, effectivePermissions, "Reports.Stock", ct);
         if (visibility.DenyUnlessVisible(this, stockLocationId) is { } denied) return denied;
         var filter = new StockReportFilter(search, category, categoryId, subcategoryId, status, stockLocationId);
         return Ok(await new StockReportQueries(db).CurrentStockAsync(visibility, filter, ReportPaging.Screen(page, pageSize), ct));
@@ -48,7 +48,7 @@ public class ReportsController(SelloraDbContext db, IEffectivePermissionService 
         [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] Guid? stockLocationId = null, CancellationToken ct = default)
     {
-        var visibility = await StockVisibility.LoadAsync(db, effectivePermissions, "Reports.Movement", ct);
+        var visibility = await StockVisibility.LoadForBalancesAsync(db, effectivePermissions, "Reports.Movement", ct);
         if (visibility.DenyUnlessVisible(this, stockLocationId) is { } denied) return denied;
         var filter = new StockMovementReportFilter(search, type, dateFrom, dateTo, stockLocationId);
         return Ok(await new StockReportQueries(db).StockMovementAsync(visibility, filter, ReportPaging.Screen(page, pageSize), ct));

@@ -1,5 +1,5 @@
 import type { PermissionCatalogEntry } from '../permissions/permissions.models';
-import type { CreateRoleRequest, RoleScope, UpdateRoleRequest } from './roles.models';
+import type { CreateRoleRequest, RoleHistoryEvent, RoleScope, UpdateRoleRequest } from './roles.models';
 
 /**
  * Mirror of backend PermissionCatalog.BranchEligibleCodes (Phase 7 D5). Fallback only: used when a GET /permissions entry carries no
@@ -88,4 +88,39 @@ export function canManageRole(
   if (has(companyCode)) return true;
   // FI-D45: a role holding branch administration codes is changed by the company path only (server: branch_administration_company_only).
   return scope === 'Branch' && !holdsBranchAdministration && has('Branch.Roles.Manage');
+}
+
+/** R2: one line of the role History tab: what happened and, for an edit, what changed. */
+export interface RoleHistoryLine {
+  title: string;
+  details: string[];
+}
+
+export function describeRoleEvent(e: Pick<RoleHistoryEvent, 'action' | 'before' | 'after'>): RoleHistoryLine {
+  const after = e.after ?? {};
+  const before = e.before ?? {};
+  switch (e.action) {
+    case 'role.created':
+      return { title: 'Created', details: [`${after.permissions?.length ?? 0} permission(s)`] };
+    case 'role.duplicated':
+      return { title: `Created as a copy of ${after.sourceRoleName ?? 'another role'}`, details: [`${after.permissions?.length ?? 0} permission(s)`] };
+    case 'role.deactivated':
+      return { title: 'Deactivated', details: [] };
+    case 'role.reactivated':
+      return { title: 'Reactivated', details: [] };
+    case 'role.updated': {
+      const details: string[] = [];
+      if (before.name !== after.name) details.push(`Name: ${before.name ?? '—'} → ${after.name ?? '—'}`);
+      if ((before.description ?? null) !== (after.description ?? null)) details.push('Description changed');
+      const was = new Set(before.permissions ?? []);
+      const now = new Set(after.permissions ?? []);
+      const added = [...now].filter((c) => !was.has(c));
+      const removed = [...was].filter((c) => !now.has(c));
+      if (added.length) details.push(`Added: ${added.join(', ')}`);
+      if (removed.length) details.push(`Removed: ${removed.join(', ')}`);
+      return { title: 'Edited', details };
+    }
+    default:
+      return { title: e.action, details: [] };
+  }
 }

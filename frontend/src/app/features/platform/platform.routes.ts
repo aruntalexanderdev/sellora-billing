@@ -22,6 +22,7 @@ export const PLATFORM_ROUTES: Routes = [
       { path: 'countries', loadComponent: () => import('./platform-countries').then((m) => m.PlatformCountries) },
       { path: 'states', loadComponent: () => import('./platform-states').then((m) => m.PlatformStates) },
       { path: 'ai-providers', loadComponent: () => import('./platform-ai-providers').then((m) => m.PlatformAiProviders) },
+      { path: 'payment-gateways', loadComponent: () => import('./platform-payment-gateways').then((m) => m.PlatformPaymentGateways) },
       { path: 'data-reset', loadComponent: () => import('./platform-data-reset').then((m) => m.PlatformDataReset) },
       { path: 'db-releases', loadComponent: () => import('./platform-db-releases').then((m) => m.PlatformDbReleases) },
     ],

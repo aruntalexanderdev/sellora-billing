@@ -7,11 +7,14 @@ public sealed record CompanyFeatureDefinition(string Code, string Label, string 
 public static class CompanyFeatureCatalog
 {
     public const string GlobalSearch = "GlobalSearch";
+    public const string PaymentGateway = "PaymentGateway";
 
     public static readonly IReadOnlyList<CompanyFeatureDefinition> All =
     [
         new(GlobalSearch, "Global search",
             "Header search bar and command palette that finds documents, customers, suppliers and products across the modules the user may view."),
+        new(PaymentGateway, "Payment gateway",
+            "Gateway UPI QR, payment links and card payments with automatic confirmation through the company's own merchant account."),
     ];
 
     public static bool IsKnown(string? code) => code is not null && All.Any(f => f.Code == code);

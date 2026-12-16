@@ -191,6 +191,9 @@ public static class PermissionCatalog
         new("CashBank.Fund", "Accounts", "Fund", "Record funding (capital, loan, deposit, customer receipt) into cash and bank accounts."),
         new("CashBank.Reverse", "Accounts", "Reverse", "Reverse funding, transfers and opening balances posted in error."),
 
+        // Accounts — Payment gateway (PG-D12): company-only, not branch-eligible
+        new("Payments.GatewayManage", "Accounts", "Manage gateway", "Connect and manage the company's payment gateway (merchant keys, mode, settlement account, switches)."),
+
         // Reports
         new("Reports.Stock", "Reports", "View", "View the current stock report."),
         new("Reports.Movement", "Reports", "View", "View the stock movement report."),

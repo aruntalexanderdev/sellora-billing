@@ -1,4 +1,5 @@
 import type { BranchFields, LocationFields } from '../../shared/scope/scope.models';
+import type { BranchScopedRow } from '../../shared/scope/branch-scope';
 import type { TaxComponentKind } from '../inventory/tax-setup/tax-setup.models';
 export type StockStatus = 'Normal' | 'Low' | 'OutOfStock';
 import type { PlaceOfSupply } from '../../shared/tax/tax-preview.models';
@@ -11,7 +12,7 @@ export type PurchaseStatus = 'Completed' | 'Cancelled';
 export type SalesStatus = 'Completed' | 'Cancelled';
 export type PaymentMethod = 'Cash' | 'Upi' | 'Card' | 'Credit' | 'BankTransfer';
 
-export interface CurrentStockReportRow {
+export interface CurrentStockReportRow extends BranchScopedRow {
   productId: string;
   sku: string;
   name: string;
@@ -49,6 +50,10 @@ export interface StockMovementReportRow extends LocationFields {
   baseDecimalPlaces: number;
   /** Source document id (additive G2); set for StockTransfer movements. */
   referenceId?: string | null;
+  /** R1 (D2): owning branch of the movement's location; null = a company-level location. */
+  branchId?: string | null;
+  branchCode?: string | null;
+  branchName?: string | null;
 }
 
 export interface PurchaseReportRow extends BranchFields {
@@ -110,6 +115,21 @@ export interface ProfitSummary {
   grossProfit: number;
   grossMarginPercent: number | null;
   branchId?: string | null;
+  /** R1 (D2): Company view only, one line per branch. */
+  branches?: ProfitBranchLine[] | null;
+  /** False for a user limited to some branches: show the branch lines without a combined figure. */
+  includesTotal?: boolean;
+}
+
+export interface ProfitBranchLine {
+  branchId: string;
+  branchCode: string | null;
+  branchName: string | null;
+  invoiceCount: number;
+  salesRevenue: number;
+  costOfGoodsSold: number;
+  grossProfit: number;
+  grossMarginPercent: number | null;
 }
 
 // ---- TP-5a tax reports (Api/Contracts/TaxReportContracts.cs)

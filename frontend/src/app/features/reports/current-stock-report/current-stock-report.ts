@@ -12,6 +12,7 @@ import { CategoryFilter } from '../../../shared/product-categories/category-filt
 import type { CategorySelection } from '../../../shared/product-categories/product-categories.models';
 import { ReportPrintActions } from '../../print/report-print-actions';
 import { UiCompanyViewToggle } from '../../../shared/ui/company-view-toggle/company-view-toggle';
+import { isBranchWise, scopeLabel } from '../../../shared/scope/branch-scope';
 
 const BASE_COLS: DataTableColumn[] = [
   { label: 'Item', align: 'left' },
@@ -39,7 +40,10 @@ export class CurrentStockReport implements OnInit {
 
   private readonly auth = inject(AuthService);
 
-  readonly cols = BASE_COLS;
+  /** R1 (D2): the Company view adds a Branch column (one row per product and branch). */
+  readonly cols = computed<DataTableColumn[]>(() =>
+    isBranchWise(this.items()) ? [BASE_COLS[0], { label: 'Branch', align: 'left' }, ...BASE_COLS.slice(1)] : BASE_COLS,
+  );
   readonly showLocation = computed(() => this.auth.hasPermission('StockLocations.View'));
   readonly stockLocationId = signal<string | null>(null);
   readonly errorMessage = signal<string | null>(null);
@@ -65,10 +69,12 @@ export class CurrentStockReport implements OnInit {
     { value: this.status(), options: [ALL, 'Normal', 'Low', 'OutOfStock'], onChange: (v) => this.onStatusChange(v as 'All' | StockStatus) },
   ]);
 
-  readonly rows = computed<DataTableRow[]>(() =>
-    this.items().map((r) => ({
+  readonly rows = computed<DataTableRow[]>(() => {
+    const branchWise = isBranchWise(this.items());
+    return this.items().map((r) => ({
       cells: [
         { kind: 'text', text: r.name, sub: r.sku, weight: '600' },
+        ...(branchWise ? [{ kind: 'text' as const, text: scopeLabel(r) ?? '—', weight: r.scopeGroup === 'Total' ? '650' : undefined }] : []),
         { kind: 'text', text: r.baseUnitLabel, color: 'var(--color-text-muted)' },
         { kind: 'text', text: formatQuantity(r.quantityOnHand, r.baseDecimalPlaces), sub: formatBreakdown(r.quantityOnHand, r.breakdownUnits, r.baseDecimalPlaces, r.baseUnitLabel) ?? undefined, align: 'right', weight: '600' },
         { kind: 'text', text: INR(r.averageCost), align: 'right', color: 'var(--color-text-muted)' },
@@ -80,8 +86,8 @@ export class CurrentStockReport implements OnInit {
           tone: r.status === 'Normal' ? 'good' : r.status === 'Low' ? 'warn' : 'bad',
         },
       ],
-    })),
-  );
+    }));
+  });
 
   ngOnInit(): void {
     this.load();

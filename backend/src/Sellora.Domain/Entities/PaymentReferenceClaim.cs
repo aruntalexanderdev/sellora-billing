@@ -15,7 +15,11 @@ public class PaymentReferenceClaim : ICompanyOwned
     public PaymentMethod PaymentMethod { get; set; }
     public required string Reference { get; set; }
 
-    public Guid SalesPaymentId { get; set; }
+    /// <summary>Owner of the claim: exactly one of SalesPaymentId / GatewayPaymentId is set (DB CHECK).</summary>
+    public Guid? SalesPaymentId { get; set; }
+
+    /// <summary>A gateway UTR is claimed by the GatewayPayment, so excess money still blocks the same UTR being typed by hand.</summary>
+    public Guid? GatewayPaymentId { get; set; }
 
     public DateTimeOffset? ReleasedAt { get; set; }
 

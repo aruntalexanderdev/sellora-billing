@@ -116,7 +116,7 @@ screens and StockMovement notes stay out.
 ## Fields in release 1b (D16)
 | Save method | Allowed field(s) | Screen |
 |---|---|---|
-| `POST /announcements` | `message` | Announcement form |
+| `POST /announcements` | `message`, `title` (D17) | Announcement form |
 | `POST /announcements/{id}/recall` | `reason` | Announcement recall |
 | Consignment disposition | `reason` | Disposition dialog |
 | Consignment receipt reject | `reason` | Receipt reject dialog |
@@ -437,6 +437,8 @@ Design approved. Q8 decided as D15. All recommendations accepted:
   used only by platform screens) stay out: the platform session has no company AI capability and no company audit
   log. `AiAssistAudit.Validate` allows as many markers as the method has allowed fields (print settings: 3).
   Prompt v2 keeps line breaks (print header lines are one item per line) and covers announcements and printed text.
+- D17 (owner, 2026-12-12, merged after D16): **The announcement Title also gets AI assist** (single-line field, max 120).
+  Same marker on `POST /announcements` (`title` alongside `message`, max 2 markers).
 
 ## Phase 1 completion (2026-12-09)
 Branch `feature/ai-assist`. Commits: DB `db64a36` · backend `7e5cbde`, review fixes `3ee5678` · frontend `c6c56a5`,

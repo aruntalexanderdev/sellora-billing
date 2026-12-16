@@ -9,7 +9,9 @@ public record CurrentStockReportRowDto(
     decimal? SellingPricePerBaseUnit, decimal? SellingValue, StockStatus Status,
     IReadOnlyList<StockLocationBalanceDto>? Locations = null,
     int BaseDecimalPlaces = 0, IReadOnlyList<BreakdownUnitDto>? BreakdownUnits = null,
-    Guid? CategoryId = null, string? SubcategoryName = null
+    Guid? CategoryId = null, string? SubcategoryName = null,
+    // R1 (D2): as StockOverviewItemDto, set only in the Company view.
+    Guid? BranchId = null, string? BranchCode = null, string? BranchName = null, string? ScopeGroup = null
 );
 
 public record StockMovementReportRowDto(
@@ -18,7 +20,9 @@ public record StockMovementReportRowDto(
     AdjustmentType? ReasonCode, decimal? EnteredQuantity, Guid? EnteredProductUnitId, string? EnteredUnitCode,
     decimal? ConversionFactorSnapshot, int? EnteredDecimalPlaces, int BaseDecimalPlaces,
     Guid? StockLocationId = null, string? StockLocationCode = null, string? StockLocationName = null,
-    Guid? ReferenceId = null
+    Guid? ReferenceId = null,
+    // R1 (D2): owning branch of the movement's location; null = a company-level location.
+    Guid? BranchId = null, string? BranchCode = null, string? BranchName = null
 );
 
 public record PurchaseReportRowDto(
@@ -53,5 +57,13 @@ public record SalesReportTaxDto(TaxComponentKind Kind, decimal TaxAmount);
 public record ProfitSummaryDto(
     DateOnly? DateFrom, DateOnly? DateTo, int InvoiceCount,
     decimal SalesRevenue, decimal CostOfGoodsSold, decimal GrossProfit, decimal? GrossMarginPercent,
-    Guid? BranchId = null
+    Guid? BranchId = null,
+    // R1 (D2): Company view only: one line per branch. IncludesTotal = false for a branch-assigned member, whose screen shows the lines
+    // without a combined figure.
+    IReadOnlyList<ProfitBranchLineDto>? Branches = null, bool IncludesTotal = true
+);
+
+public record ProfitBranchLineDto(
+    Guid BranchId, string? BranchCode, string? BranchName, int InvoiceCount,
+    decimal SalesRevenue, decimal CostOfGoodsSold, decimal GrossProfit, decimal? GrossMarginPercent
 );

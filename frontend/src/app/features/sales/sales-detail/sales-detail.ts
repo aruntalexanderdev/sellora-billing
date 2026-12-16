@@ -1,6 +1,6 @@
 import { AiAssistTracker } from '../../../shared/ai/ai-assist-tracker';
 import { UiAiAssist } from '../../../shared/ai/ai-assist/ai-assist';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -29,6 +29,10 @@ import {
 } from '../../../shared/payments/payment-references';
 import { applyPaymentProblem } from '../../../shared/payments/payment-problem';
 import { UpiQrDialog } from '../upi-qr-dialog/upi-qr-dialog';
+import { GatewayAvailabilityService } from '../../../shared/payments/gateway-availability.service';
+import { gatewayProviderLabel } from '../../../shared/payments/gateway.models';
+import { GatewayExcessCard } from '../gateway-excess-card/gateway-excess-card';
+import { PaymentLinksPanel } from '../payment-links/payment-links-panel';
 
 
 const INR = (n: number) => '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -36,7 +40,7 @@ const INR = (n: number) => '₹' + n.toLocaleString('en-IN', { minimumFractionDi
 @Component({
   selector: 'app-sales-detail',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton, UiBadge, DocumentScope, UpiQrDialog, PrintDialog, UiAiAssist],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, UiBadge, DocumentScope, UpiQrDialog, PrintDialog, UiAiAssist, PaymentLinksPanel, GatewayExcessCard],
   providers: [AiAssistTracker],
   templateUrl: './sales-detail.html',
   styleUrls: ['../../purchases/purchase-detail/purchase-detail.scss'],
@@ -52,6 +56,9 @@ export class SalesDetail implements OnInit {
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
   private readonly cashBank = inject(CashBankService);
+  private readonly gatewayAvailability = inject(GatewayAvailabilityService);
+  readonly gatewayCard = viewChild(GatewayExcessCard);
+  readonly gatewayLabel = gatewayProviderLabel;
   readonly accountOptions = signal<AccountOption[]>([]);
   /** Account picker label with the balance where the caller may see it (FI-D59). */
   readonly accountLabel = accountOptionLabel;
@@ -157,12 +164,20 @@ export class SalesDetail implements OnInit {
   readonly today = localToday();
   /** The QR needs the chosen Bank account to hold a VPA (AC18). */
   readonly selectedPayAccount = computed(() => this.accountOptions().find((a) => a.id === this.payAccountId()) ?? null);
-  readonly canShowQr = computed(() => this.isUpiPayment() && this.canReceive() && this.selectedPayAccount()?.hasUpiVpa === true);
-  readonly noVpaHint = computed(() => this.isUpiPayment() && !!this.selectedPayAccount() && !this.selectedPayAccount()!.hasUpiVpa);
+  /** Gateway UPI QR (PG-D22): "UPI at POS" is on and the gateway is usable. It is always for the full due (UPI-D26). */
+  readonly gatewayUpi = computed(() => this.canReceive() && this.gatewayAvailability.current().available && this.gatewayAvailability.current().upiAtPos);
+  readonly canShowQr = computed(() => this.isUpiPayment() && this.canReceive() && (this.gatewayUpi() || this.selectedPayAccount()?.hasUpiVpa === true));
+  /** The shop QR's Bank account (manual UTR fallback): the chosen one when it holds a VPA, else any that does; '' when none. */
+  readonly shopQrAccountId = computed(() => {
+    const chosen = this.selectedPayAccount();
+    if (chosen?.hasUpiVpa) return chosen.id;
+    return this.accountOptions().find((a) => a.hasUpiVpa)?.id ?? '';
+  });
+  readonly noVpaHint = computed(() => this.isUpiPayment() && !this.gatewayUpi() && !!this.selectedPayAccount() && !this.selectedPayAccount()!.hasUpiVpa);
   readonly utrMessage = UTR_MESSAGE;
   readonly maxDecimalsMessage = MAX_DECIMALS_MESSAGE;
   /** The QR dialog is open for this amount / account. */
-  readonly qr = signal<{ amount: number; accountId: string } | null>(null);
+  readonly qr = signal<{ amount: number; accountId: string; useGateway: boolean } | null>(null);
   readonly qrError = signal<string | null>(null);
   readonly dueAfter = computed(() => Math.max(0, (this.invoice()?.dueAmount ?? 0) - (this.payAmount() ?? 0)));
 
@@ -172,7 +187,13 @@ export class SalesDetail implements OnInit {
     return this.auth.hasPermission('Sales.Return') && !!i && i.status === 'Completed' && i.lines.some((l) => l.returnableBaseQty > 0);
   });
   readonly canRefund = computed(() => this.auth.hasPermission('Sales.Refund') && (this.invoice()?.refundableAmount ?? 0) > 0);
-  readonly canReverse = (p: SalesPayment) => this.auth.hasPermission('Sales.Refund') && p.kind === 'Payment' && !p.isReversed;
+  /** A gateway payment cannot be reversed (the server answers 400 PaymentId): it is refunded through the gateway instead. */
+  readonly isGatewayPayment = (p: SalesPayment) => !!p.gatewayPaymentId;
+  readonly canReverse = (p: SalesPayment) => this.auth.hasPermission('Sales.Refund') && p.kind === 'Payment' && !p.isReversed && !this.isGatewayPayment(p);
+  readonly canGatewayRefund = (p: SalesPayment) => this.auth.hasPermission('Sales.Refund') && p.kind === 'Payment' && !p.isReversed && this.isGatewayPayment(p);
+  refundThroughGateway(p: SalesPayment): void {
+    if (p.gatewayPaymentId) this.gatewayCard()?.openRefund(p.gatewayPaymentId);
+  }
 
   readonly refunding = signal(false);
   readonly refundSaving = signal(false);
@@ -325,6 +346,7 @@ export class SalesDetail implements OnInit {
   }
 
   ngOnInit(): void {
+    this.gatewayAvailability.load().subscribe();
     this.load();
     this.refundForm.controls.paymentMethod.valueChanges.subscribe((m) => {
       this.refundForm.patchValue({ accountId: this.defaultRefundAccount(m) });
@@ -336,7 +358,7 @@ export class SalesDetail implements OnInit {
     });
   }
 
-  private load(): void {
+  load(): void {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.loading.set(true);
     this.loadError.set(null);
@@ -413,6 +435,11 @@ export class SalesDetail implements OnInit {
   /** Opens the QR for the amount typed (UPI-D6); the cashier then confirms with the UTR inside the dialog. */
   showQr(): void {
     this.qrError.set(null);
+    if (this.gatewayUpi() && this.canShowQr()) {
+      // The gateway QR is for the full due, whatever amount was typed.
+      this.qr.set({ amount: this.invoice()!.dueAmount, accountId: this.shopQrAccountId(), useGateway: true });
+      return;
+    }
     const { amount, accountId } = this.payForm.getRawValue();
     this.payForm.controls.amount.markAsTouched();
     this.payForm.controls.amount.updateValueAndValidity();
@@ -420,7 +447,7 @@ export class SalesDetail implements OnInit {
       if (this.payForm.controls.amount.invalid || amount == null) this.qrError.set('Enter a valid amount first.');
       return;
     }
-    this.qr.set({ amount, accountId });
+    this.qr.set({ amount, accountId, useGateway: false });
   }
 
   onQrConfirmed(updated: SalesInvoiceDetailModel): void {

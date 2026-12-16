@@ -3,6 +3,7 @@ using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
 using Sellora.Domain.Payments;
 using Sellora.Infrastructure.Data;
+using Sellora.Infrastructure.Payments;
 
 namespace Sellora.Infrastructure.Services;
 
@@ -10,7 +11,7 @@ namespace Sellora.Infrastructure.Services;
 /// UPI QR payment attempts (docs/features/upi-qr-payments.md). Lock order: invoice row, attempt row, UTR advisory lock. The payment itself
 /// is recorded through <see cref="SalesPaymentLedger"/>, the same path as every other sales payment.
 /// </summary>
-public class UpiPaymentService(SelloraDbContext db, TimeProvider? clock = null, IBusinessClock? businessClock = null) : IUpiPaymentService
+public class UpiPaymentService(SelloraDbContext db, TimeProvider? clock = null, IBusinessClock? businessClock = null, IPaymentGatewayService? gateway = null) : IUpiPaymentService
 {
     private readonly IBusinessClock businessDates = businessClock ?? new BusinessClock(db, clock);
     /// <summary>UPI-D7: a shown QR is valid for a fixed 15 minutes.</summary>
@@ -70,8 +71,18 @@ public class UpiPaymentService(SelloraDbContext db, TimeProvider? clock = null, 
         var pending = await db.UpiPaymentAttempts.Where(a => a.SalesInvoiceId == invoice.Id && a.Status == UpiPaymentAttemptStatus.Pending).ToListAsync(ct);
         foreach (var previous in pending)
         {
-            Close(previous, now, userId);
+            if (previous.Provider != PaymentProvider.Manual)
+            {
+                // PG-D10: the cashier fell back from the gateway QR to the shop QR (manual UTR). The gateway QR is closed at the gateway afterwards.
+                CloseGateway(previous, now, userId, "FallbackToManual");
+                GatewaySupport.Audit(db, AuditActions.GatewayFallbackUsed, AuditTargets.UpiPaymentAttempt, previous.Id, userId, null, null, new { previous.SalesInvoiceId, previous.Amount });
+            }
+            else
+            {
+                Close(previous, now, userId);
+            }
         }
+        var closedGateway = pending.Where(p => p.Provider != PaymentProvider.Manual).Select(p => p.Id).ToList();
         if (pending.Count > 0) await db.SaveChangesAsync(ct);
 
         var attempt = new UpiPaymentAttempt
@@ -92,6 +103,7 @@ public class UpiPaymentService(SelloraDbContext db, TimeProvider? clock = null, 
         Idempotency.Record(db, userId, Idempotency.UpiAttempt, input.IdempotencyKey, attempt.Id);
         await db.SaveChangesAsync(ct);
         if (tx is not null) await tx.CommitAsync(ct);
+        await CloseAtGatewayBestEffortAsync(closedGateway, ct);
         return attempt;
     }
 
@@ -117,6 +129,11 @@ public class UpiPaymentService(SelloraDbContext db, TimeProvider? clock = null, 
 
         var attempt = await LockAttemptAsync(invoice.Id, attemptId, ct);
         if (attempt is null) return null;
+        if (attempt.Provider != PaymentProvider.Manual)
+        {
+            // Payment gateway: a gateway QR is confirmed only by the gateway (webhook, status check). A typed UTR must never book it.
+            throw new GatewayProblemException(409, GatewayCodes.GatewayAttempt, "This QR is confirmed automatically by the payment gateway. Wait for it, or show the shop QR instead.");
+        }
         await EnsurePendingAsync(attempt, userId, tx, ct);
 
         // invoice status and amount <= current due
@@ -164,11 +181,22 @@ public class UpiPaymentService(SelloraDbContext db, TimeProvider? clock = null, 
 
         var attempt = await LockAttemptAsync(invoice.Id, attemptId, ct);
         if (attempt is null) return null;
-        await EnsurePendingAsync(attempt, userId, tx, ct);
-
-        Close(attempt, Now, userId);
+        var isGateway = attempt.Provider != PaymentProvider.Manual;
+        if (isGateway)
+        {
+            // PG-D4: no lazy expiry for a gateway QR (the job makes the final check); a cashier's cancel always cancels, then the QR is closed at the gateway.
+            if (attempt.Status != UpiPaymentAttemptStatus.Pending) throw new UpiAttemptConflictException($"This QR is already {attempt.Status.ToString().ToLowerInvariant()}.");
+            CloseGateway(attempt, Now, userId, "Cashier");
+            GatewaySupport.Audit(db, AuditActions.GatewayAttemptCancelled, AuditTargets.UpiPaymentAttempt, attempt.Id, userId, null, null, new { Reason = "Cashier" });
+        }
+        else
+        {
+            await EnsurePendingAsync(attempt, userId, tx, ct);
+            Close(attempt, Now, userId);
+        }
         await db.SaveChangesAsync(ct);
         if (tx is not null) await tx.CommitAsync(ct);
+        if (isGateway) await CloseAtGatewayBestEffortAsync([attempt.Id], ct);
         return attempt;
     }
 
@@ -193,6 +221,26 @@ public class UpiPaymentService(SelloraDbContext db, TimeProvider? clock = null, 
             await db.SaveChangesAsync(ct);
             if (tx is not null) await tx.CommitAsync(ct);
             throw new UpiAttemptConflictException("This QR has expired. Show a new QR.");
+        }
+    }
+
+    private static void CloseGateway(UpiPaymentAttempt attempt, DateTimeOffset now, Guid userId, string reason)
+    {
+        attempt.Status = UpiPaymentAttemptStatus.Cancelled;
+        attempt.ClosedAt = now;
+        attempt.ClosedByUserId = userId;
+        attempt.CloseReason = reason;
+        attempt.NextCheckAt = null;
+    }
+
+    // Closing at the gateway is best effort after the commit: a failure leaves GatewayClosedAt empty and the job retries.
+    private async Task CloseAtGatewayBestEffortAsync(IReadOnlyList<Guid> attemptIds, CancellationToken ct)
+    {
+        if (gateway is null) return;
+        foreach (var id in attemptIds)
+        {
+            try { await gateway.CloseAtGatewayAsync(id, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { /* the job retries */ }
         }
     }
 

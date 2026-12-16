@@ -1,5 +1,5 @@
 import type { PermissionCatalogEntry } from '../permissions/permissions.models';
-import { canManageRole, buildCreateRoleRequest, buildUpdateRoleRequest, eligibleCatalog, isBranchEligible, pruneSelection, scopeLabel, BRANCH_ADMIN_CODES, isBranchAdminCode, withoutBranchAdminCodes } from './roles.logic';
+import { canManageRole, buildCreateRoleRequest, buildUpdateRoleRequest, eligibleCatalog, isBranchEligible, pruneSelection, scopeLabel, BRANCH_ADMIN_CODES, isBranchAdminCode, withoutBranchAdminCodes, describeRoleEvent } from './roles.logic';
 
 const entry = (code: string, scope?: PermissionCatalogEntry['scope']): PermissionCatalogEntry => ({ code, module: 'M', action: 'A', description: '', scope });
 const catalog = [entry('Sales.View'), entry('Sales.Create'), entry('Inventory.Edit'), entry('Masters.Edit'), entry('Branch.Roles.Manage')];
@@ -86,5 +86,22 @@ describe('branch administration codes (FI-D44/FI-D45)', () => {
   it('withoutBranchAdminCodes strips only admin codes', () => {
     const list = [entry('Sales.View'), entry('Branch.Users.Create'), entry('Branch.Roles.Manage'), entry('Users.Create')];
     expect(withoutBranchAdminCodes(list).map((e) => e.code)).toEqual(['Sales.View', 'Users.Create']);
+  });
+});
+
+describe('describeRoleEvent (R2)', () => {
+  it('describes create, duplicate, deactivate and reactivate', () => {
+    expect(describeRoleEvent({ action: 'role.created', before: null, after: { permissions: ['A', 'B'] } })).toEqual({ title: 'Created', details: ['2 permission(s)'] });
+    expect(describeRoleEvent({ action: 'role.duplicated', before: null, after: { sourceRoleName: 'Cashier', permissions: [] } }).title).toBe('Created as a copy of Cashier');
+    expect(describeRoleEvent({ action: 'role.deactivated', before: { isActive: true }, after: { isActive: false } }).title).toBe('Deactivated');
+    expect(describeRoleEvent({ action: 'role.reactivated', before: null, after: null }).title).toBe('Reactivated');
+  });
+
+  it('lists only what an edit changed', () => {
+    expect(describeRoleEvent({
+      action: 'role.updated',
+      before: { name: 'Auditor', description: null, permissions: ['Reports.Profit', 'Sales.View'] },
+      after: { name: 'Auditor', description: 'Reads reports', permissions: ['Reports.Profit', 'Inventory.View'] },
+    }).details).toEqual(['Description changed', 'Added: Inventory.View', 'Removed: Sales.View']);
   });
 });

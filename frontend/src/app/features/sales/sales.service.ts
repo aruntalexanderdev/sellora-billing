@@ -28,6 +28,7 @@ const RETURNS_URL = `${environment.apiBaseUrl}/sales-returns`;
 export interface SalesListQuery {
   search?: string;
   status?: SalesStatus;
+  customerId?: string | null;
   branchId?: string | null;
   stockLocationId?: string | null;
   page?: number;
@@ -57,6 +58,7 @@ export class SalesService {
     const params: Record<string, string> = { page: String(query.page ?? 1), pageSize: String(query.pageSize ?? 20) };
     if (query.search) params['search'] = query.search;
     if (query.status) params['status'] = query.status;
+    if (query.customerId) params['customerId'] = query.customerId;
     if (query.branchId) params['branchId'] = query.branchId;
     if (query.stockLocationId) params['stockLocationId'] = query.stockLocationId;
     return this.http.get<PagedResult<SalesInvoiceListItem>>(BASE_URL, { params });

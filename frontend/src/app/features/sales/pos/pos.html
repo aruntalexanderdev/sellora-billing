@@ -262,7 +262,7 @@
           }
 
           @if (isUpiQr()) {
-            <div class="field-hint" data-testid="upi-qr-note">The bill is saved as due first; the customer then scans the QR for {{ money(totals().grandTotal) }} and you confirm with the UTR.</div>
+            <div class="field-hint" data-testid="upi-qr-note">The bill is saved as due first; the customer then scans the QR for {{ money(totals().grandTotal) }}@if (gatewayUpi()) { and the payment is confirmed automatically. The gateway charges a fee on UPI payments. } @else { and you confirm with the UTR. }</div>
           } @else {
             <label class="field-label" style="margin-top: 12px">Paid amount</label>
             <input type="number" step="0.01" formControlName="paidAmount" class="field-input" />
@@ -353,7 +353,8 @@
 @if (qrSale(); as s) {
   <app-upi-qr-dialog
     [invoiceId]="s.invoice.id"
-    [accountId]="s.accountId ?? ''"
+    [accountId]="s.useGateway ? shopQrAccountId() : (s.accountId ?? '')"
+    [useGateway]="s.useGateway"
     [amount]="s.invoice.dueAmount"
     [expectedDue]="s.invoice.dueAmount"
     (confirmed)="onQrConfirmed($event)"

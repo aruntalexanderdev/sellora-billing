@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { UiDataTable } from '../../../shared/ui/data-table/data-table';
 import type { DataTableColumn, DataTableFilter, DataTableRow, DataTableState } from '../../../shared/ui/data-table/data-table.types';
 import { AuthService } from '../../../core/auth/auth.service';
+import { ContextService } from '../../../core/context/context.service';
 import { problemMessage, toProblem } from '../../../core/http/api-errors';
 import { LoadError } from '../../../shared/scope/load-error';
 import { ScopeFilters } from '../../../shared/scope/scope-filters';
@@ -39,13 +40,19 @@ const PAGE_SIZE = 20;
 export class StockMovementReport implements OnInit {
   private readonly reportsService = inject(ReportsService);
   private readonly auth = inject(AuthService);
+  private readonly context = inject(ContextService);
   private readonly router = inject(Router);
 
   readonly showLocation = computed(() => this.auth.hasPermission('StockLocations.View'));
+  /** R1 (D2): the Company view adds a Branch column (the movement location's branch; "Company" for company-level locations). */
+  readonly branchWise = signal(false);
   readonly cols = computed<DataTableColumn[]>(() => {
-    if (!this.showLocation()) return BASE_COLS;
-    // Location sits after Reference; User stays last.
-    return [...BASE_COLS.slice(0, 5), { label: 'Location', align: 'left' }, ...BASE_COLS.slice(5)];
+    // Branch, then Location, sit after Reference; User stays last.
+    const extra: DataTableColumn[] = [
+      ...(this.branchWise() ? [{ label: 'Branch', align: 'left' as const }] : []),
+      ...(this.showLocation() ? [{ label: 'Location', align: 'left' as const }] : []),
+    ];
+    return [...BASE_COLS.slice(0, 5), ...extra, ...BASE_COLS.slice(5)];
   });
   readonly stockLocationId = signal<string | null>(null);
   readonly errorMessage = signal<string | null>(null);
@@ -93,6 +100,7 @@ export class StockMovementReport implements OnInit {
         m.referenceType === STOCK_TRANSFER_REFERENCE && m.referenceId
           ? { kind: 'link', text: m.referenceNo, onClick: () => this.openTransfer(m.referenceId!) }
           : { kind: 'text', text: m.referenceNo, color: 'var(--color-text-muted)' },
+        ...(this.branchWise() ? [{ kind: 'text' as const, text: m.branchCode ?? m.branchName ?? 'Company' }] : []),
         ...(this.showLocation() ? [{ kind: 'text' as const, text: placeLabel(m.stockLocationCode, m.stockLocationName), color: 'var(--color-text-muted)' }] : []),
         { kind: 'text', text: m.userName, color: 'var(--color-text-muted)' },
       ],
@@ -174,6 +182,7 @@ export class StockMovementReport implements OnInit {
       })
       .subscribe({
         next: (res) => {
+          this.branchWise.set(this.context.companyViewActive('Reports.Movement'));
           this.items.set(res.items);
           this.total.set(res.total);
           this.state.set('ready');

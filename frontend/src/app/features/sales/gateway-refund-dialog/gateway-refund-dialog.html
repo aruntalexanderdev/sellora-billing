@@ -1,0 +1,41 @@
+<ui-modal title="Refund through the gateway" (closed)="closed.emit()">
+  <form id="gateway-refund-form" [formGroup]="form" (ngSubmit)="submit()" data-testid="gateway-refund-form">
+    <p class="muted">
+      Payment {{ payment().providerPaymentId }} · paid {{ INR(payment().amount) }} · refundable {{ INR(refundable()) }}.
+      The money goes back to the customer's own payment method. Sellora records the refund only after the gateway accepts it.
+    </p>
+    @if (error()) {
+      <div class="server-error" role="alert" data-testid="gateway-refund-error">{{ error() }}</div>
+    }
+    <label class="field-label" for="gr-purpose">Purpose</label>
+    <select id="gr-purpose" class="field-input" formControlName="purpose" data-testid="gateway-refund-purpose">
+      @for (p of purposes(); track p) { <option [value]="p">{{ purposeLabels[p] }}</option> }
+    </select>
+
+    <label class="field-label" for="gr-amount" style="margin-top: 10px">Amount</label>
+    <input id="gr-amount" type="number" step="0.01" min="0" [attr.max]="refundable()" class="field-input" formControlName="amount" data-testid="gateway-refund-amount" />
+    @if (form.controls.amount.touched && form.controls.amount.errors?.['required']) {
+      <div class="field-error" data-testid="gateway-refund-amount-error">Enter the amount.</div>
+    } @else if (form.controls.amount.errors?.['positive']) {
+      <div class="field-error" data-testid="gateway-refund-amount-error">The amount must be more than 0.</div>
+    } @else if (form.controls.amount.errors?.['maxDecimals']) {
+      <div class="field-error" data-testid="gateway-refund-amount-error">{{ maxDecimalsMessage }}</div>
+    } @else if (form.controls.amount.errors?.['exceedsRefundable']) {
+      <div class="field-error" data-testid="gateway-refund-amount-error">At most {{ INR(refundable()) }} can still be refunded.</div>
+    } @else if (form.controls.amount.errors?.['server']) {
+      <div class="field-error" data-testid="gateway-refund-amount-error">{{ form.controls.amount.errors?.['server'] }}</div>
+    }
+
+    <label class="field-label" for="gr-reason" style="margin-top: 10px">Reason</label>
+    <input id="gr-reason" type="text" maxlength="500" class="field-input" formControlName="reason" data-testid="gateway-refund-reason" />
+    @if (form.controls.reason.touched && form.controls.reason.errors?.['required']) {
+      <div class="field-error" data-testid="gateway-refund-reason-error">Enter a reason.</div>
+    } @else if (form.controls.reason.errors?.['server']) {
+      <div class="field-error">{{ form.controls.reason.errors?.['server'] }}</div>
+    }
+  </form>
+  <div modal-footer>
+    <ui-button variant="secondary" (onClick)="closed.emit()">Cancel</ui-button>
+    <ui-button variant="primary" data-testid="gateway-refund-submit" [disabled]="saving()" (onClick)="submit()">{{ saving() ? 'Requesting…' : 'Refund through gateway' }}</ui-button>
+  </div>
+</ui-modal>

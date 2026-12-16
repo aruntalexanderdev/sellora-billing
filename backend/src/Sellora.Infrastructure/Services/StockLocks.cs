@@ -97,6 +97,10 @@ internal static class Idempotency
     public const string UpiAttempt = "upi-attempt";
     public const string UpiAttemptConfirm = "upi-attempt-confirm";
     public const string SalesReturn = "sales-return";
+    public const string GatewayQr = "gateway-qr";
+    public const string PaymentLink = "payment-link";
+    public const string GatewayExcessApply = "gateway-excess-apply";
+    public const string GatewayRefund = "gateway-refund";
     public const string PurchaseReturn = "purchase-return";
     public const string StockTransfer = "stock-transfer";
     public const string StockTransferDispatch = "stock-transfer-dispatch";

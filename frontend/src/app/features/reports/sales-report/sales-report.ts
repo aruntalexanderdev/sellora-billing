@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ContextService } from '../../../core/context/context.service';
 import { UiDataTable } from '../../../shared/ui/data-table/data-table';
 import type { DataTableColumn, DataTableFilter, DataTableRow, DataTableState } from '../../../shared/ui/data-table/data-table.types';
 import { problemMessage, toProblem } from '../../../core/http/api-errors';
@@ -79,8 +80,23 @@ export class SalesReport implements OnInit {
     },
   ]);
 
-  readonly totals = computed(() => {
+  private readonly context = inject(ContextService);
+
+  /** R1b: Company view of a user limited to some branches: one totals bar per branch, never a total across them. */
+  readonly perBranchTotals = signal(false);
+
+  readonly totalGroups = computed(() => {
     const rows = this.items();
+    if (!this.perBranchTotals()) return [{ label: null as string | null, totals: this.sum(rows) }];
+    const byBranch = new Map<string, SalesReportRow[]>();
+    for (const r of rows) {
+      const key = r.branchCode ?? r.branchName ?? 'Branch';
+      byBranch.set(key, [...(byBranch.get(key) ?? []), r]);
+    }
+    return [...byBranch.keys()].sort().map((label) => ({ label: label as string | null, totals: this.sum(byBranch.get(label)!) }));
+  });
+
+  private sum(rows: readonly SalesReportRow[]) {
     return {
       subtotal: rows.reduce((s, r) => s + r.subtotal, 0),
       tax: rows.reduce((s, r) => s + r.taxTotal, 0),
@@ -88,7 +104,7 @@ export class SalesReport implements OnInit {
       grandTotal: rows.reduce((s, r) => s + r.grandTotal, 0),
       due: rows.reduce((s, r) => s + r.dueAmount, 0),
     };
-  });
+  }
 
   readonly rows = computed<DataTableRow[]>(() =>
     this.items().map((s) => ({
@@ -173,6 +189,8 @@ export class SalesReport implements OnInit {
     this.state.set('loading');
     this.errorMessage.set(null);
     const paymentMethod = this.paymentMethod();
+    // R1b: the scope this request is sent with (the service adds scope=company from the same state).
+    const perBranch = this.context.companyViewActive('Reports.Sales') && this.context.accessScope() !== 'CompanyWide';
     this.reportsService
       .sales({
         search: this.search(),
@@ -187,6 +205,7 @@ export class SalesReport implements OnInit {
         next: (res) => {
           this.items.set(res.items);
           this.total.set(res.total);
+          this.perBranchTotals.set(perBranch);
           this.state.set('ready');
         },
         error: (err) => {

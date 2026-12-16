@@ -151,6 +151,7 @@ builder.Services.AddRateLimiter(limiter =>
     limiter.AddPolicy(Sellora.Api.Search.SearchRateLimit.PolicyName, Sellora.Api.Search.SearchRateLimit.Partition);
     limiter.AddPolicy(Sellora.Api.Ai.AiRateLimit.PolicyName, Sellora.Api.Ai.AiRateLimit.Partition);
     limiter.AddPolicy(Sellora.Api.Authorization.ForgotPasswordRateLimit.PolicyName, Sellora.Api.Authorization.ForgotPasswordRateLimit.Partition);
+    limiter.AddPolicy(Sellora.Api.Payments.WebhookRateLimit.PolicyName, Sellora.Api.Payments.WebhookRateLimit.Partition);
     limiter.OnRejected = Sellora.Api.Ai.RateLimitRejections.WriteAsync; // picks the per-policy body/code (search, ai-assist)
 });
 // Platform Console data reset: inert unless Platform:DataResetEnabled is true (development and delivery checks only).
@@ -196,6 +197,8 @@ builder.Services.AddSingleton<Sellora.Domain.Abstractions.IPushSender>(sp => new
     sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Sellora.Infrastructure.Services.WebPushSender>>()));
 // Notifications N4: hourly cleanup + 1-minute scheduled-announcement release + request poke. Every run is exception-safe, so an unreachable database at startup only logs.
 builder.Services.AddHostedService<NotificationMaintenanceService>();
+// Payment gateway: status checks, expiry, refund reconcile, webhook re-processing, raw-payload purge (PaymentGateway:JobEnabled). Safe on several instances.
+builder.Services.AddHostedService<Sellora.Api.Payments.PaymentGatewayMaintenanceService>();
 
 builder.Services.AddScoped<IBranchService, BranchService>();
 builder.Services.AddScoped<Sellora.Domain.Printing.IPrintAccessCheck, Sellora.Api.Controllers.PrintAccessCheck>();

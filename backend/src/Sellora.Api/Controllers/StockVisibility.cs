@@ -21,13 +21,21 @@ internal sealed class StockVisibility
 
     private readonly HashSet<Guid> _companyLevel;
     private readonly bool _holdsCompanyLevel;
+    private readonly Dictionary<Guid, Guid?> _owner;
+    private readonly HashSet<Guid> _notInDefaultScope;
 
-    private StockVisibility(Dictionary<Guid, StockLocationLabel> visible, HashSet<Guid> companyLevel, bool holdsCompanyLevel)
+    private StockVisibility(Dictionary<Guid, StockLocationLabel> visible, HashSet<Guid> companyLevel, bool holdsCompanyLevel,
+        Dictionary<Guid, Guid?>? owner = null, HashSet<Guid>? notInDefaultScope = null)
     {
         _visible = visible;
         _companyLevel = companyLevel;
         _holdsCompanyLevel = holdsCompanyLevel;
+        _owner = owner ?? [];
+        _notInDefaultScope = notInDefaultScope ?? [];
     }
+
+    /// <summary>The branch that owns a visible location (its BranchId, or a vehicle's assigned branch); null = company-level or unknown.</summary>
+    public Guid? OwnerBranchId(Guid locationId) => _owner.GetValueOrDefault(locationId);
 
     /// <summary>FI-D32 amendment: a company-level source (no owning branch) is visible to shipment readers only when they hold the permission
     /// company-wide (no branch narrowing) with an all-branch membership. Ordinary stock reads are unaffected.</summary>
@@ -36,8 +44,9 @@ internal sealed class StockVisibility
     /// <summary>Ids of the locations whose shipments may be read (see <see cref="IsShipmentSourceVisible"/>).</summary>
     public List<Guid> ShipmentSourceIds() => _visible.Keys.Where(IsShipmentSourceVisible).ToList();
 
-    /// <summary>Ids of every visible location (never null; empty = nothing visible).</summary>
-    public IReadOnlyList<Guid> Ids => _visible.Keys.ToList();
+    /// <summary>Ids of the visible locations a read without an explicit location covers (never null; empty = nothing visible). For a balance
+    /// read outside the Company view this leaves out the company-level locations an all-branch reader may still ask for explicitly.</summary>
+    public IReadOnlyList<Guid> Ids => _visible.Keys.Where(id => !_notInDefaultScope.Contains(id)).ToList();
 
     public bool IsVisible(Guid locationId) => _visible.ContainsKey(locationId);
 
@@ -48,8 +57,24 @@ internal sealed class StockVisibility
     /// <summary>
     /// <paramref name="permissionCode"/> null = branch access only (POS catalog: the cashier holds Sales.*, not Inventory.*).
     /// </summary>
-    public static async Task<StockVisibility> LoadAsync(
-        SelloraDbContext db, IEffectivePermissionService effectivePermissions, string? permissionCode, CancellationToken ct)
+    public static Task<StockVisibility> LoadAsync(
+        SelloraDbContext db, IEffectivePermissionService effectivePermissions, string? permissionCode, CancellationToken ct) =>
+        LoadCoreAsync(db, effectivePermissions, permissionCode, balances: false, ct);
+
+    /// <summary>
+    /// R1 (D1, owner decision 2026-12-15): visibility for stock BALANCE reads (quantities, values, average cost: stock overview and detail,
+    /// stock reports, dashboard, pricing). As <see cref="LoadAsync"/>, but company-level locations (central warehouses, unassigned vehicles)
+    /// are never part of a branch-limited reader's balances, and never part of a default (active-branch) figure: they are summed only in the
+    /// Company view of a reader holding the permission company-level with an all-branch membership, who may also ask for one explicitly
+    /// (location filter, stock detail). A branch user's figures are their branch's own locations only. Document visibility (transfers,
+    /// purchases, shipments) keeps using <see cref="LoadAsync"/>, so a branch still sees a transfer coming from the central warehouse.
+    /// </summary>
+    public static Task<StockVisibility> LoadForBalancesAsync(
+        SelloraDbContext db, IEffectivePermissionService effectivePermissions, string permissionCode, CancellationToken ct) =>
+        LoadCoreAsync(db, effectivePermissions, permissionCode, balances: true, ct);
+
+    private static async Task<StockVisibility> LoadCoreAsync(
+        SelloraDbContext db, IEffectivePermissionService effectivePermissions, string? permissionCode, bool balances, CancellationToken ct)
     {
         IReadOnlySet<Guid>? permitted = null;
         if (permissionCode is not null)
@@ -77,16 +102,43 @@ internal sealed class StockVisibility
         // Company-wide membership as well: an AssignedBranches member with a company-scope role must not see other branches' goods in flight.
         // Phase 01 (FI-D11): additionally only in the explicit company view (?scope=company); the default active-branch read never shows goods in flight.
         var companyLevel = permissionCode is not null && permitted is null && db.BranchContext.AllowedBranchIds is null && db.BranchContext.IsCompanyScope;
+        var holdsCompanyLevel = permissionCode is not null && permitted is null && db.BranchContext.AllowedBranchIds is null;
 
         var visible = rows
             .Where(l => companyLevel || l.LocationType != StockLocationType.Transit)
             .Select(l => new { l.Id, l.Code, l.Name, l.LocationType, Owner = l.BranchId ?? vehicleOwner.GetValueOrDefault(l.Id) })
             .Where(l => l.Owner is not { } b || (db.BranchContext.CanRead(b) && (permitted is null || permitted.Contains(b))))
+            .Where(l => !balances || holdsCompanyLevel || l.Owner is not null)
             .ToDictionary(l => l.Id, l => new StockLocationLabel(l.Code, l.Name, l.LocationType.ToString()));
         var companyLevelIds = rows.Select(l => new { l.Id, Owner = l.BranchId ?? vehicleOwner.GetValueOrDefault(l.Id) })
             .Where(l => l.Owner is null && visible.ContainsKey(l.Id)).Select(l => l.Id).ToHashSet();
-        var holdsCompanyLevel = permissionCode is not null && permitted is null && db.BranchContext.AllowedBranchIds is null;
-        return new StockVisibility(visible, companyLevelIds, holdsCompanyLevel);
+        var owner = rows.Where(l => visible.ContainsKey(l.Id))
+            .ToDictionary(l => l.Id, l => l.BranchId ?? vehicleOwner.GetValueOrDefault(l.Id));
+        var notInDefaultScope = balances && !db.BranchContext.IsCompanyScope ? companyLevelIds : null;
+        return new StockVisibility(visible, companyLevelIds, holdsCompanyLevel, owner, notInDefaultScope);
+    }
+
+    /// <summary>
+    /// R1 (D2): how a balance read splits its scope. Outside the Company view, or for one explicit location: a single ungrouped group (the
+    /// classic per-product figure). In the Company view: one group per owning branch (ordered by branch code), one "Company" group for the
+    /// visible company-level locations, and a "Total" group only for all-branch members, so a branch-assigned user never gets a
+    /// combined figure across branches.
+    /// </summary>
+    public List<StockScopeGroup> Groups(SelloraDbContext db, BranchLabels labels, Guid? stockLocationId)
+    {
+        var scope = Scope(stockLocationId);
+        if (stockLocationId is not null || !db.BranchContext.IsCompanyScope) return [new StockScopeGroup(null, null, null, StockScopeGroupKind.Ungrouped, scope)];
+
+        var groups = scope.GroupBy(OwnerBranchId)
+            .Select(g => g.Key is { } b
+                ? new StockScopeGroup(b, labels.Code(b), labels.Name(b), StockScopeGroupKind.Branch, g.ToList())
+                : new StockScopeGroup(null, null, "Company locations", StockScopeGroupKind.Company, g.ToList()))
+            .OrderBy(g => g.Kind).ThenBy(g => g.BranchCode, StringComparer.Ordinal)
+            .ToList();
+        if (groups.Count == 0) return [new StockScopeGroup(null, null, null, StockScopeGroupKind.Ungrouped, scope)];
+        if (db.BranchContext.AllowedBranchIds is null && groups.Count > 1)
+            groups.Add(new StockScopeGroup(null, null, "All branches", StockScopeGroupKind.Total, scope));
+        return groups;
     }
 
     /// <summary>The union of the visibilities of every code the caller holds somewhere (FI-D32: incoming consignments); null when none is held.</summary>
@@ -148,3 +200,9 @@ internal sealed class StockVisibility
 
     private sealed record StockLocationLabel(string Code, string Name, string Type);
 }
+
+/// <summary>Kind of a <see cref="StockScopeGroup"/>; the order is the row order inside one product.</summary>
+internal enum StockScopeGroupKind { Ungrouped, Branch, Company, Total }
+
+/// <summary>One slice of a balance read's scope (R1, D2): a branch's locations, the company-level locations, or the all-branch total.</summary>
+internal sealed record StockScopeGroup(Guid? BranchId, string? BranchCode, string? BranchName, StockScopeGroupKind Kind, List<Guid> LocationIds);

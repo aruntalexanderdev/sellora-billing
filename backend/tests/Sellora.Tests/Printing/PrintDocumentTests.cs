@@ -222,6 +222,44 @@ public class PrintDocumentTests
     }
 
     [Fact]
+    public async Task Sale_PrintsThePaymentProof_UtrCardAndGatewayId_ButNotCashOrReversedPayments()
+    {
+        var f = await SeedAsync();
+        var sale = await SellAsync(f);
+        var day = new DateOnly(2026, 9, 18);
+        SalesPayment Pay(PaymentMethod method, string? reference = null) => new()
+        {
+            Id = Guid.NewGuid(), SalesInvoiceId = sale.Id, PaymentDate = day, Amount = 10, BaseAmount = 10, PaymentMethod = method, Reference = reference, CreatedByUserId = f.UserId,
+        };
+        var upi = Pay(PaymentMethod.Upi, "412398765012");
+        var card = Pay(PaymentMethod.Card, "083XKQ");
+        card.CardNetwork = CardNetwork.Visa;
+        card.CardLast4 = "4242";
+        var cash = Pay(PaymentMethod.Cash);
+        var reversedTransfer = Pay(PaymentMethod.BankTransfer, "HDFCN52026121200");
+        var reversal = Pay(PaymentMethod.BankTransfer);
+        reversal.Kind = PaymentEntryKind.Reversal;
+        reversal.ReversesPaymentId = reversedTransfer.Id;
+        var gatewayPayment = new GatewayPayment
+        {
+            Id = Guid.NewGuid(), CompanyId = TestCompany.DefaultId, ConnectionId = Guid.NewGuid(), SalesInvoiceId = sale.Id, Provider = PaymentProvider.Razorpay,
+            ProviderPaymentId = "pay_PQx81Lm2Z", Method = PaymentMethod.Upi, Amount = 10, PaidAt = DateTimeOffset.UtcNow,
+        };
+        var viaGateway = Pay(PaymentMethod.Upi); // the gateway gave no UTR, so the bill shows the gateway payment id (PG-D18)
+        viaGateway.Provider = PaymentProvider.Razorpay;
+        viaGateway.GatewayPaymentId = gatewayPayment.Id;
+        f.Db.AddRange(gatewayPayment, upi, card, cash, reversedTransfer, reversal, viaGateway);
+        await f.Db.SaveChangesAsync();
+
+        var doc = (await NewService(f.Db, "Sales.View").PrintAsync(PrintDocumentType.SalesInvoice, sale.Id, Browser(preview: true), f.UserId))!;
+
+        Assert.Equal(
+            [("UPI UTR", "412398765012"), ("Card", "Visa ****4242 Auth 083XKQ"), ("Razorpay payment", "pay_PQx81Lm2Z")],
+            doc.Meta.References.Select(r => (r.Type, r.Number)).ToList());
+        Assert.All(doc.Meta.References, r => Assert.Equal(day, r.Date));
+    }
+
+    [Fact]
     public async Task Sale_ToWalkIn_SnapshotsTheCustomerAndPrintsNoBuyerBlock()
     {
         var f = await SeedAsync();

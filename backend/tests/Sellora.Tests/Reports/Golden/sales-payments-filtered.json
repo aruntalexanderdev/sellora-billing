@@ -18,7 +18,9 @@
       "reference": "AUTH9",
       "cardLast4": "4242",
       "cardNetwork": "Visa",
-      "receivedOn": null
+      "receivedOn": null,
+      "branchId": "0c0a1f00-0000-4000-8000-000000000002",
+      "branchCode": "MAIN"
     },
     {
       "id": "000000e8-0000-4000-8000-000000000001",
@@ -38,7 +40,9 @@
       "reference": null,
       "cardLast4": null,
       "cardNetwork": null,
-      "receivedOn": null
+      "receivedOn": null,
+      "branchId": "0c0a1f00-0000-4000-8000-000000000002",
+      "branchCode": "MAIN"
     }
   ],
   "total": 2,
@@ -52,5 +56,7 @@
     "code": "INR",
     "symbol": "\u20B9",
     "decimalPrecision": 2
-  }
+  },
+  "branches": null,
+  "includesTotal": true
 }

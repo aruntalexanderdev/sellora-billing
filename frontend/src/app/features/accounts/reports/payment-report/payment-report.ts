@@ -5,9 +5,12 @@ import type { DataTableColumn, DataTableFilter, DataTableRow, DataTableState } f
 import { ReportPrintActions } from '../../../print/report-print-actions';
 import { AccountsReportsService } from '../accounts-reports.service';
 import { ReportDateFilter } from '../report-date-filter/report-date-filter';
+import { gatewayReferenceText } from '../../../../shared/payments/gateway.models';
 import { paymentReferenceText, receivedOnText } from '../../../../shared/payments/payment-references';
 import type { PaymentEntryKind, PaymentMethod, PaymentReport as PaymentReportModel, PaymentReportRow } from '../accounts-reports.models';
 import { UiCompanyViewToggle } from '../../../../shared/ui/company-view-toggle/company-view-toggle';
+import { UiBranchSwitch } from '../../../../shared/ui/branch-switch/branch-switch';
+import { isSplit, sectionReport } from '../../../../shared/scope/branch-scope';
 
 const PAGE_SIZE = 20;
 const ALL = 'All';
@@ -17,7 +20,7 @@ const money = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 
 @Component({
   selector: 'app-payment-report',
   standalone: true,
-  imports: [ReportPrintActions, UiCompanyViewToggle, UiDataTable, ReportDateFilter],
+  imports: [ReportPrintActions, UiCompanyViewToggle, UiBranchSwitch, UiDataTable, ReportDateFilter],
   templateUrl: './payment-report.html',
   styleUrl: '../accounts-report.scss',
 })
@@ -44,8 +47,14 @@ export class PaymentReport implements OnInit {
   readonly page = signal(1);
   readonly state = signal<DataTableState>('loading');
   readonly report = signal<PaymentReportModel | null>(null);
+  /** R1b: Company view of a user limited to some branches: rows of every branch with a Branch column; the tiles show one branch at a time. */
+  readonly branch = signal<string | null>(null);
+  readonly split = computed(() => isSplit(this.report()));
+  readonly branches = computed(() => (this.split() ? this.report()!.branches! : []));
+  readonly figures = computed(() => sectionReport(this.report(), this.branch()));
 
   readonly cols = computed<DataTableColumn[]>(() => [
+    ...(this.split() ? [{ label: 'Branch', align: 'left' as const }] : []),
     { label: 'Date', align: 'left' },
     { label: 'Entry', align: 'left', mobile: 'primary' },
     { label: this.purchase ? 'Supplier' : 'Customer', align: 'left' },
@@ -74,6 +83,7 @@ export class PaymentReport implements OnInit {
       const sign = r.kind === 'Payment' ? '' : '−';
       return {
         cells: [
+          ...(this.split() ? [{ kind: 'text' as const, text: r.branchCode ?? '—', color: 'var(--color-text-muted)' }] : []),
           { kind: 'text', text: r.paymentDate, color: 'var(--color-text-muted)' },
           { kind: 'badge', text: r.kind, tone: r.kind === 'Payment' ? 'good' : 'warn' },
           { kind: 'text', text: r.party, weight: '600' },
@@ -154,5 +164,5 @@ export class PaymentReport implements OnInit {
 
 /** Sales payment report cell (CB-D7): card details / UTR formatted, plus the received-on date of a bank transfer. */
 export function saleReferenceCell(r: PaymentReportRow): string {
-  return [paymentReferenceText(r), receivedOnText(r)].filter((t) => t !== '').join(' · ');
+  return [paymentReferenceText(r), receivedOnText(r), gatewayReferenceText(r)].filter((t) => t !== '').join(' · ');
 }

@@ -18,7 +18,9 @@
       "reference": "UTR-77",
       "cardLast4": null,
       "cardNetwork": null,
-      "receivedOn": null
+      "receivedOn": null,
+      "branchId": "000000b0-0000-4000-8000-000000000001",
+      "branchCode": "BLR"
     }
   ],
   "total": 1,
@@ -32,5 +34,7 @@
     "code": "INR",
     "symbol": "\u20B9",
     "decimalPrecision": 2
-  }
+  },
+  "branches": null,
+  "includesTotal": true
 }

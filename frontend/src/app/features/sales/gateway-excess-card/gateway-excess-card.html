@@ -1,0 +1,152 @@
+@if (visible()) {
+  <div class="payment-history no-print" data-testid="gateway-payments">
+    <h2>Gateway payments</h2>
+
+    @for (p of excessPayments(); track p.id) {
+      <div class="pay-card" data-testid="excess-card">
+        <div class="pay-head">
+          <strong>Excess payment to review</strong>
+          <span class="pay-due">{{ INR(p.excess) }}</span>
+        </div>
+        <p class="muted" style="margin: 0 0 10px">
+          Payment {{ p.providerPaymentId }} of {{ INR(p.amount) }} arrived with {{ INR(p.excess) }} more than this invoice needed (it came late, twice or after the bill was paid).
+          The money is held aside until you decide.
+        </p>
+        <div class="edit-actions">
+          @if (canRefund()) {
+            <ui-button variant="primary" data-testid="excess-refund" (onClick)="openRefund(p.id, 'Excess', p.excess)">Refund through gateway</ui-button>
+          }
+          @if (canReceive() && dueAmount() > 0) {
+            <ui-button variant="secondary" data-testid="excess-apply-here" (onClick)="startApplyHere(p)">Apply to this invoice's due</ui-button>
+          }
+          @if (canReceive()) {
+            <ui-button variant="secondary" data-testid="excess-apply-other" (onClick)="startApplyOther(p)">Apply to another due invoice</ui-button>
+          }
+        </div>
+      </div>
+    }
+
+    @if (payments().length > 0) {
+      <div class="lines-table-wrap">
+        <table class="lines-table" data-testid="gateway-payment-list">
+          <thead>
+            <tr>
+              <th>Payment id</th><th>Method</th><th>UTR</th><th>Paid</th>
+              <th class="num">Amount</th><th class="num">Applied</th><th class="num">Excess</th><th class="num">Refunded</th><th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of payments(); track p.id) {
+              <tr>
+                <td data-testid="gateway-payment-id">{{ p.providerPaymentId }}@if (p.matched) { <div class="muted">Matched to a manual payment</div> }</td>
+                <td>{{ p.method }}</td>
+                <td>{{ p.utr || '—' }}</td>
+                <td>{{ p.paidAt | date: 'medium' }}</td>
+                <td class="num">{{ INR(p.amount) }}</td>
+                <td class="num">{{ INR(p.applied) }}</td>
+                <td class="num">{{ INR(p.excess) }}</td>
+                <td class="num">{{ INR(p.refunded) }}</td>
+                <td>
+                  @if (canRefund() && p.refundable > 0) {
+                    <a class="link" data-testid="gateway-refund-link" (click)="openRefund(p.id)">Refund</a>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @if (refunds().length > 0) {
+      <h3 style="margin-top: 14px">Gateway refunds</h3>
+      <div class="lines-table-wrap">
+        <table class="lines-table" data-testid="gateway-refund-list">
+          <thead><tr><th>Requested</th><th>Purpose</th><th class="num">Amount</th><th>Status</th><th>Note</th><th></th></tr></thead>
+          <tbody>
+            @for (r of refunds(); track r.id) {
+              <tr>
+                <td>{{ r.requestedAt | date: 'medium' }}</td>
+                <td>{{ purposeLabels[r.purpose] }}<div class="muted">{{ r.reason }}</div></td>
+                <td class="num">{{ INR(r.amount) }}</td>
+                <td><ui-badge [text]="r.status === 'NeedsReview' ? 'Needs review' : r.status === 'RecordedManually' ? 'Recorded manually' : r.status" [tone]="refundTone(r.status)" /></td>
+                <td class="muted">{{ r.failureMessage || r.manualNote || '' }}</td>
+                <td>
+                  @if (canRefund() && (r.status === 'Failed' || r.status === 'NeedsReview')) {
+                    <a class="link" data-testid="refund-retry" (click)="retry(r)">Retry</a> ·
+                    <a class="link" data-testid="refund-manual" (click)="startManual(r)">Record manually</a>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+
+  @if (refundTarget(); as t) {
+    <app-gateway-refund-dialog
+      [invoiceId]="invoiceId()"
+      [payment]="t.payment"
+      [purpose]="t.purpose"
+      [amountHint]="t.amount"
+      (done)="onRefundDone($event)"
+      (closed)="refundTarget.set(null)"
+    />
+  }
+
+  @if (applyTarget(); as t) {
+    <ui-modal [title]="t.other ? 'Apply to another due invoice' : 'Apply to this invoice\'s due'" (closed)="applyTarget.set(null)">
+      <p class="muted">Excess available: {{ INR(t.payment.excess) }} from payment {{ t.payment.providerPaymentId }}.</p>
+      @if (applyError()) {
+        <div class="server-error" role="alert" data-testid="apply-error">{{ applyError() }}</div>
+      }
+      @if (t.other) {
+        <label class="field-label" for="apply-invoice">Invoice of the same customer</label>
+        @if (otherLoading()) {
+          <p class="muted">Loading invoices…</p>
+        } @else if (otherInvoices().length === 0) {
+          <p class="muted" data-testid="apply-none">This customer has no other invoice with a due.</p>
+        } @else {
+          <select id="apply-invoice" class="field-input" [formControl]="applyInvoiceId" (change)="onOtherChosen()" data-testid="apply-invoice">
+            <option value="">Choose an invoice</option>
+            @for (i of otherInvoices(); track i.id) { <option [value]="i.id">{{ i.invoiceNo }} · due {{ INR(i.dueAmount) }}</option> }
+          </select>
+        }
+      }
+      <label class="field-label" for="apply-amount" style="margin-top: 10px">Amount</label>
+      <input id="apply-amount" type="number" step="0.01" min="0" class="field-input" [formControl]="applyAmount" data-testid="apply-amount" />
+      @if (applyAmount.touched && applyAmount.invalid) { <div class="field-error">Enter an amount of at least 0.01.</div> }
+      <div modal-footer>
+        <ui-button variant="secondary" (onClick)="applyTarget.set(null)">Cancel</ui-button>
+        <ui-button variant="primary" data-testid="apply-submit" [disabled]="busy() !== null" (onClick)="submitApply()">Apply payment</ui-button>
+      </div>
+    </ui-modal>
+  }
+
+  @if (manualTarget(); as r) {
+    <ui-modal title="Record refund manually" (closed)="manualTarget.set(null)">
+      <p class="muted">Use this only when the {{ INR(r.amount) }} was paid back to the customer outside Sellora (for example from the gateway dashboard). The books are updated and your note is kept.</p>
+      @if (manualError()) {
+        <div class="server-error" role="alert" data-testid="manual-error">{{ manualError() }}</div>
+      }
+      <label class="field-label" for="manual-account">Paid from account</label>
+      <select id="manual-account" class="field-input" [formControl]="manualAccount" data-testid="manual-account">
+        @for (a of accounts(); track a.id) { <option [value]="a.id">{{ a.name }}</option> }
+      </select>
+      <label class="field-label" for="manual-method" style="margin-top: 10px">Method</label>
+      <select id="manual-method" class="field-input" [formControl]="manualMethod">
+        @for (m of methods; track m) { <option [value]="m">{{ m }}</option> }
+      </select>
+      <label class="field-label" for="manual-note" style="margin-top: 10px">Note (required)</label>
+      <input id="manual-note" type="text" maxlength="500" class="field-input" [formControl]="manualNote" data-testid="manual-note" />
+      @if (manualNote.touched && manualNote.errors?.['required']) { <div class="field-error" data-testid="manual-note-error">Enter a note saying how and when it was refunded.</div> }
+      @if (manualNote.errors?.['server']) { <div class="field-error" data-testid="manual-note-error">{{ manualNote.errors?.['server'] }}</div> }
+      <div modal-footer>
+        <ui-button variant="secondary" (onClick)="manualTarget.set(null)">Cancel</ui-button>
+        <ui-button variant="primary" data-testid="manual-submit" [disabled]="busy() !== null" (onClick)="submitManual()">Record refund</ui-button>
+      </div>
+    </ui-modal>
+  }
+}

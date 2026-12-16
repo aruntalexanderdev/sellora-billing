@@ -176,7 +176,7 @@ export class AnnouncementForm implements OnInit, OnDestroy, HasUnsavedChanges {
       scheduledAt: toIso(v.scheduledAt),
       expiresAt: toIso(v.expiresAt),
     };
-    const aiList = this.aiTracker.fieldsFor({ message: request.message });
+    const aiList = this.aiTracker.fieldsFor({ title: request.title, message: request.message }); // D16 message, D17 title
     if (aiList.length) request.aiAssistedFields = aiList;
     this.saving.set(true);
     this.service.create(request, this.submission.keyFor(request)).subscribe({

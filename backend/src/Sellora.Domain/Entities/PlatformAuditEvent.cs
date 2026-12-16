@@ -57,6 +57,8 @@ public static class PlatformAuditActions
     public const string AiConnectionUpdated = "platform.ai_connection_updated";
     public const string AiConnectionDefaultChanged = "platform.ai_connection_default_changed";
     public const string AiConnectionTested = "platform.ai_connection_tested";
+    // Payment gateway catalogue (payment-gateway PG-D12).
+    public const string PaymentGatewayOfferedChanged = "platform.payment_gateway_offered_changed";
 }
 
 /// <summary>Values of <see cref="PlatformAuditEvent.TargetType"/>.</summary>
@@ -71,4 +73,5 @@ public static class PlatformAuditTargets
     public const string State = "State";
     public const string DbReleaseRun = "DbReleaseRun";
     public const string AiProviderConnection = "AiProviderConnection";
+    public const string PaymentGatewayCatalogItem = "PaymentGatewayCatalogItem";
 }

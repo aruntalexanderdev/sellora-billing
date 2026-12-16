@@ -6,5 +6,7 @@
   "costOfGoodsSold": 1080,
   "grossProfit": 720,
   "grossMarginPercent": 40.0,
-  "branchId": "0c0a1f00-0000-4000-8000-000000000002"
+  "branchId": "0c0a1f00-0000-4000-8000-000000000002",
+  "branches": null,
+  "includesTotal": true
 }

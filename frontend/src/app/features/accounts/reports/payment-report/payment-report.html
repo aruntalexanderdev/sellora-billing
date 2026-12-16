@@ -10,6 +10,7 @@
 </div>
 
 <ui-company-view-toggle permission="Reports.Accounts" (changed)="onCompanyViewChange()" />
+<ui-branch-switch [branches]="branches()" [(selected)]="branch" />
 
 <div class="report-filters no-print">
   <app-report-date-filter
@@ -18,7 +19,7 @@
   />
 </div>
 
-@if (report(); as r) {
+@if (figures(); as r) {
   <div class="tiles">
     <div class="tile"><span class="tile-label">{{ purchase ? 'Paid' : 'Received' }}</span><strong>{{ fmt(r.payments) }}</strong></div>
     <div class="tile"><span class="tile-label">Refunds</span><strong class="out">{{ fmt(r.refunds) }}</strong></div>
@@ -33,7 +34,7 @@
   [state]="state()"
   [showSearch]="true"
   [searchValue]="search()"
-  [searchPlaceholder]="purchase ? 'Search supplier, purchase no or reference…' : 'Search customer, invoice no, approval code or UTR…'"
+  [searchPlaceholder]="purchase ? 'Search supplier, purchase no or reference…' : 'Search customer, invoice no, approval code, UTR or gateway payment id…'"
   [filters]="filters()"
   emptyTitle="No payments match these filters"
   emptyBody="Clear the search, method or date range to see every payment."

@@ -66,7 +66,7 @@ public class RestrictedUserReportsApiTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task RestrictedUser_SeesOwnBranchAndCompanyLevelMoney_ButNotHiddenBranchMoney()
+    public async Task RestrictedUser_SeesOwnBranchMoney_ButNotCompanyLevelNorHiddenBranchMoney()
     {
         var r = await RestrictedUserWorld.GetWorldAsync(postgres); var w = r.World;
         var (x, _) = await w.NewBranchAsync(); var (y, _) = await w.NewBranchAsync();
@@ -80,8 +80,8 @@ public class RestrictedUserReportsApiTests(PostgresFixture postgres)
 
         Assert.Equal(before.SalesPayments + 20m, after.SalesPayments);
         Assert.Equal(before.Received + 20m, after.Received);
-        Assert.Equal(before.Expenses + 10m, after.Expenses);
-        Assert.Equal(before.TxTotal + 2, after.TxTotal);
+        Assert.Equal(before.Expenses, after.Expenses);   // R1 (D5): company-level expenses are for all-branch members only
+        Assert.Equal(before.TxTotal + 1, after.TxTotal); // x's sale payment only
     }
 
     [Fact]
@@ -98,8 +98,11 @@ public class RestrictedUserReportsApiTests(PostgresFixture postgres)
 
         var retag = await w.SendAsync(HttpMethod.Put, $"/api/v1/expenses/{expenseId}", new UpdateExpenseRequest(w.CategoryId, null, null, x), client: user.Client);
 
-        Assert.Equal(HttpStatusCode.BadRequest, retag.StatusCode);
-        Assert.Contains("branchid", await ErrorFieldsAsync(retag));
+        // R1 (D5, owner decision 2026-12-15): the untagged (company-level) expense is not visible to a branch-limited member at all, so the retag
+        // is refused as not found, before the account rule (400 on BranchId) is reached. Either way the expense is not moved.
+        Assert.Equal(HttpStatusCode.NotFound, retag.StatusCode);
+        var after = await JsonAsync(await w.SendAsync(HttpMethod.Get, $"/api/v1/expenses/{expenseId}"));
+        Assert.Equal(JsonValueKind.Null, after.GetProperty("branchId").ValueKind);
     }
 
     [Fact]

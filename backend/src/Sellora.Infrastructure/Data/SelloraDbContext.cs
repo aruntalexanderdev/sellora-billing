@@ -88,6 +88,13 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
     public DbSet<SalesPayment> SalesPayments => Set<SalesPayment>();
     public DbSet<UpiPaymentAttempt> UpiPaymentAttempts => Set<UpiPaymentAttempt>();
     public DbSet<PaymentReferenceClaim> PaymentReferenceClaims => Set<PaymentReferenceClaim>();
+    // Payment gateway: the catalog is platform-level (no company filter); the rest are ICompanyOwned (filtered and stamped automatically).
+    public DbSet<PaymentGatewayCatalogItem> PaymentGatewayCatalogItems => Set<PaymentGatewayCatalogItem>();
+    public DbSet<PaymentGatewayConnection> PaymentGatewayConnections => Set<PaymentGatewayConnection>();
+    public DbSet<PaymentLink> PaymentLinks => Set<PaymentLink>();
+    public DbSet<GatewayPayment> GatewayPayments => Set<GatewayPayment>();
+    public DbSet<GatewayRefund> GatewayRefunds => Set<GatewayRefund>();
+    public DbSet<GatewayWebhookEvent> GatewayWebhookEvents => Set<GatewayWebhookEvent>();
     public DbSet<SalesReturn> SalesReturns => Set<SalesReturn>();
     public DbSet<SalesReturnLine> SalesReturnLines => Set<SalesReturnLine>();
     public DbSet<PurchaseReturn> PurchaseReturns => Set<PurchaseReturn>();
@@ -167,8 +174,10 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
         // Phase 04 (FI-D32): a shipment is visible at its source branch only (NULL = company-level source: only all-branch members; the controller adds the company-level permission check, FI-D32 amendment). Destination users never read
         // shipments: they read their consignment through the consignment endpoints, which bypass this filter explicitly.
         modelBuilder.Entity<Shipment>().HasQueryFilter(BranchQueryFilter.Name, e => e.BranchId == null ? CurrentIsAllBranchMember : (CurrentReadBranchIds == null || CurrentReadBranchIds.Contains(e.BranchId.Value)));
-        modelBuilder.Entity<Expense>().HasQueryFilter(BranchQueryFilter.Name, e => e.BranchId == null || CurrentReadBranchIds == null || CurrentReadBranchIds.Contains(e.BranchId.Value));
-        modelBuilder.Entity<FinancialAccount>().HasQueryFilter(BranchQueryFilter.Name, e => e.BranchId == null || CurrentReadBranchIds == null || CurrentReadBranchIds.Contains(e.BranchId.Value));
+        // R1 (D5, owner decision 2026-12-15): company-level expenses and accounts (BranchId NULL) are visible only to all-branch members, as
+        // company-level shipments; a member limited to some branches sees only their branches' rows (they cannot pay from company accounts either, FI-D22/D59).
+        modelBuilder.Entity<Expense>().HasQueryFilter(BranchQueryFilter.Name, e => e.BranchId == null ? CurrentIsAllBranchMember : (CurrentReadBranchIds == null || CurrentReadBranchIds.Contains(e.BranchId.Value)));
+        modelBuilder.Entity<FinancialAccount>().HasQueryFilter(BranchQueryFilter.Name, e => e.BranchId == null ? CurrentIsAllBranchMember : (CurrentReadBranchIds == null || CurrentReadBranchIds.Contains(e.BranchId.Value)));
     }
 
     // Every ICompanyOwned entity: CompanyId -> Companies (Restrict). Composite same-company FKs and the company-scoped

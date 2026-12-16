@@ -14,6 +14,8 @@ import type { StockLocation } from '../../../shared/locations/locations.models';
 import type { AccountOption } from '../../accounts/cash-bank/cash-bank.models';
 import { Component, input, output, signal } from '@angular/core';
 import { UpiQrDialog } from '../upi-qr-dialog/upi-qr-dialog';
+import { GatewayAvailabilityService } from '../../../shared/payments/gateway-availability.service';
+import { GATEWAY_UNAVAILABLE, type GatewayAvailability } from '../../../shared/payments/gateway.models';
 import type { SalesInvoiceDetail } from '../sales.models';
 import { ToastService } from '../../../shared/ui/toast/toast.service';
 import { PrintLauncher } from '../../print/print-launcher';
@@ -78,8 +80,15 @@ class StubQrDialog {
   readonly accountId = input.required<string>();
   readonly amount = input.required<number>();
   readonly expectedDue = input<number | null>(null);
+  readonly useGateway = input(false);
   readonly confirmed = output<SalesInvoiceDetail>();
   readonly closed = output<boolean>();
+}
+
+/** Availability stand-in: `current` is what the POS reads; `load` is what ngOnInit calls. */
+function gatewayAvailability(patch?: Partial<GatewayAvailability>) {
+  const current = signal<GatewayAvailability>({ ...GATEWAY_UNAVAILABLE, ...(patch ?? {}) });
+  return { current, load: () => of(current()) };
 }
 
 let settle: () => void = () => undefined;
@@ -90,6 +99,7 @@ function setup(opts: {
   permissions?: string[]; lookup?: (code: string) => unknown; create?: () => unknown;
   locations?: StockLocation[]; accounts?: AccountOption[]; confirm?: boolean; query?: Record<string, string>;
   preview?: (r: TaxDocumentPreviewRequest) => unknown; rate?: number; printOpen?: () => boolean;
+  gateway?: Partial<GatewayAvailability>;
 } = {}) {
   const permissions = opts.permissions ?? [];
   const toast = { show: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
@@ -117,6 +127,7 @@ function setup(opts: {
       { provide: ToastService, useValue: toast },
       { provide: PrintLauncher, useValue: { open: printOpen, reserve: printReserve, release: printRelease } },
       { provide: TaxPreviewService, useValue: { preview } },
+      { provide: GatewayAvailabilityService, useValue: gatewayAvailability(opts.gateway) },
     ],
   });
   TestBed.overrideComponent(Pos, { remove: { imports: [UpiQrDialog] }, add: { imports: [StubQrDialog] } });
@@ -1072,5 +1083,52 @@ describe('POS card and bank transfer payments (CB-D1..D11)', () => {
     t.component.form.patchValue({ paidAmount: 10, utr: 'SBIN123456' });
     submit(t);
     expect(textOf(t.el, 'pos-bank-utr-error')).toContain('already used');
+  });
+});
+
+describe('POS gateway UPI QR (payment gateway)', () => {
+  const BANK_QR: AccountOption = { id: 'bank-qr', name: 'HDFC', kind: 'Bank', branchId: null, hasUpiVpa: true };
+  const BANK_PLAIN: AccountOption = { id: 'bank-plain', name: 'SBI', kind: 'Bank', branchId: null, hasUpiVpa: false };
+  const on: Partial<GatewayAvailability> = { available: true, provider: 'Razorpay', upiAtPos: true, minAmount: 1, maxAmount: 100000 };
+  const start = (gateway: Partial<GatewayAvailability> | undefined, accounts: AccountOption[], permissions = ['Sales.Receive']) => {
+    const t = setup({ accounts, permissions, gateway });
+    t.component.addToCart(PEN);
+    t.component.form.controls.paymentMethod.setValue('Upi');
+    t.fixture.detectChanges();
+    return t;
+  };
+  const testId = (el: HTMLElement, id: string) => el.querySelector(`[data-testid="${id}"]`);
+
+  it('offers the QR without a VPA when the gateway is used for UPI at POS, and passes useGateway to the dialog', () => {
+    const { component, fixture, el } = start(on, [BANK_PLAIN]);
+    expect(component.gatewayUpi()).toBe(true);
+    expect(component.canUseQr()).toBe(true);
+    expect(testId(el, 'no-vpa-hint')).toBeNull();
+    expect(testId(el, 'upi-qr-note')!.textContent).toContain('confirmed automatically');
+    settle(); component.submit();
+    fixture.detectChanges();
+    expect(component.qrSale()?.useGateway).toBe(true);
+    expect(fixture.nativeElement.querySelector('app-upi-qr-dialog')).not.toBeNull();
+  });
+
+  it('keeps the shop QR flow when the switch is off or the gateway is not available (fails closed)', () => {
+    for (const g of [{ ...on, upiAtPos: false }, { ...on, available: false }, undefined]) {
+      TestBed.resetTestingModule();
+      const { component } = start(g, [BANK_PLAIN]);
+      expect(component.gatewayUpi()).toBe(false);
+      expect(component.canUseQr()).toBe(false);
+    }
+  });
+
+  it('does not offer the gateway QR to a user without Sales.Receive', () => {
+    const { component } = start(on, [BANK_PLAIN], []);
+    expect(component.gatewayUpi()).toBe(false);
+    expect(component.canUseQr()).toBe(false);
+  });
+
+  it('gives the dialog a VPA account for the manual fallback', () => {
+    const { component } = start(on, [BANK_PLAIN, BANK_QR]);
+    component.form.patchValue({ accountId: 'bank-plain' });
+    expect(component.shopQrAccountId()).toBe('bank-qr');
   });
 });

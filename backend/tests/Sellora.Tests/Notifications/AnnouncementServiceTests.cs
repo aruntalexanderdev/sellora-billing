@@ -1,10 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Sellora.Domain.Abstractions;
+using Sellora.Domain.Ai;
 using Sellora.Domain.Entities;
 using Sellora.Domain.Notifications;
 using Sellora.Infrastructure.Data;
 using Sellora.Infrastructure.Services;
+using Sellora.Tests.Ai;
 using Sellora.Tests.TestData;
 
 namespace Sellora.Tests.Notifications;
@@ -518,6 +520,61 @@ public class AnnouncementServiceTests
         Assert.Equal("branchIds", (await RefusedAsync(() => service.CreateAsync(Input(roles: [Guid.NewGuid()])))).Field); // must name a branch
         await service.CreateAsync(Input([f.W.B1.Id]));
         Assert.Equal(1, await f.BellAsync(atB1));
+    }
+
+    // ------------------------------------------------------------------ AI assist marker on title and message (ai-assist D16)
+
+    [Fact]
+    public async Task Create_WithAiMarkersOnTitleAndMessage_WritesOneEventPerField_WithoutText()
+    {
+        var f = new Fixture();
+        var (_, sender) = f.CompanyLevelSender();
+        f.Kit.BranchMember("b1", ["Sales.View"], f.W.B1.Id);
+
+        await f.Service(sender).CreateAsync(Input([f.W.B1.Id]));
+        var events = await AiAudit.EventsAsync(f.W.Db);
+        Assert.Empty(events); // no marker declared: nothing written
+
+        var marked = await f.Service(sender).CreateAsync(new CreateAnnouncementInput("Stock audit Sunday", "Keep aisles clear.", "Info", [f.W.B1.Id], [], null, null)
+        {
+            AiAssistedFields = [AiAudit.F("title"), AiAudit.F("message", AiAssistMode.TranslateToEnglish, "ml-Latn")],
+        });
+
+        events = await AiAudit.EventsAsync(f.W.Db);
+        Assert.Equal(2, events.Count);
+        var title = Assert.Single(events, e => e.After!.Contains("\"title\""));
+        var message = Assert.Single(events, e => e.After!.Contains("\"message\""));
+        AiAudit.AssertMarker(title, AuditTargets.Announcement, marked.Id, "title", freeText: ["Stock audit Sunday"]);
+        AiAudit.AssertMarker(message, AuditTargets.Announcement, marked.Id, "message", AiAssistMode.TranslateToEnglish, "ml-Latn", "Keep aisles clear.");
+    }
+
+    [Fact]
+    public async Task Create_AiMarkerOnAFieldAnnouncementsDoNotHave_Is400_AndStoresNothing()
+    {
+        var f = new Fixture();
+        var (_, sender) = f.CompanyLevelSender();
+        f.Kit.BranchMember("b1", ["Sales.View"], f.W.B1.Id);
+
+        var ex = await RefusedAsync(() => f.Service(sender).CreateAsync(Input([f.W.B1.Id]) with { AiAssistedFields = [AiAudit.F("notes")] }));
+
+        Assert.Equal("aiAssistedFields", ex.Field);
+        Assert.Equal(0, await f.W.Db.Announcements.CountAsync());
+        Assert.Empty(await AiAudit.EventsAsync(f.W.Db));
+    }
+
+    [Fact]
+    public async Task Create_IdempotentReplayWithAMarker_WritesTheEventOnce()
+    {
+        var f = new Fixture();
+        var (_, sender) = f.CompanyLevelSender();
+        f.Kit.BranchMember("b1", ["Sales.View"], f.W.B1.Id);
+        var input = Input([f.W.B1.Id], key: "ai-ann-1") with { AiAssistedFields = [AiAudit.F("message")] };
+
+        var first = await f.Service(sender).CreateAsync(input);
+        var replay = await f.Service(sender).CreateAsync(input);
+
+        Assert.Equal(first.Id, replay.Id);
+        Assert.Single(await AiAudit.EventsAsync(f.W.Db));
     }
 }
 

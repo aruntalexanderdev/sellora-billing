@@ -1,4 +1,6 @@
+import type { BranchSplitReport } from '../../../shared/scope/branch-scope';
 import type { CardNetwork } from '../../../shared/payments/payment-references';
+import type { GatewayProvider } from '../../../shared/payments/gateway.models';
 import type { PaymentMethod } from '../../purchases/purchases.models';
 import type { PaymentStatus } from '../../purchases/purchases.models';
 import type { ExpenseStatus } from '../expenses/expenses.models';
@@ -15,6 +17,9 @@ export interface BaseCurrency {
 }
 
 export interface PaymentReportRow {
+  /** R1b: the document's branch. */
+  branchId?: string | null;
+  branchCode?: string | null;
   id: string;
   paymentDate: string;
   kind: PaymentEntryKind;
@@ -35,9 +40,13 @@ export interface PaymentReportRow {
   cardLast4?: string | null;
   cardNetwork?: CardNetwork | null;
   receivedOn?: string | null;
+  /** Sales payments through a gateway (omitted otherwise): who confirmed it, and the provider's payment id. */
+  provider?: GatewayProvider | null;
+  gatewayPaymentId?: string | null;
+  providerPaymentId?: string | null;
 }
 
-export interface PaymentReport {
+export interface PaymentReport extends BranchSplitReport<PaymentReport> {
   items: PaymentReportRow[];
   total: number;
   page: number;
@@ -50,6 +59,10 @@ export interface PaymentReport {
 }
 
 export interface OutstandingRow {
+  /** R1b (B2): set when rows are per party x branch. */
+  branchId?: string | null;
+  branchCode?: string | null;
+  branchName?: string | null;
   partyId: string;
   partyName: string;
   documentCount: number;
@@ -64,7 +77,7 @@ export interface OutstandingRow {
   paidCount: number;
 }
 
-export interface OutstandingReport {
+export interface OutstandingReport extends BranchSplitReport<OutstandingReport> {
   items: OutstandingRow[];
   total: number;
   page: number;
@@ -77,6 +90,8 @@ export interface OutstandingReport {
 }
 
 export interface ExpenseReportRow {
+  branchId?: string | null;
+  branchCode?: string | null;
   id: string;
   expenseNo: string;
   expenseDate: string;
@@ -91,7 +106,7 @@ export interface ExpenseReportRow {
   accountName: string | null;
 }
 
-export interface ExpenseReport {
+export interface ExpenseReport extends BranchSplitReport<ExpenseReport> {
   items: ExpenseReportRow[];
   total: number;
   page: number;
@@ -117,7 +132,7 @@ export interface FundingBySource {
   amount: number;
 }
 
-export interface CashFlowReport {
+export interface CashFlowReport extends BranchSplitReport<CashFlowReport> {
   dateFrom: string | null;
   dateTo: string | null;
   receivedFromCustomers: number;
@@ -155,7 +170,7 @@ export interface CashBankReportRow {
   unreconciledCount: number;
 }
 
-export interface CashBankReport {
+export interface CashBankReport extends BranchSplitReport<CashBankReport> {
   dateFrom: string | null;
   dateTo: string | null;
   items: CashBankReportRow[];
@@ -176,7 +191,7 @@ export interface PaymentMethodSummaryRow {
   net: number;
 }
 
-export interface PaymentMethodSummary {
+export interface PaymentMethodSummary extends BranchSplitReport<PaymentMethodSummary> {
   dateFrom: string | null;
   dateTo: string | null;
   items: PaymentMethodSummaryRow[];
