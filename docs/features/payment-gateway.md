@@ -1,6 +1,6 @@
 # Payment gateway (Level 2 payments: gateway UPI QR, payment links, card via gateway checkout, automatic confirmation)
 
-status: reviewed
+status: done
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -391,7 +391,7 @@ CP2 starts after CP1 is merged; CP3 wires HTTP only after the contract is approv
 - PG-D47 (lead, CI #127): `AddPaymentGateway.Down` restores NOT NULL on `PayeeVpa`, `PayeeName` and `PaymentReferenceClaims.SalesPaymentId` without placeholder defaults (the Down guard already refuses while gateway rows exist), so Down returns exactly the previous schema. Follow-up: an HTTP-level two-company isolation test for the gateway endpoints (the isolation world has the feature off).
 
 ## Deployment notes
-- Migrations: `AddPaymentGateway`, then `FixPaymentGatewayEnabledCheck`; run the validation SQL after both (0 rows expected). Never rely on startup auto-migrate (D10).
+- Migrations: `AddPaymentGateway`, then `FixPaymentGatewayEnabledCheck`. Data validation G1b–G10 runs on every deploy from `backend/db/validation/V__payment-gateway-validation.sql` (Sellora.DbMigrator, on-violation warn); the one-off G1 row-count comparison and the unique-index smoke test stay in `Migrations/Sql/20261215083037_AddPaymentGateway.validation.sql` for a manual run. Never rely on startup auto-migrate (D10).
 - Config per environment: `PaymentGateway:PublicWebhookBaseUrl` (HTTPS), `PaymentGateway:Enabled`, `PaymentGateway:JobEnabled`. Data Protection keys must stay persisted (they decrypt merchant keys).
 - New permission `Payments.GatewayManage` (Administrator has it implicitly). New company feature `PaymentGateway` (off by default).
 - Breaking API changes (API and frontend ship together): manual confirm on a gateway attempt → 409 `gateway_attempt`; reversing a gateway payment → 400 `PaymentId`; nullable `payeeVpa`/`payeeName`/`intentUri` and status `NeedsReview` on UPI attempts; new DTO fields on attempts, sales payments, returns and the sales-payments report.
