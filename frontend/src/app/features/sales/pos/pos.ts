@@ -29,7 +29,8 @@ import {
   type CardNetwork,
 } from '../../../shared/payments/payment-references';
 import { MAX_DECIMALS_MESSAGE, UTR_MESSAGE, maxTwoDecimalsValidator, normalizeUtr, utrValidator, upiAccounts } from '../../../shared/upi/upi-rules';
-import { defaultSaleUnitFor, isPriced, needsPriceOverride, priceDiffers, referencePrice, referencePriceAt } from './pos-units';
+import { defaultSaleUnitFor, isPriced, needsPriceOverride, priceDiffers, referencePrice, referencePriceAt, unitAtLevel } from './pos-units';
+import { DEFAULT_PRICE_LEVEL, PriceLevelsService, isCheaperLevel, levelName, priceSourceLabel, selectLevelPrice, type PriceLevel, type PriceLevelOption } from '../../../shared/pricing/price-levels';
 import { formatMrp, isAboveMrp, savedAmount, splitByMrp, type MrpPart } from '../../../shared/units/mrp';
 import { convert, formatQuantity } from '../../../shared/units/unit-conversion';
 import { quantityStep, quantityValidators } from '../../../shared/forms/quantity-input';
@@ -117,6 +118,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
   private readonly submission = new IdempotentSubmission();
   private readonly salesService = inject(SalesService);
   private readonly customersService = inject(CustomersService);
+  private readonly levelsService = inject(PriceLevelsService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly printLauncher = inject(PrintLauncher);
@@ -193,13 +195,36 @@ export class Pos implements OnInit, HasUnsavedChanges {
     return takingCardOrTransfer && ((control.value as string) ?? '') === '' ? { required: true } : null;
   }
   readonly customers = signal<CustomerItem[]>([]);
+  /** The catalog as loaded: `currentPrice` is the Retail resolution; every level's resolution is in `levelPrices` (R3b). */
   readonly catalog = signal<SaleCatalogProduct[]>([]);
+
+  // ---- R3b: the bill's price level. It defaults from the customer (walk-in: Retail) and can be changed per bill.
+  readonly levels = signal<PriceLevelOption[]>(PriceLevelsService.fallback());
+  readonly billLevel = signal<PriceLevel>(DEFAULT_PRICE_LEVEL);
+  readonly levelServerError = signal<string | null>(null);
+  private readonly customerIdSignal = signal('');
+  readonly selectedCustomer = computed(() => this.customers().find((c) => c.id === this.customerIdSignal()) ?? null);
+  /** The level the customer is billed at by default; the walk-in customer is always Retail. */
+  readonly customerDefaultLevel = computed<PriceLevel>(() => {
+    const c = this.selectedCustomer();
+    return c && !c.isWalkIn ? (c.defaultPriceLevel ?? DEFAULT_PRICE_LEVEL) : DEFAULT_PRICE_LEVEL;
+  });
+  readonly levelLabel = computed(() => levelName(this.levels(), this.billLevel()));
+
+  /** The catalog priced at the bill's level: everything that reads a list price goes through this. */
+  private readonly pricedCatalog = computed<SaleCatalogProduct[]>(() => {
+    const level = this.billLevel();
+    return this.catalog().map((p) => {
+      const units = p.units.map((u) => unitAtLevel(u, level));
+      return units.some((u, i) => u !== p.units[i]) ? { ...p, units } : p;
+    });
+  });
   readonly productQuery = signal('');
 
   readonly searchResults = computed<SaleCatalogProduct[]>(() => {
     const q = this.productQuery().trim().toLowerCase();
     if (!q) return [];
-    return this.catalog()
+    return this.pricedCatalog()
       .filter((p) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || p.units.some((u) => u.barcode?.toLowerCase() === q))
       .slice(0, 8);
   });
@@ -248,7 +273,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
   });
 
   readonly previews = computed<LinePreview[]>(() => {
-    const catalog = this.catalog();
+    const catalog = this.pricedCatalog();
     const rows = this.linesValue();
 
     const baseQtys = rows.map((row) => {
@@ -285,7 +310,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
 
   /** R3a: each row's quantity split by MRP, mirroring the server (FIFO layers, cumulative per product in cart order). */
   readonly lineSplits = computed<MrpPart[][]>(() => {
-    const catalog = this.catalog();
+    const catalog = this.pricedCatalog();
     const drawn = new Map<string, number>();
     return this.linesValue().map((row) => {
       const product = row?.productId ? catalog.find((p) => p.productId === row.productId) : undefined;
@@ -315,7 +340,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
 
   /** R3a: per row, the list price or (no list price) the MRP of the first layer of the row's own cumulative FIFO plan. */
   readonly lineReferences = computed<(number | null)[]>(() => {
-    const catalog = this.catalog();
+    const catalog = this.pricedCatalog();
     const offsets = this.lineOffsets();
     return this.linesValue().map((row, i) => {
       const unit = catalog.find((p) => p.productId === row?.productId)?.units.find((u) => u.productUnitId === row?.productUnitId);
@@ -340,11 +365,38 @@ export class Pos implements OnInit, HasUnsavedChanges {
     });
   });
 
+  /**
+   * R3b-DQ2: billing below the customer's default level (any list-priced line cheaper at the chosen level) needs Sales.PriceOverride.
+   * Null when allowed; otherwise the message shown next to the selector and as the reason Complete is disabled.
+   */
+  readonly levelBlock = computed<string | null>(() => {
+    if (this.canOverridePrice()) return null;
+    const chosen = this.billLevel();
+    const lines = this.linesValue().map((row) => {
+      const unit = this.catalog().find((p) => p.productId === row?.productId)?.units.find((u) => u.productUnitId === row?.productUnitId);
+      return { levelPrices: unit?.levelPrices, listPriced: !!unit && selectLevelPrice(unit.levelPrices, chosen, unit).price != null };
+    });
+    if (!isCheaperLevel(lines, chosen, this.customerDefaultLevel())) return null;
+    return `You are not allowed to bill ${this.selectedCustomer()?.name ?? 'this customer'} at ${levelName(this.levels(), chosen)} prices.`;
+  });
+
+  /** The level and scope that priced a line, for the "Wholesale · branch price" marker; empty for MRP-suggested and manual lines. */
+  lineLevelLabel(row: LineGroup): string {
+    const unit = this.selectedUnit(row);
+    if (!unit || unit.currentPrice == null) return '';
+    return priceSourceLabel(this.levels(), unit.priceLevelUsed, unit.priceScope);
+  }
+
+  onBillLevelChange(event: Event): void {
+    this.billLevel.set((event.target as HTMLSelectElement).value as PriceLevel);
+    this.levelServerError.set(null);
+  }
+
   readonly hasStockError = computed(() => this.previews().some((p) => p.exceedsStock));
 
   /** Per-line blocking problem (unpriced unit, or a price/discount change the user may not make); null when fine. */
   readonly lineErrors = computed<(string | null)[]>(() => {
-    const catalog = this.catalog();
+    const catalog = this.pricedCatalog();
     const canOverride = this.canOverridePrice();
     return this.linesValue().map((row, i) => {
       const unit = catalog.find((p) => p.productId === row?.productId)?.units.find((u) => u.productUnitId === row?.productUnitId);
@@ -364,7 +416,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
   private mrpBlock(i: number): string | null {
     if (!this.lineMrp()[i]?.above) return null;
     const row = this.linesValue()[i];
-    const product = this.catalog().find((p) => p.productId === row?.productId);
+    const product = this.pricedCatalog().find((p) => p.productId === row?.productId);
     if (product?.blockSalesAboveMrp) return 'Selling above the MRP is blocked by the company setting.';
     if (!this.canOverridePrice()) return 'You are not allowed to sell above the MRP.';
     return null;
@@ -462,7 +514,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
 
   readonly lineViews = computed<LineView[]>(() => {
     const server = this.previewRows();
-    const catalog = this.catalog();
+    const catalog = this.pricedCatalog();
     const places = this.precision();
     return this.linesValue().map((row, i) => {
       const parts = server.get(i);
@@ -487,7 +539,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
 
   /** R3a: MRP per cart row: the parts, their MRPs, whether a part is above its MRP, and "You saved". */
   readonly lineMrp = computed<LineMrp[]>(() => {
-    const catalog = this.catalog();
+    const catalog = this.pricedCatalog();
     const places = this.precision();
     const server = this.previewRows();
     return this.linesValue().map((row, i) => {
@@ -577,6 +629,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
   readonly completeSaleDisabledReason = computed(() => {
     if (this.linesValue().length === 0) return 'Add at least one item to the cart first.';
     if (this.lineErrors().some((e) => !!e)) return 'Fix the highlighted items — a unit has no price or a price is not allowed.';
+    if (this.levelBlock()) return this.levelBlock();
     if (this.hasStockError()) return 'Reduce quantity — not enough stock for one or more items.';
     if (this.mrpReasonMissing()) return 'Give a reason for each item sold above its MRP.';
     if (this.previewPending()) return 'Calculating tax…';
@@ -710,12 +763,22 @@ export class Pos implements OnInit, HasUnsavedChanges {
     this.form.controls.paidAmount.valueChanges.subscribe(() => this.revalidatePaymentFields());
     // Received-on may not be before the invoice date: re-check it when the invoice date moves.
     this.form.controls.invoiceDate.valueChanges.subscribe(() => this.revalidatePaymentFields());
+    this.levelsService.list().subscribe({ next: (l) => this.levels.set(l), error: () => undefined });
+    // R3b: the bill level follows the customer (walk-in: Retail); the cashier may change it afterwards.
+    this.form.controls.customerId.valueChanges.subscribe((id) => {
+      this.customerIdSignal.set(id);
+      this.billLevel.set(this.customerDefaultLevel());
+      this.levelServerError.set(null);
+    });
     this.customersService.list().subscribe({
       next: (res) => {
         const active = res.items.filter((c) => c.isActive);
         this.customers.set(active);
         const walkIn = active.find((c) => c.isWalkIn);
+        // The customer list arrives after a possible earlier selection: re-derive the level now the customer is known.
+        this.customerIdSignal.set(this.form.controls.customerId.value);
         if (walkIn) this.form.controls.customerId.setValue(walkIn.id);
+        else this.billLevel.set(this.customerDefaultLevel());
       },
     });
     this.preselectLocation();
@@ -835,7 +898,8 @@ export class Pos implements OnInit, HasUnsavedChanges {
             ? c.map((p) => (p.productId === match.product.productId ? match.product : p))
             : [...c, match.product],
         );
-        const unit = match.product.units.find((u) => u.productUnitId === match.productUnitId);
+        const matched = match.product.units.find((u) => u.productUnitId === match.productUnitId);
+        const unit = matched ? unitAtLevel(matched, this.billLevel()) : undefined;
         if (!unit) {
           this.toast.show(`No sellable item found for barcode ${code}.`);
           return;
@@ -895,7 +959,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
   }
 
   unitsFor(productId: string): SaleCatalogUnit[] {
-    return this.catalog().find((p) => p.productId === productId)?.units ?? [];
+    return this.pricedCatalog().find((p) => p.productId === productId)?.units ?? [];
   }
 
   private selectedUnit(row: LineGroup): SaleCatalogUnit | undefined {
@@ -926,7 +990,8 @@ export class Pos implements OnInit, HasUnsavedChanges {
           for (const product of fresh.filter((p) => p.sku === sku)) {
             for (const row of this.lines.controls.filter((r) => r.controls.productId.value === product.productId)) {
               const oldList = this.unitPriceOf(product.productId, row.controls.productUnitId.value);
-              const newList = referencePrice(product.units.find((u) => u.productUnitId === row.controls.productUnitId.value));
+              const freshUnit = product.units.find((u) => u.productUnitId === row.controls.productUnitId.value);
+              const newList = referencePrice(freshUnit ? unitAtLevel(freshUnit, this.billLevel()) : undefined);
               if (newList != null && !needsPriceOverride(row.controls.unitPrice.value, oldList, 0)) row.controls.unitPrice.setValue(newList);
             }
             this.catalog.update((c) => c.map((p) => (p.productId === product.productId ? product : p)));
@@ -972,6 +1037,10 @@ export class Pos implements OnInit, HasUnsavedChanges {
       this.serverError.set(this.lineErrors().find((e) => !!e) ?? null);
       return;
     }
+    if (this.levelBlock()) {
+      this.serverError.set(this.levelBlock());
+      return;
+    }
     if (this.hasStockError()) {
       this.serverError.set('Reduce quantity — not enough stock for one or more items.');
       return;
@@ -1008,6 +1077,8 @@ export class Pos implements OnInit, HasUnsavedChanges {
           ? billDiscountFields(this.billDiscountMode(), v.billDiscountPercent, v.billDiscountAmount)
           : { billDiscountPercent: null, billDiscountAmount: null }),
         billCharges: v.billCharges ?? 0,
+        // R3b: the level the bill is made at (the server re-resolves every price; cheaper than the customer's default needs Sales.PriceOverride).
+        priceLevel: this.billLevel(),
         expectedGrandTotal: preview.grandTotal,
         lines: v.lines.map((l, i) => {
           const reference = this.unitPriceOf(l.productId, l.productUnitId);
@@ -1052,6 +1123,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
             this.serverError.set(`${totalChanged} Check the amount, then complete the sale again.`);
             return;
           }
+          this.levelServerError.set(problemField(rest, 'priceLevel'));
           const hasFieldErrors = Object.keys(rest?.errors ?? {}).length > 0;
           let message: string | null;
           if (hasFieldErrors) {

@@ -60,6 +60,19 @@
           <label class="field-label">Sale date</label>
           <input type="date" formControlName="invoiceDate" class="field-input" />
         </div>
+        <div data-testid="bill-level">
+          <label class="field-label" for="pos-bill-level">Price level</label>
+          <select id="pos-bill-level" class="field-input" data-testid="bill-level-select" [value]="billLevel()" (change)="onBillLevelChange($event)">
+            @for (l of levels(); track l.code) {
+              <option [value]="l.code" [selected]="l.code === billLevel()">{{ l.name }}{{ l.code === customerDefaultLevel() ? ' (customer default)' : '' }}</option>
+            }
+          </select>
+          @if (levelBlock(); as blocked) {
+            <div class="field-error" data-testid="level-blocked">{{ blocked }} Ask someone with price override permission, or choose another level.</div>
+          } @else if (levelServerError(); as serverLevelError) {
+            <div class="field-error" data-testid="level-server-error">{{ serverLevelError }}</div>
+          }
+        </div>
       </div>
 
       <div class="line-items">
@@ -106,6 +119,9 @@
                   }
                   @if (lineViews()[i]?.priceIncludesTax) {
                     <div class="line-total-sub" data-testid="incl-tax">incl. tax</div>
+                  }
+                  @if (lineLevelLabel(row); as levelText) {
+                    <div class="line-total-sub" data-testid="line-level">{{ levelText }}</div>
                   }
                   @if (mrpLabel(i); as mrpText) {
                     <div class="line-total-sub" data-testid="line-mrp">{{ mrpText }}</div>

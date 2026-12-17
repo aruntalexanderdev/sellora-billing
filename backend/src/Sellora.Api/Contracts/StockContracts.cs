@@ -53,8 +53,13 @@ public record StockDetailDto(
     IReadOnlyList<StockMovementDto> Movements, IReadOnlyList<StockBatchDto> Batches,
     IReadOnlyList<StockLocationBalanceDto>? Locations = null,
     int BaseDecimalPlaces = 0, IReadOnlyList<BreakdownUnitDto>? BreakdownUnits = null,
-    Guid? CategoryId = null, string? SubcategoryName = null
+    Guid? CategoryId = null, string? SubcategoryName = null,
+    // ---- R3b: where ReorderLevel/Status come from: this branch's own setting, or the product (company) level.
+    ReorderLevelSource ReorderLevelSource = ReorderLevelSource.Company
 );
+
+/// <summary>R3b: which level a stock status was computed with.</summary>
+public enum ReorderLevelSource { Company, Branch }
 
 /// <summary>Phase 8: one product's stock at one location (base units; never summed across products).</summary>
 public record StockLocationBalanceDto(

@@ -64,6 +64,18 @@ describe('StockDetail locations', () => {
     return { f, el: f.nativeElement as HTMLElement, detailFn };
   }
 
+  it('shows the effective reorder level and where it comes from (R3b)', () => {
+    const { el } = mount({ ...baseDetail, reorderLevel: 20, reorderLevelSource: 'Branch' });
+    expect(el.querySelector('[data-testid="reorder-level"]')!.textContent).toContain('20 pc');
+    expect(el.querySelector('[data-testid="reorder-source"]')!.textContent).toContain('Branch level');
+    TestBed.resetTestingModule();
+    const company = mount({ ...baseDetail, reorderLevel: 10, reorderLevelSource: 'Company' }).el;
+    expect(company.querySelector('[data-testid="reorder-source"]')!.textContent).toContain('Product level');
+    TestBed.resetTestingModule();
+    const off = mount({ ...baseDetail, reorderLevel: 0, reorderLevelSource: 'Branch' }).el;
+    expect(off.querySelector('[data-testid="reorder-source"]')!.textContent).toContain('no alert');
+  });
+
   it('renders the per-location table with a Transit badge for Transit locations', () => {
     const { el } = mount(baseDetail);
     const rows = Array.from(el.querySelectorAll('[data-testid="location-row"]'));

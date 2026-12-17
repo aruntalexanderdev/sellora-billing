@@ -15,6 +15,12 @@ public class SellingPrice
 
     public decimal Price { get; set; }
 
+    /// <summary>R3b: the level this price is for. Existing rows are Retail.</summary>
+    public PriceLevel PriceLevel { get; set; } = PriceLevel.Retail;
+
+    /// <summary>R3b: NULL = the company price; set = a price for that branch only (simple FK to Branches(Id); the service checks the branch's company).</summary>
+    public Guid? BranchId { get; set; }
+
     public DateTimeOffset EffectiveFrom { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? EffectiveTo { get; set; }
 

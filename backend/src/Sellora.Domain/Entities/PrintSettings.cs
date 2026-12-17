@@ -39,6 +39,8 @@ public class PrintSettings : ICompanyOwned
     public bool? ShowPoweredBy { get; set; }
     /// <summary>R3a: show MRP and "You saved" on prints (NULL = inherit, default on). The column also hides when no line has an MRP.</summary>
     public bool? ShowMrp { get; set; }
+    /// <summary>R3b: show the price level name on sales prints (NULL = inherit, default off).</summary>
+    public bool? ShowPriceLevel { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? UpdatedByUserId { get; set; }

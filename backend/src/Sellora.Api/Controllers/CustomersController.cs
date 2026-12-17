@@ -31,7 +31,7 @@ public class CustomersController(SelloraDbContext db) : ControllerBase
         var total = await query.CountAsync(ct);
         var items = await query.OrderByDescending(x => x.IsWalkIn).ThenBy(x => x.Name).Skip((page - 1) * pageSize).Take(pageSize)
             .Select(x => new CustomerDto(x.Id, x.Name, x.Phone, x.Address, x.IsWalkIn, x.IsActive,
-                x.CountryId, x.CountryId == null ? null : db.Countries.Where(c => c.Id == x.CountryId).Select(c => c.Name).FirstOrDefault(), x.StateId, x.StateId == null ? null : db.States.Where(st => st.Id == x.StateId).Select(st => st.Name).FirstOrDefault(), x.Gstin))
+                x.CountryId, x.CountryId == null ? null : db.Countries.Where(c => c.Id == x.CountryId).Select(c => c.Name).FirstOrDefault(), x.StateId, x.StateId == null ? null : db.States.Where(st => st.Id == x.StateId).Select(st => st.Name).FirstOrDefault(), x.Gstin, x.DefaultPriceLevel))
             .ToListAsync(ct);
 
         return Ok(new PagedResult<CustomerDto>(items, total, page, pageSize));
@@ -52,6 +52,11 @@ public class CustomersController(SelloraDbContext db) : ControllerBase
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
         if (!TryNormalizeGstin(request.Gstin, out var gstin)) return ValidationProblem(ModelState);
+        if (request.DefaultPriceLevel is { } createLevel && !Enum.IsDefined(createLevel))
+        {
+            ModelState.AddModelError("defaultPriceLevel", "Select a valid price level.");
+            return ValidationProblem(ModelState);
+        }
 
         try
         {
@@ -67,6 +72,7 @@ public class CustomersController(SelloraDbContext db) : ControllerBase
         {
             Id = Guid.NewGuid(), Name = request.Name.Trim(), Phone = request.Phone, Address = request.Address,
             CountryId = request.CountryId, StateId = request.StateId, Gstin = gstin,
+            DefaultPriceLevel = request.DefaultPriceLevel ?? PriceLevel.Retail,
         };
         db.Customers.Add(customer);
         await db.SaveChangesAsync(ct);
@@ -84,6 +90,12 @@ public class CustomersController(SelloraDbContext db) : ControllerBase
         if (customer is null) return NotFound();
 
         if (!TryNormalizeGstin(request.Gstin, out var gstin)) return ValidationProblem(ModelState);
+        if (request.DefaultPriceLevel is { } level)
+        {
+            if (!Enum.IsDefined(level)) ModelState.AddModelError("defaultPriceLevel", "Select a valid price level.");
+            else if (customer.IsWalkIn && level != PriceLevel.Retail) ModelState.AddModelError("defaultPriceLevel", "The walk-in customer always uses Retail prices.");
+            if (!ModelState.IsValid) return ValidationProblem(ModelState);
+        }
 
         try
         {
@@ -101,6 +113,7 @@ public class CustomersController(SelloraDbContext db) : ControllerBase
         customer.CountryId = request.CountryId; // D17: null clears
         customer.StateId = request.StateId;
         customer.Gstin = gstin;
+        if (request.DefaultPriceLevel is { } newLevel) customer.DefaultPriceLevel = newLevel; // null = unchanged
         await db.SaveChangesAsync(ct);
 
         return Ok(await ToDtoAsync(customer, ct));
@@ -141,6 +154,6 @@ public class CustomersController(SelloraDbContext db) : ControllerBase
     private async Task<CustomerDto> ToDtoAsync(Customer c, CancellationToken ct)
     {
         var geo = await GeoNames.LoadAsync(db, [c.CountryId], [c.StateId], ct);
-        return new(c.Id, c.Name, c.Phone, c.Address, c.IsWalkIn, c.IsActive, c.CountryId, geo.Country(c.CountryId), c.StateId, geo.State(c.StateId), c.Gstin);
+        return new(c.Id, c.Name, c.Phone, c.Address, c.IsWalkIn, c.IsActive, c.CountryId, geo.Country(c.CountryId), c.StateId, geo.State(c.StateId), c.Gstin, c.DefaultPriceLevel);
     }
 }

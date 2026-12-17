@@ -46,6 +46,9 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         }
 
         var branch = await BranchRules.ResolveWorkingBranchAsync(db, ct);
+        // R3b: the bill's price level L = the cashier's choice, else the customer's default (the walk-in customer is always Retail).
+        var customerDefaultLevel = customer.IsWalkIn ? PriceLevel.Retail : customer.DefaultPriceLevel;
+        var billLevel = input.PriceLevel ?? customerDefaultLevel;
         PaymentReferences.EnsureAmountDecimals(input.PaidAmount, "PaidAmount");
         // UPI-D14 / CB-D2 / CB-D4: UPI, card and bank transfer payments need a Bank-kind account and their proof; a UTR is claimed below, under the advisory lock.
         // A sale with nothing paid ignores the account and every payment extra.
@@ -88,6 +91,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
             Status = SalesStatus.Completed,
             CreatedByUserId = createdByUserId,
             BillDiscountPercent = input.BillDiscountPercent,
+            PriceLevel = billLevel,
         };
 
         // FI-D24 Q1a: money is rounded per line to the base currency precision; header totals are sums of rounded line values.
@@ -122,7 +126,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         {
             try
             {
-                prepared.Add(await PrepareLineAsync(i, input.Lines[i], input.CanOverridePrice, precision, ct));
+                prepared.Add(await PrepareLineAsync(i, input.Lines[i], input.CanOverridePrice, precision, branch.Id, billLevel, customerDefaultLevel, ct));
             }
             catch (DomainValidationException ex)
             {
@@ -132,6 +136,14 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         // TP-5a (T11): GST-taxable product without an HSN is an error once the company's HsnRequiredFrom date is reached.
         errors.AddRange(HsnRules.DocumentErrors(settings.HsnRequiredFrom, input.InvoiceDate, productIds, rates));
         if (errors.Count > 0) throw new DomainValidationException(errors);
+
+        // R3b-OQ4 / DQ2: billing at another level than the customer's default is allowed freely only when it is not cheaper. Decided per line by the actual resolved prices
+        // (same chain at both levels): if any list-priced line is lower at L than at the default, Sales.PriceOverride is needed.
+        if (billLevel != customerDefaultLevel && !input.CanOverridePrice
+            && prepared.Any(l => l.ListPrice is { } atLevel && l.DefaultLevelListPrice is { } atDefault && atLevel < atDefault))
+        {
+            throw new DomainValidationException("priceLevel", $"You are not allowed to bill {customer.Name} at {billLevel} prices.");
+        }
 
         // ---- 2. stock locks and the shortage check (R3a: before the calculator, because the FIFO plan decides each line's MRP). Requested base quantity per
         // product, summed across lines, so a product picked in two different units (e.g. one bag + some loose kg) can't together oversell stock.
@@ -800,6 +812,11 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
     private sealed record PreparedLine(int Index, SaleLineInput Input, Product Product, ProductUnit Unit, decimal BaseQty, decimal? ListPrice)
     {
         public SalesLinePriceSource PriceSource { get; init; } = SalesLinePriceSource.List;
+        /// <summary>R3b: the level whose list row supplied <see cref="ListPrice"/> and its scope; null with no list price.</summary>
+        public PriceLevel? PriceLevelUsed { get; init; }
+        public PriceScope? PriceScope { get; init; }
+        /// <summary>R3b: the price the same chain gives at the customer's default level (the cheaper-level check); null when none.</summary>
+        public decimal? DefaultLevelListPrice { get; init; }
         public IReadOnlyList<BatchAllocator.PlannedDraw> Draws { get; init; } = [];
         public MrpValue? Mrp { get; init; }
         public decimal? CheckUnitPrice { get; init; }
@@ -910,7 +927,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
     }
 
     // The product, unit, quantity and price rules of a sale line. Errors are keyed lines[i].field so the POS can map them to the row.
-    private async Task<PreparedLine> PrepareLineAsync(int index, SaleLineInput input, bool canOverridePrice, int precision, CancellationToken ct)
+    private async Task<PreparedLine> PrepareLineAsync(int index, SaleLineInput input, bool canOverridePrice, int precision, Guid branchId, PriceLevel level, PriceLevel defaultLevel, CancellationToken ct)
     {
         string Key(string field) => $"lines[{index}].{field}";
         var errors = new List<FieldError>();
@@ -962,17 +979,17 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         StockQuantity.EnsureStorable(baseQty, Key("qty"));
         StockQuantity.EnsureWithinBaseDecimals(input.Qty, productUnit.Unit.ShortCode, baseQty, product.BaseUnit, Key("qty"));
 
-        // The open list price is stable here: the product KEY SHARE lock blocks PricingService.SetPriceAsync (FOR UPDATE). The list price is the shelf
-        // price in the product's own basis (T16), so the entered price is compared and stored as it is.
-        var listPrice = await db.SellingPrices
-            .Where(p => p.ProductUnitId == productUnit.Id && p.EffectiveTo == null)
-            .Select(p => (decimal?)p.Price)
-            .SingleOrDefaultAsync(ct);
-        if (listPrice is not { } list)
+        // The open list prices are stable here: the product KEY SHARE lock blocks PricingService.SetPriceAsync (FOR UPDATE). R3b: several rows can be open per unit (levels,
+        // branch), so the shared resolver picks one: (branch, L) -> (company, L) -> (branch, Retail) -> (company, Retail). The list price is the shelf price in the
+        // product's own basis (T16), so the entered price is compared and stored as it is.
+        var openRows = (await PriceResolver.LoadOpenAsync(db, [productUnit.Id], branchId, ct)).GetValueOrDefault(productUnit.Id) ?? [];
+        if (PriceResolver.Resolve(openRows, level, branchId) is not { } resolved)
         {
             // R3a: no list price. The MRP suggestion or a manual price is settled after the FIFO plan (the batch decides the MRP): SettleUnlistedPrice.
             return new PreparedLine(index, input, product, productUnit, baseQty, null);
         }
+        var list = resolved.Price;
+        var atDefault = level == defaultLevel ? resolved : PriceResolver.Resolve(openRows, defaultLevel, branchId);
 
         var priceDiffers = input.UnitPrice != list;
         if (priceDiffers && !input.OverridePrice)
@@ -993,7 +1010,10 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
             Fail("discount", $"Discount on {product.Name} cannot exceed the line amount of {gross:F2}.");
             throw new DomainValidationException(errors);
         }
-        return new PreparedLine(index, input, product, productUnit, baseQty, list);
+        return new PreparedLine(index, input, product, productUnit, baseQty, list)
+        {
+            PriceLevelUsed = resolved.LevelUsed, PriceScope = resolved.Scope, DefaultLevelListPrice = atDefault?.Price,
+        };
     }
 
     // The tax calculator on the cart as entered (base currency precision). Its field names are mapped to the request's: the bill discount is whichever of
@@ -1042,6 +1062,8 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
             ListUnitPrice = prepared.ListPrice,
             PriceOverridden = prepared.ListPrice is { } listPrice && prepared.Input.UnitPrice != listPrice,
             PriceSource = prepared.PriceSource,
+            PriceLevel = prepared.ListPrice is null ? null : prepared.PriceLevelUsed,
+            PriceScope = prepared.ListPrice is null ? null : prepared.PriceScope,
             Mrp = prepared.Mrp?.Snapshot,
             MrpCheckUnitPrice = prepared.Mrp is null ? null : prepared.CheckUnitPrice,
             AboveMrp = prepared.AboveMrp,

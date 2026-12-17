@@ -171,3 +171,13 @@ export interface UnitPreviewResponse {
   errors: FieldError[];
   warnings: FieldError[];
 }
+
+/** Mirrors `ProductBranchSettingDto` (R3b). `reorderLevel` null = inherits the product level; `effectiveReorderLevel` is what alerts use (0 = no alert). */
+export interface ProductBranchSetting {
+  branchId: string;
+  branchCode: string;
+  branchName: string;
+  reorderLevel: number | null;
+  effectiveReorderLevel: number;
+  canEdit: boolean;
+}

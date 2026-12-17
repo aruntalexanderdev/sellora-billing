@@ -32,6 +32,7 @@ public class SalesInvoiceConfiguration : IEntityTypeConfiguration<SalesInvoice>
         }
         builder.Property(i => i.TaxableTotal).HasColumnType("numeric(18,4)");
         builder.Property(i => i.PlaceOfSupply).HasConversion<string>().HasMaxLength(20);
+        builder.Property(i => i.PriceLevel).HasConversion<string>().HasMaxLength(16); // R3b; NULL on pre-R3b invoices
         builder.Property(i => i.PartyTaxStatus).HasConversion<string>().HasMaxLength(20).HasDefaultValue(PartyTaxStatus.Unspecified);
         builder.ToTable(t =>
         {
@@ -39,6 +40,7 @@ public class SalesInvoiceConfiguration : IEntityTypeConfiguration<SalesInvoice>
             t.HasCheckConstraint("CK_SalesInvoices_PartyTaxStatus", "\"PartyTaxStatus\" IN ('Unspecified')");
             t.HasCheckConstraint("CK_SalesInvoices_BillDiscountPercent_Range", "\"BillDiscountPercent\" IS NULL OR (\"BillDiscountPercent\" >= 0 AND \"BillDiscountPercent\" <= 100)");
             t.HasCheckConstraint("CK_SalesInvoices_BillAmounts_NonNegative", "\"BillDiscountAmount\" >= 0 AND \"BillCharges\" >= 0");
+            t.HasCheckConstraint("CK_SalesInvoices_PriceLevel_Valid", PrintCheck.In<PriceLevel>("PriceLevel", nullable: true));
         });
         // States are global masters: simple FKs (the state the supply was placed in = the buyer's, and the seller's own). The migrations add them NOT VALID, then validate.
         builder.HasOne<State>().WithMany().HasForeignKey(i => i.PlaceOfSupplyStateId).IsRequired(false).OnDelete(DeleteBehavior.Restrict)
@@ -225,6 +227,8 @@ public class SalesInvoiceLineConfiguration : IEntityTypeConfiguration<SalesInvoi
         builder.Property(l => l.AboveMrp).HasDefaultValue(false);
         builder.Property(l => l.AboveMrpReason).HasMaxLength(200);
         builder.Property(l => l.PriceSource).HasConversion<string>().HasMaxLength(16);
+        builder.Property(l => l.PriceLevel).HasConversion<string>().HasMaxLength(16); // R3b
+        builder.Property(l => l.PriceScope).HasConversion<string>().HasMaxLength(16); // R3b
         // Keep the conventional FK index explicitly: a second index on the same column would otherwise replace it.
         builder.HasIndex(l => l.SalesInvoiceId, "IX_SalesInvoiceLines_SalesInvoiceId");
         builder.HasIndex(l => l.SalesInvoiceId, "IX_SalesInvoiceLines_AboveMrp").HasFilter("\"AboveMrp\"");
@@ -254,6 +258,10 @@ public class SalesInvoiceLineConfiguration : IEntityTypeConfiguration<SalesInvoi
             t.HasCheckConstraint("CK_SalesInvoiceLines_AboveMrp_NeedsMrpAndReason", "NOT \"AboveMrp\" OR (\"Mrp\" IS NOT NULL AND \"AboveMrpReason\" IS NOT NULL)");
             t.HasCheckConstraint("CK_SalesInvoiceLines_AboveMrpReason_NeedsFlag", "\"AboveMrpReason\" IS NULL OR \"AboveMrp\"");
             t.HasCheckConstraint("CK_SalesInvoiceLines_PriceSource_Valid", "\"PriceSource\" IS NULL OR \"PriceSource\" IN ('List', 'Mrp', 'Manual')");
+            t.HasCheckConstraint("CK_SalesInvoiceLines_PriceLevel_Valid", PrintCheck.In<PriceLevel>("PriceLevel", nullable: true));
+            t.HasCheckConstraint("CK_SalesInvoiceLines_PriceScope_Valid", PrintCheck.In<PriceScope>("PriceScope", nullable: true));
+            t.HasCheckConstraint("CK_SalesInvoiceLines_PriceLevel_PairsScope", "(\"PriceLevel\" IS NULL) = (\"PriceScope\" IS NULL)");
+            t.HasCheckConstraint("CK_SalesInvoiceLines_PriceScope_IsList", "\"PriceScope\" IS NULL OR (\"PriceSource\" = 'List' AND \"ListUnitPrice\" IS NOT NULL)");
             t.HasCheckConstraint("CK_SalesInvoiceLines_Override_HasList", "NOT \"PriceOverridden\" OR \"ListUnitPrice\" IS NOT NULL");
             t.HasCheckConstraint("CK_SalesInvoiceLines_Price_MatchesList", "\"PriceOverridden\" OR \"ListUnitPrice\" IS NULL OR \"UnitPrice\" = \"ListUnitPrice\"");
             t.HasCheckConstraint("CK_SalesInvoiceLines_Discount_WithinGross", "\"Discount\" >= 0 AND \"Discount\" <= \"Qty\" * \"UnitPrice\"");

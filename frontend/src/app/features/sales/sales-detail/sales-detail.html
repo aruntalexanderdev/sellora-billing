@@ -2,7 +2,7 @@
   <div class="page-head no-print">
     <div>
       <h1>{{ i.invoiceNo }}</h1>
-      <p>{{ i.customerName }} · {{ i.invoiceDate }}</p>
+      <p>{{ i.customerName }} · {{ i.invoiceDate }}@if (i.priceLevel) { · <span data-testid="bill-level">{{ levelName(i.priceLevel) }} prices</span> }</p>
     </div>
     <div class="header-actions">
       <ui-button variant="secondary" (onClick)="openPrint()" data-testid="print-btn">Print</ui-button>
@@ -361,6 +361,9 @@
                 }
                 @if (line.aboveMrp) {
                   <div data-testid="above-mrp"><ui-badge text="Above MRP" tone="warn" /><span class="muted"> {{ line.aboveMrpReason }}</span></div>
+                }
+                @if (line.priceLevel) {
+                  <div class="muted no-print" data-testid="line-level">{{ lineLevelLabel(line.priceLevel, line.priceScope) }}</div>
                 }
                 @if (line.priceSource === 'Manual') {
                   <div class="muted" data-testid="manual-price">Manual price</div>

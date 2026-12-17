@@ -130,3 +130,19 @@ describe('print templates', () => {
     });
   });
 });
+
+describe('print templates: price level (R3b)', () => {
+  const withLevel = () => fixture_({ meta: { number: 'INV-1', date: '2026-12-04', branchName: 'Main', references: [], createdBy: 'alexa', details: [{ label: 'Price level', value: 'Wholesale' }] } });
+
+  it('shows the level on A4 and thermal when the server sends it', () => {
+    expect(a4(withLevel()).textContent).toContain('Price level: Wholesale');
+    TestBed.resetTestingModule();
+    expect(thermal(withLevel(), 80).textContent).toContain('Price level: Wholesale');
+  });
+
+  it('shows nothing when the server sends no detail', () => {
+    expect(a4(fixture_()).textContent).not.toContain('Price level');
+    TestBed.resetTestingModule();
+    expect(thermal(fixture_(), 80).textContent).not.toContain('Price level');
+  });
+});

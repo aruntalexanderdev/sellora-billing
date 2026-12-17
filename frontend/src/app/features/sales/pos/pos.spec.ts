@@ -5,6 +5,7 @@ import { Subject, of, throwError } from 'rxjs';
 import { Pos } from './pos';
 import { SalesService } from '../sales.service';
 import { CustomersService } from '../customers/customers.service';
+import { PriceLevelsService } from '../../../shared/pricing/price-levels';
 import { CashBankService } from '../../accounts/cash-bank/cash-bank.service';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ContextService } from '../../../core/context/context.service';
@@ -99,13 +100,13 @@ function setup(opts: {
   permissions?: string[]; lookup?: (code: string) => unknown; create?: () => unknown;
   locations?: StockLocation[]; accounts?: AccountOption[]; confirm?: boolean; query?: Record<string, string>;
   preview?: (r: TaxDocumentPreviewRequest) => unknown; rate?: number; printOpen?: () => boolean;
-  gateway?: Partial<GatewayAvailability>;
+  gateway?: Partial<GatewayAvailability>; customers?: unknown[]; products?: SaleCatalogProduct[];
 } = {}) {
   const permissions = opts.permissions ?? [];
   const toast = { show: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   const lookupBarcode = vi.fn(opts.lookup ?? (() => throwError(() => new HttpErrorResponse({ status: 404 }))));
   const create = vi.fn<(...args: unknown[]) => unknown>(opts.create ?? (() => of({ id: 'inv-1', invoiceNo: 'INV-1' })));
-  const catalog = vi.fn((..._args: unknown[]) => of([PEN, RICE]));
+  const catalog = vi.fn((..._args: unknown[]) => of(opts.products ?? [PEN, RICE]));
   const ask = vi.fn(() => Promise.resolve(opts.confirm ?? true));
   const printOpen = vi.fn(opts.printOpen ?? (() => true));
   const reservedTab = { closed: false } as unknown as Window;
@@ -121,7 +122,8 @@ function setup(opts: {
       { provide: StockLocationsService, useValue: { list: () => of(opts.locations ?? []) } },
       { provide: ContextService, useValue: { contextVersion: signal(0).asReadonly(), workingBranch: signal({ id: 'b1' }) } },
       { provide: ConfirmDialogService, useValue: { ask } },
-      { provide: CustomersService, useValue: { list: () => of({ items: [{ id: 'c1', name: 'Walk-in', isActive: true, isWalkIn: true }] }) } },
+      { provide: CustomersService, useValue: { list: () => of({ items: opts.customers ?? [{ id: 'c1', name: 'Walk-in', isActive: true, isWalkIn: true }] }) } },
+      { provide: PriceLevelsService, useValue: { list: () => of([{ code: 'Retail', name: 'Retail', sortOrder: 0 }, { code: 'Wholesale', name: 'Wholesale', sortOrder: 1 }, { code: 'Special', name: 'Special', sortOrder: 2 }]) } },
       { provide: CashBankService, useValue: { options: () => of(opts.accounts ?? []) } },
       { provide: AuthService, useValue: { hasPermission: (c: string) => permissions.includes(c) } },
       { provide: ToastService, useValue: toast },
@@ -1310,5 +1312,115 @@ describe('POS gateway UPI QR (payment gateway)', () => {
     const { component } = start(on, [BANK_PLAIN, BANK_QR]);
     component.form.patchValue({ accountId: 'bank-plain' });
     expect(component.shopQrAccountId()).toBe('bank-qr');
+  });
+});
+
+describe('POS price levels (R3b)', () => {
+  const lvl = (level: 'Retail' | 'Wholesale' | 'Special', price: number | null, levelUsed: 'Retail' | 'Wholesale' | 'Special' | null = level, scope: 'Company' | 'Branch' | null = 'Company') => ({ level, price, levelUsed, scope });
+  const LEVELLED: SaleCatalogProduct = {
+    productId: 'ink', sku: 'INK', name: 'Ink', category: null, baseUnitLabel: 'pc', quantityOnHand: 100, taxRatePercent: 0,
+    units: [unit({
+      productUnitId: 'pu-ink', unitId: 'pc', unitCode: 'pc', displayName: 'Piece', isDefault: true, currentPrice: 100, priceLevelUsed: 'Retail', priceScope: 'Company',
+      levelPrices: [lvl('Retail', 100), lvl('Wholesale', 90, 'Wholesale', 'Branch'), lvl('Special', 100, 'Retail')],
+    })],
+  };
+  const WALKIN = { id: 'c1', name: 'Walk-in', isActive: true, isWalkIn: true, defaultPriceLevel: 'Retail' };
+  const TRADER = { id: 'c2', name: 'Trader', isActive: true, isWalkIn: false, defaultPriceLevel: 'Wholesale' };
+  const levelSelect = (el: HTMLElement) => el.querySelector('[data-testid="bill-level-select"]') as HTMLSelectElement;
+  const body = (create: { mock: { calls: unknown[][] } }) => create.mock.calls[0][0] as { priceLevel: string; lines: { unitPrice: number; overridePrice: boolean }[] };
+
+  function pick(s: ReturnType<typeof setup>, id: string) {
+    s.component.form.controls.customerId.setValue(id);
+    s.fixture.detectChanges();
+  }
+
+  it('starts at Retail for the walk-in customer and sends the level', () => {
+    const s = setup({ customers: [WALKIN, TRADER], products: [LEVELLED] });
+    expect(s.component.billLevel()).toBe('Retail');
+    s.component.addToCart(LEVELLED);
+    s.settle();
+    expect(s.component.lines.controls[0].controls.unitPrice.value).toBe(100);
+    s.component.submit();
+    expect(body(s.create).priceLevel).toBe('Retail');
+    expect(body(s.create).lines[0].overridePrice).toBe(false);
+  });
+
+  it('defaults the bill level from the customer and prices lines from the catalog level prices without reloading', () => {
+    const s = setup({ customers: [WALKIN, TRADER], products: [LEVELLED] });
+    s.component.addToCart(LEVELLED);
+    s.fixture.detectChanges();
+    expect(s.component.lines.controls[0].controls.unitPrice.value).toBe(100);
+    pick(s, 'c2');
+    expect(s.component.billLevel()).toBe('Wholesale');
+    expect(levelSelect(s.el).value).toBe('Wholesale');
+    expect(s.component.lines.controls[0].controls.unitPrice.value).toBe(90);
+    expect(s.catalog).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks the level and the branch price on a line, and the fallback level the server used', () => {
+    const s = setup({ customers: [WALKIN, TRADER], products: [LEVELLED] });
+    s.component.addToCart(LEVELLED);
+    pick(s, 'c2');
+    expect(s.el.querySelector('[data-testid="line-level"]')!.textContent).toContain('Wholesale · branch price');
+    s.component.billLevel.set('Special');
+    s.fixture.detectChanges();
+    expect(s.el.querySelector('[data-testid="line-level"]')!.textContent!.trim()).toBe('Retail');
+  });
+
+  it('a cashier without price override cannot bill cheaper than the customer default (DQ2): blocked before save', () => {
+    const s = setup({ customers: [WALKIN, { ...TRADER, defaultPriceLevel: 'Retail' }], products: [LEVELLED] });
+    s.component.addToCart(LEVELLED);
+    pick(s, 'c2');
+    s.component.billLevel.set('Wholesale');
+    s.settle();
+    expect(s.component.levelBlock()).toContain('not allowed to bill Trader at Wholesale prices');
+    expect(s.el.querySelector('[data-testid="level-blocked"]')).not.toBeNull();
+    expect(s.component.completeSaleDisabledReason()).toContain('not allowed to bill Trader');
+    s.component.submit();
+    expect(s.create).not.toHaveBeenCalled();
+  });
+
+  it('allows the cheaper level with Sales.PriceOverride', () => {
+    const s = setup({ permissions: ['Sales.PriceOverride'], customers: [WALKIN, { ...TRADER, defaultPriceLevel: 'Retail' }], products: [LEVELLED] });
+    s.component.addToCart(LEVELLED);
+    pick(s, 'c2');
+    s.component.billLevel.set('Wholesale');
+    s.settle();
+    expect(s.component.levelBlock()).toBeNull();
+    s.component.submit();
+    expect(body(s.create).priceLevel).toBe('Wholesale');
+  });
+
+  it('does not block a level that is not cheaper on any line', () => {
+    const s = setup({ customers: [WALKIN, { ...TRADER, defaultPriceLevel: 'Retail' }], products: [LEVELLED] });
+    s.component.addToCart(LEVELLED);
+    pick(s, 'c2');
+    s.component.billLevel.set('Special');
+    s.settle();
+    expect(s.component.levelBlock()).toBeNull();
+  });
+
+  it('shows the server error on priceLevel next to the selector', () => {
+    const s = setup({
+      permissions: ['Sales.PriceOverride'], customers: [WALKIN], products: [LEVELLED],
+      create: () => throwError(() => new HttpErrorResponse({ status: 400, error: { errors: { priceLevel: ['You are not allowed to bill Walk-in at Wholesale prices.'] } } })),
+    });
+    s.component.addToCart(LEVELLED);
+    s.component.billLevel.set('Wholesale');
+    s.settle();
+    s.component.submit();
+    s.fixture.detectChanges();
+    expect(s.el.querySelector('[data-testid="level-server-error"]')!.textContent).toContain('not allowed to bill Walk-in');
+  });
+
+  it('keeps an MRP-suggested unit working at any level (R3a)', () => {
+    const MRP_ONLY: SaleCatalogProduct = {
+      ...LEVELLED, productId: 'mrp', units: [unit({ productUnitId: 'pu-mrp', isDefault: true, currentPrice: null, mrp: 50, suggestedPrice: 50, levelPrices: [lvl('Retail', null, null, null), lvl('Wholesale', null, null, null)] })],
+    };
+    const s = setup({ customers: [WALKIN, TRADER], products: [MRP_ONLY] });
+    s.component.addToCart(MRP_ONLY);
+    pick(s, 'c2');
+    expect(s.component.lines.controls[0].controls.unitPrice.value).toBe(50);
+    expect(s.el.querySelector('[data-testid="line-level"]')).toBeNull();
   });
 });

@@ -96,14 +96,14 @@ public class PlatformDataResetApiTests(PostgresFixture postgres)
         Assert.False(report!.Applied);
         Assert.Equal(database, report.Database);
         Assert.Equal(["customers", "suppliers"], report.KeptMasters);
-        Assert.Equal(70, report.Tables.Count);   // 42 + the nine tax profile tables + the two FI-D58 send-back tables + the four notification tables + the two announcement tables + the two UPI tables + the four print tables + the five payment gateway tables
+        Assert.Equal(71, report.Tables.Count);   // 42 + the nine tax profile tables + the two FI-D58 send-back tables + the four notification tables + the two announcement tables + the two UPI tables + the four print tables + the five payment gateway tables + ProductBranchSettings (R3b)
         Assert.DoesNotContain(report.Tables, t => t.Table is "Customers" or "Suppliers");
         Assert.Equal(units, report.Tables.Single(t => t.Table == "Units").RowsBefore);
         Assert.Equal(products, report.Tables.Single(t => t.Table == "Products").RowsBefore);
         Assert.All(report.Tables, t => Assert.Null(t.RowsAfter));
-        Assert.Equal(72, everything!.Tables.Count);   // 44 + the nine tax profile tables + the two FI-D58 send-back tables + the four notification tables + the two announcement tables + the two UPI tables + the four print tables + the five payment gateway tables
+        Assert.Equal(73, everything!.Tables.Count);   // 44 + the nine tax profile tables + the two FI-D58 send-back tables + the four notification tables + the two announcement tables + the two UPI tables + the four print tables + the five payment gateway tables + ProductBranchSettings (R3b)
         Assert.Empty(everything.KeptMasters);
-        Assert.Equal(61, keeping!.Tables.Count);   // 72 listed tables minus customers, suppliers, the five tax masters, two category tables, expense categories, accounts
+        Assert.Equal(62, keeping!.Tables.Count);   // 73 listed tables minus customers, suppliers, the five tax masters, two category tables, expense categories, accounts
         Assert.DoesNotContain(keeping.Tables, t => t.Table is "Taxes" or "TaxComponents" or "TaxProfiles" or "TaxProfileVersions" or "TaxProfileVersionComponents"
             or "ProductCategories" or "ProductSubcategories" or "ExpenseCategories" or "FinancialAccounts");
         // T23: TaxAssignments is always listed, and reported as a partial action when taxes are kept.
@@ -156,12 +156,12 @@ public class PlatformDataResetApiTests(PostgresFixture postgres)
         var report = (await response.Content.ReadFromJsonAsync<DataResetReportDto>(ApiHost.Json))!;
         Assert.True(report.Applied);
         Assert.Equal(database, report.Database);
-        Assert.Equal(70, report.Tables.Count);   // 42 + the nine tax profile tables + the two FI-D58 send-back tables + the four notification tables + the two announcement tables + the two UPI tables + the four print tables + the five payment gateway tables
+        Assert.Equal(71, report.Tables.Count);   // 42 + the nine tax profile tables + the two FI-D58 send-back tables + the four notification tables + the two announcement tables + the two UPI tables + the four print tables + the five payment gateway tables + ProductBranchSettings (R3b)
         Assert.All(report.Tables, t => Assert.NotNull(t.RowsBefore));
         Assert.All(report.Tables.Where(t => t.Table != "FinancialAccounts"), t => Assert.Equal(0L, t.RowsAfter));
         Assert.Equal(companies, report.Tables.Single(t => t.Table == "FinancialAccounts").RowsAfter);
 
-        foreach (var table in new[] { "Units", "Products", "ProductUnits", "SellingPrices", "ProductCategories", "ProductSubcategories", "StockItems",
+        foreach (var table in new[] { "Units", "Products", "ProductUnits", "SellingPrices", "ProductBranchSettings", "ProductCategories", "ProductSubcategories", "StockItems",
                      "StockMovements", "PurchaseOrders", "SalesInvoices", "FinancialTransactions", "Expenses", "ExpenseCategories", "IdempotencyKeys" })
         {
             Assert.Equal(0L, await CountAsync(host, table));

@@ -210,3 +210,12 @@ public static class MrpAuditActions
     public const string BatchMrpCorrected = "purchase_batch.mrp_corrected";
     public const string MrpPolicyChanged = "settings.mrp_policy_changed";
 }
+
+/// <summary>R3b: price audit actions, all with target <see cref="AuditTargets.Product"/> (payload <c>{productUnitId, level, branchId, price}</c> before/after).</summary>
+public static class PriceAuditActions
+{
+    public const string Changed = "selling_price.changed";
+    public const string Cleared = "selling_price.cleared";
+    /// <summary>Per-branch product settings (reorder level), target <see cref="AuditTargets.Product"/>.</summary>
+    public const string BranchSettingChanged = "product_branch_setting.changed";
+}

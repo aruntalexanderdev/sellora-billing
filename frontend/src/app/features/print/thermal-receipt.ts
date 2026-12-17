@@ -30,6 +30,7 @@ import { qrDrawing } from '../../shared/upi/qr-matrix';
           <div>Date: {{ dmy(doc().meta.date) }}</div>
           <div>Cashier: {{ doc().meta.createdBy }}</div>
           @for (r of doc().meta.references; track $index) { <div class="ref">{{ refLine(r) }}</div> }
+          @for (d of details(); track $index) { <div class="detail">{{ d.label }}: {{ d.value }}</div> }
           @if (fx(); as x) { <div class="fx">{{ x }}</div> }
         </div>
         @if (doc().party; as p) {
@@ -136,6 +137,7 @@ export class ThermalReceipt {
     inject(DestroyRef).onDestroy(() => remove.fn?.());
   }
 
+  protected readonly details = computed(() => this.doc().meta.details ?? []);
   protected readonly fx = computed(() => exchangeRateLine(this.doc().currency));
   protected readonly paidDue = computed(() => showPaidDue(this.doc().totals));
   protected refLine = referenceLine;

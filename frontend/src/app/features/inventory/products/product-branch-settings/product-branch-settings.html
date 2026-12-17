@@ -1,0 +1,67 @@
+<section class="branch-settings" data-testid="branch-reorder-panel">
+  <h3>Branch reorder levels</h3>
+  <p class="hint">
+    Leave a branch blank to use the product reorder level. <strong>0</strong> switches the low-stock alert off for that branch.
+  </p>
+
+  @if (loading()) {
+    <div class="note">Loading…</div>
+  } @else if (!hasRows()) {
+    <div class="note">No branches to show.</div>
+  } @else {
+    <table class="bs-table">
+      <thead>
+        <tr>
+          <th>Branch</th>
+          <th class="num">Branch reorder level</th>
+          <th>Alert uses</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows(); track row.branchId) {
+          <tr [attr.data-testid]="'branch-row-' + row.branchCode">
+            <td>{{ row.branchName }} <span class="code">({{ row.branchCode }})</span></td>
+            <td class="num">
+              <input
+                type="number"
+                min="0"
+                step="0.001"
+                class="field-input"
+                [value]="row.reorderLevel ?? ''"
+                placeholder="Product level"
+                [disabled]="!row.canEdit || savingId() === row.branchId"
+                [attr.aria-label]="'Reorder level for ' + row.branchName"
+                (change)="save(row, $event)"
+              />
+              @if (errors()[row.branchId]; as message) {
+                <div class="field-error" data-testid="branch-error">{{ message }}</div>
+              }
+            </td>
+            <td data-testid="effective-reorder">
+              @switch (kind(row)) {
+                @case ('none') {
+                  <span class="tag tag-off">No alert (0)</span>
+                }
+                @case ('branch') {
+                  <span class="tag tag-branch">Branch level</span>
+                  {{ row.effectiveReorderLevel | quantity: decimalPlaces() }} {{ baseUnitLabel() }}
+                }
+                @default {
+                  <span class="tag tag-inherit">Product level</span>
+                  @if (row.effectiveReorderLevel === 0) {
+                    no alert (product level is 0)
+                  } @else {
+                    {{ row.effectiveReorderLevel | quantity: decimalPlaces() }} {{ baseUnitLabel() }}
+                  }
+                }
+              }
+              @if (!row.canEdit) {
+                <span class="code"> · view only</span>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+</section>

@@ -54,6 +54,12 @@ public class SalesInvoiceLine
     /// <summary>R3a: where <see cref="UnitPrice"/> came from; NULL on legacy rows.</summary>
     public SalesLinePriceSource? PriceSource { get; set; }
 
+    /// <summary>R3b: the level whose list price was actually used (after fallback). NULL with <see cref="PriceScope"/> for MRP, manual and legacy lines.</summary>
+    public PriceLevel? PriceLevel { get; set; }
+
+    /// <summary>R3b: whether that list price was the company's or the branch's. NULL exactly when <see cref="PriceLevel"/> is NULL.</summary>
+    public PriceScope? PriceScope { get; set; }
+
     public Guid TaxId { get; set; }
     public Tax Tax { get; set; } = null!;
 

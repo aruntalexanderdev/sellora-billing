@@ -9,7 +9,13 @@ public record SaleCatalogUnitDto(Guid ProductUnitId, Guid UnitId, string UnitCod
     decimal ConversionFactorToBase, short DecimalPlaces, bool IsBaseUnit, bool IsDefault, decimal? CurrentPrice, string? Barcode,
     // ---- R3a: Mrp = MRP of the first FIFO layer at the location in this unit (else the unit's master MRP); SuggestedPrice = CurrentPrice ?? Mrp; MrpLayers = the FIFO batches
     // in draw order, adjacent ones with the same MRP merged, so the POS can mirror the split by MRP (the server decides at save).
-    decimal? Mrp = null, decimal? SuggestedPrice = null, IReadOnlyList<SaleMrpLayerDto>? MrpLayers = null);
+    decimal? Mrp = null, decimal? SuggestedPrice = null, IReadOnlyList<SaleMrpLayerDto>? MrpLayers = null,
+    // ---- R3b: CurrentPrice is the price resolved for the requested level at the active branch; PriceLevelUsed/PriceScope say which row supplied it (null with no list price);
+    // LevelPrices has the same resolution for every level so the POS can switch the bill's level without reloading.
+    PriceLevel? PriceLevelUsed = null, PriceScope? PriceScope = null, IReadOnlyList<SaleLevelPriceDto>? LevelPrices = null);
+
+/// <summary>R3b: the list price of one unit when billed at <see cref="Level"/> (null = no list price at any level), the level whose row supplied it and its scope.</summary>
+public record SaleLevelPriceDto(PriceLevel Level, decimal? Price, PriceLevel? LevelUsed, PriceScope? Scope);
 
 /// <summary>R3a: <see cref="BaseQty"/> base units on hand whose MRP in the sold unit is <see cref="Mrp"/> (null = no MRP).</summary>
 public record SaleMrpLayerDto(decimal BaseQty, decimal? Mrp);
@@ -72,7 +78,9 @@ public record SalesInvoiceLineDto(
     decimal BillDiscountShare = 0m, decimal BillChargeShare = 0m,
     // ---- R3a: MRP snapshot per sold unit (null = none), the tax-inclusive unit price after line discount it was checked against, the override flag and reason, and where
     // the unit price came from (List / Mrp / Manual; null on history).
-    decimal? Mrp = null, decimal? MrpCheckUnitPrice = null, bool AboveMrp = false, string? AboveMrpReason = null, SalesLinePriceSource? PriceSource = null
+    decimal? Mrp = null, decimal? MrpCheckUnitPrice = null, bool AboveMrp = false, string? AboveMrpReason = null, SalesLinePriceSource? PriceSource = null,
+    // ---- R3b: the level whose list price was used and its scope (null for MRP, manual and pre-R3b lines).
+    PriceLevel? PriceLevel = null, PriceScope? PriceScope = null
 );
 
 public record SalesPaymentDto(
@@ -110,7 +118,9 @@ public record SalesInvoiceDetailDto(
     // ---- T31b: the seller as the printed tax invoice shows it, set by the server from the invoice's branch (company settings as fallback), so it does not depend
     // on the reader's permissions. SellerTaxIdLabel is "TRN" for VAT invoices, else "GSTIN".
     string? SellerName = null, string? SellerAddress = null, string SellerTaxIdLabel = "GSTIN",
-    string? SellerStateGstCode = null, string? PlaceOfSupplyStateGstCode = null
+    string? SellerStateGstCode = null, string? PlaceOfSupplyStateGstCode = null,
+    // ---- R3b: the level the bill was made at (null on invoices from before R3b).
+    PriceLevel? PriceLevel = null
 );
 
 public record CreateSaleLineRequest(
@@ -144,7 +154,9 @@ public record CreateSaleRequest(
     [MaxLength(50)] string? Reference = null,
     [MaxLength(50)] string? CardLast4 = null,
     CardNetwork? CardNetwork = null,
-    DateOnly? ReceivedOn = null
+    DateOnly? ReceivedOn = null,
+    // R3b: the level the bill is made at; null = the customer's default (walk-in: Retail). Cheaper than the default needs Sales.PriceOverride.
+    PriceLevel? PriceLevel = null
 );
 
 public record AddSalePaymentRequest(

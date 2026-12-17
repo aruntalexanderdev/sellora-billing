@@ -1,3 +1,4 @@
+import { selectLevelPrice, type PriceLevel } from '../../../shared/pricing/price-levels';
 import { suggestedMrpAfter } from '../../../shared/units/mrp';
 import type { SaleCatalogUnit } from '../sales.models';
 
@@ -59,4 +60,17 @@ export function needsPriceOverride(
   discount: number | null | undefined,
 ): boolean {
   return priceDiffers(price, listPrice) || (discount ?? 0) > 0;
+}
+
+/**
+ * R3b: the catalog unit as it is priced when the bill is made at `level`. The catalog carries the resolution for every level
+ * (`levelPrices`), so switching the level needs no reload. The unit is returned unchanged when it has no per-level data or the
+ * level gives the same price, and the MRP suggestion keeps its R3a meaning (`price ?? mrp`).
+ */
+export function unitAtLevel(unit: SaleCatalogUnit, level: PriceLevel): SaleCatalogUnit {
+  if (!unit.levelPrices?.length) return unit;
+  const sel = selectLevelPrice(unit.levelPrices, level, unit);
+  const suggested = sel.price ?? unit.mrp ?? null;
+  if (sel.price === unit.currentPrice && sel.levelUsed === (unit.priceLevelUsed ?? null) && sel.scope === (unit.priceScope ?? null) && suggested === (unit.suggestedPrice ?? null)) return unit;
+  return { ...unit, currentPrice: sel.price, suggestedPrice: suggested, priceLevelUsed: sel.levelUsed, priceScope: sel.scope };
 }

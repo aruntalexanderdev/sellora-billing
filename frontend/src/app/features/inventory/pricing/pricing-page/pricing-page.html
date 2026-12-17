@@ -7,6 +7,27 @@
 
 <div class="table-card">
   <div class="toolbar">
+    <div class="scope-pickers">
+      <label class="picker">
+        <span>Price level</span>
+        <select class="search-input" data-testid="level-select" [value]="level()" (change)="onLevelChange($event)">
+          @for (l of levels(); track l.code) {
+            <option [value]="l.code" [selected]="l.code === level()">{{ l.name }}</option>
+          }
+        </select>
+      </label>
+      <label class="picker">
+        <span>Prices for</span>
+        <select class="search-input" data-testid="scope-select" [value]="scopeId()" (change)="onScopeChange($event)">
+          @if (canCompany()) {
+            <option value="" [selected]="scopeId() === ''">Company (all branches)</option>
+          }
+          @for (b of branches(); track b.id) {
+            <option [value]="b.id" [selected]="b.id === scopeId()">{{ b.name }} ({{ b.code }})</option>
+          }
+        </select>
+      </label>
+    </div>
     <div class="search-box">
       <input
         type="text"
@@ -17,6 +38,12 @@
       />
     </div>
   </div>
+
+  @if (!canEdit()) {
+    <div class="scope-note" data-testid="read-only-note">Company prices can only be changed by all-branch users with company-level price access. You can view them here.</div>
+  } @else if (scopeIsBranch()) {
+    <div class="scope-note" data-testid="branch-note">{{ levelLabel() }} prices for {{ scopeLabel() }}. Leave a price empty to use the company price; the company price is not changed.</div>
+  }
 
   @if (loading()) {
     <div class="empty-note">Loading…</div>
@@ -30,7 +57,11 @@
             <th>Product</th>
             <th>Unit</th>
             <th class="num">Cost / unit</th>
-            <th class="num">Sell price</th>
+            <th class="num">{{ scopeLabel() }} {{ levelLabel() }} price</th>
+            @if (scopeIsBranch()) {
+              <th class="num">Company price</th>
+            }
+            <th class="num">Charged at till</th>
             <th class="num">MRP</th>
             <th class="num">Margin</th>
             <th>Tax</th>
@@ -67,11 +98,11 @@
                     min="0"
                     class="price-input"
                     [value]="row.currentPrice ?? ''"
-                    [disabled]="savingUnitId() === row.productUnitId"
+                    [disabled]="savingUnitId() === row.productUnitId || !canEdit()"
                     (change)="onPriceChange(row, $event)"
-                    [placeholder]="row.suggestedPrice !== null ? row.suggestedPrice.toString() : 'Set price'"
+                    [placeholder]="row.suggestedPrice !== null ? row.suggestedPrice.toString() : scopeIsBranch() ? 'Company price' : 'Set price'"
                   />
-                  @if (row.suggestedPrice !== null && row.suggestedPrice !== row.currentPrice) {
+                  @if (canEdit() && row.suggestedPrice !== null && row.suggestedPrice !== row.currentPrice) {
                     <div class="suggested-hint">
                       Suggested {{ INR(row.suggestedPrice) }}
                       <button
@@ -81,6 +112,17 @@
                         (click)="applySuggested(row, priceInput)"
                       >Use</button>
                     </div>
+                  }
+                </td>
+                @if (scopeIsBranch()) {
+                  <td class="num muted" data-testid="company-price-cell">{{ row.companyPrice != null ? INR(row.companyPrice) : '—' }}</td>
+                }
+                <td class="num" data-testid="effective-cell">
+                  @if (row.effectivePrice != null) {
+                    {{ INR(row.effectivePrice) }}
+                    <div class="unit-factor">{{ sourceLabel(row) }}</div>
+                  } @else {
+                    —
                   }
                 </td>
                 <td class="num" data-testid="mrp-cell">
@@ -102,6 +144,9 @@
                 <td class="muted">{{ row.taxLabel }}</td>
                 <td class="actions-cell">
                   <button type="button" class="history-btn" (click)="viewHistory(row)">History</button>
+                  @if (canClear(row)) {
+                    <button type="button" class="history-btn" data-testid="clear-price" [disabled]="savingUnitId() === row.productUnitId" (click)="clear(row)">Clear</button>
+                  }
                 </td>
               </tr>
             }
@@ -118,6 +163,19 @@
       <div class="history-title">{{ hr.productName }} · {{ hr.unitLabel }}</div>
       <div class="history-subtitle">Price history — old prices are kept, never overwritten.</div>
 
+      <div class="history-filters">
+        <select class="search-input" data-testid="history-level" [value]="historyLevel()" (change)="onHistoryLevel($event)" aria-label="History level">
+          <option value="" [selected]="historyLevel() === ''">All levels</option>
+          @for (l of levels(); track l.code) {
+            <option [value]="l.code" [selected]="l.code === historyLevel()">{{ l.name }}</option>
+          }
+        </select>
+        <select class="search-input" data-testid="history-scope" [value]="historyAllScopes() ? 'all' : 'this'" (change)="onHistoryScope($event)" aria-label="History scope">
+          <option value="this" [selected]="!historyAllScopes()">{{ scopeLabel() }} only</option>
+          <option value="all" [selected]="historyAllScopes()">All scopes I can see</option>
+        </select>
+      </div>
+
       @if (historyLoading()) {
         <div class="empty-note">Loading…</div>
       } @else if (historyEntries().length === 0) {
@@ -127,6 +185,7 @@
           @for (entry of historyEntries(); track entry.id) {
             <div class="history-row">
               <span class="history-price">{{ INR(entry.price) }}</span>
+              <span class="history-scope">{{ historyLevelLabel(entry) }} · {{ historyScopeLabel(entry) }}@if (entry.createdByName) { · {{ entry.createdByName }} }</span>
               <span class="history-range">
                 {{ entry.effectiveFrom | date: 'd MMM y, HH:mm' }}
                 →

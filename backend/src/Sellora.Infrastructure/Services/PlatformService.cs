@@ -255,6 +255,8 @@ public sealed partial class PlatformService(
         // T12/T21: the standard tax components and profiles of the company's country, the standard rate as the company default. Nothing without a country.
         await TaxSeeder.SeedCompanyAsync(db, companyId, input.CountryId, null, ct);
 
+        PriceLevelSeeder.AddFor(db, companyId); // R3b: Retail / Wholesale / Special labels
+
         var branchId = Guid.NewGuid();
         db.Branches.Add(new Branch
         {

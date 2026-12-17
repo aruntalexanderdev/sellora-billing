@@ -86,7 +86,7 @@ public sealed record EffectivePrintSettings(
     string? BankAccountName, string? BankName, string? BankAccountNumber, string? BankIfsc, string? BankBranchName,
     Guid? UpiFinancialAccountId, Guid? LogoId,
     bool ShowLogo, bool ShowBankDetails, bool ShowUpiQr, bool ShowHsn, bool ShowDiscount, bool ShowYouSaved, bool ShowSignature, bool ShowTerms, bool ChallanShowValue,
-    IReadOnlyList<EffectiveDocumentTypeSettings> DocumentTypes, bool ShowPoweredBy = PrintDefaults.ShowPoweredBy, bool ShowMrp = PrintDefaults.ShowMrp)
+    IReadOnlyList<EffectiveDocumentTypeSettings> DocumentTypes, bool ShowPoweredBy = PrintDefaults.ShowPoweredBy, bool ShowMrp = PrintDefaults.ShowMrp, bool ShowPriceLevel = PrintDefaults.ShowPriceLevel)
 {
     public EffectiveDocumentTypeSettings For(PrintDocumentType type) =>
         DocumentTypes.FirstOrDefault(d => d.DocumentType == type)

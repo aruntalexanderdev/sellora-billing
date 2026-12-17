@@ -76,6 +76,9 @@ public static class IsolationCases
         new("ExchangeRatesController.List", _ => "/api/v1/exchange-rates"),
         new("ExchangeRatesController.Get", i => $"/api/v1/exchange-rates/{i.ExchangeRateId}", Detail: true),
         new("PricingController.List", _ => "/api/v1/pricing"),
+        new("PricingController.List", _ => "/api/v1/pricing?level=Wholesale"),
+        new("PriceLevelsController.List", _ => "/api/v1/price-levels", ShowsRowIds: false),
+        new("ProductBranchSettingsController.List", i => $"/api/v1/products/{i.ProductId}/branch-settings", Detail: true),
         new("PricingController.History", i => $"/api/v1/pricing/{i.ProductUnitId}/history", Detail: true, EmptyIsNotFound: true),
         new("StockController.Overview", _ => "/api/v1/stock/overview"),
         new("StockController.Detail", i => $"/api/v1/stock/{i.ProductId}", Detail: true),
@@ -332,6 +335,19 @@ public static class IsolationCases
             ("/api/v1/stock-adjustments", new CreateStockAdjustmentRequest(other.ProductId, other.ProductUnitId, AdjustmentType.Correction, AdjustmentDirection.Increase, 1m, 5m, "x"))),
         new("PricingController.SetPrice", "other company's product unit", Put, (own, other) =>
             ($"/api/v1/pricing/{other.ProductUnitId}", new SetPriceRequest(99m))),
+        // R3b: a price for a level of the other company's unit, and a branch price naming the other company's branch (400 on branchId), change nothing.
+        new("PricingController.SetPrice", "other company's product unit at Wholesale", Put, (own, other) =>
+            ($"/api/v1/pricing/{other.ProductUnitId}", new SetPriceRequest(99m, PriceLevel.Wholesale))),
+        new("PricingController.SetPrice", "own unit with other company's branch", Put, (own, other) =>
+            ($"/api/v1/pricing/{own.ProductUnitId}", new SetPriceRequest(99m, PriceLevel.Retail, other.BranchId))),
+        new("PricingController.ClearPrice", "other company's product unit", Delete, (own, other) =>
+            ($"/api/v1/pricing/{other.ProductUnitId}?level=Wholesale", null)),
+        new("PricingController.ClearPrice", "own unit with other company's branch", Delete, (own, other) =>
+            ($"/api/v1/pricing/{own.ProductUnitId}?level=Wholesale&branchId={other.BranchId}", null)),
+        new("ProductBranchSettingsController.Set", "other company's product", Put, (own, other) =>
+            ($"/api/v1/products/{other.ProductId}/branch-settings/{own.BranchId}", new SetProductBranchSettingRequest(5m))),
+        new("ProductBranchSettingsController.Set", "own product with other company's branch", Put, (own, other) =>
+            ($"/api/v1/products/{own.ProductId}/branch-settings/{other.BranchId}", new SetProductBranchSettingRequest(5m))),
         // Phase 6: governance writes naming the other company's member / user answer 404 (a foreign id is indistinguishable from an unknown one).
         new("GovernanceController.AddMember", "other company's user", Post, (own, other) =>
             ("/api/v1/governance/members", new AddGovernanceMemberRequest(other.UserId, GovernanceTitle.Director, null, "x"))),

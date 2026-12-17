@@ -6,7 +6,7 @@ import { UiButton } from '../../../shared/ui/button/button';
 import { UiBadge } from '../../../shared/ui/badge/badge';
 import { AuthService } from '../../../core/auth/auth.service';
 import { DashboardService } from '../dashboard.service';
-import type { Dashboard } from '../dashboard.models';
+import { lowStockIsBranchWise, lowStockKey, type Dashboard } from '../dashboard.models';
 import { PendingActionsCard } from '../../notifications/pending-actions-card/pending-actions-card';
 import { UiCompanyViewToggle } from '../../../shared/ui/company-view-toggle/company-view-toggle';
 
@@ -25,6 +25,9 @@ export class DashboardPage implements OnInit {
   private readonly router = inject(Router);
 
   readonly INR = INR;
+  readonly lowStockKey = lowStockKey;
+  /** R3b: in the Company view the low-stock list is one row per product per branch, so it shows a Branch column. */
+  readonly lowStockBranchWise = computed(() => lowStockIsBranchWise(this.data()?.lowStockItems ?? []));
   readonly loading = signal(true);
   readonly error = signal(false);
   readonly data = signal<Dashboard | null>(null);

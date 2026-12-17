@@ -50,7 +50,9 @@ public sealed record CreateSaleInput(
     string? Reference = null,
     string? CardLast4 = null,
     CardNetwork? CardNetwork = null,
-    DateOnly? ReceivedOn = null
+    DateOnly? ReceivedOn = null,
+    // ---- R3b: the level the bill is made at; null = the customer's default (the walk-in customer: Retail).
+    PriceLevel? PriceLevel = null
 );
 
 /// <summary>A soft finding of the save (field <c>lines[i].hsnCode</c>). Only the create response carries them; not stored.</summary>

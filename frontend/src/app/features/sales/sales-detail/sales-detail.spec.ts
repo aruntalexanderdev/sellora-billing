@@ -693,3 +693,28 @@ describe('SalesDetail MRP (R3a)', () => {
     expect(el.querySelector('[data-testid="you-saved"]')).toBeNull();
   });
 });
+
+describe('SalesDetail price level (R3b, AC-12)', () => {
+  const lline = (id: string, over: Record<string, unknown> = {}) =>
+    ({ id, productId: 'p', productName: 'Pen', productUnitId: 'u', unitLabel: 'Piece', unitCode: 'pc', conversionFactorToBase: 1, unitDecimalPlaces: 0, qty: 1, baseQty: 1,
+      baseUnitLabel: 'pc', baseUnitDecimalPlaces: 0, unitPrice: 88, listUnitPrice: 88, priceOverridden: false, taxRatePercent: 0, discount: 0, taxableValue: 88,
+      taxAmount: 0, lineTotal: 88, costOfGoodsSold: 0, returnedBaseQty: 0, returnableBaseQty: 0, returnUnits: [], batchConsumptions: [], ...over }) as unknown as Detail['lines'][number];
+  const texts = (el: HTMLElement, sel: string) => Array.from(el.querySelectorAll(sel)).map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
+
+  it('shows the bill level and each line\'s level and scope as saved on the invoice', () => {
+    const { el } = setup(of(invoice({
+      priceLevel: 'Wholesale',
+      lines: [lline('a', { priceLevel: 'Wholesale', priceScope: 'Branch' }), lline('b', { priceLevel: 'Retail', priceScope: 'Company' })],
+    } as Partial<Detail>)));
+
+    expect(texts(el, '[data-testid="bill-level"]')).toEqual(['Wholesale prices']);
+    expect(texts(el, '[data-testid="line-level"]')).toEqual(['Wholesale · branch price', 'Retail']);
+  });
+
+  it('shows neither for an invoice from before R3b (no level, no scope)', () => {
+    const { el } = setup(of(invoice({ priceLevel: null, lines: [lline('a', { priceLevel: null, priceScope: null })] } as Partial<Detail>)));
+
+    expect(el.querySelector('[data-testid="bill-level"]')).toBeNull();
+    expect(el.querySelector('[data-testid="line-level"]')).toBeNull();
+  });
+});
