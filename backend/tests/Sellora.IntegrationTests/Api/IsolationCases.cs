@@ -100,6 +100,17 @@ public static class IsolationCases
         // PD-D59: what a branch inherits (the company's effective settings) - the other company's branch is 404.
         new("PrintSettingsController.Inherited", i => $"/api/v1/print-settings/inherited?branchId={i.BranchId}", Detail: true, ShowsRowIds: false),
         new("DashboardController.Get", _ => "/api/v1/dashboard", ShowsRowIds: false),
+        // R4: widget endpoints and the caller's own layout. The recent lists show document ids, so they keep the row-id check.
+        new("DashboardController.GetLayout", _ => "/api/v1/dashboard/layout", ShowsRowIds: false),
+        new("DashboardController.TodaySales", _ => "/api/v1/dashboard/widgets/today-sales", ShowsRowIds: false),
+        new("DashboardController.TodayPurchases", _ => "/api/v1/dashboard/widgets/today-purchases", ShowsRowIds: false),
+        new("DashboardController.StockValue", _ => "/api/v1/dashboard/widgets/stock-value", ShowsRowIds: false),
+        new("DashboardController.CustomerDue", _ => "/api/v1/dashboard/widgets/customer-due", ShowsRowIds: false),
+        new("DashboardController.LowStock", _ => "/api/v1/dashboard/widgets/low-stock"),
+        new("DashboardController.RecentSales", _ => "/api/v1/dashboard/widgets/recent-sales"),
+        new("DashboardController.RecentPurchases", _ => "/api/v1/dashboard/widgets/recent-purchases"),
+        new("DashboardController.AboveMrpSales", _ => "/api/v1/dashboard/widgets/above-mrp-sales", ShowsRowIds: false),
+        new("DashboardController.CostVariance", _ => "/api/v1/dashboard/widgets/cost-variance", ShowsRowIds: false),
         new("ReportsController.CurrentStock", _ => "/api/v1/reports/current-stock"),
         new("ReportsController.CurrentStockCategories", _ => "/api/v1/reports/current-stock/categories", ShowsRowIds: false),
         new("ReportsController.StockMovement", _ => "/api/v1/reports/stock-movement"),
@@ -458,6 +469,8 @@ public static class IsolationCases
     /// whose isolation is the stamping/uniqueness proven by <c>CompanyIsolationApiTests</c> (create under A leaves B unchanged).</summary>
     public static readonly HashSet<string> CoveredElsewhere =
     [
+        // R4: the layout writes take no foreign id (user from the token, company from the request); isolation per user and company is proved by DashboardApiTests.
+        "DashboardController.SaveLayout", "DashboardController.ResetLayout",
         // R3c: charge types and bulk runs carry no foreign id in their input; a run, adjustment or rule id of another company is a 404 through the company query filter (MarginToolsApiTests).
         "PurchaseChargeTypesController.Create", "PurchaseChargeTypesController.Update", "PurchaseCostAdjustmentsController.Get", "PricingBulkController.Lines", "PricingBulkController.Get",
         "UsersController.List", "UsersController.Get", "UsersController.Create", "UsersController.Update", "UsersController.SetStatus", "UsersController.ResetPassword",

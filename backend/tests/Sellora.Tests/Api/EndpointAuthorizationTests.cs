@@ -33,7 +33,7 @@ public class EndpointAuthorizationTests
     private static readonly HashSet<string> SignedInOnly =
     [
         "AiController.Capabilities", // ai-assist: fails closed; reports no_permission itself, so it needs no named policy
-        "BranchesController.Accessible", "CountriesController.Lookup", "StatesController.Lookup", "CurrenciesController.List", "DashboardController.Get", "ExchangeRatesController.Resolve",
+        "BranchesController.Accessible", "CountriesController.Lookup", "StatesController.Lookup", "CurrenciesController.List", "DashboardController.Get", "DashboardController.GetLayout", "DashboardController.SaveLayout", "DashboardController.ResetLayout", "DashboardController.TodaySales", "DashboardController.TodayPurchases", "DashboardController.StockValue", "DashboardController.CustomerDue", "DashboardController.LowStock", "DashboardController.RecentSales", "DashboardController.RecentPurchases", "DashboardController.AboveMrpSales", "DashboardController.CostVariance", "ExchangeRatesController.Resolve",
         "FinancialAccountsController.Options",
         // Phase 08 (FI-D16, Q5): the category/subcategory read feeds pickers on product, stock and POS screens for any company member; writes need Inventory.Categories.
         "ProductCategoriesController.List",
