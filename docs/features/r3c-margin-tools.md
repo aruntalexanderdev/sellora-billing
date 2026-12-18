@@ -356,3 +356,72 @@ Owner answers at the design gate (2026-12-17). Every recommendation was accepted
 - R3c-DQ10: Charge types are seeded (Freight, Loading/Unloading, Packing, Other). Small create and rename screens sit under `Masters.Edit`; `Other` is fixed.
 
 ## Deployment notes
+
+**Migrations** (apply in order with the release script, never with startup auto-migrate; D10):
+1. `20261217042119_AddMarginTools`: additive only. Nine new tables, three nullable `SellingPrices` columns, and the charge-type seed (4 per company). There is no purchase backfill: old purchases keep `BillCharges`.
+2. `20261218082211_AddSaleCancellationVarianceSource`: replaces `CK_CostVariances_SourceType_Valid` to allow `SaleCancellation`. Down restores the old check.
+
+**Before:**
+- Take the pre-deploy DB snapshot.
+- Run the commented "Σ UnitCost per company" capture block at the top of `Data/Migrations/Sql/20261217042119_AddMarginTools.validation.sql`.
+
+**After:**
+- Run that validation SQL; every query must return 0 rows.
+- Run the Σ UnitCost compare, then drop its capture table by hand.
+- Rerun stock reconciliation.
+
+**Rollback:**
+- `Down()` drops the new objects.
+- Once landed-cost adjustments exist, batch costs and `StockItems.AverageCost` have been changed in place, so use the pre-deploy snapshot for a correct rollback.
+
+**EF stamp:** every R3 migration and the model snapshot read `ProductVersion` 10.0.12.
+
+**Permissions:** no new codes. `Purchase.Edit` now also covers adding landed cost; its description changes in the catalog and in `R__seed-permissions.sql`. That script only inserts, so already-seeded databases keep the old wording, which is cosmetic.
+
+**Behaviour changes at go-live:**
+- A purchase sent with only `billCharges` is stored as one "Other" charge. Totals are unchanged.
+- The profit summary gains a `costVariance` figure; COGS is unchanged.
+- The price-change report's row filter is `priceScope`.
+- The dev reset script (`scripts/sql/dev-reset-fresh-setup.sql`) now clears the new business tables. It keeps charge types, and keeps markup rules when categories are kept.
+
+**Accounting note:** late landed cost (DQ2) changes stock value and cost variance only. It creates no payable, so the freight bill must be paid or recorded outside Sellora, and not also booked as an Expense.
+
+## Completion report (2026-12-18)
+
+**Verification.**
+- `scripts/verify.sh unit`: build OK, 4,193 passed.
+- `scripts/verify.sh frontend`: build OK, 2,649 passed.
+- Integration on a local PostgreSQL 16: 1,145 of 1,161 passed.
+  - 15 failures need psql inside Testcontainers, which the authoring sandbox does not have: `ReleaseRehearsalTests`, 12 `GrantPlatformAdminScriptTests` and 2 `AddCountryStateMastersMigrationTests`.
+  - The 16th, `ReportPrintApiTests.CustomerOutstanding_PrintRowsAndTotals_EqualTheScreenPagedToTheEnd_OnPostgres`, fails the same way on a clean `analyse_copy`, so it predates R3c. CI was green on `analyse_copy`, so this is likely local to the sandbox.
+  - CI runs the full suite on the PR.
+
+**Acceptance criteria → evidence.**
+- Backend unit tests: `backend/tests/Sellora.Tests/Margin/` (about 220 tests, including calculator regression, allocation, rounding, cap and precedence, landed cost, returns, cancellation, rules, bulk, reports, charge types).
+- Integration tests: `Api/MarginToolsApiTests.cs` (30), `Constraints/MarginToolsConstraintTests.cs` (17), `Migrations/AddMarginToolsMigrationTests.cs` (9), and `MarginToolsPostgresTests`.
+- Frontend: the margin-tools, purchases (charges, landed cost, cost adjustments, charge types) and reports specs.
+
+| AC | Evidence |
+|---|---|
+| AC-1 to AC-6 | API `MarkupRules_*`, `Pricing_TheGrid…`; unit rule precedence and rounding |
+| AC-7 to AC-19 | API `Bulk_Preview…`, `Bulk_BelowCost…`, `Bulk_ABranchLimitedUser…`, `Bulk_MoreThanFiveThousandUnits…`; unit bulk (stale, resume, acknowledgement, MRP cap, tax-inclusive) |
+| AC-20 to AC-26 | API `PriceChangeReport_*` (predecessor, clears, ≤92 days, scoping, `priceScope`) |
+| AC-27 to AC-29, AC-35, AC-36 | API `Purchase_*` (typed charges, allocation sums, legacy `billCharges`, inactive type); calculator regression (no typed charges = unchanged) |
+| AC-30 to AC-33, AC-37 | API `LateCharge_*`, `Reversal_*`, `PurchaseCancel_*`, `PurchaseReturn_*`, `SalesReturn_*`, `SaleCancel_AfterAReCost_…_AndNetsTheVarianceToZero`; unit `LandedCostCancellationTests`, reversal-guard test |
+| AC-34 | unit multi-currency allocation tests |
+| AC-38 | API `EveryNewEndpoint_*` (401 and 403), `LandedCost_PostingNeeds…`; `EndpointAuthorizationTests`, `IsolationCases` |
+| AC-39 | constraint tests and migration tests |
+
+**Review.** Approved with fixes, all applied:
+- The Major: sale cancellation now writes an offsetting variance.
+- The reversal clamp is replaced by a refusal.
+- Bulk apply is lighter.
+- The 403 message shows in the landed-cost dialogs.
+- The MRP-cap note shows in the bulk preview.
+- The test-found report filter collision is fixed (`priceScope`).
+
+**Open items for the owner.**
+- Bulk previews show a branch-limited user the company-wide latest cost (DQ5). This is accepted unless the owner wants it hidden.
+- The price-change report shows company rows to a branch-limited member who holds company-level `Inventory.Price`, while the bulk-run list hides company runs from the same user. This is minor and consistent with BR21 as written.
+- Acting on another branch's purchase returns 404 rather than 403.
+- Not built: print/export for the two new reports, and a product picker on the price-change report.
