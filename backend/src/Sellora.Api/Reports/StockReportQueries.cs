@@ -55,6 +55,14 @@ internal sealed class StockReportQueries(SelloraDbContext db)
         string? branchCode = group.BranchCode;
         string? branchName = group.BranchName;
         string? kind = group.Kind == StockScopeGroupKind.Ungrouped ? null : group.Kind.ToString();
+        // R3b: the reorder level a row is compared with is COALESCE(that branch's setting, the product level). Branch group: its branch; ungrouped (the active-branch view or one
+        // explicit location): the active branch; "Company locations" and "All branches" rows keep the product level (R3b-DQ4). 0 = no alert.
+        Guid? levelBranch = group.Kind switch
+        {
+            StockScopeGroupKind.Branch => group.BranchId,
+            StockScopeGroupKind.Ungrouped => db.BranchContext.ActiveBranchId,
+            _ => null,
+        };
         var products = db.Products.Where(p => p.IsActive);
         // A branch (or company-locations) row only where the product has stock records at those locations: otherwise a chain with many
         // branches lists every product once per branch. The "All branches" row (all-branch members) and the default view list every product.
@@ -70,7 +78,9 @@ internal sealed class StockReportQueries(SelloraDbContext db)
                 CategoryId = p.CategoryId,
                 SubcategoryId = p.SubcategoryId,
                 SubcategoryName = db.ProductSubcategories.Where(s => s.Id == p.SubcategoryId).Select(s => s.Name).FirstOrDefault(),
-                ReorderLevel = p.ReorderLevel,
+                ReorderLevel = levelBranch == null
+                    ? p.ReorderLevel
+                    : db.ProductBranchSettings.Where(b => b.ProductId == p.Id && b.BranchId == levelBranch).Select(b => b.ReorderLevel).FirstOrDefault() ?? p.ReorderLevel,
                 BaseUnitLabel = p.BaseUnit.ShortCode,
                 BaseDecimalPlaces = (int)p.BaseUnit.DecimalPlaces,
                 QuantityOnHand = db.StockItems.Where(s => s.ProductId == p.Id && scope.Contains(s.StockLocationId)).Sum(s => s.QuantityOnHand),
@@ -138,7 +148,8 @@ internal sealed class StockReportQueries(SelloraDbContext db)
                 u.ProductId,
                 u.IsBaseUnit,
                 u.ConversionFactorToBase,
-                Price = db.SellingPrices.Where(sp => sp.ProductUnitId == u.Id && sp.EffectiveTo == null).Select(sp => (decimal?)sp.Price).FirstOrDefault(),
+                // R3b: the company Retail price (the reference list price); levels and branch prices do not change a stock valuation at selling rate.
+                Price = db.SellingPrices.Where(sp => sp.ProductUnitId == u.Id && sp.EffectiveTo == null && sp.BranchId == null && sp.PriceLevel == PriceLevel.Retail).Select(sp => (decimal?)sp.Price).FirstOrDefault(),
             })
             .Where(u => u.Price != null && u.ConversionFactorToBase > 0)
             .ToListAsync(ct);

@@ -39,6 +39,27 @@ public class SalesInvoiceLine
     /// <summary>True when <see cref="UnitPrice"/> differs from <see cref="ListUnitPrice"/> by an authorised override (Sales.PriceOverride).</summary>
     public bool PriceOverridden { get; set; }
 
+    /// <summary>R3a: MRP snapshot per sold unit (tax-inclusive); NULL when the item had no MRP.</summary>
+    public decimal? Mrp { get; set; }
+
+    /// <summary>R3a: tax-inclusive unit price after line discount that was compared with <see cref="Mrp"/>. Only set with an MRP.</summary>
+    public decimal? MrpCheckUnitPrice { get; set; }
+
+    /// <summary>R3a: true when the checked price exceeded the MRP and was saved with an override reason.</summary>
+    public bool AboveMrp { get; set; }
+
+    /// <summary>R3a: reason given for selling above MRP (max 200); set only when <see cref="AboveMrp"/>.</summary>
+    public string? AboveMrpReason { get; set; }
+
+    /// <summary>R3a: where <see cref="UnitPrice"/> came from; NULL on legacy rows.</summary>
+    public SalesLinePriceSource? PriceSource { get; set; }
+
+    /// <summary>R3b: the level whose list price was actually used (after fallback). NULL with <see cref="PriceScope"/> for MRP, manual and legacy lines.</summary>
+    public PriceLevel? PriceLevel { get; set; }
+
+    /// <summary>R3b: whether that list price was the company's or the branch's. NULL exactly when <see cref="PriceLevel"/> is NULL.</summary>
+    public PriceScope? PriceScope { get; set; }
+
     public Guid TaxId { get; set; }
     public Tax Tax { get; set; } = null!;
 
@@ -81,3 +102,6 @@ public class SalesInvoiceLine
 
     public ICollection<SalesInvoiceLineBatchConsumption> BatchConsumptions { get; set; } = new List<SalesInvoiceLineBatchConsumption>();
 }
+
+/// <summary>R3a: origin of a sales line's unit price.</summary>
+public enum SalesLinePriceSource { List, Mrp, Manual }

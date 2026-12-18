@@ -27,7 +27,9 @@ public sealed class GatewayWorld
 
     public sealed class Clock : TimeProvider
     {
-        public DateTimeOffset Now { get; set; } = new(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
+        // Starts at the real current time (whole seconds): paths that read the wall clock (e.g. cancelling a sale closes its QR with DateTimeOffset.UtcNow)
+        // must agree with this clock, or a fixed date turns every QR created here into an already-expired one once that date has passed.
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         public override DateTimeOffset GetUtcNow() => Now;
         public void Advance(TimeSpan by) => Now += by;
     }

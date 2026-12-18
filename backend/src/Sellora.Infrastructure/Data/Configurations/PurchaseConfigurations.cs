@@ -247,6 +247,8 @@ public class PurchaseOrderLineConfiguration : IEntityTypeConfiguration<PurchaseO
 
         // Landed cost per BASE unit (M7: 6 dp).
         builder.Property(l => l.UnitCost).HasColumnType("numeric(18,6)");
+        builder.Property(l => l.Mrp).HasColumnType("numeric(18,4)"); // R3a
+        builder.ToTable(t => t.HasCheckConstraint("CK_PurchaseOrderLines_Mrp_Positive", "\"Mrp\" IS NULL OR \"Mrp\" > 0"));
 
         // TP-3 tax snapshot. DB defaults (false / 0) keep the previous build able to insert.
         builder.Property(l => l.PlaceOfSupply).HasConversion<string>().HasMaxLength(20);
@@ -296,11 +298,20 @@ public class PurchaseBatchConfiguration : IEntityTypeConfiguration<PurchaseBatch
         builder.Property(b => b.PurchasedBaseQty).HasColumnType("numeric(18,3)");
         builder.Property(b => b.RemainingBaseQty).HasColumnType("numeric(18,3)");
         builder.Property(b => b.UnitCost).HasColumnType("numeric(18,6)");
+        // R3a (DQ1): MRP as entered + the entry unit's factor; both or neither.
+        builder.Property(b => b.Mrp).HasColumnType("numeric(18,4)");
+        builder.Property(b => b.MrpUnitFactor).HasColumnType("numeric(18,6)");
 
         builder.Property(b => b.BatchSequence).UseIdentityAlwaysColumn();
         builder.Ignore(b => b.InternalBatchNo);
         builder.Property(b => b.SupplierBatchNumber).HasMaxLength(60);
-        builder.ToTable(t => t.HasCheckConstraint("CK_PurchaseBatches_RemainingWithinPurchased", "\"RemainingBaseQty\" >= 0 AND \"RemainingBaseQty\" <= \"PurchasedBaseQty\""));
+        builder.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_PurchaseBatches_RemainingWithinPurchased", "\"RemainingBaseQty\" >= 0 AND \"RemainingBaseQty\" <= \"PurchasedBaseQty\"");
+            t.HasCheckConstraint("CK_PurchaseBatches_Mrp_Positive", "\"Mrp\" IS NULL OR \"Mrp\" > 0");
+            t.HasCheckConstraint("CK_PurchaseBatches_MrpUnitFactor_Positive", "\"MrpUnitFactor\" IS NULL OR \"MrpUnitFactor\" > 0");
+            t.HasCheckConstraint("CK_PurchaseBatches_Mrp_BothOrNeither", "(\"Mrp\" IS NULL) = (\"MrpUnitFactor\" IS NULL)");
+        });
 
         builder.HasOne(b => b.PurchaseOrderLine).WithOne(l => l.Batch).HasForeignKey<PurchaseBatch>(b => b.PurchaseOrderLineId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(b => b.StockAdjustment).WithOne(a => a.Batch).HasForeignKey<PurchaseBatch>(b => b.StockAdjustmentId).OnDelete(DeleteBehavior.Cascade);

@@ -5,7 +5,7 @@ import { environment } from '../../../../environments/environment';
 import { ContextService } from '../../../core/context/context.service';
 import { primaryLoad } from '../../../core/http/request-context';
 import type { PagedResult } from '../../../core/api.models';
-import type { BatchConsumption, StockDetail, StockOverviewItem, StockStatus } from './stock.models';
+import type { BatchConsumption, CorrectBatchMrpRequest, StockBatch, StockDetail, StockOverviewItem, StockStatus } from './stock.models';
 
 const BASE_URL = `${environment.apiBaseUrl}/stock`;
 
@@ -37,6 +37,11 @@ export class StockService {
 
   batchConsumptions(batchId: string): Observable<BatchConsumption[]> {
     return this.http.get<BatchConsumption[]>(`${BASE_URL}/batches/${batchId}/consumptions`);
+  }
+
+  /** R3a (OQ11): audited batch MRP correction; saved invoices keep their snapshot. */
+  correctBatchMrp(batchId: string, request: CorrectBatchMrpRequest): Observable<StockBatch> {
+    return this.http.put<StockBatch>(`${BASE_URL}/batches/${batchId}/mrp`, request);
   }
 
   /** `primary` marks the stock page's own load: a bare 403 then goes to /permission-denied. Lookups (e.g. the adjust form) leave it off. */

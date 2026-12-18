@@ -37,6 +37,7 @@ public class EndpointAuthorizationTests
         "FinancialAccountsController.Options",
         // Phase 08 (FI-D16, Q5): the category/subcategory read feeds pickers on product, stock and POS screens for any company member; writes need Inventory.Categories.
         "ProductCategoriesController.List",
+        "PriceLevelsController.List", // R3b: the three level names; the POS and the customer form need them without Inventory rights
         // Phase 04 (FI-D32): a destination-branch receiver reads its own consignment with Shipments.View, StockTransfers.Receive or StockTransfers.View (no single
         // policy fits: policies combine with AND), so the action picks the held code and answers 403 / 404 itself; outgoing needs Shipments.View.
         "ConsignmentsController.List", "ConsignmentsController.Get", "ConsignmentsController.ListReceipts", "ConsignmentsController.GetReceipt", "TransitController.List", // Phase 05: same any-of rule (FI-D35 reads, FI-D37 transit views).
@@ -275,6 +276,8 @@ public class EndpointAuthorizationTests
     [InlineData(typeof(StockAdjustmentsController), "Get", "Inventory.View")]
     [InlineData(typeof(StockController), "BatchConsumptions", "Sales.View")]
     [InlineData(typeof(StockController), "Detail", "Inventory.View")]
+    [InlineData(typeof(StockController), "CorrectBatchMrp", "Inventory.Price")] // R3a
+    [InlineData(typeof(ReportsController), "AboveMrpSales", "Reports.Sales")] // R3a
     public void StockAndBatchEndpoints_RequireTheirSpecificPermission(Type controller, string action, string policy)
     {
         var method = controller.GetMethod(action)!;
@@ -361,6 +364,9 @@ public class EndpointAuthorizationTests
     [InlineData(typeof(PricingController), "List", "Inventory.Price", "GET", null)]
     [InlineData(typeof(PricingController), "History", "Inventory.Price", "GET", "{productUnitId:guid}/history")]
     [InlineData(typeof(PricingController), "SetPrice", "Inventory.Price", "PUT", "{productUnitId:guid}")]
+    [InlineData(typeof(PricingController), "ClearPrice", "Inventory.Price", "DELETE", "{productUnitId:guid}")]
+    [InlineData(typeof(ProductBranchSettingsController), "List", "Inventory.View", "GET", null)]
+    [InlineData(typeof(ProductBranchSettingsController), "Set", "Inventory.Edit", "PUT", "{branchId:guid}")]
     [InlineData(typeof(SalesController), "Catalog", "Sales.Create", "GET", "catalog")]
     [InlineData(typeof(SalesController), "CatalogByBarcode", "Sales.Create", "GET", "catalog/by-barcode/{code}")]
     public void ProductUnitEndpoints_RequireTheirPermissionOnTheirRoute(Type controller, string action, string policy, string verb, string? template)
@@ -416,8 +422,10 @@ public class EndpointAuthorizationTests
     public void NoEndpointLetsAClientWriteBatchesDirectly()
     {
         // Batches are created only by purchases and stock adjustments; there must be no route that mutates them.
+        // R3a (OQ11): the one exception is the audited MRP correction (Inventory.Price, reason required); it never touches quantity or cost.
         var writers = Actions()
             .Where(x => x.Verb is "POST" or "PUT" or "PATCH" or "DELETE")
+            .Where(x => x.Action.Name != "CorrectBatchMrp")
             .Where(x => x.Controller.Name.Contains("Batch", StringComparison.OrdinalIgnoreCase) || x.Action.Name.Contains("Batch", StringComparison.OrdinalIgnoreCase))
             .Select(x => $"{x.Verb} {x.Controller.Name}.{x.Action.Name}")
             .ToList();

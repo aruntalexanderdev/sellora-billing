@@ -220,3 +220,21 @@ describe('SettingsPage GST registration type (PD-D24, AC18)', () => {
     expect(el.textContent).not.toMatch(/footer|terms|signature|logo/i);
   });
 });
+
+describe('SettingsPage MRP policy (R3a)', () => {
+  const body = (update: ReturnType<typeof vi.fn>) => (update.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
+
+  it('defaults "Block sales above MRP" to off and posts the chosen value', () => {
+    const { fixture, el, update } = render(settings());
+    const box = el.querySelector('[data-testid="block-above-mrp"]') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fixture.componentInstance.form.patchValue({ blockSalesAboveMrp: true });
+    fixture.componentInstance.submit();
+    expect(body(update)).toMatchObject({ blockSalesAboveMrp: true });
+  });
+
+  it('loads an enabled policy', () => {
+    const { el } = render(settings({ blockSalesAboveMrp: true }));
+    expect((el.querySelector('[data-testid="block-above-mrp"]') as HTMLInputElement).checked).toBe(true);
+  });
+});

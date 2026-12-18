@@ -1,0 +1,42 @@
+<ui-modal title="Correct batch MRP" (closed)="cancelled.emit()">
+  <p class="hint">
+    Batch {{ batch().internalBatchNo }}: {{ batch().mrp != null ? 'MRP ' + formatMrp(batch().mrp) + ' as entered' : 'no MRP' }}.
+    Saved invoices keep the MRP they were sold with. This correction is audited.
+  </p>
+  @if (loadError(); as e) {
+    <div class="field-error" role="alert" data-testid="correct-mrp-load-error">{{ e }}</div>
+  }
+  @if (serverError(); as e) {
+    <div class="field-error" role="alert" data-testid="correct-mrp-error">{{ e }}</div>
+  }
+  <form [formGroup]="form" (ngSubmit)="submit()" id="correct-mrp-form">
+    <label class="field-label" for="cm-unit">Unit</label>
+    <select id="cm-unit" class="field-input" formControlName="productUnitId" data-testid="correct-mrp-unit" (change)="pickUnit($any($event.target).value)">
+      @for (u of units(); track u.id) {
+        <option [value]="u.id">{{ u.displayName }}{{ u.isBaseUnit ? ' (base)' : '' }}</option>
+      }
+    </select>
+    @if (form.controls.productUnitId.errors?.['server']; as e) {
+      <div class="field-error">{{ e }}</div>
+    }
+
+    <label class="field-label" for="cm-mrp">MRP per {{ selectedUnit()?.displayName ?? 'unit' }} (₹)</label>
+    <input id="cm-mrp" type="number" inputmode="decimal" step="0.01" min="0" class="field-input" formControlName="mrp" data-testid="correct-mrp-value" />
+    <div class="field-hint">Leave blank to remove the MRP from this batch.</div>
+    @if (mrpError(); as e) {
+      <div class="field-error" data-testid="correct-mrp-value-error">{{ e }}</div>
+    }
+
+    <label class="field-label" for="cm-reason">Reason</label>
+    <textarea id="cm-reason" class="field-input" rows="2" maxlength="500" formControlName="reason" data-testid="correct-mrp-reason"></textarea>
+    @if (form.controls.reason.touched && form.controls.reason.errors?.['required']) {
+      <div class="field-error" data-testid="correct-mrp-reason-error">Give a reason for the correction.</div>
+    } @else if (form.controls.reason.errors?.['server']; as e) {
+      <div class="field-error">{{ e }}</div>
+    }
+  </form>
+  <div modal-footer>
+    <ui-button variant="secondary" (onClick)="cancelled.emit()">Cancel</ui-button>
+    <ui-button variant="primary" [disabled]="busy() || !!loadError()" (onClick)="submit()">{{ busy() ? 'Saving…' : clearing() ? 'Remove MRP' : 'Save MRP' }}</ui-button>
+  </div>
+</ui-modal>

@@ -16,6 +16,9 @@ public static class PrintDefaults
     public const bool ShowTerms = true;
     public const bool ChallanShowValue = true;
     public const bool ShowPoweredBy = true;
+    public const bool ShowMrp = true;
+    /// <summary>R3b: the price level name is not printed unless the setting is on.</summary>
+    public const bool ShowPriceLevel = false;
     public const short Copies = 1;
     public const short MaxCopies = 3;
 

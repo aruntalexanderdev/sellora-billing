@@ -51,7 +51,7 @@ function setup(id: string | null, baseUnitId = 'kg', detail: ProductDetail = pro
     providers: [
       { provide: UnitsService, useValue: { list: () => of(UNITS) } },
       { provide: ProductCategoriesService, useValue: { list: () => of([]) } },
-      { provide: ProductsService, useValue: { get: () => of(detail) } },
+      { provide: ProductsService, useValue: { get: () => of(detail), getBranchSettings: () => of([]) } },
       { provide: AuthService, useValue: { hasPermission: (code: string) => canManageCategories && code === 'Inventory.Categories' } },
       { provide: Router, useValue: { navigateByUrl: vi.fn() } },
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap(id ? { id } : {}) } } },

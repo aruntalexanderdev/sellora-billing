@@ -10,7 +10,7 @@
 --                             product-level rows (they point at products); with taxes kept the company default stays, and the category and subcategory
 --                             rows stay too when categories are kept. Without taxes kept the platform re-seeds the standard profiles and the company
 --                             default afterwards (the API does this in the same transaction; a SQL tool does not).
---                  Inventory  Products, ProductUnits, SellingPrices, ProductCategories, ProductSubcategories, StockItems,
+--                  Inventory  Products, ProductUnits, SellingPrices, ProductBranchSettings, ProductCategories, ProductSubcategories, StockItems,
 --                             PurchaseBatches, BatchLocationBalances, StockMovements, StockAdjustments (incl. opening stock),
 --                             StockReservations, StockTransfers (+ lines, batches, receipts), Shipments (+ vehicles),
 --                             Consignments (+ lines, receipts, dispositions)
@@ -131,6 +131,7 @@ BEGIN
             ('2 Inventory', 'Products',                          NULL,                 'truncate', 'remove all'),
             ('2 Inventory', 'ProductUnits',                      NULL,                 'truncate', 'remove all'),
             ('2 Inventory', 'SellingPrices',                     NULL,                 'truncate', 'remove all'),
+            ('2 Inventory', 'ProductBranchSettings',             NULL,                 'truncate', 'remove all'),
             ('2 Inventory', 'ProductCategories',                 'categories',         'truncate', 'remove all'),
             ('2 Inventory', 'ProductSubcategories',              'categories',         'truncate', 'remove all'),
             ('2 Inventory', 'StockItems',                        NULL,                 'truncate', 'remove all'),

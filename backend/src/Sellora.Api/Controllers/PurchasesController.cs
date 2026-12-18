@@ -137,7 +137,7 @@ public class PurchasesController(SelloraDbContext db, IPurchaseService purchaseS
         var input = new CreatePurchaseInput(
             request.SupplierId!.Value, request.PurchaseDate, request.SupplierInvoiceNumber, request.Notes,
             request.PaymentMethod, request.PaidAmount,
-            request.Lines.Select(l => new PurchaseLineInput(l.ProductId!.Value, l.ProductUnitId!.Value, l.Qty, l.Rate, l.OtherCharges, l.Discount, l.SupplierBatchNumber)).ToList(),
+            request.Lines.Select(l => new PurchaseLineInput(l.ProductId!.Value, l.ProductUnitId!.Value, l.Qty, l.Rate, l.OtherCharges, l.Discount, l.SupplierBatchNumber, l.Mrp)).ToList(),
             request.AccountId, key, request.StockLocationId,
             request.RatesIncludeTax, request.BillDiscountPercent, request.BillDiscountAmount, request.BillCharges, request.Reference)
         { AiAssistedFields = request.AiAssistedFields.ToDomain() };
@@ -303,7 +303,7 @@ public class PurchasesController(SelloraDbContext db, IPurchaseService purchaseS
             l.TaxProfileId, l.TaxProfileId is { } tp ? profileNames.GetValueOrDefault(tp) : null, l.TaxProfileVersionId,
             l.PlaceOfSupply, l.PriceIncludesTax, l.HsnCode, l.BillDiscountShare, l.BillChargeShare,
             l.OriginalRate, l.OriginalDiscount, l.OriginalOtherCharges, l.OriginalBillDiscountShare, l.OriginalBillChargeShare,
-            l.OriginalTaxableValue, l.OriginalTaxAmount, l.OriginalLineTotal);
+            l.OriginalTaxableValue, l.OriginalTaxAmount, l.OriginalLineTotal, l.Mrp);
     }
 
     // A legacy row has neither a component nor a treatment (rows written before the calculator, T10).

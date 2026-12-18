@@ -1,3 +1,5 @@
+import { batchMrpInUnit, formatMrp } from '../../../../shared/units/mrp';
+import type { StockAdjustmentBatch } from '../stock-adjustments.models';
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -45,6 +47,9 @@ export class StockAdjustmentDetail implements OnInit {
   readonly entered = (n: number) => formatQuantity(n, this.adjustment()?.enteredDecimalPlaces ?? 3);
   readonly money = (n: number) => money(n);
   /** Per-base-unit costs are stored with up to 4 decimals. */
+  readonly formatMrp = formatMrp;
+  /** The batch MRP in the adjustment's own unit (stored as entered plus the entry unit's factor). */
+  readonly batchMrp = (b: StockAdjustmentBatch, unitFactor: number) => batchMrpInUnit(b.mrp, b.mrpUnitFactor, unitFactor);
   readonly baseCost = (n: number) => money(n, 4);
   readonly factor = (n: number) => formatChainQuantity(n);
 

@@ -9,7 +9,9 @@ public record DashboardPurchaseSummaryDto(decimal Amount, int TransactionCount);
 
 public record DashboardLowStockItemDto(
     Guid ProductId, string Name, string BaseUnitLabel, decimal QuantityOnHand, decimal ReorderLevel, StockStatus Status,
-    int BaseDecimalPlaces = 0
+    int BaseDecimalPlaces = 0,
+    // ---- R3b: the branch the row is for (set in the Company view, one row per product per branch); null = the product level / single-branch view.
+    Guid? BranchId = null, string? BranchName = null
 );
 
 public record DashboardRecentSaleDto(Guid Id, string InvoiceNo, string CustomerName, decimal GrandTotal, SalesStatus Status, DateTimeOffset CreatedAt);

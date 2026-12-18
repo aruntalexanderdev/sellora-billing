@@ -1,3 +1,4 @@
+import { formatMrp } from '../../../../shared/units/mrp';
 import { AiAssistTracker } from '../../../../shared/ai/ai-assist-tracker';
 import { UiAiAssist } from '../../../../shared/ai/ai-assist/ai-assist';
 import { BANK_REFUND_ACCOUNT_MESSAGE, NO_BANK_ACCOUNT_MESSAGE, isBankOnlyMethod, isCardOrTransfer } from '../../../../shared/payments/payment-references';
@@ -60,6 +61,7 @@ export class SalesReturnForm implements OnInit, HasUnsavedChanges {
   private saved = false;
 
   readonly formatQuantity = formatQuantity;
+  readonly formatMrp = formatMrp;
   readonly quantityStep = quantityStep;
 
   /** Quantity being returned per invoice line, keyed by line id. */

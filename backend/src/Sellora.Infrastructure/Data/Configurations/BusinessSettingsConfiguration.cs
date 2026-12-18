@@ -28,6 +28,7 @@ public class BusinessSettingsConfiguration : IEntityTypeConfiguration<BusinessSe
         builder.Property(s => s.NotificationRetentionDays).HasDefaultValue(90); // Notifications N4 (NT-D31/D49)
         builder.Property(s => s.HsnRequiredFrom).HasColumnType("date");
         builder.Property(s => s.GstRegistrationType).HasConversion<string>().HasMaxLength(20).HasDefaultValue(GstRegistrationType.Regular); // PD-D24
+        builder.Property(s => s.BlockSalesAboveMrp).HasDefaultValue(false); // R3a
         builder.ToTable(t =>
         {
             t.HasCheckConstraint("CK_BusinessSettings_ReceiptPostingMode_Valid", "\"ReceiptPostingMode\" IN ('Direct', 'SupervisorApproval')");

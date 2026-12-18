@@ -181,6 +181,8 @@ public static class AuditTargets
     public const string ConsignmentSendBack = "ConsignmentSendBack";
     public const string PrintSettings = "PrintSettings";
     public const string Role = "Role";
+    public const string SalesInvoice = "SalesInvoice";
+    public const string PurchaseBatch = "PurchaseBatch";
     public const string PaymentGatewayConnection = "PaymentGatewayConnection";
     public const string UpiPaymentAttempt = "UpiPaymentAttempt";
     public const string PaymentLink = "PaymentLink";
@@ -198,4 +200,22 @@ public static class RoleAuditActions
     public const string Duplicated = "role.duplicated";
     public const string Deactivated = "role.deactivated";
     public const string Reactivated = "role.reactivated";
+}
+
+/// <summary>R3a: MRP audit actions. <c>sales.above_mrp</c> targets <see cref="AuditTargets.SalesInvoice"/>; <c>purchase_batch.mrp_corrected</c> targets <see cref="AuditTargets.PurchaseBatch"/>;
+/// <c>settings.mrp_policy_changed</c> targets <see cref="AuditTargets.BusinessSettings"/>.</summary>
+public static class MrpAuditActions
+{
+    public const string SalesAboveMrp = "sales.above_mrp";
+    public const string BatchMrpCorrected = "purchase_batch.mrp_corrected";
+    public const string MrpPolicyChanged = "settings.mrp_policy_changed";
+}
+
+/// <summary>R3b: price audit actions, all with target <see cref="AuditTargets.Product"/> (payload <c>{productUnitId, level, branchId, price}</c> before/after).</summary>
+public static class PriceAuditActions
+{
+    public const string Changed = "selling_price.changed";
+    public const string Cleared = "selling_price.cleared";
+    /// <summary>Per-branch product settings (reorder level), target <see cref="AuditTargets.Product"/>.</summary>
+    public const string BranchSettingChanged = "product_branch_setting.changed";
 }

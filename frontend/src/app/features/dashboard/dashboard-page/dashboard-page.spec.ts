@@ -43,4 +43,24 @@ describe('DashboardPage low stock', () => {
     const el = mount([{ productId: 'p', name: 'Pen', baseUnitLabel: 'pc', baseDecimalPlaces: 0, quantityOnHand: 2.5, reorderLevel: 10, status: 'Low' }]);
     expect(el.querySelector('tr.dash-row-link')?.textContent).toContain('2.5 pc');
   });
+
+  it('Company view: one row per product per branch with a Branch column, each against its own level (R3b)', () => {
+    const el = mount([
+      { productId: 'p', name: 'Pen', baseUnitLabel: 'pc', baseDecimalPlaces: 0, quantityOnHand: 15, reorderLevel: 20, status: 'Low', branchId: 'b1', branchName: 'Main' },
+      { productId: 'p', name: 'Pen', baseUnitLabel: 'pc', baseDecimalPlaces: 0, quantityOnHand: 4, reorderLevel: 10, status: 'Low', branchId: 'b2', branchName: 'North' },
+    ]);
+    expect(Array.from(el.querySelectorAll('th')).some((th) => th.textContent?.trim() === 'Branch')).toBe(true);
+    const rows = Array.from(el.querySelectorAll('tr.dash-row-link')).map((r) => r.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+    expect(rows.length).toBe(2);
+    expect(rows[0]).toContain('Main');
+    expect(rows[0]).toContain('15 pc');
+    expect(rows[0]).toContain('20 pc');
+    expect(rows[1]).toContain('North');
+    expect(rows[1]).toContain('10 pc');
+  });
+
+  it('single-branch view has no Branch column', () => {
+    const el = mount([{ productId: 'p', name: 'Pen', baseUnitLabel: 'pc', baseDecimalPlaces: 0, quantityOnHand: 2, reorderLevel: 10, status: 'Low' }]);
+    expect(Array.from(el.querySelectorAll('th')).some((th) => th.textContent?.trim() === 'Branch')).toBe(false);
+  });
 });

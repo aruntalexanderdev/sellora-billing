@@ -128,6 +128,8 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
     public DbSet<ConsignmentDispositionLine> ConsignmentDispositionLines => Set<ConsignmentDispositionLine>();
     public DbSet<StockReservation> StockReservations => Set<StockReservation>();
     public DbSet<SellingPrice> SellingPrices => Set<SellingPrice>();
+    public DbSet<ProductBranchSetting> ProductBranchSettings => Set<ProductBranchSetting>();
+    public DbSet<PriceLevelLabel> PriceLevels => Set<PriceLevelLabel>();
 
     public DbSet<PrintSettings> PrintSettings => Set<PrintSettings>();
     public DbSet<PrintDocumentTypeSettings> PrintDocumentTypeSettings => Set<PrintDocumentTypeSettings>();

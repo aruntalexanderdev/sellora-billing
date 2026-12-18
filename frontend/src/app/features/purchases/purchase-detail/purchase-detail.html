@@ -296,6 +296,9 @@
                   <span class="strong">{{ line.internalBatchNo }}</span>
                   <span class="muted"> · {{ line.supplierBatchNumber ?? 'no supplier batch no.' }}</span>
                 }
+                @if (line.mrp != null) {
+                  <div class="muted" data-testid="line-mrp">MRP {{ formatMrp(line.mrp) }} / {{ line.unitCode }}</div>
+                }
               </td>
               <td data-testid="location-balances">
                 @for (b of line.locationBalances ?? []; track b.stockLocationId) {

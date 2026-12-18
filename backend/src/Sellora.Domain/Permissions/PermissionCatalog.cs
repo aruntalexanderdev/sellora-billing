@@ -165,7 +165,7 @@ public static class PermissionCatalog
         // Sales & Billing
         new("Sales.View", "Sales", "View", "View sales invoices."),
         new("Sales.Create", "Sales", "Create", "Create sales through POS billing."),
-        new("Sales.PriceOverride", "Sales", "PriceOverride", "Charge a price other than the list price, or give a discount, at the POS."),
+        new("Sales.PriceOverride", "Sales", "PriceOverride", "Charge a price other than the list price, give a discount, sell above the MRP, bill at a cheaper price level, or enter a price for an item with no price, at the POS."),
         new("Sales.BillDiscount", "Sales", "BillDiscount", "Give a whole-bill discount on a sale (capped by the company's maximum bill discount)."),
         new("Sales.Edit", "Sales", "Edit", "Edit an in-progress sale."),
         new("Sales.Receive", "Sales", "Receive", "Record payments received against sales invoices."),

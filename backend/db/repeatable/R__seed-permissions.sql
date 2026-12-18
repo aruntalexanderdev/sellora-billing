@@ -88,7 +88,7 @@ FROM (VALUES
   ('Customers.Disable', 'Sales', 'Disable', 'Activate or deactivate a customer.'),
   ('Sales.View', 'Sales', 'View', 'View sales invoices.'),
   ('Sales.Create', 'Sales', 'Create', 'Create sales through POS billing.'),
-  ('Sales.PriceOverride', 'Sales', 'PriceOverride', 'Charge a price other than the list price, or give a discount, at the POS.'),
+  ('Sales.PriceOverride', 'Sales', 'PriceOverride', 'Charge a price other than the list price, give a discount, sell above the MRP, bill at a cheaper price level, or enter a price for an item with no price, at the POS.'),
   ('Sales.BillDiscount', 'Sales', 'BillDiscount', 'Give a whole-bill discount on a sale (capped by the company''s maximum bill discount).'),
   ('Sales.Edit', 'Sales', 'Edit', 'Edit an in-progress sale.'),
   ('Sales.Receive', 'Sales', 'Receive', 'Record payments received against sales invoices.'),

@@ -37,11 +37,12 @@ public sealed class SalesInvoicePrintBuilder(SelloraDbContext db) : IPrintDocume
 
         // ---- lines, taxes and totals as saved ----
         var lines = invoice.Lines.Select((l, i) => new PrintLineDto(i + 1, l.ProductName ?? l.Product.Name, Clean(l.HsnCode), l.Qty, l.UnitCode, l.UnitPrice, l.ListUnitPrice,
-            l.Discount, l.TaxableValue, l.TaxRatePercent, l.TaxAmount, l.LineTotal)).ToList();
+            l.Discount, l.TaxableValue, l.TaxRatePercent, l.TaxAmount, l.LineTotal) { Mrp = l.Mrp }).ToList();
 
         var taxSummary = PrintBuilderCommon.BuildTaxSummary(invoice.Lines.SelectMany(l => l.Taxes.Select(t => new PrintTaxRow(t.ComponentCode, t.RatePercent ?? 0m, l.TaxableValue, t.TaxAmount))));
 
-        var youSavedValue = invoice.Lines.Sum(l => l.ListUnitPrice is { } list && list > l.UnitPrice ? (list - l.UnitPrice) * l.Qty : 0m);
+        // R3a (OQ6): a line with an MRP saves MRP minus the price it was checked at (tax-inclusive, after line discount); a line without one keeps the list basis.
+        var youSavedValue = invoice.Lines.Sum(l => YouSaved(l.Mrp, l.MrpCheckUnitPrice, l.ListUnitPrice, l.UnitPrice, l.Qty));
         var due = invoice.DueAmount;
         var totals = new PrintTotalsDto(invoice.TaxableTotal ?? invoice.Lines.Sum(l => l.TaxableValue), invoice.TaxTotal, invoice.BillDiscountAmount, invoice.BillCharges, null,
             invoice.GrandTotal, invoice.PaidAmount, due, s.ShowYouSaved && youSavedValue > 0 ? youSavedValue : null, invoice.ReturnedAmount);
@@ -60,15 +61,28 @@ public sealed class SalesInvoicePrintBuilder(SelloraDbContext db) : IPrintDocume
         }
 
         var createdBy = PrintBuilderCommon.FullName(invoice.CreatedByUser);
+        // R3b-OQ10: the level name is printed only when the setting is on and the invoice has a level (pre-R3b invoices print nothing).
+        var details = new List<PrintDetailDto>();
+        if (s.ShowPriceLevel && invoice.PriceLevel is { } billLevel)
+        {
+            var levelName = await db.PriceLevels.AsNoTracking().Where(l => l.Code == billLevel).Select(l => l.Name).FirstOrDefaultAsync(ct) ?? billLevel.ToString();
+            details.Add(new PrintDetailDto("Price level", levelName));
+        }
         var references = await PaymentReferencesAsync(invoice.Id, ct);
 
         return new PrintDocumentDto(PrintFormats.ToSlug(DocumentType), context.Format, Title(settings.GstRegistrationType, invoice), context.CopyLabels, context.CopyNo,
             context.CopyNo >= 2, invoice.Status == SalesStatus.Cancelled, seller, party,
-            new PrintMetaDto(invoice.InvoiceNo, invoice.InvoiceDate, ctx.BranchName, references, null, null, null, createdBy),
+            new PrintMetaDto(invoice.InvoiceNo, invoice.InvoiceDate, ctx.BranchName, references, null, null, null, createdBy) { Details = details },
             lines, taxSummary, totals, new PrintCurrencyDto(currency.Code, currency.Symbol, 1m, currency.DecimalPrecision, currency.Code), words, upi, bank,
             s.FooterText, s.ShowTerms ? s.TermsText : null, PrintBuilderCommon.SignatureLabel(s),
-            new PrintColumnsDto(s.ShowHsn, false, s.ShowDiscount, s.ShowYouSaved));
+            new PrintColumnsDto(s.ShowHsn, s.ShowMrp && lines.Any(l => l.Mrp is not null), s.ShowDiscount, s.ShowYouSaved));
     }
+
+    /// <summary>"You saved" of one line (R3a-OQ6): <c>max(0, MRP - checked price) x qty</c> with an MRP, else <c>(list - price) x qty</c> when the list price was higher.</summary>
+    public static decimal YouSaved(decimal? mrp, decimal? checkUnitPrice, decimal? listUnitPrice, decimal unitPrice, decimal qty) =>
+        mrp is { } m
+            ? Math.Max(0m, m - (checkUnitPrice ?? unitPrice)) * qty
+            : listUnitPrice is { } list && list > unitPrice ? (list - unitPrice) * qty : 0m;
 
     /// <summary>
     /// UPI-D15/D25, CB-D7, PG-D18: one line per payment that is not reversed, with its proof: the UPI or bank transfer UTR, the card network,

@@ -1,3 +1,4 @@
+import type { LevelPrice, PriceLevel, PriceScope } from '../../shared/pricing/price-levels';
 import type { AiAssistedFieldRequest } from '../../shared/ai/ai.models';
 import type { BranchFields, LocationFields } from '../../shared/scope/scope.models';
 import type { CardNetwork } from '../../shared/payments/payment-references';
@@ -23,6 +24,23 @@ export interface SaleCatalogUnit {
   isDefault: boolean;
   currentPrice: number | null;
   barcode: string | null;
+  /** R3a: MRP of the first FIFO layer at the location in this unit (else the master MRP). */
+  mrp?: number | null;
+  /** R3a: `currentPrice ?? mrp`. */
+  suggestedPrice?: number | null;
+  /** R3a: FIFO batches in draw order, adjacent same-MRP layers merged (base quantities). */
+  mrpLayers?: SaleMrpLayer[] | null;
+  /** R3b: `currentPrice` is resolved for the requested level (Retail by default) at the active branch; these say which row supplied it (null with no list price). */
+  priceLevelUsed?: PriceLevel | null;
+  priceScope?: PriceScope | null;
+  /** R3b: the same resolution for every level, so the POS can switch the bill's level without reloading. */
+  levelPrices?: LevelPrice[] | null;
+}
+
+/** Mirrors `SaleMrpLayerDto`: base units on hand whose MRP in the sold unit is `mrp` (null = no MRP). */
+export interface SaleMrpLayer {
+  baseQty: number;
+  mrp: number | null;
 }
 
 /** Mirrors `SaleBarcodeMatchDto`: the product (full catalog payload) and the exact unit the barcode identifies. */
@@ -61,6 +79,8 @@ export interface SaleCatalogProduct {
   hsnCode?: string | null;
   /** TP-5a: set when the product has no sales tax profile or valid version today, so its tax is not a real rate. */
   taxWarning?: string | null;
+  /** R3a: the company setting; above-MRP lines are refused for everyone. */
+  blockSalesAboveMrp?: boolean;
 }
 
 export interface SalesInvoiceListItem extends BranchFields, LocationFields {
@@ -126,7 +146,18 @@ export interface SalesInvoiceLine {
   hsnCode?: string | null;
   billDiscountShare?: number;
   billChargeShare?: number;
+  /** R3a: MRP snapshot per sold unit, the tax-inclusive unit price after discount it was checked against, the override flag and reason. */
+  mrp?: number | null;
+  mrpCheckUnitPrice?: number | null;
+  aboveMrp?: boolean;
+  aboveMrpReason?: string | null;
+  priceSource?: SalesLinePriceSource | null;
+  /** R3b: the level whose list price was used and its scope (null for MRP, manual and pre-R3b lines). */
+  priceLevel?: PriceLevel | null;
+  priceScope?: PriceScope | null;
 }
+
+export type SalesLinePriceSource = 'List' | 'Mrp' | 'Manual';
 
 /** Mirrors `SalesLineTaxDto`; satisfies `TaxRowView`. */
 export type SalesLineTax = TaxRowView;
@@ -255,6 +286,8 @@ export interface SalesInvoiceDetail extends BranchFields, LocationFields {
   partyTaxStatus?: string;
   /** Only the create response carries warnings. */
   warnings?: SalesWarning[] | null;
+  /** R3b: the level the bill was made at (null on invoices from before R3b). */
+  priceLevel?: PriceLevel | null;
 }
 
 export interface CreateSaleLineRequest {
@@ -265,6 +298,8 @@ export interface CreateSaleLineRequest {
   discount: number;
   /** True when the cashier deliberately changed the price (or discounted); needs Sales.PriceOverride. */
   overridePrice: boolean;
+  /** R3a: why a line above its MRP is sold anyway (needs Sales.PriceOverride). Max 200. */
+  aboveMrpReason?: string | null;
 }
 
 export interface CreateSaleRequest {
@@ -289,6 +324,8 @@ export interface CreateSaleRequest {
   cardLast4?: string | null;
   cardNetwork?: CardNetwork | null;
   receivedOn?: string | null;
+  /** R3b: the level the bill is made at; omitted/null = the customer's default. Cheaper than the default needs Sales.PriceOverride. */
+  priceLevel?: PriceLevel | null;
 }
 
 export interface AddSalePaymentRequest {
@@ -356,6 +393,8 @@ export interface SalesReturnLine {
   /** TP-4: the reversed tax rows (empty on history without rows). */
   taxes?: SalesLineTax[] | null;
   placeOfSupply?: PlaceOfSupply | null;
+  /** R3a: the sold line's MRP in this return line's unit. */
+  mrp?: number | null;
 }
 
 export interface SalesReturnDetail extends BranchFields, LocationFields {

@@ -46,6 +46,12 @@ public class StockAdjustmentService(SelloraDbContext db, IEffectivePermissionSer
             throw new DomainValidationException("UnitCost", "Enter a unit cost for stock being added.");
         }
 
+        if (!isIncrease && input.Mrp is not null)
+        {
+            throw new DomainValidationException("Mrp", "MRP applies only to stock increases.");
+        }
+        MrpRules.Validate(input.Mrp, "Mrp");
+
         // 2. Transaction + idempotent replay.
         await using var transaction = await StockLocks.BeginAsync(db, ct);
 
@@ -84,6 +90,7 @@ public class StockAdjustmentService(SelloraDbContext db, IEffectivePermissionSer
         // sales lines.
         StockQuantity.EnsureEnteredDecimals(input.Quantity, productUnit.Unit.DecimalPlaces, unitDisplayName, "Quantity");
         var factor = productUnit.ConversionFactorToBase;
+        if (input.Mrp is not null) MrpRules.EnsureFactorStorable(factor, "Mrp");
         var baseQty = input.Quantity * factor;
         StockQuantity.EnsureStorable(baseQty, "Quantity");
         var baseUnit = product.BaseUnit;
@@ -161,6 +168,8 @@ public class StockAdjustmentService(SelloraDbContext db, IEffectivePermissionSer
                 ReceivedDate = Sellora.Domain.Time.BusinessTime.ToDate(adjustment.CreatedAt, await clock.GetTimeZoneAsync(adjustment.BranchId, ct)), // #80: the branch's business date
                 PurchasedBaseQty = baseQty,
                 UnitCost = unitCost,
+                Mrp = input.Mrp, // R3a: as entered in this unit, with this unit's factor (DQ1)
+                MrpUnitFactor = input.Mrp is null ? null : factor,
             };
             db.PurchaseBatches.Add(batch);
             StockPosting.Receive(db, stockItem, batch, baseQty, unitCost);
@@ -206,5 +215,39 @@ public class StockAdjustmentService(SelloraDbContext db, IEffectivePermissionSer
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
         return adjustment;
+    }
+
+    public async Task<PurchaseBatch?> CorrectBatchMrpAsync(Guid batchId, CorrectBatchMrpInput input, Guid userId, string? correlationId = null, CancellationToken ct = default)
+    {
+        var reason = AuditLog.RequireReason(input.Reason);
+        var mrp = MrpRules.Validate(input.Mrp, "mrp");
+
+        await using var transaction = await StockLocks.BeginAsync(db, ct);
+
+        // The product row FOR UPDATE serialises the correction with sales (they hold it KEY SHARE), so a sale reads one consistent MRP (E13).
+        var productId = await db.PurchaseBatches.AsNoTracking().Where(b => b.Id == batchId).Select(b => (Guid?)b.ProductId).SingleOrDefaultAsync(ct);
+        if (productId is not { } lockedProductId) return null;
+        await StockLocks.LockProductForUpdateAsync(db, lockedProductId, ct);
+
+        var batch = await db.PurchaseBatches.SingleOrDefaultAsync(b => b.Id == batchId, ct);
+        if (batch is null) return null;
+
+        var unit = await db.ProductUnits.SingleOrDefaultAsync(u => u.Id == input.ProductUnitId && u.ProductId == batch.ProductId, ct)
+            ?? throw new DomainValidationException("productUnitId", "Select a unit of this product.");
+        if (!unit.IsActive) throw new DomainValidationException("productUnitId", "This unit is no longer active.");
+        if (mrp is not null) MrpRules.EnsureFactorStorable(unit.ConversionFactorToBase, "productUnitId");
+
+        var before = new { mrp = batch.Mrp, mrpUnitFactor = batch.MrpUnitFactor };
+        batch.Mrp = mrp;
+        batch.MrpUnitFactor = mrp is null ? null : unit.ConversionFactorToBase;
+        var after = new { mrp = batch.Mrp, mrpUnitFactor = batch.MrpUnitFactor };
+
+        AuditLog.Append(db, userId, correlationId, MrpAuditActions.BatchMrpCorrected, AuditTargets.PurchaseBatch, batch.Id, reason,
+            new { batch = batch.InternalBatchNo, productId = batch.ProductId, before.mrp, before.mrpUnitFactor },
+            new { batch = batch.InternalBatchNo, productId = batch.ProductId, after.mrp, after.mrpUnitFactor, unit = unit.Id });
+
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return batch;
     }
 }

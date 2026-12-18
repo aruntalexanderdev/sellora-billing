@@ -14,7 +14,7 @@ public record PrintSettingsDto(
     string? BankAccountName, string? BankName, string? BankAccountNumber, string? BankIfsc, string? BankBranchName,
     Guid? UpiFinancialAccountId, Guid? LogoId, string? LogoSha256,
     bool? ShowLogo, bool? ShowBankDetails, bool? ShowUpiQr, bool? ShowHsn, bool? ShowDiscount, bool? ShowYouSaved, bool? ShowSignature, bool? ShowTerms, bool? ChallanShowValue,
-    DateTimeOffset? UpdatedAt, IReadOnlyList<PrintDocumentTypeSettingDto> DocumentTypes, bool? ShowPoweredBy = null, string? UpdatedByName = null);
+    DateTimeOffset? UpdatedAt, IReadOnlyList<PrintDocumentTypeSettingDto> DocumentTypes, bool? ShowPoweredBy = null, string? UpdatedByName = null, bool? ShowMrp = null, bool? ShowPriceLevel = null);
 
 public record PrintSettingsListDto(PrintSettingsDto Company, IReadOnlyList<PrintSettingsDto> Branches);
 
@@ -24,7 +24,9 @@ public record PrintSettingsRequest(
     Guid? UpiFinancialAccountId,
     bool? ShowLogo, bool? ShowBankDetails, bool? ShowUpiQr, bool? ShowHsn, bool? ShowDiscount, bool? ShowYouSaved, bool? ShowSignature, bool? ShowTerms, bool? ChallanShowValue,
     IReadOnlyList<PrintDocumentTypeSettingDto>? DocumentTypes, bool? ShowPoweredBy = null,
-    [MaxLength(3)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null);
+    [MaxLength(3)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null,
+    bool? ShowMrp = null, // R3a: null = inherit (default on)
+    bool? ShowPriceLevel = null); // R3b: null = inherit (default off)
 
 /// <summary>Preview of the unsaved settings of one level (<c>BranchId</c> null = company) on a built-in sample document. Nothing is saved or logged.</summary>
 public record PrintSettingsPreviewRequest(Guid? BranchId, [Required] PrintDocumentType? DocumentType, [Required] PrintFormat? Format, [Required] PrintSettingsRequest? Settings);

@@ -659,3 +659,62 @@ describe('SalesDetail AI assist payload (payment reversal)', () => {
     expect(tracker.count()).toBe(0);
   });
 });
+
+describe('SalesDetail MRP (R3a)', () => {
+  const mline = (id: string, over: Record<string, unknown> = {}) =>
+    ({ id, productId: 'p', productName: 'Pen', productUnitId: 'u', unitLabel: 'Piece', unitCode: 'pc', conversionFactorToBase: 1, unitDecimalPlaces: 0, qty: 3, baseQty: 3,
+      baseUnitLabel: 'pc', baseUnitDecimalPlaces: 0, unitPrice: 90, listUnitPrice: 90, priceOverridden: false, taxRatePercent: 0, discount: 0, taxableValue: 270,
+      taxAmount: 0, lineTotal: 270, costOfGoodsSold: 0, returnedBaseQty: 0, returnableBaseQty: 0, returnUnits: [], batchConsumptions: [], ...over }) as unknown as Detail['lines'][number];
+  const text = (el: HTMLElement, sel: string) => Array.from(el.querySelectorAll(sel)).map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
+
+  it('shows the MRP snapshot of a line and "You saved" over the lines that have an MRP (AC-19, AC-23)', () => {
+    const { el } = setup(of(invoice({ lines: [mline('a', { mrp: 100, mrpCheckUnitPrice: 90 }), mline('b')] })));
+
+    expect(text(el, '[data-testid="line-mrp"]').length).toBe(1);
+    expect(text(el, '[data-testid="line-mrp"]')[0]).toContain('100');
+    expect(text(el, '[data-testid="you-saved"]')[0]).toContain('30.00');   // (100 - 90) x 3; the line without an MRP adds nothing
+    expect(el.querySelectorAll('[data-testid="above-mrp"]').length).toBe(0);
+  });
+
+  it('shows the above-MRP badge with its reason and a manual price source', () => {
+    const { el } = setup(of(invoice({ lines: [mline('a', { mrp: 100, mrpCheckUnitPrice: 105, unitPrice: 105, aboveMrp: true, aboveMrpReason: 'old stock, loose sale', priceSource: 'Manual' })] })));
+
+    expect(text(el, '[data-testid="above-mrp"]')[0]).toContain('Above MRP');
+    expect(text(el, '[data-testid="above-mrp"]')[0]).toContain('old stock, loose sale');
+    expect(text(el, '[data-testid="manual-price"]')).toEqual(['Manual price']);
+    expect(el.querySelector('[data-testid="you-saved"]')).toBeNull();   // above the MRP saves nothing
+  });
+
+  it('shows no MRP, badge or "You saved" on an invoice without any MRP (AC-25)', () => {
+    const { el } = setup(of(invoice({ lines: [mline('a')] })));
+
+    expect(el.querySelector('[data-testid="line-mrp"]')).toBeNull();
+    expect(el.querySelector('[data-testid="above-mrp"]')).toBeNull();
+    expect(el.querySelector('[data-testid="you-saved"]')).toBeNull();
+  });
+});
+
+describe('SalesDetail price level (R3b, AC-12)', () => {
+  const lline = (id: string, over: Record<string, unknown> = {}) =>
+    ({ id, productId: 'p', productName: 'Pen', productUnitId: 'u', unitLabel: 'Piece', unitCode: 'pc', conversionFactorToBase: 1, unitDecimalPlaces: 0, qty: 1, baseQty: 1,
+      baseUnitLabel: 'pc', baseUnitDecimalPlaces: 0, unitPrice: 88, listUnitPrice: 88, priceOverridden: false, taxRatePercent: 0, discount: 0, taxableValue: 88,
+      taxAmount: 0, lineTotal: 88, costOfGoodsSold: 0, returnedBaseQty: 0, returnableBaseQty: 0, returnUnits: [], batchConsumptions: [], ...over }) as unknown as Detail['lines'][number];
+  const texts = (el: HTMLElement, sel: string) => Array.from(el.querySelectorAll(sel)).map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
+
+  it('shows the bill level and each line\'s level and scope as saved on the invoice', () => {
+    const { el } = setup(of(invoice({
+      priceLevel: 'Wholesale',
+      lines: [lline('a', { priceLevel: 'Wholesale', priceScope: 'Branch' }), lline('b', { priceLevel: 'Retail', priceScope: 'Company' })],
+    } as Partial<Detail>)));
+
+    expect(texts(el, '[data-testid="bill-level"]')).toEqual(['Wholesale prices']);
+    expect(texts(el, '[data-testid="line-level"]')).toEqual(['Wholesale · branch price', 'Retail']);
+  });
+
+  it('shows neither for an invoice from before R3b (no level, no scope)', () => {
+    const { el } = setup(of(invoice({ priceLevel: null, lines: [lline('a', { priceLevel: null, priceScope: null })] } as Partial<Detail>)));
+
+    expect(el.querySelector('[data-testid="bill-level"]')).toBeNull();
+    expect(el.querySelector('[data-testid="line-level"]')).toBeNull();
+  });
+});

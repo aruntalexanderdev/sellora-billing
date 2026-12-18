@@ -16,6 +16,14 @@ public class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.HasAlternateKey(c => new { c.CompanyId, c.Id });
         builder.HasIndex(c => c.Name);
 
+        // R3b: default price level; the shared walk-in record is always Retail.
+        builder.Property(c => c.DefaultPriceLevel).HasConversion<string>().HasMaxLength(16).HasDefaultValue(PriceLevel.Retail);
+        builder.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_Customers_DefaultPriceLevel_Valid", PrintCheck.In<PriceLevel>("DefaultPriceLevel"));
+            t.HasCheckConstraint("CK_Customers_WalkIn_Retail", "NOT \"IsWalkIn\" OR \"DefaultPriceLevel\" = 'Retail'");
+        });
+
         GeoLinkConfiguration.Apply(builder, "Customers");
     }
 }

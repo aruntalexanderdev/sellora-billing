@@ -18,6 +18,8 @@ export interface CreateStockAdjustmentRequest {
   quantity: number;
   unitCost?: number | null;
   reason?: string | null;
+  /** R3a: MRP per entered unit (tax-inclusive); Increase only. */
+  mrp?: number | null;
   /** Adjusted location; omitted/null = the working branch's default store. */
   stockLocationId?: string | null;
   /** Audit marker: the reason was written with an accepted AI suggestion (no text). */
@@ -55,6 +57,9 @@ export interface StockAdjustmentBatch {
   internalBatchNo: string;
   quantityBaseUnits: number;
   unitCost: number;
+  /** R3a: batch MRP as entered and the factor of the unit it was entered in. */
+  mrp?: number | null;
+  mrpUnitFactor?: number | null;
 }
 
 /** Mirrors backend `StockAdjustmentDto` (GET {id} and the POST response). */

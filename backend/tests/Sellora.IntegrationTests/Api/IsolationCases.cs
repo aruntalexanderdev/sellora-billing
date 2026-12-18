@@ -76,6 +76,9 @@ public static class IsolationCases
         new("ExchangeRatesController.List", _ => "/api/v1/exchange-rates"),
         new("ExchangeRatesController.Get", i => $"/api/v1/exchange-rates/{i.ExchangeRateId}", Detail: true),
         new("PricingController.List", _ => "/api/v1/pricing"),
+        new("PricingController.List", _ => "/api/v1/pricing?level=Wholesale"),
+        new("PriceLevelsController.List", _ => "/api/v1/price-levels", ShowsRowIds: false),
+        new("ProductBranchSettingsController.List", i => $"/api/v1/products/{i.ProductId}/branch-settings", Detail: true),
         new("PricingController.History", i => $"/api/v1/pricing/{i.ProductUnitId}/history", Detail: true, EmptyIsNotFound: true),
         new("StockController.Overview", _ => "/api/v1/stock/overview"),
         new("StockController.Detail", i => $"/api/v1/stock/{i.ProductId}", Detail: true),
@@ -95,6 +98,7 @@ public static class IsolationCases
         new("ReportsController.Purchases", _ => "/api/v1/reports/purchases"),
         new("ReportsController.Sales", _ => "/api/v1/reports/sales"),
         new("ReportsController.ProfitSummary", _ => "/api/v1/reports/profit-summary", ShowsRowIds: false),
+        new("ReportsController.AboveMrpSales", _ => "/api/v1/reports/above-mrp-sales", ShowsRowIds: false), // R3a: no above-MRP line is seeded, so the own list is empty
         // print-documents P4a: report print (browser model and PDF); the model carries names, not row ids.
         new("ReportPrintController.Sales", _ => "/api/v1/reports/print/sales", ShowsRowIds: false),
         new("ReportPrintController.SalesPdf", _ => "/api/v1/reports/print/sales/pdf", ShowsRowIds: false),
@@ -187,6 +191,8 @@ public static class IsolationCases
             ($"/api/v1/vehicles/{other.VehicleId}/status", new SetStatusRequest(false, "test"))),
         new("VehiclesController.Create", "other company's branch", Post, (own, other) =>
             ("/api/v1/vehicles", new CreateVehicleRequest("ISO-X", "Cross branch", "Van", other.BranchId))),
+        new("StockController.CorrectBatchMrp", "other company's batch", Put, (own, other) =>
+            ($"/api/v1/stock/batches/{other.BatchId}/mrp", new CorrectBatchMrpRequest(own.ProductUnitId, 10m, "test"))),
         new("ProductsController.Create", "other company's tax profile", Post, (own, other) =>
             ("/api/v1/products", new UpsertProductRequest("ISO-1", "Isolation", null, null, own.BaseUnitId, 0m, [EachUnit(own)], SalesTaxProfileId: other.TaxProfileId))),
         new("ProductsController.Update", "own product with other company's tax profile", Put, (own, other) =>
@@ -329,6 +335,19 @@ public static class IsolationCases
             ("/api/v1/stock-adjustments", new CreateStockAdjustmentRequest(other.ProductId, other.ProductUnitId, AdjustmentType.Correction, AdjustmentDirection.Increase, 1m, 5m, "x"))),
         new("PricingController.SetPrice", "other company's product unit", Put, (own, other) =>
             ($"/api/v1/pricing/{other.ProductUnitId}", new SetPriceRequest(99m))),
+        // R3b: a price for a level of the other company's unit, and a branch price naming the other company's branch (400 on branchId), change nothing.
+        new("PricingController.SetPrice", "other company's product unit at Wholesale", Put, (own, other) =>
+            ($"/api/v1/pricing/{other.ProductUnitId}", new SetPriceRequest(99m, PriceLevel.Wholesale))),
+        new("PricingController.SetPrice", "own unit with other company's branch", Put, (own, other) =>
+            ($"/api/v1/pricing/{own.ProductUnitId}", new SetPriceRequest(99m, PriceLevel.Retail, other.BranchId))),
+        new("PricingController.ClearPrice", "other company's product unit", Delete, (own, other) =>
+            ($"/api/v1/pricing/{other.ProductUnitId}?level=Wholesale", null)),
+        new("PricingController.ClearPrice", "own unit with other company's branch", Delete, (own, other) =>
+            ($"/api/v1/pricing/{own.ProductUnitId}?level=Wholesale&branchId={other.BranchId}", null)),
+        new("ProductBranchSettingsController.Set", "other company's product", Put, (own, other) =>
+            ($"/api/v1/products/{other.ProductId}/branch-settings/{own.BranchId}", new SetProductBranchSettingRequest(5m))),
+        new("ProductBranchSettingsController.Set", "own product with other company's branch", Put, (own, other) =>
+            ($"/api/v1/products/{own.ProductId}/branch-settings/{other.BranchId}", new SetProductBranchSettingRequest(5m))),
         // Phase 6: governance writes naming the other company's member / user answer 404 (a foreign id is indistinguishable from an unknown one).
         new("GovernanceController.AddMember", "other company's user", Post, (own, other) =>
             ("/api/v1/governance/members", new AddGovernanceMemberRequest(other.UserId, GovernanceTitle.Director, null, "x"))),

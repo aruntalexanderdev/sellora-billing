@@ -112,6 +112,7 @@ export const NAV_DEF: NavGroupDef[] = [
         label: 'Sales & Purchase',
         items: [
           { label: 'Sales Report', routerLink: '/reports/sales', permission: 'Reports.Sales', keywords: ['sales report', 'daily sales', 'turnover', 'revenue'] },
+          { label: 'Above-MRP Sales', routerLink: '/reports/above-mrp-sales', permission: 'Reports.Sales', keywords: ['above mrp', 'mrp', 'overcharge', 'price override'] },
           { label: 'Purchase Report', routerLink: '/reports/purchases', permission: 'Reports.Purchase', keywords: ['purchase report', 'buying'] },
           { label: 'Profit / Margin', routerLink: '/reports/profit', permission: 'Reports.Profit', keywords: ['profit', 'margin', 'gross profit', 'p&l'] },
         ],

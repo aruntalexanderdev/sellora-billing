@@ -82,6 +82,8 @@ export interface PurchaseLine {
   originalTaxableValue?: number | null;
   originalTaxAmount?: number | null;
   originalLineTotal?: number | null;
+  /** R3a: MRP per purchase unit as entered (receipt record). */
+  mrp?: number | null;
 }
 
 /** Mirrors `PurchaseLineLocationBalanceDto`. */
@@ -144,6 +146,8 @@ export interface PurchaseProductUnit {
   isDefaultPurchaseUnit: boolean;
   sortOrder: number;
   isActive: boolean;
+  /** R3a: master MRP of the unit (default for the purchase line). */
+  mrp?: number | null;
 }
 
 /** The subset of `ProductDetailDto` the purchase form needs. */
@@ -220,6 +224,8 @@ export interface CreatePurchaseLineRequest {
   otherCharges: number;
   discount: number;
   supplierBatchNumber?: string | null;
+  /** R3a: MRP per purchase unit (tax-inclusive, base currency); null = no batch MRP. */
+  mrp?: number | null;
 }
 
 export interface CreatePurchaseRequest {

@@ -220,6 +220,17 @@ public class PlatformServiceTests
         Assert.Equal(TestCompany.DefaultId.ToString(), parsed.Claims.Single(c => c.Type == AuthClaimTypes.CompanyId).Value);
     }
 
+    [Fact]
+    public async Task CreateCompany_SeedsTheThreePriceLevelLabels() // R3b
+    {
+        var w = new World();
+
+        var created = await w.Service().CreateCompanyAsync(Input(w), w.Ops.Id, null);
+
+        var labels = await w.Db.PriceLevels.IgnoreQueryFilters().Where(l => l.CompanyId == created.Id).OrderBy(l => l.SortOrder).ToListAsync();
+        Assert.Equal([(PriceLevel.Retail, "Retail"), (PriceLevel.Wholesale, "Wholesale"), (PriceLevel.Special, "Special")], labels.Select(l => (l.Code, l.Name)).ToArray());
+    }
+
     // ---- company list ---------------------------------------------------------------------------------------------------------
 
     [Fact]

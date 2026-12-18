@@ -7,6 +7,7 @@ import type { DataTableColumn, DataTableRow, DataTableState } from '../../../../
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import { ConfirmDialogService } from '../../../../shared/ui/confirm-dialog/confirm-dialog.service';
 import { AuthService } from '../../../../core/auth/auth.service';
+import { PriceLevelsService, levelName, type PriceLevelOption } from '../../../../shared/pricing/price-levels';
 import { CustomersService } from '../customers.service';
 import type { CustomerItem } from '../customers.models';
 import { useRouteSearch } from '../../../../shared/scope/route-search';
@@ -15,6 +16,7 @@ const COLS: DataTableColumn[] = [
   { label: 'Customer', align: 'left' },
   { label: 'Phone', align: 'left' },
   { label: 'Address', align: 'left' },
+  { label: 'Price level', align: 'left' },
   { label: 'Status', align: 'left' },
   { label: '', align: 'right' },
 ];
@@ -34,6 +36,8 @@ export class CustomerList implements OnInit {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly levelsService = inject(PriceLevelsService);
+  private readonly levels = signal<PriceLevelOption[]>(PriceLevelsService.fallback());
 
   readonly cols = COLS;
   readonly search = signal('');
@@ -58,6 +62,7 @@ export class CustomerList implements OnInit {
         { kind: 'text', text: c.name, sub: c.isWalkIn ? 'Walk-in' : undefined, weight: '600' },
         { kind: 'text', text: c.phone ?? '—', color: 'var(--color-text-muted)' },
         { kind: 'text', text: c.address ?? '—', color: 'var(--color-text-muted)' },
+        { kind: 'text', text: levelName(this.levels(), c.isWalkIn ? 'Retail' : (c.defaultPriceLevel ?? 'Retail')) },
         { kind: 'badge', text: c.isActive ? 'Active' : 'Inactive', tone: c.isActive ? 'good' : 'mute' },
         {
           kind: 'actions',
@@ -73,6 +78,7 @@ export class CustomerList implements OnInit {
   );
 
   ngOnInit(): void {
+    this.levelsService.list().subscribe({ next: (l) => this.levels.set(l), error: () => undefined });
     this.load();
   }
 

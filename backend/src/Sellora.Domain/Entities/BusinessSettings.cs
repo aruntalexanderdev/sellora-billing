@@ -65,4 +65,7 @@ public class BusinessSettings : ICompanyOwned
 
     /// <summary>PD-D24 (BR13): Regular sellers issue tax invoices, Composition sellers bills of supply. Existing companies default to Regular.</summary>
     public GstRegistrationType GstRegistrationType { get; set; } = GstRegistrationType.Regular;
+
+    /// <summary>R3a (D-O9): when true, sales lines priced above MRP are refused for everyone. Company level only; default off.</summary>
+    public bool BlockSalesAboveMrp { get; set; }
 }

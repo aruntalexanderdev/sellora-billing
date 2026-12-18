@@ -1,3 +1,4 @@
+import { mrpErrorMessage, mrpValidator } from '../../../../../shared/units/mrp';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
@@ -51,6 +52,8 @@ export type UnitRowGroup = FormGroup<{
   innerQuantity: FormControl<number | null>;
   label: FormControl<string>;
   barcode: FormControl<string>;
+  /** R3a: optional master MRP of this unit (> 0, at most 4 decimals). */
+  mrp: FormControl<number | null>;
   isPurchasable: FormControl<boolean>;
   isSellable: FormControl<boolean>;
   isDefaultPurchaseUnit: FormControl<boolean>;
@@ -82,6 +85,7 @@ const DEFAULT_ROW: UnitRowValue = {
   innerQuantity: null,
   label: '',
   barcode: '',
+  mrp: null,
   isPurchasable: true,
   isSellable: true,
   isDefaultPurchaseUnit: false,
@@ -114,6 +118,7 @@ export function createUnitRow(init: Partial<UnitRowValue> = {}): UnitRowGroup {
     ),
     label: new FormControl(v.label, { ...nn, validators: Validators.maxLength(60) }),
     barcode: new FormControl(v.barcode, { ...nn, validators: [Validators.maxLength(50), Validators.pattern(/^\S*$/)] }),
+    mrp: new FormControl<number | null>(v.mrp, mrpValidator),
     isPurchasable: new FormControl(v.isPurchasable, nn),
     isSellable: new FormControl(v.isSellable, nn),
     isDefaultPurchaseUnit: new FormControl(v.isDefaultPurchaseUnit, nn),
@@ -140,6 +145,7 @@ export function unitRowFromDto(dto: ProductUnit): UnitRowGroup {
     innerQuantity: dto.innerQuantity,
     label: dto.label ?? '',
     barcode: dto.barcode ?? '',
+    mrp: dto.mrp ?? null,
     isPurchasable: dto.isPurchasable,
     isSellable: dto.isSellable,
     isDefaultPurchaseUnit: dto.isDefaultPurchaseUnit,
@@ -165,6 +171,7 @@ export function toProductUnitInputs(rows: readonly UnitRowValue[]): ProductUnitI
     innerQuantity: r.isBaseUnit ? 1 : r.innerQuantity === null || (r.innerQuantity as unknown) === '' ? null : Number(r.innerQuantity),
     label: r.label.trim() || null,
     barcode: r.barcode.trim() || null,
+    mrp: r.mrp === null || (r.mrp as unknown) === '' ? null : Number(r.mrp),
     isPurchasable: r.isPurchasable,
     isSellable: r.isSellable,
     isDefaultPurchaseUnit: r.isDefaultPurchaseUnit,
@@ -563,6 +570,7 @@ export class ProductUnitsEditor {
         innerQuantity: v.innerQuantity,
         label: v.label,
         barcode: v.barcode,
+        mrp: v.mrp,
         isPurchasable: v.isPurchasable,
         isSellable: v.isSellable,
         isDefaultPurchaseUnit: v.isDefaultPurchaseUnit,
@@ -583,6 +591,7 @@ export class ProductUnitsEditor {
     if (errors['innerQuantity']) return `Enter a quantity above 0 with at most ${INNER_QUANTITY_DECIMALS} decimals.`;
     if (errors['maxlength']) return `At most ${errors['maxlength'].requiredLength} characters.`;
     if (errors['pattern']) return 'No spaces allowed.';
+    if (errors['mrpPositive'] || errors['mrpDecimals']) return mrpErrorMessage(control);
     return null;
   }
 

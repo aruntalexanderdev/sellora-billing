@@ -64,7 +64,7 @@ describe('PrintSettingsPage', () => {
     expect(sel(el, 'ps-showHsn').value).toBe('inherit');
     expect(Array.from(sel(el, 'ps-upi').options).map((o) => o.value)).toEqual(['', 'u1']);
     expect(el.querySelector('[data-testid="ps-effective"]')?.textContent).toContain('Thanks');
-    expect(el.textContent).not.toMatch(/MRP/i);
+    expect(sel(el, 'ps-showMrp').value).toBe('inherit');
   });
 
   it('saves the company level with null for Inherit and a real false for Off', () => {

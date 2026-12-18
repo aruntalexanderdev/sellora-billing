@@ -100,7 +100,9 @@ import { PoweredBy } from './powered-by';
                 <tr>
                   <th>#</th><th class="left">Item</th>
                   @if (doc().columns.hsn) { <th class="col-hsn">HSN</th> }
-                  <th>Qty</th><th>Rate</th>
+                  <th>Qty</th>
+                  @if (doc().columns.mrp) { <th class="col-mrp">MRP</th> }
+                  <th>Rate</th>
                   @if (doc().columns.discount) { <th class="col-disc">Disc</th> }
                   <th>Taxable</th><th>Tax %</th><th>Amount</th>
                 </tr>
@@ -110,7 +112,9 @@ import { PoweredBy } from './powered-by';
                   <tr>
                     <td>{{ ln.sn }}</td><td class="left">{{ ln.name }}</td>
                     @if (doc().columns.hsn) { <td class="col-hsn">{{ ln.hsn }}</td> }
-                    <td>{{ qty(ln.enteredQty, ln.unitCode) }}</td><td>{{ m(ln.rate) }}</td>
+                    <td>{{ qty(ln.enteredQty, ln.unitCode) }}</td>
+                    @if (doc().columns.mrp) { <td class="col-mrp">{{ ln.mrp != null ? m(ln.mrp) : '' }}</td> }
+                    <td>{{ m(ln.rate) }}</td>
                     @if (doc().columns.discount) { <td class="col-disc">{{ m(ln.discount) }}</td> }
                     <td>{{ m(ln.taxableValue) }}</td><td>{{ ln.taxRate }}</td><td>{{ m(ln.lineTotal) }}</td>
                   </tr>

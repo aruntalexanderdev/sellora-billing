@@ -86,7 +86,7 @@ public class StockAdjustmentsController(IStockAdjustmentService adjustmentServic
 
         var input = new CreateAdjustmentInput(
             request.ProductId!.Value, request.ProductUnitId!.Value, request.Type, request.Direction,
-            request.Quantity, request.UnitCost, string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim(), key, request.StockLocationId)
+            request.Quantity, request.UnitCost, string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim(), key, request.StockLocationId, request.Mrp)
             { AiAssistedFields = request.AiAssistedFields.ToDomain() };
 
         try
@@ -129,10 +129,10 @@ public class StockAdjustmentsController(IStockAdjustmentService adjustmentServic
         var batchRows = await db.StockMovements.AsNoTracking()
             .Where(m => m.ReferenceType == "StockAdjustment" && m.ReferenceId == id && m.PurchaseBatchId != null)
             .OrderBy(m => m.PurchaseBatch!.CreatedAt).ThenBy(m => m.PurchaseBatch!.BatchSequence)
-            .Select(m => new { PurchaseBatchId = m.PurchaseBatchId!.Value, m.PurchaseBatch!.BatchSequence, m.QuantityBaseUnits, m.PurchaseBatch.UnitCost })
+            .Select(m => new { PurchaseBatchId = m.PurchaseBatchId!.Value, m.PurchaseBatch!.BatchSequence, m.QuantityBaseUnits, m.PurchaseBatch.UnitCost, m.PurchaseBatch.Mrp, m.PurchaseBatch.MrpUnitFactor })
             .ToListAsync(ct);
         var batches = batchRows
-            .Select(b => new StockAdjustmentBatchDto(b.PurchaseBatchId, PurchaseBatch.FormatInternalBatchNo(b.BatchSequence), b.QuantityBaseUnits, b.UnitCost))
+            .Select(b => new StockAdjustmentBatchDto(b.PurchaseBatchId, PurchaseBatch.FormatInternalBatchNo(b.BatchSequence), b.QuantityBaseUnits, b.UnitCost, b.Mrp, b.MrpUnitFactor))
             .ToList();
 
         return new StockAdjustmentDto(

@@ -46,6 +46,25 @@
     </div>
 
     <div class="grid-2">
+      <div>
+        <label class="field-label" for="cus-level">Default price level</label>
+        <select id="cus-level" formControlName="defaultPriceLevel" class="field-input" data-testid="customer-level">
+          @for (l of levels(); track l.code) {
+            <option [value]="l.code">{{ l.name }}</option>
+          }
+        </select>
+        @if (isWalkIn()) {
+          <div class="field-hint" data-testid="walkin-level-hint">The walk-in customer always uses Retail prices.</div>
+        } @else {
+          <div class="field-hint">POS bills this customer at this level unless the cashier changes it.</div>
+        }
+        @if (form.controls.defaultPriceLevel.errors?.['server']) {
+          <div class="field-error" data-testid="customer-level-error">{{ form.controls.defaultPriceLevel.errors?.['server'] }}</div>
+        }
+      </div>
+    </div>
+
+    <div class="grid-2">
       <app-geo-select [countryControl]="form.controls.countryId" [stateControl]="form.controls.stateId" [storedCountry]="storedCountry()" [storedState]="storedState()" idPrefix="cus" />
     </div>
 

@@ -76,6 +76,17 @@ public class ReportsController(SelloraDbContext db, IEffectivePermissionService 
         return Ok(await new TradeReportQueries(db).SalesAsync(new SalesReportFilter(search, paymentMethod, dateFrom, dateTo, branchId), ReportPaging.Screen(page, pageSize), ct));
     }
 
+    /// <summary>R3a: sales lines saved above their MRP (exception report). Same permission and branch scoping as the sales report.</summary>
+    [HttpGet("above-mrp-sales")]
+    [Authorize(Policy = "Reports.Sales")]
+    public async Task<ActionResult<PagedResult<AboveMrpSalesRowDto>>> AboveMrpSales(
+        [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] Guid? branchId, [FromQuery] Guid? userId, [FromQuery] string? search,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
+    {
+        if (await this.DenyUnlessAllowedAsync(db, branchId, ct) is { } denied) return denied;
+        return Ok(await new TradeReportQueries(db).AboveMrpSalesAsync(new AboveMrpReportFilter(search, userId, dateFrom, dateTo, branchId), ReportPaging.Screen(page, pageSize), ct));
+    }
+
     [HttpGet("profit-summary")]
     [Authorize(Policy = "Reports.Profit")]
     public async Task<ActionResult<ProfitSummaryDto>> ProfitSummary(

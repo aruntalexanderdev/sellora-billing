@@ -42,6 +42,10 @@ export interface PrintSettingsRow {
   updatedAt: string | null;
   documentTypes: PrintDocumentTypeSetting[];
   showPoweredBy?: boolean | null;
+  /** R3a: show the MRP column on sales invoices; null = inherit (default on). */
+  showMrp?: boolean | null;
+  /** R3b: show the price level on sales invoices; null = inherit (default off). */
+  showPriceLevel?: boolean | null;
   /** Who saved the row last (null for a level without a row). */
   updatedByName?: string | null;
 }
@@ -75,6 +79,10 @@ export interface PrintSettingsRequest {
   challanShowValue: boolean | null;
   documentTypes: PrintDocumentTypeSetting[];
   showPoweredBy: boolean | null;
+  /** R3a: null = inherit (default on). */
+  showMrp?: boolean | null;
+  /** R3b: null = inherit (default off). */
+  showPriceLevel?: boolean | null;
   /** Optional trailing audit markers for headerLines / footerText / termsText (no text). */
   aiAssistedFields?: AiAssistedFieldRequest[];
 }
@@ -110,6 +118,10 @@ export interface EffectivePrintSettings {
   challanShowValue: boolean;
   documentTypes: EffectiveDocumentTypeSettings[];
   showPoweredBy: boolean;
+  /** R3a: effective MRP column setting (a missing value counts as on). */
+  showMrp?: boolean;
+  /** R3b: effective setting (a missing value counts as off). */
+  showPriceLevel?: boolean;
 }
 
 /** Mirrors PrintSettingsPreviewRequest: the unsaved form of one level applied to a built-in sample document. */

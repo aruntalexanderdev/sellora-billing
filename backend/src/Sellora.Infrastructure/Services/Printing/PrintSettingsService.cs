@@ -96,6 +96,8 @@ public sealed class PrintSettingsService(SelloraDbContext db) : IPrintSettingsSe
         row.ShowTerms = input.ShowTerms;
         row.ChallanShowValue = input.ChallanShowValue;
         row.ShowPoweredBy = input.ShowPoweredBy;
+        row.ShowMrp = input.ShowMrp;
+        row.ShowPriceLevel = input.ShowPriceLevel;
     }
 
     public async Task<bool> DeleteBranchAsync(Guid branchId, CancellationToken ct = default)

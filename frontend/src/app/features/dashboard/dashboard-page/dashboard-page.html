@@ -72,15 +72,21 @@
               <thead>
                 <tr>
                   <th>Item</th>
+                  @if (lowStockBranchWise()) {
+                    <th>Branch</th>
+                  }
                   <th class="num">Available qty</th>
                   <th class="num">Minimum qty</th>
                   <th>Status</th>
                 </tr>
               </thead>
               <tbody>
-                @for (item of d.lowStockItems; track item.productId) {
+                @for (item of d.lowStockItems; track lowStockKey(item)) {
                   <tr [routerLink]="['/inventory/stock', item.productId]" class="dash-row-link">
                     <td class="strong">{{ item.name }}</td>
+                    @if (lowStockBranchWise()) {
+                      <td data-testid="low-stock-branch">{{ item.branchName ?? '—' }}</td>
+                    }
                     <td class="num">{{ item.quantityOnHand | quantity: item.baseDecimalPlaces }} {{ item.baseUnitLabel }}</td>
                     <td class="num">{{ item.reorderLevel | quantity: item.baseDecimalPlaces }} {{ item.baseUnitLabel }}</td>
                     <td><ui-badge [text]="item.status === 'OutOfStock' ? 'Out of stock' : item.status" [tone]="item.status === 'Low' ? 'warn' : 'bad'" /></td>

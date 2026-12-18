@@ -259,3 +259,21 @@ export interface VatSummary {
   inputVat: VatNet;
   limitations: TaxReportLimitation[];
 }
+
+/** Mirrors `AboveMrpSalesRowDto` (R3a): one sales line saved above its MRP. `price` is the tax-inclusive unit price after line discount that was checked. */
+export interface AboveMrpSalesRow {
+  salesInvoiceId: string;
+  invoiceNo: string;
+  invoiceDate: string;
+  branchName: string;
+  userName: string;
+  productName: string;
+  unitCode: string;
+  qty: number;
+  mrp: number;
+  price: number;
+  excessPerUnit: number;
+  excessAmount: number;
+  reason: string | null;
+  status: SalesStatus;
+}

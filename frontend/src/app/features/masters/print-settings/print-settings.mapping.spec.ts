@@ -33,7 +33,7 @@ describe('print settings tri-state mapping (PD-D19)', () => {
     expect(req.documentTypes).toEqual([{ documentType: 'SalesInvoice', defaultFormat: 'T80', copies: 2, copyLabelsEnabled: false }]);
   });
 
-  it('blank text and "" selects become null; untouched document types are not sent; there is no MRP field', () => {
+  it('blank text and "" selects become null; untouched document types are not sent; MRP inherits', () => {
     const v = formValueFromRow(null);
     v.footerText = '   ';
     v.headerLines = ' Line 1 ';
@@ -42,7 +42,8 @@ describe('print settings tri-state mapping (PD-D19)', () => {
     expect(req.headerLines).toBe('Line 1');
     expect(req.upiFinancialAccountId).toBeNull();
     expect(req.documentTypes).toEqual([]);
-    expect(Object.keys(req).some((k) => /mrp/i.test(k))).toBe(false);
+    expect(req.showMrp).toBeNull();
+    expect(req.showPriceLevel).toBeNull();
     expect(textOrNull(undefined)).toBeNull();
   });
 
@@ -55,6 +56,20 @@ describe('print settings tri-state mapping (PD-D19)', () => {
 });
 
 describe('print settings: Powered by, copy labels and logo checks', () => {
+  it('round-trips showPriceLevel (R3b) as a tri-state', () => {
+    const v = formValueFromRow({ showPriceLevel: true } as never);
+    expect(v.showPriceLevel).toBe('on');
+    expect(requestFromFormValue(v).showPriceLevel).toBe(true);
+    expect(formValueFromRow({} as never).showPriceLevel).toBe('inherit');
+  });
+
+  it('round-trips showMrp (R3a) as a tri-state', () => {
+    const v = formValueFromRow({ showMrp: false } as never);
+    expect(v.showMrp).toBe('off');
+    expect(requestFromFormValue(v).showMrp).toBe(false);
+    expect(formValueFromRow({ showMrp: true } as never).showMrp).toBe('on');
+  });
+
   it('round-trips showPoweredBy as a tri-state', () => {
     const v = formValueFromRow({ showPoweredBy: false } as never);
     expect(v.showPoweredBy).toBe('off');

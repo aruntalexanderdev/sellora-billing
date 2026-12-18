@@ -52,4 +52,7 @@ public class ProductUnit : ICompanyOwned
     public short SortOrder { get; set; }
 
     public bool IsActive { get; set; } = true;
+
+    /// <summary>R3a: master MRP per this unit (tax-inclusive, base currency, max 4 dp); NULL = none. Not an immutable field: editable on referenced rows.</summary>
+    public decimal? Mrp { get; set; }
 }

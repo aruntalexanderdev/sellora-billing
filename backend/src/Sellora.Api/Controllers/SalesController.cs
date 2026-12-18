@@ -27,8 +27,9 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
     [HttpGet("catalog")]
     [Authorize(Policy = "Sales.Create")]
     public async Task<ActionResult<IReadOnlyList<SaleCatalogProductDto>>> Catalog([FromQuery] string? search, [FromQuery] Guid? stockLocationId = null, CancellationToken ct = default,
-        [FromQuery] Guid? categoryId = null, [FromQuery] Guid? subcategoryId = null, [FromQuery] string? category = null)
+        [FromQuery] Guid? categoryId = null, [FromQuery] Guid? subcategoryId = null, [FromQuery] string? category = null, [FromQuery] PriceLevel priceLevel = PriceLevel.Retail)
     {
+        if (!Enum.IsDefined(priceLevel)) return BadPriceLevel();
         // Phase 8: availability is read at the selling location (requested, else the working branch's store).
         var location = await ResolveCatalogLocationAsync(stockLocationId, ct);
         if (location.Denied is { } denied) return denied;
@@ -47,7 +48,7 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
         if (subcategoryId is not null) query = query.Where(p => p.SubcategoryId == subcategoryId);
         if (!string.IsNullOrWhiteSpace(category)) query = query.Where(p => p.Category == category); // legacy name filter (FI-D17)
 
-        return Ok(await BuildCatalogItemsAsync(query.OrderBy(p => p.Name).Take(50), location.LocationId, ct));
+        return Ok(await BuildCatalogItemsAsync(query.OrderBy(p => p.Name).Take(50), location.LocationId, priceLevel, ct));
     }
 
     /// <summary>Exact barcode match on an active, sellable product unit. Lives under Sales (not Products) so a
@@ -55,8 +56,9 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
     /// An unpriced unit is returned with a null price; the POS refuses it.</summary>
     [HttpGet("catalog/by-barcode/{code}")]
     [Authorize(Policy = "Sales.Create")]
-    public async Task<ActionResult<SaleBarcodeMatchDto>> CatalogByBarcode(string code, [FromQuery] Guid? stockLocationId = null, CancellationToken ct = default)
+    public async Task<ActionResult<SaleBarcodeMatchDto>> CatalogByBarcode(string code, [FromQuery] Guid? stockLocationId = null, CancellationToken ct = default, [FromQuery] PriceLevel priceLevel = PriceLevel.Retail)
     {
+        if (!Enum.IsDefined(priceLevel)) return BadPriceLevel();
         var location = await ResolveCatalogLocationAsync(stockLocationId, ct);
         if (location.Denied is { } denied) return denied;
 
@@ -70,7 +72,7 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
             return Problem(statusCode: 404, title: $"No sellable item has barcode {term}.");
         }
 
-        var item = (await BuildCatalogItemsAsync(CatalogQuery().Where(p => p.Id == unit.ProductId), location.LocationId, ct)).Single();
+        var item = (await BuildCatalogItemsAsync(CatalogQuery().Where(p => p.Id == unit.ProductId), location.LocationId, priceLevel, ct)).Single();
         return Ok(new SaleBarcodeMatchDto(item, unit.Id));
     }
 
@@ -78,7 +80,7 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
         db.Products.AsNoTracking().Where(p => p.IsActive)
             .Include(p => p.BaseUnit).Include(p => p.Units.Where(u => u.IsActive && u.IsSellable).OrderBy(u => u.SortOrder)).ThenInclude(u => u.Unit);
 
-    private async Task<List<SaleCatalogProductDto>> BuildCatalogItemsAsync(IQueryable<Product> query, Guid? locationId, CancellationToken ct)
+    private async Task<List<SaleCatalogProductDto>> BuildCatalogItemsAsync(IQueryable<Product> query, Guid? locationId, PriceLevel priceLevel, CancellationToken ct)
     {
         var products = await query.ToListAsync(ct);
         var productIds = products.Select(p => p.Id).ToList();
@@ -91,9 +93,12 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
                 .Where(s => s.StockLocationId == loc && productIds.Contains(s.ProductId))
                 .ToDictionaryAsync(s => s.ProductId, s => s.QuantityOnHand, ct);
 
-        var priceByUnit = await db.SellingPrices
-            .Where(p => unitIds.Contains(p.ProductUnitId) && p.EffectiveTo == null)
-            .ToDictionaryAsync(p => p.ProductUnitId, p => p.Price, ct);
+        // R3b: the open rows of the active branch and the company, resolved per level by the same PriceResolver the sale uses (no active branch = company prices only, E8).
+        // The branch is the one a sale is recorded at (BranchRules.ResolveWorkingBranchAsync), so the catalog and the sale cannot price from different branches.
+        Guid? priceBranch;
+        try { priceBranch = (await BranchRules.ResolveWorkingBranchAsync(db, ct)).Id; }
+        catch (DomainValidationException) { priceBranch = null; } // no usable branch: a sale would be refused too; show company prices
+        var openPrices = await PriceResolver.LoadOpenAsync(db, unitIds, priceBranch, ct);
 
         var subIds = products.Where(p => p.SubcategoryId != null).Select(p => p.SubcategoryId!.Value).Distinct().ToList();
         var subs = subIds.Count == 0 ? new Dictionary<Guid, (string Name, string? Hsn)>()
@@ -107,18 +112,63 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
         var companyId = db.CompanyContext.RequireCompanyId();
         var settings = await db.BusinessSettings.AsNoTracking().Where(s => s.CompanyId == companyId).SingleAsync(ct);
 
+        // R3a: the FIFO layers at the selling location (draw order) and every active unit of the product (an MRP can come from a larger unit).
+        var layersByProduct = new Dictionary<Guid, List<(decimal Qty, decimal? Mrp, decimal? Factor)>>();
+        if (locationId is { } layerLocation)
+        {
+            var layerRows = await (
+                from balance in db.BatchLocationBalances.AsNoTracking()
+                join batch in db.PurchaseBatches.AsNoTracking() on balance.PurchaseBatchId equals batch.Id
+                where balance.StockLocationId == layerLocation && productIds.Contains(balance.ProductId) && balance.RemainingBaseQty > 0
+                orderby batch.CreatedAt, batch.BatchSequence
+                select new { balance.ProductId, balance.RemainingBaseQty, batch.Mrp, batch.MrpUnitFactor }).ToListAsync(ct);
+            foreach (var row in layerRows)
+            {
+                if (!layersByProduct.TryGetValue(row.ProductId, out var list)) layersByProduct[row.ProductId] = list = [];
+                list.Add((row.RemainingBaseQty, row.Mrp, row.MrpUnitFactor));
+            }
+        }
+        var activeUnitsByProduct = (await db.ProductUnits.AsNoTracking().Where(u => productIds.Contains(u.ProductId) && u.IsActive).ToListAsync(ct))
+            .GroupBy(u => u.ProductId).ToDictionary(g => g.Key, g => g.ToList());
+
+        SaleCatalogUnitDto ToUnitDto(Product p, ProductUnit u)
+        {
+            var rows = openPrices.GetValueOrDefault(u.Id) ?? [];
+            var resolved = PriceResolver.Resolve(rows, priceLevel, priceBranch);
+            var current = resolved?.Price;
+            var levelPrices = Enum.GetValues<PriceLevel>().Select(lv =>
+            {
+                var r = PriceResolver.Resolve(rows, lv, priceBranch);
+                return new SaleLevelPriceDto(lv, r?.Price, r?.LevelUsed, r?.Scope);
+            }).ToList();
+            var all = activeUnitsByProduct.GetValueOrDefault(p.Id) ?? [];
+            var layers = new List<SaleMrpLayerDto>();
+            foreach (var (qty, batchMrp, factor) in layersByProduct.GetValueOrDefault(p.Id) ?? [])
+            {
+                var mrp = MrpResolver.Resolve(u, all, batchMrp, factor);
+                var shown = mrp is { } value && value.Snapshot > 0 ? value.Snapshot : (decimal?)null;
+                if (layers.Count > 0 && layers[^1].Mrp == shown) layers[^1] = layers[^1] with { BaseQty = layers[^1].BaseQty + qty };
+                else layers.Add(new SaleMrpLayerDto(qty, shown));
+            }
+            var master = MrpResolver.Resolve(u, all, null, null);
+            var firstMrp = layers.Count > 0 ? layers[0].Mrp : master is { } m && m.Snapshot > 0 ? m.Snapshot : (decimal?)null;
+            return new SaleCatalogUnitDto(
+                u.Id, u.UnitId, u.Unit.ShortCode, u.Label ?? u.Unit.Name,
+                u.ConversionFactorToBase, u.Unit.DecimalPlaces, u.IsBaseUnit, u.IsDefaultSalesUnit,
+                current, u.Barcode, firstMrp, current ?? firstMrp, layers,
+                resolved?.LevelUsed, resolved?.Scope, levelPrices);
+        }
+
         return products.Select(p => new SaleCatalogProductDto(
             p.Id, p.Sku, p.Name, p.Category, p.BaseUnit.ShortCode,
             qtyByProduct.GetValueOrDefault(p.Id, 0m), percents.GetValueOrDefault(p.Id, 0m),
-            p.Units.OrderBy(u => u.SortOrder).Select(u => new SaleCatalogUnitDto(
-                u.Id, u.UnitId, u.Unit.ShortCode, u.Label ?? u.Unit.Name,
-                u.ConversionFactorToBase, u.Unit.DecimalPlaces, u.IsBaseUnit, u.IsDefaultSalesUnit,
-                priceByUnit.TryGetValue(u.Id, out var price) ? price : null, u.Barcode)).ToList(),
+            p.Units.OrderBy(u => u.SortOrder).Select(u => ToUnitDto(p, u)).ToList(),
             locationId,
             p.CategoryId, p.SubcategoryId is { } sid && subs.TryGetValue(sid, out var sub) ? sub.Name : null,
             SalesTaxRules.PriceIncludesTax(p, settings),
             !string.IsNullOrEmpty(p.HsnCode) ? p.HsnCode : p.SubcategoryId is { } hid && subs.TryGetValue(hid, out var hsnSub) ? hsnSub.Hsn : null,
-            percents.ContainsKey(p.Id) ? null : "No tax rate applies to this product today: it shows 0%. Assign a tax profile with a valid version."
+            percents.ContainsKey(p.Id) ? null : "No tax rate applies to this product today: it shows 0%. Assign a tax profile with a valid version.",
+            settings.BlockSalesAboveMrp
         )).ToList();
     }
 
@@ -307,11 +357,18 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
         });
     }
 
+    private ActionResult BadPriceLevel()
+    {
+        ModelState.AddModelError("priceLevel", "Select a valid price level.");
+        return ValidationProblem(ModelState);
+    }
+
     [HttpPost]
     [Authorize(Policy = "Sales.Create")]
     public async Task<ActionResult<SalesInvoiceDetailDto>> Create(CreateSaleRequest request, CancellationToken ct)
     {
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
+        if (request.PriceLevel is { } requested && !Enum.IsDefined(requested)) return BadPriceLevel();
         if (!IdempotencyHeader.TryRead(Request, out var key)) return IdempotencyHeader.Invalid(this);
 
         // BR19a: a whole-bill discount needs Sales.BillDiscount at the working branch (the service checks it again).
@@ -322,10 +379,10 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
 
         var input = new CreateSaleInput(
             request.CustomerId!.Value, request.InvoiceDate, request.PaymentMethod, request.PaidAmount,
-            request.Lines.Select(l => new SaleLineInput(l.ProductId!.Value, l.ProductUnitId!.Value, l.Qty, l.UnitPrice, l.Discount, l.OverridePrice)).ToList(),
+            request.Lines.Select(l => new SaleLineInput(l.ProductId!.Value, l.ProductUnitId!.Value, l.Qty, l.UnitPrice, l.Discount, l.OverridePrice, l.AboveMrpReason)).ToList(),
             request.AccountId, key, await HasPermissionAsync("Sales.PriceOverride", ct), request.StockLocationId,
             request.BillDiscountPercent, request.BillDiscountAmount, request.BillCharges, request.ExpectedGrandTotal, request.Utr,
-            request.Reference, request.CardLast4, request.CardNetwork, request.ReceivedOn);
+            request.Reference, request.CardLast4, request.CardNetwork, request.ReceivedOn, request.PriceLevel);
 
         try
         {
@@ -474,7 +531,8 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
                 batchSources[c.PurchaseBatchId].PurchaseOrderId,
                 c.QtyBaseUnits, c.ReturnedQtyBaseUnits, c.UnitCost)).ToList(),
             ToTaxDtos(l.Taxes), l.TaxProfileId, l.TaxProfileId is { } pid ? profileNames.GetValueOrDefault(pid) : null, l.TaxProfileVersionId,
-            l.PlaceOfSupply, l.PriceIncludesTax, l.HsnCode, l.BillDiscountShare, l.BillChargeShare
+            l.PlaceOfSupply, l.PriceIncludesTax, l.HsnCode, l.BillDiscountShare, l.BillChargeShare,
+            l.Mrp, l.MrpCheckUnitPrice, l.AboveMrp, l.AboveMrpReason, l.PriceSource, l.PriceLevel, l.PriceScope
         )).ToList(),
         i.Payments.OrderBy(pay => pay.CreatedAt).Select(pay => ToPaymentDto(pay, reversed)).ToList(),
         i.ReturnedAmount, i.NetTotal, i.RefundableAmount,
@@ -487,7 +545,7 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
         BillDiscountPercent: i.BillDiscountPercent, BillDiscountAmount: i.BillDiscountAmount, BillCharges: i.BillCharges,
         PlaceOfSupply: i.PlaceOfSupply,
         Regime: i.PlaceOfSupply is { } place ? place == PlaceOfSupply.NotApplicable ? TaxRegime.Vat : TaxRegime.Gst : null,
-        PlaceOfSupplyStateId: i.PlaceOfSupplyStateId, SellerStateId: i.SellerStateId, PartyTaxStatus: i.PartyTaxStatus);
+        PlaceOfSupplyStateId: i.PlaceOfSupplyStateId, SellerStateId: i.SellerStateId, PartyTaxStatus: i.PartyTaxStatus, PriceLevel: i.PriceLevel);
 
     private static decimal ReturnableBase(SalesInvoice i, SalesInvoiceLine l, Dictionary<Guid, decimal> returnedByLine) =>
         i.Status == SalesStatus.Cancelled ? 0 : Math.Max(0, l.BaseQty - returnedByLine.GetValueOrDefault(l.Id));

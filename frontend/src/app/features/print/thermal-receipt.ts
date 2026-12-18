@@ -30,6 +30,7 @@ import { qrDrawing } from '../../shared/upi/qr-matrix';
           <div>Date: {{ dmy(doc().meta.date) }}</div>
           <div>Cashier: {{ doc().meta.createdBy }}</div>
           @for (r of doc().meta.references; track $index) { <div class="ref">{{ refLine(r) }}</div> }
+          @for (d of details(); track $index) { <div class="detail">{{ d.label }}: {{ d.value }}</div> }
           @if (fx(); as x) { <div class="fx">{{ x }}</div> }
         </div>
         @if (doc().party; as p) {
@@ -46,7 +47,7 @@ import { qrDrawing } from '../../shared/upi/qr-matrix';
             <div class="line">
               <div class="line-name">{{ ln.sn }}. {{ ln.name }}</div>
               <div class="line-row">
-                <span class="line-qty">{{ qty(ln.enteredQty, ln.unitCode) }} x {{ m(ln.rate) }}</span>
+                <span class="line-qty">{{ qty(ln.enteredQty, ln.unitCode) }} x {{ m(ln.rate) }}@if (doc().columns.mrp && ln.mrp != null) { (MRP {{ m(ln.mrp) }}) }</span>
                 <span class="line-amt">{{ m(ln.lineTotal) }}</span>
               </div>
             </div>
@@ -136,6 +137,7 @@ export class ThermalReceipt {
     inject(DestroyRef).onDestroy(() => remove.fn?.());
   }
 
+  protected readonly details = computed(() => this.doc().meta.details ?? []);
   protected readonly fx = computed(() => exchangeRateLine(this.doc().currency));
   protected readonly paidDue = computed(() => showPaidDue(this.doc().totals));
   protected refLine = referenceLine;

@@ -63,6 +63,7 @@ internal sealed class ThermalTemplate(PdfData d, float widthMm)
                 r.RelativeItem().Text($"{d.Qty(l.EnteredQty)} {l.UnitCode} x {d.Money(l.Rate)}");
                 r.AutoItem().Text(d.Money(l.LineTotal));
             });
+            if (doc.Columns.Mrp && l.Mrp is { } lineMrp) col.Item().Text($"MRP {d.Money(lineMrp)}").FontSize(7);
             if (doc.Columns.Discount && l.Discount > 0) col.Item().Text($"Discount {d.Money(l.Discount)}").FontSize(7);
         }
         Rule(col);

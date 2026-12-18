@@ -60,6 +60,19 @@
           <label class="field-label">Sale date</label>
           <input type="date" formControlName="invoiceDate" class="field-input" />
         </div>
+        <div data-testid="bill-level">
+          <label class="field-label" for="pos-bill-level">Price level</label>
+          <select id="pos-bill-level" class="field-input" data-testid="bill-level-select" [value]="billLevel()" (change)="onBillLevelChange($event)">
+            @for (l of levels(); track l.code) {
+              <option [value]="l.code" [selected]="l.code === billLevel()">{{ l.name }}{{ l.code === customerDefaultLevel() ? ' (customer default)' : '' }}</option>
+            }
+          </select>
+          @if (levelBlock(); as blocked) {
+            <div class="field-error" data-testid="level-blocked">{{ blocked }} Ask someone with price override permission, or choose another level.</div>
+          } @else if (levelServerError(); as serverLevelError) {
+            <div class="field-error" data-testid="level-server-error">{{ serverLevelError }}</div>
+          }
+        </div>
       </div>
 
       <div class="line-items">
@@ -91,7 +104,7 @@
                 <div class="pl pl-flat pl-unit" data-label="Unit">
                   <select formControlName="productUnitId" class="field-input" (change)="onUnitChange(row)">
                     @for (u of unitsFor(row.controls.productId.value); track u.productUnitId) {
-                      <option [value]="u.productUnitId">{{ u.displayName }}{{ u.currentPrice === null ? ' (no price)' : '' }}</option>
+                      <option [value]="u.productUnitId">{{ u.displayName }}{{ u.currentPrice === null && u.suggestedPrice == null ? ' (no price)' : '' }}</option>
                     }
                   </select>
                 </div>
@@ -106,6 +119,15 @@
                   }
                   @if (lineViews()[i]?.priceIncludesTax) {
                     <div class="line-total-sub" data-testid="incl-tax">incl. tax</div>
+                  }
+                  @if (lineLevelLabel(row); as levelText) {
+                    <div class="line-total-sub" data-testid="line-level">{{ levelText }}</div>
+                  }
+                  @if (mrpLabel(i); as mrpText) {
+                    <div class="line-total-sub" data-testid="line-mrp">{{ mrpText }}</div>
+                  }
+                  @if (lineMrp()[i]?.above) {
+                    <ui-badge text="Above MRP" tone="warn" data-testid="above-mrp-badge" />
                   }
                   @if (canOverridePrice() && isOverride(row) && listPriceFor(row) !== null) {
                     <div class="line-total-sub" data-testid="line-list-price">List {{ '₹' + listPriceFor(row)!.toFixed(2) }}</div>
@@ -152,6 +174,20 @@
 
                 <button type="button" class="remove-line-btn" (click)="removeLine(i)" [attr.aria-label]="'Remove ' + productName(row.controls.productId.value)">✕</button>
               </div>
+              @if (splitLabel(i); as split) {
+                <div class="mrp-note" data-testid="mrp-split">Split by MRP: {{ split }}</div>
+              }
+              @if (lineMrp()[i]?.above) {
+                <div class="mrp-note mrp-above" data-testid="above-mrp-note">
+                  <span>Above MRP ({{ mrpLabel(i) }}).</span>
+                  @if (!lineErrors()[i]) {
+                    <input type="text" maxlength="200" [formControl]="row.controls.aboveMrpReason" class="field-input" placeholder="Reason for selling above MRP" data-testid="above-mrp-reason" [attr.aria-label]="'Reason for selling ' + productName(row.controls.productId.value) + ' above MRP'" />
+                    @if (multipleAbove()) {
+                      <button type="button" class="tax-toggle" (click)="applyReasonToAll(row)" data-testid="above-mrp-apply-all">Apply to all above-MRP lines</button>
+                    }
+                  }
+                </div>
+              }
               @if (isExpanded(row) && lineViews()[i]; as view) {
                 @if (!view.estimated) {
                   <div class="tax-detail" data-testid="line-tax-detail">
@@ -219,6 +255,9 @@
             <div class="totals-row sub-row" data-testid="tax-component"><span>{{ c.code }}</span><span>{{ money(c.taxAmount) }}</span></div>
           }
           <div class="totals-row"><span>Tax{{ totals().estimated ? ' (calculated once items are complete)' : '' }}</span><span data-testid="total-tax">{{ money(totals().tax) }}</span></div>
+          @if (totalSaved() > 0) {
+            <div class="totals-row sub-row" data-testid="total-saved"><span>You save (vs MRP)</span><span>{{ money(totalSaved()) }}</span></div>
+          }
           <div class="totals-row totals-grand"><span>Grand total</span><span data-testid="grand-total">{{ money(totals().grandTotal) }}</span></div>
         </div>
 

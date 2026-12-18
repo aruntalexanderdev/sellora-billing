@@ -42,6 +42,9 @@ public sealed record PrintLineDto(
 {
     /// <summary>P3 (PD-D42): challan group header ("CN-1 → Kochi"); a header row renders whenever it changes. Null on invoices.</summary>
     public string? Group { get; init; }
+
+    /// <summary>R3a: the line's MRP snapshot per printed unit (tax-inclusive); null when the line had none. Sales invoices only.</summary>
+    public decimal? Mrp { get; init; }
 }
 
 public sealed record PrintTaxSummaryDto(string ComponentCode, decimal Rate, decimal Taxable, decimal Tax);
@@ -56,7 +59,7 @@ public sealed record PrintUpiDto(string Vpa, string PayeeName, decimal Amount);
 
 public sealed record PrintBankDto(string? BankName, string? AccountName, string? AccountNumber, string? Ifsc, string? Branch);
 
-/// <summary>Which optional columns the template shows. <c>Mrp</c> is always false: no MRP field exists (OP-005).</summary>
+/// <summary>Which optional columns the template shows. <c>Mrp</c> (R3a) is true only on a sales invoice when ShowMrp is on and at least one line has an MRP.</summary>
 public sealed record PrintColumnsDto(bool Hsn, bool Mrp, bool Discount, bool YouSaved)
 {
     /// <summary>P3 (PD-D42): Rate / Value columns and the value total on challans; true by default.</summary>
@@ -83,7 +86,7 @@ public sealed record EffectivePrintSettings(
     string? BankAccountName, string? BankName, string? BankAccountNumber, string? BankIfsc, string? BankBranchName,
     Guid? UpiFinancialAccountId, Guid? LogoId,
     bool ShowLogo, bool ShowBankDetails, bool ShowUpiQr, bool ShowHsn, bool ShowDiscount, bool ShowYouSaved, bool ShowSignature, bool ShowTerms, bool ChallanShowValue,
-    IReadOnlyList<EffectiveDocumentTypeSettings> DocumentTypes, bool ShowPoweredBy = PrintDefaults.ShowPoweredBy)
+    IReadOnlyList<EffectiveDocumentTypeSettings> DocumentTypes, bool ShowPoweredBy = PrintDefaults.ShowPoweredBy, bool ShowMrp = PrintDefaults.ShowMrp, bool ShowPriceLevel = PrintDefaults.ShowPriceLevel)
 {
     public EffectiveDocumentTypeSettings For(PrintDocumentType type) =>
         DocumentTypes.FirstOrDefault(d => d.DocumentType == type)

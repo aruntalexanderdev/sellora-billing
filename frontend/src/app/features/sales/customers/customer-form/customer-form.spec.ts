@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { AuthService } from '../../../../core/auth/auth.service';
+import { PriceLevelsService } from '../../../../shared/pricing/price-levels';
 import { GeoService } from '../../../../shared/geo/geo.service';
 import { ToastService } from '../../../../shared/ui/toast/toast.service';
 import { SettingsService } from '../../../masters/settings/settings.service';
@@ -22,6 +23,7 @@ function mount(id: string | null, loaded = customer(), settingsCountry: string |
     providers: [
       { provide: CustomersService, useValue: service },
       { provide: SettingsService, useValue: settings },
+      { provide: PriceLevelsService, useValue: { list: () => of([{ code: 'Retail', name: 'Retail', sortOrder: 0 }, { code: 'Wholesale', name: 'Wholesale', sortOrder: 1 }, { code: 'Special', name: 'Special', sortOrder: 2 }]) } },
       { provide: AuthService, useValue: { hasPermission: () => canViewSettings } },
       { provide: GeoService, useValue: { lookupCountries: () => of([{ id: 'in', code: 'IN', name: 'India' }]), lookupStates: () => of([]) } },
       { provide: Router, useValue: { navigateByUrl: vi.fn() } },
@@ -92,5 +94,38 @@ describe('CustomerForm GSTIN (PD-D28)', () => {
     service.update.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400, error: { errors: { Gstin: ['Enter a valid 15-character GSTIN.'] } } })) as never);
     component.submit();
     expect(component.form.controls.gstin.errors).toEqual({ server: 'Enter a valid 15-character GSTIN.' });
+  });
+});
+
+describe('CustomerForm price level (R3b)', () => {
+  it('a new customer defaults to Retail and posts the chosen level', () => {
+    const { component, service } = mount(null);
+    expect(component.form.controls.defaultPriceLevel.value).toBe('Retail');
+    component.form.patchValue({ name: 'Trader', defaultPriceLevel: 'Wholesale' });
+    component.submit();
+    expect(service.create).toHaveBeenCalledWith(expect.objectContaining({ defaultPriceLevel: 'Wholesale' }));
+  });
+
+  it('edit loads the stored level', () => {
+    const { component } = mount('c1', customer({ defaultPriceLevel: 'Special' }));
+    expect(component.form.controls.defaultPriceLevel.value).toBe('Special');
+  });
+
+  it('the walk-in customer is locked to Retail with a hint', () => {
+    const { component, fixture, service } = mount('c1', customer({ isWalkIn: true, defaultPriceLevel: 'Wholesale' }));
+    fixture.detectChanges();
+    expect(component.form.controls.defaultPriceLevel.disabled).toBe(true);
+    expect(component.form.controls.defaultPriceLevel.value).toBe('Retail');
+    expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="walkin-level-hint"]')).not.toBeNull();
+    component.submit();
+    expect(service.update).toHaveBeenCalledWith('c1', expect.objectContaining({ defaultPriceLevel: 'Retail' }));
+  });
+
+  it('maps a server error on defaultPriceLevel onto the control', () => {
+    const { component, service, fixture } = mount('c1');
+    service.update.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 400, error: { errors: { defaultPriceLevel: ['Select a valid price level.'] } } })) as never);
+    component.submit();
+    fixture.detectChanges();
+    expect(component.form.controls.defaultPriceLevel.errors?.['server']).toBe('Select a valid price level.');
   });
 });

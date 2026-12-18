@@ -444,3 +444,20 @@
     min-height: 44px;
   }
 }
+
+.mrp-note {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  padding: 4px 12px 8px;
+}
+.mrp-above {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-warn-text, #8a5a00);
+}
+.mrp-above .field-input {
+  flex: 1 1 240px;
+  max-width: 360px;
+}

@@ -166,6 +166,13 @@
                   <span class="batch-label">Supplier batch no. <span class="batch-optional">(optional)</span></span>
                   <input type="text" formControlName="supplierBatchNumber" class="field-input" maxlength="60" placeholder="e.g. RICE-001" />
                 </label>
+                <label class="batch-field">
+                  <span class="batch-label">MRP per unit <span class="batch-optional">(optional, tax-inclusive)</span></span>
+                  <input type="number" inputmode="decimal" step="0.01" min="0" formControlName="mrp" class="field-input" placeholder="e.g. 120.00" data-testid="line-mrp" />
+                  @if (mrpError(row.controls.mrp); as e) {
+                    <span class="field-error" data-testid="line-mrp-error">{{ e }}</span>
+                  }
+                </label>
                 <div class="batch-facts">
                   <span>Received: <strong>{{ formatQuantity(previews()[i]?.baseQty ?? 0, previews()[i]?.baseUnitDecimalPlaces ?? 3) }} {{ previews()[i]?.baseUnitLabel }}</strong></span>
                   <span>Unit cost: <strong>{{ currencySymbol() + (lineViews()[i]?.unitCost ?? 0).toFixed(4) }}{{ previews()[i]?.baseUnitLabel ? ' / ' + previews()[i]?.baseUnitLabel : '' }}</strong></span>

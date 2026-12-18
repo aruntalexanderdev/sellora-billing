@@ -72,6 +72,7 @@
               <th>Batch</th>
               <th class="num">Quantity ({{ a.baseUnitCode }})</th>
               <th class="num">Unit cost / {{ a.baseUnitCode }}</th>
+              <th class="num">MRP / {{ a.unitCode }}</th>
             </tr>
           </thead>
           <tbody>
@@ -82,6 +83,7 @@
                   {{ b.quantityBaseUnits > 0 ? '+' : '' }}{{ base(b.quantityBaseUnits) }}
                 </td>
                 <td class="num">{{ baseCost(b.unitCost) }}</td>
+                <td class="num" data-testid="batch-mrp">{{ b.mrp != null ? formatMrp(batchMrp(b, a.conversionFactorToBase)) : '—' }}</td>
               </tr>
             }
           </tbody>

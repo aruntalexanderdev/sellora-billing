@@ -27,4 +27,15 @@ describe('StockService', () => {
     service.detail('p1').subscribe();
     expect(http.expectOne((r) => r.url.endsWith('/stock/p1')).request.context.get(PRIMARY_LOAD)).toBe(false);
   });
+
+  it('corrects a batch MRP with PUT stock/batches/{id}/mrp and the unit, MRP and reason body (R3a)', () => {
+    const { service, http } = setup();
+    service.correctBatchMrp('b1', { productUnitId: 'pu1', mrp: 120, reason: 'misprint' }).subscribe();
+    const req = http.expectOne((r) => r.url.endsWith('/stock/batches/b1/mrp'));
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({ productUnitId: 'pu1', mrp: 120, reason: 'misprint' });
+    req.flush({});
+    service.correctBatchMrp('b1', { productUnitId: 'pu1', mrp: null, reason: 'remove' }).subscribe();
+    expect(http.expectOne((r) => r.url.endsWith('/stock/batches/b1/mrp')).request.body.mrp).toBeNull();
+  });
 });

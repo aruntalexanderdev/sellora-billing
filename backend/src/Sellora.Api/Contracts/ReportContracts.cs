@@ -45,6 +45,12 @@ public record SalesReportRowDto(
     decimal TaxableTotal = 0m, IReadOnlyList<SalesReportTaxDto>? TaxByKind = null
 );
 
+/// <summary>R3a: one sales line saved above its MRP. <see cref="Price"/> is the tax-inclusive unit price after line discount that was checked against <see cref="Mrp"/>;
+/// <see cref="ExcessPerUnit"/> = Price - Mrp and <see cref="ExcessAmount"/> = ExcessPerUnit x Qty.</summary>
+public record AboveMrpSalesRowDto(
+    Guid SalesInvoiceId, string InvoiceNo, DateOnly InvoiceDate, string BranchName, string UserName, string ProductName, string UnitCode,
+    decimal Qty, decimal Mrp, decimal Price, decimal ExcessPerUnit, decimal ExcessAmount, string? Reason, SalesStatus Status);
+
 /// <summary>Tax of one sale by component kind (TP-4). Rows saved before the calculator (no component) are counted as <c>Other</c>.</summary>
 public record SalesReportTaxDto(TaxComponentKind Kind, decimal TaxAmount);
 
