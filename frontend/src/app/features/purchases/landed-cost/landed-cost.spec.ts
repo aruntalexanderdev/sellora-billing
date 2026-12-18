@@ -127,6 +127,23 @@ describe('LandedCostDialog', () => {
     expect(c.error()).toBeNull();
   });
 
+  it.each([403, 404])('shows a clear message when preview is refused with %i', (status) => {
+    const { c, q, click, fill, fixture } = dialog({ preview: () => throwError(() => new HttpErrorResponse({ status, error: {} })) });
+    fill();
+    click('lc-preview');
+    fixture.detectChanges();
+    expect(c.error()).toBe("You can't add landed cost for this purchase's branch.");
+    expect(q('dialog-error')?.textContent).toContain("can't add landed cost");
+  });
+
+  it('shows the same message when create is refused with 403', () => {
+    const { c, click, fill } = dialog({ create: () => throwError(() => new HttpErrorResponse({ status: 403, error: { title: 'Forbidden' } })) });
+    fill();
+    click('lc-preview');
+    click('lc-confirm');
+    expect(c.error()).toBe("You can't add landed cost for this purchase's branch.");
+  });
+
   it('shows a cancelled-purchase style banner error for non-field problems', () => {
     const problem = { status: 400, title: 'Landed cost cannot be added to a cancelled purchase.' };
     const { q, click, fill, fixture } = dialog({ preview: () => throwError(() => new HttpErrorResponse({ status: 400, error: problem })) });

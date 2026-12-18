@@ -150,7 +150,7 @@ export class PriceChangeReport implements OnInit {
         dateFrom: this.dateFrom(),
         dateTo: this.dateTo(),
         level: this.level() || null,
-        scope: this.scope() || null,
+        priceScope: this.scope() || null,
         source: this.source() || null,
         branchId: this.branchId(),
         userId: this.userId() || null,

@@ -94,6 +94,8 @@ describe('BulkPriceWizard', () => {
     expect(q('flag-capped')?.textContent).toContain('1 capped at MRP');
     expect(q('countdown')?.textContent?.trim()).toMatch(/^(9|10):\d\d$/);
     expect(el.querySelectorAll('[data-testid="capped-flag"]')).toHaveLength(1);
+    expect(q('capped-note')?.textContent).toContain('floored to 2 decimals');
+    expect(q('capped-note')?.textContent).toContain('rounding mode does not apply');
     expect(el.querySelector('[data-testid="line-reason"]')?.textContent).toContain('No cost');
     vi.advanceTimersByTime(11 * 60_000);
     fixture.detectChanges();

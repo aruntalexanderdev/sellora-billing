@@ -23,6 +23,8 @@ import {
 import type { CostAdjustmentDetail, CostAdjustmentPreview, PurchaseChargeType } from '../purchase-charges.models';
 import type { PurchaseDetail } from '../purchases.models';
 
+const NO_BRANCH_ACCESS = "You can't add landed cost for this purchase's branch.";
+
 /**
  * R3c late landed cost (Purchase.Edit at the purchase's branch): date, reason and charges, a preview of what each batch's cost does,
  * then a confirm that posts it (one idempotency key per request body). Late charges are in the base currency, with no tax and no payable.
@@ -122,9 +124,16 @@ export class LandedCostDialog implements OnInit {
       },
       error: (err) => {
         this.working.set(false);
-        this.error.set(applyProblem(this.form, toProblem(err)));
+        this.error.set(this.failure(err));
       },
     });
+  }
+
+  /** 403/404 (no right at the purchase's branch, or not visible) get a fixed message; 400 field errors land on the controls. */
+  private failure(err: unknown): string | null {
+    const problem = toProblem(err);
+    if (problem?.status === 403 || problem?.status === 404) return NO_BRANCH_ACCESS;
+    return applyProblem(this.form, problem);
   }
 
   confirm(): void {
@@ -143,7 +152,7 @@ export class LandedCostDialog implements OnInit {
       error: (err) => {
         this.working.set(false);
         this.submission.failed(err);
-        this.error.set(applyProblem(this.form, toProblem(err)) ?? problemMessage(toProblem(err)));
+        this.error.set(this.failure(err) ?? problemMessage(toProblem(err)));
       },
     });
   }

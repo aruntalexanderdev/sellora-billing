@@ -181,8 +181,8 @@ export interface PriceChangesQuery {
   subcategoryId?: string | null;
   level?: PriceLevel | null;
   branchId?: string | null;
-  /** `company` or `branch`. */
-  scope?: 'company' | 'branch' | null;
+  /** Row scope, `company` or `branch` (sent as `priceScope`; `scope` is the app-wide read-scope parameter). */
+  priceScope?: 'company' | 'branch' | null;
   userId?: string | null;
   source?: PriceChangeSource | null;
   batchId?: string | null;
@@ -192,7 +192,7 @@ export interface PriceChangesQuery {
 
 // ---- cost-variance report
 
-export type CostVarianceSourceType = 'LandedCost' | 'LandedCostReversal' | 'PurchaseReturn' | 'SalesReturn';
+export type CostVarianceSourceType = 'LandedCost' | 'LandedCostReversal' | 'PurchaseReturn' | 'SalesReturn' | 'SaleCancellation';
 
 export interface CostVarianceRow {
   id: string;

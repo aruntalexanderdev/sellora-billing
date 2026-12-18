@@ -80,4 +80,11 @@ describe('ReverseAdjustmentDialog', () => {
     c.submit();
     expect(c.error()).toContain('already reversed');
   });
+
+  it.each([403, 404])('shows a clear message when the reversal is refused with %i', (status) => {
+    const { c } = dialog(() => throwError(() => new HttpErrorResponse({ status, error: {} })));
+    c.form.controls.reason.setValue('again');
+    c.submit();
+    expect(c.error()).toBe("You can't reverse landed cost for this purchase's branch.");
+  });
 });

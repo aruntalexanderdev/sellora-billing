@@ -100,10 +100,10 @@ export class ReportsService {
     return this.http.get<PagedResult<AboveMrpSalesRow>>(`${BASE_URL}/above-mrp-sales`, { params: this.withScope(params, 'Reports.Sales') });
   }
 
-  /** R3c: selling-price change history (Inventory.Price). `dateFrom`/`dateTo` are required, at most 92 days apart. `scope` is the row scope (company/branch), not the Company view. */
+  /** R3c: selling-price change history (Inventory.Price). `dateFrom`/`dateTo` are required, at most 92 days apart. `priceScope` is the row scope (company/branch), not the Company view (`scope`). */
   priceChanges(query: PriceChangesQuery): Observable<PagedResult<PriceChangeRow>> {
     const params: Record<string, string> = { dateFrom: query.dateFrom, dateTo: query.dateTo, page: String(query.page ?? 1), pageSize: String(query.pageSize ?? 20) };
-    for (const key of ['productId', 'categoryId', 'subcategoryId', 'level', 'branchId', 'scope', 'userId', 'source', 'batchId'] as const) {
+    for (const key of ['productId', 'categoryId', 'subcategoryId', 'level', 'branchId', 'priceScope', 'userId', 'source', 'batchId'] as const) {
       const v = query[key];
       if (v) params[key] = v;
     }

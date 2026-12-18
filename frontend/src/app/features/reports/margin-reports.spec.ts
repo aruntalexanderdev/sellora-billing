@@ -73,7 +73,7 @@ describe('PriceChangeReport', () => {
     c.setScope('branch');
     c.setSource('Rule');
     c.setUser('u1');
-    expect(priceChanges).toHaveBeenLastCalledWith(expect.objectContaining({ level: 'Wholesale', scope: 'branch', source: 'Rule', userId: 'u1', page: 1 }));
+    expect(priceChanges).toHaveBeenLastCalledWith(expect.objectContaining({ level: 'Wholesale', priceScope: 'branch', source: 'Rule', userId: 'u1', page: 1 }));
   });
 });
 
@@ -104,6 +104,13 @@ describe('CostVarianceReport', () => {
     const { c, costVariances } = report();
     c.setSource('SalesReturn');
     expect(costVariances).toHaveBeenLastCalledWith(expect.objectContaining({ sourceType: 'SalesReturn', page: 1 }));
+  });
+
+  it('offers and labels the SaleCancellation source', () => {
+    const { c, el, costVariances } = report();
+    expect(el.querySelector('[data-testid="source-filter"] option[value="SaleCancellation"]')?.textContent).toContain('Sale cancellation');
+    c.setSource('SaleCancellation');
+    expect(costVariances).toHaveBeenLastCalledWith(expect.objectContaining({ sourceType: 'SaleCancellation', page: 1 }));
   });
 
   it('shows an error state when loading fails', () => {

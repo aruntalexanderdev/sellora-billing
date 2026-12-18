@@ -102,7 +102,7 @@ public class ReportsController(SelloraDbContext db, IEffectivePermissionService 
     [Authorize(Policy = "Inventory.Price")]
     public async Task<ActionResult<PagedResult<PriceChangeRowDto>>> PriceChanges(
         [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] Guid? productId, [FromQuery] Guid? categoryId, [FromQuery] Guid? subcategoryId,
-        [FromQuery] PriceLevel? level, [FromQuery] Guid? branchId, [FromQuery] string? scope, [FromQuery] Guid? userId, [FromQuery] string? source, [FromQuery] Guid? batchId,
+        [FromQuery] PriceLevel? level, [FromQuery] Guid? branchId, [FromQuery] string? priceScope, [FromQuery] Guid? userId, [FromQuery] string? source, [FromQuery] Guid? batchId,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
     {
         try
@@ -115,7 +115,7 @@ public class ReportsController(SelloraDbContext db, IEffectivePermissionService 
             return ValidationProblem(ModelState);
         }
         if (level is { } l && !Enum.IsDefined(l)) return BadField("level", "Select a valid price level.");
-        if (scope is not null && scope is not ("company" or "branch")) return BadField("scope", "Use company or branch.");
+        if (priceScope is not null && priceScope is not ("company" or "branch")) return BadField("priceScope", "Use company or branch.");
         if (source is not null && source is not ("Manual" or "Bulk" or "Rule")) return BadField("source", "Use Manual, Bulk or Rule.");
 
         var set = await effectivePermissions.GetCurrentAsync(ct);
@@ -128,7 +128,7 @@ public class ReportsController(SelloraDbContext db, IEffectivePermissionService 
         var allowed = db.BranchContext.AllowedBranchIds;
         var visible = (permitted is null ? allowed : allowed is null ? permitted : permitted.Intersect(allowed).ToHashSet())?.ToList();
 
-        var filter = new PriceChangeReportFilter(dateFrom!.Value, dateTo!.Value, productId, categoryId, subcategoryId, level, branchId, scope, userId, source, batchId);
+        var filter = new PriceChangeReportFilter(dateFrom!.Value, dateTo!.Value, productId, categoryId, subcategoryId, level, branchId, priceScope, userId, source, batchId);
         return Ok(await new MarginReportQueries(db).PriceChangesAsync(filter, set.HasCompanyLevel("Inventory.Price"), visible, Math.Max(page, 1), Math.Clamp(pageSize, 1, 100), ct));
     }
 

@@ -206,6 +206,9 @@
       } @else if (lines().length === 0) {
         <div class="empty-note" data-testid="no-lines">No rows match.</div>
       } @else {
+        @if (hasCapped()) {
+          <p class="empty-note" data-testid="capped-note">Prices capped at MRP are floored to 2 decimals; the chosen rounding mode does not apply to them.</p>
+        }
         <div class="table-scroll">
           <table class="mt-table" data-testid="lines-table">
             <thead>

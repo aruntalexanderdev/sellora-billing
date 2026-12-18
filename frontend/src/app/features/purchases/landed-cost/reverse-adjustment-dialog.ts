@@ -61,7 +61,8 @@ export class ReverseAdjustmentDialog {
       },
       error: (err) => {
         this.saving.set(false);
-        this.error.set(applyProblem(this.form, toProblem(err)));
+        const problem = toProblem(err);
+        this.error.set(problem?.status === 403 || problem?.status === 404 ? "You can't reverse landed cost for this purchase's branch." : applyProblem(this.form, problem));
       },
     });
   }

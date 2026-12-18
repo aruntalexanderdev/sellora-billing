@@ -783,6 +783,25 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
             foreach (var consumption in line.BatchConsumptions)
             {
                 await StockPosting.RestoreAsync(db, stockItems[(locationId, line.ProductId)], consumption.PurchaseBatch, consumption.QtyBaseUnits, ct);
+
+                // R3c: same double-count guard as a sales return - stock returns at the batch's current cost, so units sold before a re-cost get the gap back as a negative variance.
+                var costGap = StockCost.Money(consumption.QtyBaseUnits * (consumption.PurchaseBatch.UnitCost - consumption.UnitCost));
+                if (costGap != 0m)
+                {
+                    db.CostVariances.Add(new CostVariance
+                    {
+                        Id = Guid.NewGuid(),
+                        BranchId = invoice.BranchId,
+                        ProductId = line.ProductId,
+                        PurchaseBatchId = consumption.PurchaseBatchId,
+                        SourceType = CostVarianceSourceType.SaleCancellation,
+                        SourceId = invoice.Id,
+                        SourceNo = invoice.InvoiceNo,
+                        BaseQty = consumption.QtyBaseUnits,
+                        Amount = -costGap,
+                        UserId = cancelledByUserId,
+                    });
+                }
             }
 
             // One ledger row per sales line (mixed units on one invoice need each line's own unit snapshot).

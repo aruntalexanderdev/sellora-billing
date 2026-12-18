@@ -163,6 +163,23 @@ public class LandedCostTests
     }
 
     [Fact]
+    public async Task Reverse_WhenTheBatchCostIsBelowTheStoredIncrement_IsRejectedInsteadOfClamped()
+    {
+        var f = await MarginFixture.CreateAsync();
+        var (purchase, _) = await Buy100Async(f);
+        var adjustment = (await f.Adjustments.CreateAsync(purchase.Id, await f.ChargeAsync(50m), f.UserId))!; // increment 0.5 on the batch
+        var batch = await f.Db.PurchaseBatches.SingleAsync(b => b.PurchaseOrderLineId == purchase.Lines.Single().Id);
+        batch.UnitCost = 0.2m;
+        await f.Db.SaveChangesAsync();
+
+        var ex = await RejectedAsync(() => f.Adjustments.ReverseAsync(adjustment.Id, "Booked twice", f.UserId));
+
+        Assert.Equal("adjustmentId", ex.Field);
+        Assert.Equal(0, await f.Db.PurchaseCostAdjustments.CountAsync(a => a.Kind == PurchaseCostAdjustmentKind.Reversal));
+        Assert.Equal(0.2m, (await f.BatchOfAsync(purchase.Lines.Single())).UnitCost);
+    }
+
+    [Fact]
     public async Task Reverse_ASecondTime_IsRejected()
     {
         var f = await MarginFixture.CreateAsync();

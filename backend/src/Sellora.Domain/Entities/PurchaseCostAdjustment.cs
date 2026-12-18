@@ -95,6 +95,8 @@ public enum CostVarianceSourceType
     LandedCostReversal,
     PurchaseReturn,
     SalesReturn,
+    /// <summary>A cancelled sale whose units go back at a batch cost that a landed-cost adjustment moved after the sale.</summary>
+    SaleCancellation,
 }
 
 /// <summary>

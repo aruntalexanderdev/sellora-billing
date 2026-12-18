@@ -227,7 +227,11 @@ public class PurchaseCostAdjustmentService(SelloraDbContext db, IBusinessClock? 
             // Whatever stock of the batch remains now takes the stored increment off; the rest of the allocation is the (balancing) variance.
             var remaining = balances.Where(b => b.PurchaseBatchId == batch.Id && b.RemainingBaseQty > 0).OrderBy(b => b.StockLocationId).ToList();
             var before = batch.UnitCost;
-            var after = Math.Max(0m, before - increment);
+            if (before < increment && remaining.Count > 0)
+            {
+                throw new DomainValidationException("adjustmentId", "This batch's cost has changed too much to reverse this adjustment.");
+            }
+            var after = before - increment;
             decimal batchCapitalised = 0m;
             foreach (var b in remaining)
             {

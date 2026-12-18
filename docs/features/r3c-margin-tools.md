@@ -1,6 +1,6 @@
 # R3c: Margin tools (markup rules, bulk price update, price-change history, landed cost)
 
-status: frontend-done
+status: reviewed
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -199,7 +199,7 @@ General
   - Index on `(PurchaseBatchId)`.
 - **Choice: update `PurchaseBatch.UnitCost` in place, with the adjustment lines as its explanation.** History isn't recomputed, because sale consumption costs and purchase-return credits are snapshots, and every reader already uses the live batch cost. **No `StockMovement` row is added** (DQ3): the quantity ledger and its reconciliation stay as they are.
 
-**3. `CostVariances`** (append-only, signed): `Id`, `CompanyId`, `BranchId`, `ProductId`, `PurchaseBatchId`, `SourceType` (`LandedCost`/`LandedCostReversal`/`PurchaseReturn`/`SalesReturn`), `SourceId`, `SourceNo`, `BaseQty` numeric(18,3), `Amount` numeric(18,4), `OccurredAt`, `UserId`. Indexes on `(CompanyId, BranchId, OccurredAt)` and `(SourceType, SourceId)`.
+**3. `CostVariances`** (append-only, signed): `Id`, `CompanyId`, `BranchId`, `ProductId`, `PurchaseBatchId`, `SourceType` (`LandedCost`/`LandedCostReversal`/`PurchaseReturn`/`SalesReturn`/`SaleCancellation`), `SourceId`, `SourceNo`, `BaseQty` numeric(18,3), `Amount` numeric(18,4), `OccurredAt`, `UserId`. Indexes on `(CompanyId, BranchId, OccurredAt)` and `(SourceType, SourceId)`.
 
 **4. `MarkupRules`.**
 - Columns:
@@ -248,7 +248,7 @@ General
 | GET | `…/bulk/previews/{batchId}/lines?status&flag&page&pageSize≤100` | creator | Paged lines |
 | POST | `api/v1/pricing/bulk/{batchId}/apply` | creator, scope rechecked | `{acknowledgeBelowCost}` → `{applied, stale, unchanged, skipped, failed[]}`. Calling it again returns the stored result. An expired run gets 400 on `batchId`. |
 | GET | `api/v1/pricing/bulk`, `/{batchId}` | Inventory.Price | List of runs with counts |
-| GET | `api/v1/reports/price-changes` | Inventory.Price (Q11) | Filters: `dateFrom`/`dateTo` (required, at most 92 days per DQ7), `productId`, `categoryId`, `subcategoryId`, `level`, `branchId`, `scope`, `userId`, `source`, `batchId`, paging. Returns `PriceChangeRowDto` rows (time, user, product, unit, level, scope, branch, old and new price, change %, source, batch, reason, cleared), newest first. Branch-scoped; also exportable. |
+| GET | `api/v1/reports/price-changes` | Inventory.Price (Q11) | Filters: `dateFrom`/`dateTo` (required, at most 92 days per DQ7), `productId`, `categoryId`, `subcategoryId`, `level`, `branchId`, `priceScope` (company or branch; `scope` stays the read-scope parameter), `userId`, `source`, `batchId`, paging. Returns `PriceChangeRowDto` rows (time, user, product, unit, level, scope, branch, old and new price, change %, source, batch, reason, cleared), newest first. Branch-scoped; also exportable. |
 | GET/POST/PUT | `api/v1/purchase-charge-types` | GET Purchase.View; writes Masters.Edit | `{code, name, isActive, sortOrder}`; `Other` is fixed (DQ10) |
 | POST | `api/v1/purchases`, `api/v1/tax/preview` | existing | Adds `charges:[{chargeTypeId, amount, allocationBasis, supplierBillRef?}]`. `billCharges` must be 0 or equal the sum of charges. Errors on `charges[i].amount` and `charges[i].chargeTypeId` (unknown or inactive). |
 | GET | `api/v1/purchases/{id}` | Purchase.View | Adds `charges[{…, allocations[], costAdjustmentNo?}]`, and each line adds `batchUnitCostNow`. Old purchases return `charges: []`. |
@@ -269,6 +269,7 @@ General
   5. A reversal takes the stored increment off whatever stock remains then; the variance is the balancing figure.
 - **Purchase return after an adjustment** (Q12): the credit is unchanged. A `CostVariances` row records the cost removed minus the original line cost.
 - **Sales return after an adjustment** (DQ4): a negative `CostVariances` row of qty × (current batch cost − consumption cost), so the value isn't counted twice.
+- **Sales cancellation after an adjustment**: same rule as a sales return, written per restored consumption as a `SaleCancellation` variance (negative qty × (current batch cost − consumption cost)), so the net variance is zero.
 - **Cost basis** (Q1, DQ5): the product's newest batch with a cost above 0, skipping batches from cancelled purchases. That cost × the unit's factor gives the unit cost. It's company-wide, also for branch runs.
 - **Price:**
   1. Cost × (1 + markup).

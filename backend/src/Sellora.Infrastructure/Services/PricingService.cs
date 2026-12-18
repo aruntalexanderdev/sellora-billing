@@ -147,7 +147,7 @@ public class PricingService(SelloraDbContext db, INotificationPublisher? notific
 
         var product = await db.Products.SingleAsync(p => p.Id == productId, ct);
         var units = await db.ProductUnits.Include(u => u.Unit).Where(u => u.ProductId == productId).ToDictionaryAsync(u => u.Id, ct);
-        var context = await MarginPricingContext.LoadAsync(db, resolver, [productId], ct);
+        var context = await MarginPricingContext.LoadAsync(db, resolver, [productId], ct, includeCost: false); // apply only needs MRP and tax (the below-cost flag was fixed at preview), not the cost history
         int applied = 0, stale = 0, skipped = 0;
 
         foreach (var line in lines)

@@ -18,6 +18,7 @@ export const VARIANCE_SOURCE_LABEL: Record<CostVarianceSourceType, string> = {
   LandedCostReversal: 'Landed cost reversal',
   PurchaseReturn: 'Purchase return',
   SalesReturn: 'Sales return',
+  SaleCancellation: 'Sale cancellation',
 };
 
 /** R3c: landed-cost write-offs and return gaps with their total (Reports.Profit). COGS is never changed by them. */

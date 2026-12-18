@@ -121,6 +121,7 @@ export class BulkPriceWizard implements OnInit, OnDestroy {
   readonly counts = signal<BulkCounts | null>(null);
   readonly flags = signal<BulkFlags | null>(null);
   readonly lines = signal<BulkLine[]>([]);
+  readonly hasCapped = computed(() => this.lines().some((l) => l.cappedAtMrp));
   readonly total = signal(0);
   readonly page = signal(1);
   readonly linesLoading = signal(false);

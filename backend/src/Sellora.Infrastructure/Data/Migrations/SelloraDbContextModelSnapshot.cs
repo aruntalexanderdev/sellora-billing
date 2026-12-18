@@ -1638,7 +1638,7 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.ToTable("CostVariances", t =>
                         {
-                            t.HasCheckConstraint("CK_CostVariances_SourceType_Valid", "\"SourceType\" IN ('LandedCost', 'LandedCostReversal', 'PurchaseReturn', 'SalesReturn')");
+                            t.HasCheckConstraint("CK_CostVariances_SourceType_Valid", "\"SourceType\" IN ('LandedCost', 'LandedCostReversal', 'PurchaseReturn', 'SalesReturn', 'SaleCancellation')");
                         });
                 });
 

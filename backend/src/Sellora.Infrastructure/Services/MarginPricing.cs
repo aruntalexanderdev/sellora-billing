@@ -27,7 +27,7 @@ public sealed class MarginPricingContext
         this.settings = settings;
     }
 
-    public static async Task<MarginPricingContext> LoadAsync(SelloraDbContext db, ITaxResolver taxResolver, IReadOnlyCollection<Guid> productIds, CancellationToken ct)
+    public static async Task<MarginPricingContext> LoadAsync(SelloraDbContext db, ITaxResolver taxResolver, IReadOnlyCollection<Guid> productIds, CancellationToken ct, bool includeCost = true)
     {
         var settings = await db.BusinessSettings.AsNoTracking().FirstAsync(ct);
         var ids = productIds.ToList();
@@ -36,13 +36,17 @@ public sealed class MarginPricingContext
             .GroupBy(u => u.ProductId).ToDictionary(g => g.Key, g => g.ToList());
 
         // DQ5: the company-wide newest batch with a cost above 0, skipping batches of cancelled purchases (all branches, so branch runs see the same cost).
-        var batches = await db.PurchaseBatches.IgnoreQueryFilters([BranchQueryFilter.Name]).AsNoTracking()
-            .Where(b => ids.Contains(b.ProductId) && b.UnitCost > 0
-                && (b.PurchaseOrderLineId == null || b.PurchaseOrderLine!.PurchaseOrder.Status != PurchaseStatus.Cancelled))
-            .Select(b => new { b.ProductId, b.UnitCost, b.CreatedAt, b.BatchSequence })
-            .ToListAsync(ct);
-        var cost = batches.GroupBy(b => b.ProductId)
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(b => b.CreatedAt).ThenByDescending(b => b.BatchSequence).First().UnitCost);
+        var cost = new Dictionary<Guid, decimal>();
+        if (includeCost)
+        {
+            var batches = await db.PurchaseBatches.IgnoreQueryFilters([BranchQueryFilter.Name]).AsNoTracking()
+                .Where(b => ids.Contains(b.ProductId) && b.UnitCost > 0
+                    && (b.PurchaseOrderLineId == null || b.PurchaseOrderLine!.PurchaseOrder.Status != PurchaseStatus.Cancelled))
+                .Select(b => new { b.ProductId, b.UnitCost, b.CreatedAt, b.BatchSequence })
+                .ToListAsync(ct);
+            cost = batches.GroupBy(b => b.ProductId)
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(b => b.CreatedAt).ThenByDescending(b => b.BatchSequence).First().UnitCost);
+        }
 
         // Q13: the MRPs of batches that still hold stock, for a unit with no master MRP.
         var stock = await db.PurchaseBatches.IgnoreQueryFilters([BranchQueryFilter.Name]).AsNoTracking()
