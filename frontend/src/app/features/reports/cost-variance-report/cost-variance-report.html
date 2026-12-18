@@ -1,0 +1,47 @@
+<div class="page-head">
+  <div>
+    <h1>Cost variances</h1>
+    <p>The part of a landed-cost adjustment that belongs to stock already sold, and the cost gaps of returns. Cost of goods sold on past invoices is never changed.</p>
+  </div>
+</div>
+
+<ui-company-view-toggle permission="Reports.Profit" (changed)="onCompanyView()" />
+
+<div class="report-filters">
+  <div class="report-filter-field">
+    <label class="report-filter-label" for="cv-from">From</label>
+    <input id="cv-from" type="date" class="report-filter-input" [value]="dateFrom()" (change)="setFrom($any($event.target).value)" />
+  </div>
+  <div class="report-filter-field">
+    <label class="report-filter-label" for="cv-to">To</label>
+    <input id="cv-to" type="date" class="report-filter-input" [value]="dateTo()" (change)="setTo($any($event.target).value)" />
+  </div>
+  <app-scope-filters [showBranch]="showBranch()" [showLocation]="false" [branchId]="branchId()" (branchIdChange)="onBranch($event)" />
+  <div class="report-filter-field">
+    <label class="report-filter-label" for="cv-source">Source</label>
+    <select id="cv-source" class="report-filter-input" data-testid="source-filter" [value]="sourceType()" (change)="setSource($any($event.target).value)">
+      <option value="">All sources</option>
+      @for (s of sourceTypes; track s[0]) {
+        <option [value]="s[0]">{{ s[1] }}</option>
+      }
+    </select>
+  </div>
+</div>
+
+<app-load-error [message]="errorMessage()" />
+
+<div class="variance-total" data-testid="variance-total">Total cost variance: <strong>{{ money(totalAmount()) }}</strong></div>
+
+<ui-data-table
+  mobileLayout="scroll"
+  [cols]="cols()"
+  [rows]="rows()"
+  [state]="state()"
+  emptyTitle="No cost variances"
+  emptyBody="No landed-cost or return variance was recorded for these filters."
+  (retry)="retry()"
+  [footerText]="total() + ' row' + (total() === 1 ? '' : 's')"
+  [page]="page()"
+  [hasMore]="hasMore()"
+  (pageChange)="onPageChange($event)"
+/>

@@ -18,6 +18,8 @@ internal static class DocumentSeries
     public const string Transfer = "TRF";
     public const string Shipment = "SHP";
     public const string Consignment = "CON";
+    /// <summary>R3c: late landed-cost documents (<c>PurchaseCostAdjustments</c>, reversals included).</summary>
+    public const string LandedCostAdjustment = "LCA";
 }
 
 /// <summary>
@@ -168,6 +170,7 @@ internal static partial class DocumentNumbers
             DocumentSeries.SalesReturn => await db.SalesReturns.IgnoreQueryFilters([BranchQueryFilter.Name]).Where(x => x.BranchId == branchId).Select(x => x.ReturnNo).ToListAsync(ct),
             DocumentSeries.StockAdjustment => await db.StockAdjustments.IgnoreQueryFilters([BranchQueryFilter.Name]).Where(x => x.BranchId == branchId).Select(x => x.AdjustmentNo).ToListAsync(ct),
             DocumentSeries.Transfer => await db.StockTransfers.IgnoreQueryFilters([BranchQueryFilter.Name]).Where(x => x.BranchId == branchId).Select(x => x.TransferNo).ToListAsync(ct),
+            DocumentSeries.LandedCostAdjustment => await db.PurchaseCostAdjustments.IgnoreQueryFilters([BranchQueryFilter.Name]).Where(x => x.BranchId == branchId).Select(x => x.AdjustmentNo).ToListAsync(ct),
             DocumentSeries.Expense => await db.Expenses.IgnoreQueryFilters([BranchQueryFilter.Name]).Select(x => x.ExpenseNo).ToListAsync(ct),
             _ => [],
         };

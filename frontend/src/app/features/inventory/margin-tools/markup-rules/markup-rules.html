@@ -1,0 +1,154 @@
+<div class="page-head">
+  <div>
+    <h1>Markup rules</h1>
+    <p>Suggested selling price = latest landed cost × (1 + markup). Rules only suggest: a price changes when someone applies the suggestion on the pricing screen or runs a bulk update. The most specific rule wins (subcategory and level, then subcategory, then category and level, then category).</p>
+  </div>
+  @if (canEdit()) {
+    <ui-button variant="primary" (onClick)="startAdd()">Add rule</ui-button>
+  }
+</div>
+
+@if (!canEdit()) {
+  <div class="banner" data-testid="read-only-note">Markup rules can only be changed by all-branch users with company-level price access. You can view them here.</div>
+}
+
+@if (formOpen() && canEdit()) {
+  <form class="card" [formGroup]="form" (ngSubmit)="submit()" data-testid="rule-form">
+    <h2 class="card-title">{{ isEditing() ? 'Edit rule' : 'New rule' }}</h2>
+    @if (serverError()) {
+      <div class="banner bad" role="alert" data-testid="server-error">{{ serverError() }}</div>
+    }
+    <div class="form-grid">
+      <div>
+        <label class="field-label" for="mr-category">Category</label>
+        <select id="mr-category" class="field-input" formControlName="categoryId" data-testid="category-select">
+          <option value="">Select a category</option>
+          @for (c of isEditing() ? categories() : activeCategories(); track c.id) {
+            <option [value]="c.id">{{ c.name }}</option>
+          }
+        </select>
+        @if (form.controls.categoryId.touched && form.controls.categoryId.errors; as e) {
+          <div class="field-error" data-testid="category-error">{{ e['server'] ?? 'Select a category.' }}</div>
+        }
+      </div>
+      <div>
+        <label class="field-label" for="mr-sub">Subcategory (optional)</label>
+        <select id="mr-sub" class="field-input" formControlName="subcategoryId" data-testid="subcategory-select">
+          <option value="">Whole category</option>
+          @for (s of subcategoryOptions(); track s.id) {
+            <option [value]="s.id">{{ s.name }}</option>
+          }
+        </select>
+        @if (form.controls.subcategoryId.errors; as e) {
+          <div class="field-error" data-testid="subcategory-error">{{ e['server'] }}</div>
+        }
+      </div>
+      <div>
+        <label class="field-label" for="mr-level">Price level (optional)</label>
+        <select id="mr-level" class="field-input" formControlName="priceLevel" data-testid="level-select">
+          <option value="">All levels</option>
+          @for (l of levels(); track l.code) {
+            <option [value]="l.code">{{ l.name }}</option>
+          }
+        </select>
+        @if (form.controls.priceLevel.errors; as e) {
+          <div class="field-error">{{ e['server'] }}</div>
+        }
+      </div>
+      <div>
+        <label class="field-label" for="mr-markup">Markup on cost (%)</label>
+        <input id="mr-markup" type="number" step="0.0001" min="0" max="1000" class="field-input" formControlName="markupPercent" data-testid="markup-input" />
+        @if (form.controls.markupPercent.touched && form.controls.markupPercent.errors; as e) {
+          <div class="field-error" data-testid="markup-error">{{ e['server'] ?? 'Enter a markup between 0 and 1000.' }}</div>
+        }
+      </div>
+      <div>
+        <label class="field-label" for="mr-round">Rounding</label>
+        <select id="mr-round" class="field-input" formControlName="roundingMode" data-testid="rounding-mode">
+          @for (o of roundingModes; track o.value) {
+            <option [value]="o.value">{{ o.label }}</option>
+          }
+        </select>
+        @if (form.controls.roundingMode.errors; as e) {
+          <div class="field-error">{{ e['server'] }}</div>
+        }
+      </div>
+      <div>
+        <label class="field-label" for="mr-dir">Rounding direction</label>
+        <select id="mr-dir" class="field-input" formControlName="roundingDirection" data-testid="rounding-direction" [attr.disabled]="form.controls.roundingMode.value === 'None' ? '' : null">
+          @for (o of roundingDirections; track o.value) {
+            <option [value]="o.value">{{ o.label }}</option>
+          }
+        </select>
+        @if (form.controls.roundingDirection.errors; as e) {
+          <div class="field-error">{{ e['server'] }}</div>
+        }
+      </div>
+    </div>
+    <p class="field-hint">Rounding happens after the markup and before the MRP cap. Tax-inclusive products add their tax after the markup. Per-unit cess is ignored in suggestions.</p>
+    <div class="form-actions">
+      <ui-button type="submit" variant="primary" [disabled]="saving()">{{ isEditing() ? 'Save rule' : 'Add rule' }}</ui-button>
+      <ui-button variant="secondary" (onClick)="cancel()">Cancel</ui-button>
+    </div>
+  </form>
+}
+
+<div class="card">
+  <div class="report-filters">
+    <div class="report-filter-field">
+      <label class="report-filter-label" for="mr-filter-cat">Category</label>
+      <select id="mr-filter-cat" class="report-filter-input" data-testid="filter-category" [value]="filterCategoryId()" (change)="onFilterCategory($any($event.target).value)">
+        <option value="">All categories</option>
+        @for (c of categories(); track c.id) {
+          <option [value]="c.id">{{ c.name }}</option>
+        }
+      </select>
+    </div>
+    <label class="check">
+      <input type="checkbox" data-testid="show-inactive" [checked]="showInactive()" (change)="onShowInactive($any($event.target).checked)" />
+      Show inactive rules
+    </label>
+  </div>
+
+  <app-load-error [message]="loadError()" />
+
+  @if (loading()) {
+    <div class="empty-note">Loading…</div>
+  } @else if (rules().length === 0) {
+    <div class="empty-note" data-testid="empty">No markup rules yet.</div>
+  } @else {
+    <div class="table-scroll">
+      <table class="mt-table" data-testid="rules-table">
+        <thead>
+          <tr>
+            <th>Category</th>
+            <th>Subcategory</th>
+            <th>Level</th>
+            <th class="num">Markup</th>
+            <th>Rounding</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of rules(); track r.id) {
+            <tr [class.inactive]="!r.isActive" data-testid="rule-row">
+              <td class="strong">{{ r.categoryName }}</td>
+              <td>{{ r.subcategoryName ?? 'Whole category' }}</td>
+              <td>{{ levelLabel(r.priceLevel) }}</td>
+              <td class="num">{{ r.markupPercent }}%</td>
+              <td>{{ roundingLabel(r.roundingMode, r.roundingDirection) }}</td>
+              <td><ui-badge [text]="r.isActive ? 'Active' : 'Inactive'" [tone]="r.isActive ? 'good' : 'mute'" /></td>
+              <td class="row-actions">
+                @if (canEdit() && r.isActive) {
+                  <button type="button" class="link" data-testid="edit-rule" (click)="startEdit(r)">Edit</button>
+                  <button type="button" class="link" data-testid="deactivate-rule" (click)="deactivate(r)">Deactivate</button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

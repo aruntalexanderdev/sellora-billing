@@ -24,6 +24,24 @@ export const PURCHASES_ROUTES: Routes = [
     data: { group: 'Purchases', page: 'Edit supplier' },
   },
   {
+    path: 'charge-types',
+    loadComponent: () => import('./charge-types/charge-types').then((m) => m.ChargeTypes),
+    canActivate: [permissionGuard('Purchase.View')],
+    data: { group: 'Purchases', page: 'Charge types' },
+  },
+  {
+    path: 'cost-adjustments',
+    loadComponent: () => import('./cost-adjustments/cost-adjustment-list').then((m) => m.CostAdjustmentList),
+    canActivate: [permissionGuard('Purchase.View')],
+    data: { group: 'Purchases', page: 'Landed-cost adjustments' },
+  },
+  {
+    path: 'cost-adjustments/:id',
+    loadComponent: () => import('./cost-adjustments/cost-adjustment-detail').then((m) => m.CostAdjustmentDetail),
+    canActivate: [permissionGuard('Purchase.View')],
+    data: { group: 'Purchases', page: 'Landed-cost adjustment' },
+  },
+  {
     path: '',
     loadComponent: () => import('./purchase-list/purchase-list').then((m) => m.PurchaseList),
     canActivate: [permissionGuard('Purchase.View')],

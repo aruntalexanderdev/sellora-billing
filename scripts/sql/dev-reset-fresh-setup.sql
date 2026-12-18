@@ -13,8 +13,10 @@
 --                  Inventory  Products, ProductUnits, SellingPrices, ProductBranchSettings, ProductCategories, ProductSubcategories, StockItems,
 --                             PurchaseBatches, BatchLocationBalances, StockMovements, StockAdjustments (incl. opening stock),
 --                             StockReservations, StockTransfers (+ lines, batches, receipts), Shipments (+ vehicles),
---                             Consignments (+ lines, receipts, dispositions)
---                  Purchases  PurchaseOrders (+ lines), PurchaseReturns (+ lines), PurchasePayments
+--                             Consignments (+ lines, receipts, dispositions), PriceChangeBatches (+ lines; R3c bulk price runs)
+--                  Inventory  MarkupRules (R3c; they point at categories, so they stay when categories are kept)
+--                  Purchases  PurchaseOrders (+ lines), PurchaseReturns (+ lines), PurchasePayments,
+--                             PurchaseCharges (+ allocations), PurchaseCostAdjustments (+ lines), CostVariances (R3c landed cost)
 --                  Sales      SalesInvoices (+ lines, batch consumptions), SalesReturns (+ lines), SalesPayments,
 --                             UpiPaymentAttempts, PaymentReferenceClaims, PaymentGatewayConnections (keys entered again),
 --                             PaymentLinks, GatewayPayments, GatewayRefunds, GatewayWebhookEvents
@@ -27,7 +29,7 @@
 --   Puts back      the walk-in customer is never removed, not even with v_wipe = 'customers' (POS defaults to it and no API can
 --                  create one); one empty "Main Cash" account per company (as PlatformService creates for a new company).
 --   Resets         every document number series (INV, PUR, ...) starts again at 1.
---   Never touches  companies, branches, stock locations, warehouses, vehicles, users, roles, permissions, governance, business
+--   Never touches  PurchaseChargeTypes and PriceLevels (setup data seeded per company), companies, branches, stock locations, warehouses, vehicles, users, roles, permissions, governance, business
 --                  settings, currencies, exchange rates, countries, states, sessions, audit history, maintenance job state, migrations.
 --
 -- HOW TO RUN (DBeaver; other tools are the same idea)
@@ -134,6 +136,9 @@ BEGIN
             ('2 Inventory', 'ProductBranchSettings',             NULL,                 'truncate', 'remove all'),
             ('2 Inventory', 'ProductCategories',                 'categories',         'truncate', 'remove all'),
             ('2 Inventory', 'ProductSubcategories',              'categories',         'truncate', 'remove all'),
+            ('2 Inventory', 'MarkupRules',                       'categories',         'truncate', 'remove all'),
+            ('2 Inventory', 'PriceChangeBatches',                NULL,                 'truncate', 'remove all'),
+            ('2 Inventory', 'PriceChangeBatchLines',             NULL,                 'truncate', 'remove all'),
             ('2 Inventory', 'StockItems',                        NULL,                 'truncate', 'remove all'),
             ('2 Inventory', 'PurchaseBatches',                   NULL,                 'truncate', 'remove all'),
             ('2 Inventory', 'BatchLocationBalances',             NULL,                 'truncate', 'remove all'),
@@ -162,6 +167,11 @@ BEGIN
             ('3 Purchases', 'PurchaseReturnLineTaxes',           NULL,                 'truncate', 'remove all'),
             ('3 Purchases', 'PurchaseOrderLineTaxes',            NULL,                 'truncate', 'remove all'),
             ('3 Purchases', 'PurchasePayments',                  NULL,                 'truncate', 'remove all'),
+            ('3 Purchases', 'PurchaseCharges',                   NULL,                 'truncate', 'remove all'),
+            ('3 Purchases', 'PurchaseChargeAllocations',         NULL,                 'truncate', 'remove all'),
+            ('3 Purchases', 'PurchaseCostAdjustments',           NULL,                 'truncate', 'remove all'),
+            ('3 Purchases', 'PurchaseCostAdjustmentLines',       NULL,                 'truncate', 'remove all'),
+            ('3 Purchases', 'CostVariances',                     NULL,                 'truncate', 'remove all'),
             ('3 Purchases', 'Suppliers',                         'suppliers',          'truncate', 'remove all'),
             ('4 Sales',     'SalesInvoices',                     NULL,                 'truncate', 'remove all'),
             ('4 Sales',     'SalesInvoiceLines',                 NULL,                 'truncate', 'remove all'),

@@ -418,6 +418,53 @@ public class EndpointAuthorizationTests
         Assert.Equal("api/v1/products", typeof(ProductsController).GetCustomAttribute<RouteAttribute>()!.Template);
     }
 
+    // R3c margin tools: every new route names its permission (AC-38); DQ1 is a second, branch-level check inside the action. The service-level DQ1 checks are tested with the services.
+    [Theory]
+    [InlineData(typeof(MarkupRulesController), "List", "Inventory.Price", "GET")]
+    [InlineData(typeof(MarkupRulesController), "Create", "Inventory.Price", "POST")]
+    [InlineData(typeof(MarkupRulesController), "Update", "Inventory.Price", "PUT")]
+    [InlineData(typeof(MarkupRulesController), "Deactivate", "Inventory.Price", "DELETE")]
+    [InlineData(typeof(PricingBulkController), "Preview", "Inventory.Price", "POST")]
+    [InlineData(typeof(PricingBulkController), "Lines", "Inventory.Price", "GET")]
+    [InlineData(typeof(PricingBulkController), "Apply", "Inventory.Price", "POST")]
+    [InlineData(typeof(PricingBulkController), "List", "Inventory.Price", "GET")]
+    [InlineData(typeof(PricingBulkController), "Get", "Inventory.Price", "GET")]
+    [InlineData(typeof(PurchaseChargeTypesController), "List", "Purchase.View", "GET")]
+    [InlineData(typeof(PurchaseChargeTypesController), "Create", "Masters.Edit", "POST")]
+    [InlineData(typeof(PurchaseChargeTypesController), "Update", "Masters.Edit", "PUT")]
+    [InlineData(typeof(PurchaseCostAdjustmentsController), "Preview", "Purchase.Edit", "POST")]
+    [InlineData(typeof(PurchaseCostAdjustmentsController), "Create", "Purchase.Edit", "POST")]
+    [InlineData(typeof(PurchaseCostAdjustmentsController), "ListForPurchase", "Purchase.View", "GET")]
+    [InlineData(typeof(PurchaseCostAdjustmentsController), "List", "Purchase.View", "GET")]
+    [InlineData(typeof(PurchaseCostAdjustmentsController), "Get", "Purchase.View", "GET")]
+    [InlineData(typeof(PurchaseCostAdjustmentsController), "Reverse", "Purchase.Cancel", "POST")]
+    [InlineData(typeof(ReportsController), "PriceChanges", "Inventory.Price", "GET")]
+    [InlineData(typeof(ReportsController), "CostVariances", "Reports.Profit", "GET")]
+    public void MarginToolEndpoints_RequireExactlyTheirPermission(Type controller, string action, string policy, string verb)
+    {
+        var method = controller.GetMethod(action)!;
+        Assert.Equal([policy], Policies(controller, method).Where(p => p.Length > 0).Distinct().ToArray());
+        Assert.Equal(verb, method.GetCustomAttributes<HttpMethodAttribute>().Single().HttpMethods.Single());
+    }
+
+    [Fact]
+    public void MarginToolRoutes_AreTheContractedOnes()
+    {
+        static string Route(Type t, string action) =>
+            $"{t.GetCustomAttribute<RouteAttribute>()!.Template}/{t.GetMethod(action)!.GetCustomAttributes<HttpMethodAttribute>().Single().Template}".TrimEnd('/');
+
+        Assert.Equal("api/v1/markup-rules", typeof(MarkupRulesController).GetCustomAttribute<RouteAttribute>()!.Template);
+        Assert.Equal("api/v1/purchase-charge-types", typeof(PurchaseChargeTypesController).GetCustomAttribute<RouteAttribute>()!.Template);
+        Assert.Equal("api/v1/pricing/bulk/previews", Route(typeof(PricingBulkController), "Preview"));
+        Assert.Equal("api/v1/pricing/bulk/previews/{batchId:guid}/lines", Route(typeof(PricingBulkController), "Lines"));
+        Assert.Equal("api/v1/pricing/bulk/{batchId:guid}/apply", Route(typeof(PricingBulkController), "Apply"));
+        Assert.Equal("api/v1/purchases/{id:guid}/cost-adjustments/preview", Route(typeof(PurchaseCostAdjustmentsController), "Preview"));
+        Assert.Equal("api/v1/purchases/{id:guid}/cost-adjustments", Route(typeof(PurchaseCostAdjustmentsController), "Create"));
+        Assert.Equal("api/v1/purchase-cost-adjustments/{adjId:guid}/reverse", Route(typeof(PurchaseCostAdjustmentsController), "Reverse"));
+        Assert.Equal("api/v1/reports/price-changes", Route(typeof(ReportsController), "PriceChanges"));
+        Assert.Equal("api/v1/reports/cost-variances", Route(typeof(ReportsController), "CostVariances"));
+    }
+
     [Fact]
     public void NoEndpointLetsAClientWriteBatchesDirectly()
     {

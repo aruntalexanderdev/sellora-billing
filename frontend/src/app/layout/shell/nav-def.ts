@@ -63,6 +63,7 @@ export const NAV_DEF: NavGroupDef[] = [
     items: [
       { label: 'Purchases', routerLink: '/purchases', permission: 'Purchase.View', keywords: ['purchase', 'grn', 'receive stock', 'supplier invoice', 'buy', 'inward'] },
       { label: 'Purchase Returns', routerLink: '/purchases/returns', permission: 'Purchase.View', keywords: ['return to supplier', 'debit note', 'supplier return'] },
+      { label: 'Landed Cost', routerLink: '/purchases/cost-adjustments', permission: 'Purchase.View', keywords: ['landed cost', 'freight', 'late charge', 'cost adjustment'] },
       { label: 'Suppliers', routerLink: '/purchases/suppliers', permission: 'Suppliers.View', keywords: ['supplier', 'vendor', 'party'] },
     ],
   },
@@ -76,6 +77,8 @@ export const NAV_DEF: NavGroupDef[] = [
       { label: 'Stock Overview', routerLink: '/inventory/stock', permission: 'Inventory.View', keywords: ['stock', 'on hand', 'quantity', 'availability', 'batch'] },
       { label: 'Stock Adjustments', routerLink: '/inventory/stock-adjustments', permission: 'Inventory.View', keywords: ['adjustment', 'opening stock', 'damage', 'loss', 'expiry', 'stock count', 'physical count', 'shrinkage', 'correction'] },
       { label: 'Stock & Pricing', routerLink: '/inventory/pricing', permission: 'Inventory.Price', keywords: ['price', 'selling price', 'mrp', 'margin', 'price list', 'rate'] },
+      { label: 'Markup Rules', routerLink: '/inventory/markup-rules', permission: 'Inventory.Price', keywords: ['markup', 'margin', 'rule', 'pricing rule', 'rounding'] },
+      { label: 'Bulk Price Update', routerLink: '/inventory/pricing/bulk', permission: 'Inventory.Price', keywords: ['bulk price', 'price update', 'mass price', 'reprice', 'percent over cost', 'below mrp'] },
       { label: 'Reservations', routerLink: '/inventory/stock-reservations', permission: 'Shipments.View', keywords: ['reserve', 'reserved stock', 'allocation', 'hold'] },
     ],
   },
@@ -115,6 +118,7 @@ export const NAV_DEF: NavGroupDef[] = [
           { label: 'Above-MRP Sales', routerLink: '/reports/above-mrp-sales', permission: 'Reports.Sales', keywords: ['above mrp', 'mrp', 'overcharge', 'price override'] },
           { label: 'Purchase Report', routerLink: '/reports/purchases', permission: 'Reports.Purchase', keywords: ['purchase report', 'buying'] },
           { label: 'Profit / Margin', routerLink: '/reports/profit', permission: 'Reports.Profit', keywords: ['profit', 'margin', 'gross profit', 'p&l'] },
+          { label: 'Cost Variances', routerLink: '/reports/cost-variances', permission: 'Reports.Profit', keywords: ['cost variance', 'landed cost', 'write-off', 'cogs gap'] },
         ],
       },
       {
@@ -122,6 +126,7 @@ export const NAV_DEF: NavGroupDef[] = [
         label: 'Stock',
         items: [
           { label: 'Current Stock', routerLink: '/reports/stock', permission: 'Reports.Stock', keywords: ['stock report', 'inventory valuation', 'stock value', 'closing stock'] },
+          { label: 'Price Changes', routerLink: '/reports/price-changes', permission: 'Inventory.Price', keywords: ['price history', 'price change', 'selling price', 'bulk price', 'markup'] },
           { label: 'Stock Movement', routerLink: '/reports/stock-movement', permission: 'Reports.Movement', keywords: ['movement', 'stock ledger', 'stock history', 'in out'] },
         ],
       },
@@ -156,6 +161,7 @@ export const NAV_DEF: NavGroupDef[] = [
     section: 'Setup',
     items: [
       { label: 'Units', routerLink: '/administration/units', permission: 'Masters.View', keywords: ['unit', 'uom', 'unit of measure', 'piece', 'box', 'kg', 'litre'] },
+      { label: 'Charge Types', routerLink: '/purchases/charge-types', permission: 'Purchase.View', keywords: ['freight', 'loading', 'packing', 'purchase charge', 'bill charge'] },
       { label: 'Tax setup', routerLink: '/inventory/tax-setup', permission: 'Tax.View', keywords: ['tax', 'gst', 'vat', 'hsn', 'tax profile', 'tax rate', 'cess'] },
       { label: 'Expense Categories', routerLink: '/accounts/expenses/categories', permission: 'Expenses.Categories', keywords: ['expense type', 'expense head'] },
       { label: 'Currencies', routerLink: '/administration/currencies', permission: 'Masters.View', keywords: ['currency', 'inr', 'aed', 'money'] },

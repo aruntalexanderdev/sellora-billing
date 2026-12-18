@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { provideChargeStubs } from '../purchases-testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -20,6 +21,7 @@ function setup() {
     imports: [PurchaseForm],
     providers: [
       provideRouter([]),
+      ...provideChargeStubs(),
       { provide: PurchasesService, useValue: { create } },
       { provide: SuppliersService, useValue: { list: () => of({ items: [] }) } },
       { provide: ProductsService, useValue: { list: () => of({ items: [] }), get: () => of() } },

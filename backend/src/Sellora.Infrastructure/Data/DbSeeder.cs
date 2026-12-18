@@ -37,6 +37,7 @@ public static class DbSeeder
         await SeedDefaultBranchAsync(db, ct);
         await SeedDefaultLocationsAsync(db, ct);
         await PriceLevelSeeder.EnsureAsync(db, DefaultTenant.CompanyId, ct); // R3b
+        await PurchaseChargeTypeSeeder.EnsureAsync(db, DefaultTenant.CompanyId, ct); // R3c
         await SeedPermissionsAsync(db, ct);
         var adminRole = await SeedAdministratorRoleAsync(db, ct);
         await SeedAdminUserAsync(db, adminRole, passwordHasher, ct);

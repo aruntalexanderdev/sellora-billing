@@ -1,0 +1,71 @@
+<div class="page-head">
+  <div>
+    <h1>Charge types</h1>
+    <p>Types of bill charges on a purchase (freight, loading, packing). Types are deactivated, not deleted, so old purchases keep theirs. "Other" is fixed.</p>
+  </div>
+  @if (canEdit()) {
+    <ui-button variant="primary" (onClick)="startAdd()" data-testid="add-type">Add charge type</ui-button>
+  }
+</div>
+
+@if (editingId() !== null && canEdit()) {
+  <form class="card" [formGroup]="form" (ngSubmit)="submit()" data-testid="type-form">
+    @if (serverError()) {
+      <div class="banner bad" role="alert">{{ serverError() }}</div>
+    }
+    <div class="form-grid">
+      <div>
+        <label class="field-label" for="ct-code">Code</label>
+        <input id="ct-code" class="field-input" formControlName="code" maxlength="32" data-testid="type-code" />
+        @if (form.controls.code.touched && form.controls.code.errors; as e) {
+          <div class="field-error">{{ e['server'] ?? 'Enter a code.' }}</div>
+        }
+      </div>
+      <div>
+        <label class="field-label" for="ct-name">Name</label>
+        <input id="ct-name" class="field-input" formControlName="name" maxlength="60" data-testid="type-name" />
+        @if (form.controls.name.touched && form.controls.name.errors; as e) {
+          <div class="field-error" data-testid="type-name-error">{{ e['server'] ?? 'Enter a name.' }}</div>
+        }
+      </div>
+      <div>
+        <label class="field-label" for="ct-order">Order</label>
+        <input id="ct-order" type="number" min="0" class="field-input" formControlName="sortOrder" />
+        @if (form.controls.sortOrder.errors; as e) {
+          <div class="field-error">{{ e['server'] ?? 'Enter 0 or more.' }}</div>
+        }
+      </div>
+    </div>
+    <div class="form-actions">
+      <ui-button type="submit" variant="primary" [disabled]="saving()">Save</ui-button>
+      <ui-button variant="secondary" (onClick)="cancel()">Cancel</ui-button>
+    </div>
+  </form>
+}
+
+<div class="card">
+  <app-load-error [message]="loadError()" />
+  @if (loading()) {
+    <div class="empty-note">Loading…</div>
+  } @else {
+    <table class="mt-table" data-testid="types-table">
+      <thead><tr><th>Name</th><th>Code</th><th class="num">Order</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        @for (t of types(); track t.id) {
+          <tr [class.inactive]="!t.isActive" data-testid="type-row">
+            <td class="strong">{{ t.name }}</td>
+            <td>{{ t.code }}</td>
+            <td class="num">{{ t.sortOrder }}</td>
+            <td><ui-badge [text]="t.isActive ? 'Active' : 'Inactive'" [tone]="t.isActive ? 'good' : 'mute'" />@if (fixed(t)) { <span class="sub"> fixed</span> }</td>
+            <td class="row-actions">
+              @if (canEdit() && !fixed(t)) {
+                <button type="button" class="link" data-testid="edit-type" (click)="startEdit(t)">Rename</button>
+                <button type="button" class="link" data-testid="toggle-type" (click)="toggle(t)">{{ t.isActive ? 'Deactivate' : 'Activate' }}</button>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+</div>

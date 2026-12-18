@@ -24,6 +24,15 @@ public class SellingPrice
     public DateTimeOffset EffectiveFrom { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? EffectiveTo { get; set; }
 
+    /// <summary>R3c: where the price came from. NULL = a manual price from before R3c.</summary>
+    public PriceChangeSource? ChangeSource { get; set; }
+
+    /// <summary>R3c: the bulk run that wrote this row (FK, SetNull).</summary>
+    public Guid? PriceChangeBatchId { get; set; }
+
+    /// <summary>R3c: who closed this row when the price was cleared (set together with <see cref="EffectiveTo"/> then). NULL when the row was closed by a newer price.</summary>
+    public Guid? ClosedByUserId { get; set; }
+
     public Guid CreatedByUserId { get; set; }
     public User CreatedByUser { get; set; } = null!;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;

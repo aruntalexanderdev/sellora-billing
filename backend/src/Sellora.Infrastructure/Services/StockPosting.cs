@@ -145,6 +145,14 @@ public static class StockPosting
         batch.RemainingBaseQty = 0;
     }
 
+    /// <summary>R3c landed cost: stock value at the item's location moves by <paramref name="valueChange"/> (signed) with no quantity change; the moving-average cost is re-derived
+    /// from the new value (never below zero). A location with nothing on hand has no average to move. The caller holds the item's lock and writes the adjustment line.</summary>
+    public static void Revalue(StockItem item, decimal valueChange)
+    {
+        if (item.QuantityOnHand <= 0 || valueChange == 0) return;
+        item.AverageCost = StockCost.PerBaseUnit(Math.Max(0, (item.QuantityOnHand * item.AverageCost + valueChange) / item.QuantityOnHand));
+    }
+
     /// <summary>What is left of a batch at one location (0 if it never was there).</summary>
     public static async Task<decimal> BalanceAsync(SelloraDbContext db, Guid batchId, Guid locationId, CancellationToken ct) =>
         (await FindBalanceAsync(db, batchId, locationId, ct))?.RemainingBaseQty ?? 0;

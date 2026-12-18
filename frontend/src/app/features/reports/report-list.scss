@@ -1,2 +1,16 @@
 @use '../../shared/styles/page-head';
 @use '../../shared/styles/report-filters';
+
+.range-hint {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  background: var(--tone-warn-bg);
+  color: var(--tone-warn-fg);
+  font-size: 13px;
+}
+
+.variance-total {
+  margin-bottom: 12px;
+  font-size: 14px;
+}

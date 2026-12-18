@@ -29,7 +29,9 @@ public record PurchaseLineDto(
     decimal? OriginalBillDiscountShare = null, decimal? OriginalBillChargeShare = null,
     decimal? OriginalTaxableValue = null, decimal? OriginalTaxAmount = null, decimal? OriginalLineTotal = null,
     // R3a: MRP per purchase unit as entered (the receipt record; the batch's current MRP may have been corrected since).
-    decimal? Mrp = null
+    decimal? Mrp = null,
+    // R3c: the batch's unit cost per base unit now (it moves with late landed-cost adjustments); UnitCost above is the cost at receipt.
+    decimal? BatchUnitCostNow = null
 );
 
 /// <summary>One tax row of a purchase or purchase-return line (BR23). For a per-base-unit row <see cref="BaseAmount"/> is the base quantity, not money.
@@ -82,7 +84,9 @@ public record PurchaseDetailDto(
     decimal OriginalBillDiscountAmount = 0m, decimal OriginalBillCharges = 0m,
     PlaceOfSupply? PlaceOfSupply = null, Guid? PlaceOfSupplyStateId = null, string? PlaceOfSupplyStateName = null,
     Guid? SupplierStateId = null, string? SupplierStateName = null, PartyTaxStatus PartyTaxStatus = PartyTaxStatus.Unspecified,
-    IReadOnlyList<PurchaseWarningDto>? Warnings = null
+    IReadOnlyList<PurchaseWarningDto>? Warnings = null,
+    // R3c: typed bill charges, then late landed-cost charges (CostAdjustmentNo set; a reversal's carry negative amounts). Empty on purchases made before R3c.
+    IReadOnlyList<PurchaseChargeDto>? Charges = null
 );
 
 public record CreatePurchaseLineRequest(
@@ -114,7 +118,9 @@ public record CreatePurchaseRequest(
     [Range(0, 999999999)] decimal BillCharges = 0m,
     // Optional reference of the initial payment (Card / BankTransfer only; ignored otherwise).
     [MaxLength(50)] string? Reference = null,
-    [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null
+    [MaxLength(2)] IReadOnlyList<AiAssistedFieldRequest>? AiAssistedFields = null,
+    // R3c: typed bill charges. BillCharges must then be 0 or their sum; BillCharges alone is stored as one "Other" charge allocated by value.
+    [MaxLength(50)] IReadOnlyList<PurchaseChargeRequest>? Charges = null
 );
 
 public record UpdatePurchaseHeaderRequest(

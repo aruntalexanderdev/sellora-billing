@@ -131,6 +131,17 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
     public DbSet<ProductBranchSetting> ProductBranchSettings => Set<ProductBranchSetting>();
     public DbSet<PriceLevelLabel> PriceLevels => Set<PriceLevelLabel>();
 
+    // R3c margin tools.
+    public DbSet<PurchaseChargeType> PurchaseChargeTypes => Set<PurchaseChargeType>();
+    public DbSet<PurchaseCharge> PurchaseCharges => Set<PurchaseCharge>();
+    public DbSet<PurchaseChargeAllocation> PurchaseChargeAllocations => Set<PurchaseChargeAllocation>();
+    public DbSet<PurchaseCostAdjustment> PurchaseCostAdjustments => Set<PurchaseCostAdjustment>();
+    public DbSet<PurchaseCostAdjustmentLine> PurchaseCostAdjustmentLines => Set<PurchaseCostAdjustmentLine>();
+    public DbSet<CostVariance> CostVariances => Set<CostVariance>();
+    public DbSet<MarkupRule> MarkupRules => Set<MarkupRule>();
+    public DbSet<PriceChangeBatch> PriceChangeBatches => Set<PriceChangeBatch>();
+    public DbSet<PriceChangeBatchLine> PriceChangeBatchLines => Set<PriceChangeBatchLine>();
+
     public DbSet<PrintSettings> PrintSettings => Set<PrintSettings>();
     public DbSet<PrintDocumentTypeSettings> PrintDocumentTypeSettings => Set<PrintDocumentTypeSettings>();
     public DbSet<PrintLogo> PrintLogos => Set<PrintLogo>();
@@ -211,6 +222,10 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
         modelBuilder.Entity<SalesReturnLine>().HasQueryFilter(CompanyQueryFilter.Name, e => e.SalesReturn.CompanyId == CurrentCompanyId);
         modelBuilder.Entity<SalesInvoiceLineBatchConsumption>().HasQueryFilter(CompanyQueryFilter.Name, e => e.PurchaseBatch.CompanyId == CurrentCompanyId);
         modelBuilder.Entity<SellingPrice>().HasQueryFilter(CompanyQueryFilter.Name, e => e.ProductUnit.CompanyId == CurrentCompanyId);
+        // R3c: allocations, adjustment lines and bulk-run lines have no CompanyId; they follow their parent.
+        modelBuilder.Entity<PurchaseChargeAllocation>().HasQueryFilter(CompanyQueryFilter.Name, e => e.PurchaseCharge.CompanyId == CurrentCompanyId);
+        modelBuilder.Entity<PurchaseCostAdjustmentLine>().HasQueryFilter(CompanyQueryFilter.Name, e => e.Adjustment.CompanyId == CurrentCompanyId);
+        modelBuilder.Entity<PriceChangeBatchLine>().HasQueryFilter(CompanyQueryFilter.Name, e => e.Batch.CompanyId == CurrentCompanyId);
         // Tax profiles (D1): line tax rows reach the company through their line's header, like the lines themselves.
         modelBuilder.Entity<SalesInvoiceLineTax>().HasQueryFilter(CompanyQueryFilter.Name, e => e.Line.SalesInvoice.CompanyId == CurrentCompanyId);
         modelBuilder.Entity<SalesReturnLineTax>().HasQueryFilter(CompanyQueryFilter.Name, e => e.Line.SalesReturn.CompanyId == CurrentCompanyId);

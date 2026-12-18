@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Sellora.Api.Contracts;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
+using Sellora.Domain.Purchasing;
 using Sellora.Domain.Taxes;
 using Sellora.Infrastructure.Data;
 
@@ -45,7 +46,10 @@ public class TaxPreviewController(ITaxDocumentPreviewService service, IEffective
 
         var input = new TaxDocumentPreviewInput(
             direction, request.PartyId, request.Date!.Value, request.RatesIncludeTax, request.BillDiscountPercent, request.BillDiscountAmount, request.BillCharges,
-            request.Lines.Select(l => new TaxPreviewLineInput(l.ProductId!.Value, l.ProductUnitId!.Value, l.Qty!.Value, l.UnitPrice!.Value, l.Discount, l.OtherCharges ?? 0m)).ToList());
+            request.Lines.Select(l => new TaxPreviewLineInput(l.ProductId!.Value, l.ProductUnitId!.Value, l.Qty!.Value, l.UnitPrice!.Value, l.Discount, l.OtherCharges ?? 0m)).ToList())
+        {
+            Charges = request.Charges?.Select(c => new PurchaseChargeInput(c.ChargeTypeId ?? Guid.Empty, c.Amount, c.AllocationBasis, c.SupplierBillRef)).ToList(),
+        };
 
         try
         {
@@ -70,5 +74,5 @@ public class TaxPreviewController(ITaxDocumentPreviewService service, IEffective
             l.Calc.Gross, l.Calc.LineDiscount, l.Calc.BillDiscountShare, l.Calc.BillChargeShare, l.Calc.OtherCharges, l.Calc.Taxable,
             l.Calc.TaxRatePercent, l.Calc.TaxTotal, l.Calc.LineTotal,
             l.Calc.Rows.Select(r => new TaxRowDto(r.ComponentId, r.Code, r.Kind, r.Method, r.RatePercent, r.AmountPerBaseUnit, r.BaseAmount, r.TaxAmount)).ToList())).ToList(),
-        p.Warnings.Select(w => new TaxPreviewWarningDto(w.Field, w.Message)).ToList());
+        p.Warnings.Select(w => new TaxPreviewWarningDto(w.Field, w.Message)).ToList(), p.Totals.ChargeShares);
 }

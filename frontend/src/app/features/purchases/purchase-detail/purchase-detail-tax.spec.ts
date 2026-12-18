@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideChargeStubs } from '../purchases-testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -30,6 +31,7 @@ function render(p: Detail) {
       provideRouter([]),
       ...provideScopeStubs(),
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'p1' }), queryParamMap: convertToParamMap({}) } } },
+      ...provideChargeStubs(),
       { provide: PurchasesService, useValue: { get: () => of(p) } },
       { provide: AuthService, useValue: { hasPermission: () => false } },
     ],

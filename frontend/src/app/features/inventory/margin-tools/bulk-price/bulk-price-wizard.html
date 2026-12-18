@@ -1,0 +1,286 @@
+<div class="page-head">
+  <div>
+    <h1>Bulk price update</h1>
+    <p>Preview a price change for many products at once, check it, then apply it. The preview writes nothing; a price changed after the preview is skipped as stale, and no price is ever written above its MRP.</p>
+  </div>
+  <a routerLink="/inventory/pricing/bulk/runs" class="link" data-testid="runs-link">Past runs</a>
+</div>
+
+<div class="steps" data-testid="steps">
+  <span class="step" [class.active]="step() === 'setup'">1 · Set up</span>
+  <span class="step" [class.active]="step() === 'preview'">2 · Preview and apply</span>
+  <span class="step" [class.active]="step() === 'result'">3 · Result</span>
+</div>
+
+@if (bannerError()) {
+  <div class="banner bad" role="alert" data-testid="banner-error">{{ bannerError() }}</div>
+}
+
+@if (step() === 'setup') {
+  <form class="card" [formGroup]="form" (ngSubmit)="createPreview()" data-testid="setup-form">
+    <h2 class="card-title">Which prices</h2>
+    <div class="form-grid">
+      <div>
+        <label class="field-label" for="bp-level">Price level</label>
+        <select id="bp-level" class="field-input" formControlName="level" data-testid="level-select">
+          @for (l of levels(); track l.code) {
+            <option [value]="l.code">{{ l.name }}</option>
+          }
+        </select>
+        @if (form.controls.level.errors; as e) {
+          <div class="field-error">{{ e['server'] }}</div>
+        }
+      </div>
+      <div>
+        <label class="field-label" for="bp-scope">Prices for</label>
+        <select id="bp-scope" class="field-input" formControlName="scopeId" data-testid="scope-select">
+          @if (canEditCompany()) {
+            <option value="">Company (all branches)</option>
+          }
+          @for (b of branches(); track b.id) {
+            <option [value]="b.id">{{ b.name }} ({{ b.code }})</option>
+          }
+        </select>
+        @if (!canEditCompany()) {
+          <div class="field-hint" data-testid="company-note">Company prices can only be updated by all-branch users with company-level price access.</div>
+        }
+      </div>
+    </div>
+
+    <h2 class="card-title">Method</h2>
+    <div class="form-grid">
+      <div>
+        <label class="field-label" for="bp-method">Method</label>
+        <select id="bp-method" class="field-input" formControlName="method" data-testid="method-select">
+          @for (m of methods; track m.value) {
+            <option [value]="m.value">{{ m.label }}</option>
+          }
+        </select>
+        <div class="field-hint" data-testid="method-hint">{{ methodHint() }}</div>
+      </div>
+      @if (needsPercent()) {
+        <div>
+          <label class="field-label" for="bp-percent">Percent</label>
+          <input id="bp-percent" type="number" step="0.0001" class="field-input" formControlName="percent" data-testid="percent-input" />
+          @if (percentMessage(); as m) {
+            <div class="field-error" data-testid="percent-error">{{ m }}</div>
+          }
+        </div>
+      }
+      @if (usesRounding()) {
+        <div>
+          <label class="field-label" for="bp-round">Rounding</label>
+          <select id="bp-round" class="field-input" formControlName="roundingMode" data-testid="rounding-mode">
+            @for (o of roundingModes; track o.value) {
+              <option [value]="o.value">{{ o.label }}</option>
+            }
+          </select>
+        </div>
+        @if (showDirection()) {
+          <div>
+            <label class="field-label" for="bp-dir">Rounding direction</label>
+            <select id="bp-dir" class="field-input" formControlName="roundingDirection" data-testid="rounding-direction">
+              @for (o of roundingDirections; track o.value) {
+                <option [value]="o.value">{{ o.label }}</option>
+              }
+            </select>
+          </div>
+        }
+      }
+    </div>
+
+    <h2 class="card-title">Which products</h2>
+    <div class="form-grid">
+      <div>
+        <label class="field-label">Category</label>
+        <app-category-filter [(categoryId)]="categoryId" [(subcategoryId)]="subcategoryId" />
+      </div>
+      <div>
+        <label class="field-label" for="bp-supplier">Supplier (latest purchase)</label>
+        <select id="bp-supplier" class="field-input" formControlName="supplierId" data-testid="supplier-select">
+          <option value="">All suppliers</option>
+          @for (s of suppliers(); track s.id) {
+            <option [value]="s.id">{{ s.name }}</option>
+          }
+        </select>
+      </div>
+      <div>
+        <label class="field-label" for="bp-search">Search</label>
+        <input id="bp-search" type="text" maxlength="100" class="field-input" formControlName="search" placeholder="Name, SKU or barcode" data-testid="search-input" />
+      </div>
+    </div>
+    <label class="check">
+      <input type="checkbox" formControlName="uncategorised" data-testid="uncategorised" />
+      Only products without a category (use a percent method)
+    </label>
+
+    <h2 class="card-title" style="margin-top: 16px">Reason</h2>
+    <div class="form-grid">
+      <div>
+        <label class="field-label" for="bp-reason">Reason (kept with the run and shown in the price-change report)</label>
+        <input id="bp-reason" type="text" maxlength="300" class="field-input" formControlName="reason" data-testid="reason-input" />
+        @if (form.controls.reason.touched && form.controls.reason.errors; as e) {
+          <div class="field-error" data-testid="reason-error">{{ e['server'] ?? 'A reason is required.' }}</div>
+        }
+      </div>
+    </div>
+    <p class="field-hint">A run covers at most 5,000 units. Narrow the filter (for example one category) and run it in parts if it is larger.</p>
+    <div class="form-actions">
+      <ui-button type="submit" variant="primary" [disabled]="working()">{{ working() ? 'Creating preview…' : 'Create preview' }}</ui-button>
+    </div>
+  </form>
+}
+
+@if (step() !== 'setup') {
+  @if (counts(); as c) {
+    <div class="card" data-testid="summary">
+      @if (step() === 'preview') {
+        <h2 class="card-title">Preview</h2>
+      } @else {
+        <h2 class="card-title">Result</h2>
+        @if (resultView()) {
+          <div class="banner good" data-testid="result-summary">{{ resultText() }}</div>
+        }
+      }
+      <div class="chips" data-testid="counts">
+        <span class="chip">{{ c.total }} units</span>
+        <span class="chip good" data-testid="count-changed">{{ c.changed }} to change</span>
+        <span class="chip">{{ c.unchanged }} unchanged</span>
+        <span class="chip warn" data-testid="count-skipped">{{ c.skipped }} skipped</span>
+        @if (step() === 'result') {
+          <span class="chip good" data-testid="count-applied">{{ c.applied }} applied</span>
+          <span class="chip bad" data-testid="count-stale">{{ c.stale }} stale</span>
+          <span class="chip bad" data-testid="count-failed">{{ c.failed }} failed</span>
+        }
+        @if (flags(); as f) {
+          <span class="chip warn" data-testid="flag-capped">{{ f.cappedAtMrp }} capped at MRP</span>
+          <span class="chip bad" data-testid="flag-below">{{ f.belowCost }} below cost</span>
+        }
+      </div>
+
+      @if (step() === 'preview') {
+        <div class="banner" [class.warn]="expired()" data-testid="expiry">
+          @if (expired()) {
+            This preview has expired. Go back and preview the run again.
+          } @else {
+            This preview expires in <strong data-testid="countdown">{{ countdown() }}</strong>.
+          }
+        </div>
+      }
+
+      @if (result(); as r) {
+        @if (r.failed.length > 0) {
+          <div class="banner bad" data-testid="failed-list">
+            <strong>{{ r.failed.length }} product unit(s) could not be updated:</strong>
+            <ul>
+              @for (f of r.failed; track f.productUnitId) {
+                <li>{{ f.reason }}</li>
+              }
+            </ul>
+          </div>
+        }
+      }
+
+      <div class="report-filters">
+        <div class="report-filter-field">
+          <label class="report-filter-label" for="bp-status">Status</label>
+          <select id="bp-status" class="report-filter-input" data-testid="status-filter" [value]="statusFilter()" (change)="onStatusFilter($any($event.target).value)">
+            <option value="">All rows</option>
+            @for (s of statusOptions; track s.value) {
+              <option [value]="s.value">{{ s.label }}</option>
+            }
+          </select>
+        </div>
+        <div class="report-filter-field">
+          <label class="report-filter-label" for="bp-flag">Flag</label>
+          <select id="bp-flag" class="report-filter-input" data-testid="flag-filter" [value]="flagFilter()" (change)="onFlagFilter($any($event.target).value)">
+            <option value="">Any</option>
+            <option value="capped">Capped at MRP</option>
+            <option value="belowCost">Below cost</option>
+          </select>
+        </div>
+      </div>
+
+      @if (linesLoading()) {
+        <div class="empty-note">Loading…</div>
+      } @else if (lines().length === 0) {
+        <div class="empty-note" data-testid="no-lines">No rows match.</div>
+      } @else {
+        <div class="table-scroll">
+          <table class="mt-table" data-testid="lines-table">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Unit</th>
+                <th class="num">Old price</th>
+                <th class="num">New price</th>
+                <th class="num">Cost</th>
+                <th class="num">MRP</th>
+                <th class="num">Margin</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (l of lines(); track l.id) {
+                <tr data-testid="line-row">
+                  <td>
+                    <div class="strong">{{ l.productName }}</div>
+                    <div class="sub">{{ l.productSku }}</div>
+                  </td>
+                  <td>{{ l.unitLabel }}</td>
+                  <td class="num">{{ mrp(l.oldPrice) }}</td>
+                  <td class="num">
+                    {{ mrp(l.newPrice) }}
+                    @if (l.cappedAtMrp) {
+                      <span class="flag" data-testid="capped-flag">Capped at MRP</span>
+                    }
+                    @if (l.belowCost) {
+                      <span class="flag bad" data-testid="below-cost-flag">Below cost</span>
+                    }
+                  </td>
+                  <td class="num">{{ mrp(l.costPerUnit) }}</td>
+                  <td class="num">{{ mrp(l.mrp) }}</td>
+                  <td class="num">{{ pct(l.marginPercent) }}</td>
+                  <td>
+                    {{ lineStatusLabel(l.status) }}
+                    @if (l.reason) {
+                      <div class="sub" data-testid="line-reason">{{ l.reason }}</div>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <span>{{ total() }} row{{ total() === 1 ? '' : 's' }} · page {{ page() }} of {{ lastPage() }}</span>
+          <ui-button variant="secondary" [disabled]="page() <= 1 || linesLoading()" (onClick)="loadLines(page() - 1)">Previous</ui-button>
+          <ui-button variant="secondary" [disabled]="!hasMore() || linesLoading()" (onClick)="loadLines(page() + 1)">Next</ui-button>
+        </div>
+      }
+    </div>
+
+    @if (step() === 'preview') {
+      <div class="card" data-testid="apply-card">
+        @if ((flags()?.belowCost ?? 0) > 0) {
+          <label class="check" data-testid="ack-below-cost">
+            <input type="checkbox" [checked]="acknowledged()" (change)="acknowledged.set($any($event.target).checked)" data-testid="ack-checkbox" />
+            I understand {{ flags()!.belowCost }} price(s) in this run are below their landed cost and I want to apply them.
+          </label>
+        }
+        <div class="form-actions" style="margin-top: 12px">
+          <ui-button variant="primary" [disabled]="!!applyBlocked()" (onClick)="apply()" data-testid="apply-button">{{ applying() ? 'Applying…' : 'Apply ' + c.changed + ' price change' + (c.changed === 1 ? '' : 's') }}</ui-button>
+          <ui-button variant="secondary" (onClick)="backToSetup()">Back</ui-button>
+          @if (applyBlocked(); as why) {
+            <span class="muted" data-testid="apply-blocked">{{ why }}</span>
+          }
+        </div>
+      </div>
+    } @else {
+      <div class="form-actions">
+        <ui-button variant="primary" (onClick)="newRun()" data-testid="new-run">New run</ui-button>
+        <a routerLink="/inventory/pricing/bulk/runs" class="link">Past runs</a>
+      </div>
+    }
+  }
+}

@@ -28,8 +28,21 @@ public class SellingPriceConfiguration : IEntityTypeConfiguration<SellingPrice>
             .HasFilter("\"EffectiveTo\" IS NULL AND \"BranchId\" IS NULL");
         builder.HasIndex(p => new { p.ProductUnitId, p.PriceLevel, p.BranchId }, "UX_SellingPrices_Open_Branch").IsUnique()
             .HasFilter("\"EffectiveTo\" IS NULL AND \"BranchId\" IS NOT NULL");
+
+        // R3c: provenance of a price. NULL ChangeSource = a manual price from before R3c; the history report reads these rows (old price = the previous row).
+        builder.Property(p => p.ChangeSource).HasConversion<string>().HasMaxLength(16);
+        builder.HasOne<PriceChangeBatch>().WithMany().HasForeignKey(p => p.PriceChangeBatchId).IsRequired(false).OnDelete(DeleteBehavior.SetNull)
+            .HasConstraintName("FK_SellingPrices_PriceChangeBatches_PriceChangeBatchId");
+        builder.HasOne<User>().WithMany().HasForeignKey(p => p.ClosedByUserId).IsRequired(false).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("FK_SellingPrices_Users_ClosedByUserId");
+        builder.HasIndex(p => p.EffectiveFrom, "IX_SellingPrices_EffectiveFrom");
+        builder.HasIndex(p => p.EffectiveTo, "IX_SellingPrices_EffectiveTo").HasFilter("\"EffectiveTo\" IS NOT NULL");
+        builder.HasIndex(p => p.PriceChangeBatchId, "IX_SellingPrices_PriceChangeBatchId").HasFilter("\"PriceChangeBatchId\" IS NOT NULL");
+        builder.HasIndex(p => p.ClosedByUserId, "IX_SellingPrices_ClosedByUserId").HasFilter("\"ClosedByUserId\" IS NOT NULL");
+
         builder.ToTable(t =>
         {
+            t.HasCheckConstraint("CK_SellingPrices_ChangeSource_Valid", PrintCheck.In<PriceChangeSource>("ChangeSource", nullable: true));
             t.HasCheckConstraint("CK_SellingPrices_PriceLevel_Valid", PrintCheck.In<PriceLevel>("PriceLevel"));
             t.HasCheckConstraint("CK_SellingPrices_Price_NonNegative", "\"Price\" >= 0");
         });

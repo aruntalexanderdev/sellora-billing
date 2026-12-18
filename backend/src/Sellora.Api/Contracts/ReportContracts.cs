@@ -66,7 +66,9 @@ public record ProfitSummaryDto(
     Guid? BranchId = null,
     // R1 (D2): Company view only: one line per branch. IncludesTotal = false for a branch-assigned member, whose screen shows the lines
     // without a combined figure.
-    IReadOnlyList<ProfitBranchLineDto>? Branches = null, bool IncludesTotal = true
+    IReadOnlyList<ProfitBranchLineDto>? Branches = null, bool IncludesTotal = true,
+    // R3c: Σ cost variances (landed-cost write-offs, purchase and sales return gaps) in the same scope and period, shown beside COGS, which they never change.
+    decimal CostVariance = 0m
 );
 
 public record ProfitBranchLineDto(

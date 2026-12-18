@@ -1,0 +1,102 @@
+<div class="page-head">
+  <div>
+    <h1>Bulk price run</h1>
+    <p>Rows of one bulk price update.</p>
+  </div>
+  <a routerLink="/inventory/pricing/bulk/runs" class="link">All runs</a>
+</div>
+
+<app-load-error [message]="error()" />
+
+@if (notFound()) {
+  <div class="empty-note" data-testid="not-found">This run no longer exists, or you cannot open it.</div>
+} @else if (batch(); as b) {
+  <div class="card" data-testid="run-summary">
+    <div class="form-grid">
+      <div><div class="sub">Status</div><ui-badge [text]="statusLabel[b.status]" [tone]="statusTone(b.status)" /></div>
+      <div><div class="sub">Method</div>{{ methodLabel(b.method) }}@if (b.percent !== null) { · {{ b.percent }}% }</div>
+      <div><div class="sub">Level · scope</div>{{ levelLabel() }} · {{ scopeLabel() }}</div>
+      <div><div class="sub">Rounding</div>{{ roundingLabel(b.roundingMode, b.roundingDirection) }}</div>
+      <div><div class="sub">Created</div>{{ b.createdAt | date: 'd MMM y, HH:mm' }} by {{ b.createdByName }}</div>
+      <div><div class="sub">{{ b.appliedAt ? 'Applied' : 'Expires' }}</div>{{ (b.appliedAt ?? b.expiresAt) | date: 'd MMM y, HH:mm' }}</div>
+    </div>
+    <p><strong>Reason:</strong> {{ b.reason }}</p>
+    @if (b.acknowledgedBelowCost) {
+      <p class="muted" data-testid="ack-note">Below-cost prices were acknowledged when this run was applied.</p>
+    }
+    <div class="chips">
+      <span class="chip">{{ b.counts.total }} units</span>
+      <span class="chip good">{{ b.counts.changed }} to change</span>
+      <span class="chip good">{{ b.counts.applied }} applied</span>
+      <span class="chip bad">{{ b.counts.stale }} stale</span>
+      <span class="chip">{{ b.counts.unchanged }} unchanged</span>
+      <span class="chip warn">{{ b.counts.skipped }} skipped</span>
+      <span class="chip bad">{{ b.counts.failed }} failed</span>
+      <span class="chip warn">{{ b.flags.cappedAtMrp }} capped at MRP</span>
+      <span class="chip bad">{{ b.flags.belowCost }} below cost</span>
+    </div>
+    @if (canContinue()) {
+      <a [routerLink]="['/inventory/pricing/bulk']" [queryParams]="{ run: b.batchId }" class="link" data-testid="continue-run">Continue in the wizard</a>
+    }
+  </div>
+
+  <div class="card">
+    <div class="report-filters">
+      <div class="report-filter-field">
+        <label class="report-filter-label" for="rd-status">Status</label>
+        <select id="rd-status" class="report-filter-input" data-testid="status-filter" [value]="statusFilter()" (change)="onStatusFilter($any($event.target).value)">
+          <option value="">All rows</option>
+          @for (s of statusOptions; track s.value) {
+            <option [value]="s.value">{{ s.label }}</option>
+          }
+        </select>
+      </div>
+      <div class="report-filter-field">
+        <label class="report-filter-label" for="rd-flag">Flag</label>
+        <select id="rd-flag" class="report-filter-input" data-testid="flag-filter" [value]="flagFilter()" (change)="onFlagFilter($any($event.target).value)">
+          <option value="">Any</option>
+          <option value="capped">Capped at MRP</option>
+          <option value="belowCost">Below cost</option>
+        </select>
+      </div>
+    </div>
+    @if (loadingLines()) {
+      <div class="empty-note">Loading…</div>
+    } @else if (lines().length === 0) {
+      <div class="empty-note">No rows match.</div>
+    } @else {
+      <div class="table-scroll">
+        <table class="mt-table" data-testid="lines-table">
+          <thead>
+            <tr><th>Product</th><th>Unit</th><th class="num">Old price</th><th class="num">New price</th><th class="num">Cost</th><th class="num">MRP</th><th class="num">Margin</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+            @for (l of lines(); track l.id) {
+              <tr data-testid="line-row">
+                <td><div class="strong">{{ l.productName }}</div><div class="sub">{{ l.productSku }}</div></td>
+                <td>{{ l.unitLabel }}</td>
+                <td class="num">{{ mrp(l.oldPrice) }}</td>
+                <td class="num">
+                  {{ mrp(l.newPrice) }}
+                  @if (l.cappedAtMrp) { <span class="flag">Capped at MRP</span> }
+                  @if (l.belowCost) { <span class="flag bad">Below cost</span> }
+                </td>
+                <td class="num">{{ mrp(l.costPerUnit) }}</td>
+                <td class="num">{{ mrp(l.mrp) }}</td>
+                <td class="num">{{ pct(l.marginPercent) }}</td>
+                <td>{{ lineStatusLabel(l.status) }}@if (l.reason) { <div class="sub">{{ l.reason }}</div> }</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <span>{{ total() }} row{{ total() === 1 ? '' : 's' }} · page {{ page() }}</span>
+        <ui-button variant="secondary" [disabled]="page() <= 1" (onClick)="loadLines(page() - 1)">Previous</ui-button>
+        <ui-button variant="secondary" [disabled]="!hasMore()" (onClick)="loadLines(page() + 1)">Next</ui-button>
+      </div>
+    }
+  </div>
+} @else if (!error()) {
+  <div class="empty-note">Loading…</div>
+}

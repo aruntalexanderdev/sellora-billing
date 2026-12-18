@@ -21,6 +21,10 @@ import type { TaxPreviewLine, TaxRowView } from '../../../shared/tax/tax-preview
 import { applyPurchaseProblem, buildPurchasePreview, type BillDiscountMode, billDiscountFields, warningLabel } from '../purchase-tax';
 import { ToastService } from '../../../shared/ui/toast/toast.service';
 import { PurchasesService } from '../purchases.service';
+import { PurchaseChargeTypesService } from '../purchase-charge-types.service';
+import { ChargesEditor } from '../charges-editor/charges-editor';
+import { chargeRequests, chargesTotal, defaultChargeTypeId, hasEqualSplitCharge, type ChargeGroup } from '../purchase-charges';
+import type { PurchaseChargeType } from '../purchase-charges.models';
 import { SuppliersService } from '../suppliers/suppliers.service';
 import { ProductsService } from '../../inventory/products/products.service';
 import { ExchangeRatesService } from '../../administration/exchange-rates/exchange-rates.service';
@@ -90,7 +94,7 @@ const roundTo = (n: number, places: number) => {
 @Component({
   selector: 'app-purchase-form',
   standalone: true,
-  imports: [LineTaxBreakdown, LocationSelect, ReactiveFormsModule, RouterLink, UiBadge, UiButton, UiAiAssist],
+  imports: [ChargesEditor, LineTaxBreakdown, LocationSelect, ReactiveFormsModule, RouterLink, UiBadge, UiButton, UiAiAssist],
   providers: [AiAssistTracker],
   templateUrl: './purchase-form.html',
   styleUrl: './purchase-form.scss',
@@ -101,6 +105,7 @@ export class PurchaseForm implements OnInit, HasUnsavedChanges {
   // One key per form, so a double-click or retry can't receive stock twice.
   private readonly submission = new IdempotentSubmission();
   private readonly purchasesService = inject(PurchasesService);
+  private readonly chargeTypesService = inject(PurchaseChargeTypesService);
   private readonly suppliersService = inject(SuppliersService);
   private readonly productsService = inject(ProductsService);
   private readonly exchangeRatesService = inject(ExchangeRatesService);
@@ -140,9 +145,12 @@ export class PurchaseForm implements OnInit, HasUnsavedChanges {
     ratesIncludeTax: [false],
     billDiscountPercent: [null as number | null, [Validators.min(0), Validators.max(100)]],
     billDiscountAmount: [null as number | null, [Validators.min(0)]],
-    billCharges: [0, [Validators.min(0)]],
+    // R3c: typed bill charges (type, amount, allocation basis, supplier bill ref); the server sums them into the bill charges total.
+    charges: this.fb.array<ChargeGroup>([]),
     lines: this.fb.array<LineGroup>([]),
   });
+
+  readonly chargeTypes = signal<PurchaseChargeType[]>([]);
 
   /** The bill discount is a percent or an amount, never both: only the active mode's control is shown and sent. */
   readonly billDiscountMode = signal<BillDiscountMode>('percent');
@@ -157,6 +165,17 @@ export class PurchaseForm implements OnInit, HasUnsavedChanges {
 
   get lines(): FormArray<LineGroup> {
     return this.form.controls.lines;
+  }
+
+  get charges(): FormArray<ChargeGroup> {
+    return this.form.controls.charges;
+  }
+
+  /** E12: free goods (all lines worth 0) share a by-value charge equally; the form says so. */
+  equalSplitNote(): boolean {
+    const v = this.form.getRawValue();
+    const grosses = v.lines.map((l) => (l.qty ?? 0) * (l.rate ?? 0) - (l.discount ?? 0));
+    return hasEqualSplitCharge(v.charges, grosses);
   }
 
   private readonly linesValue = toSignal(this.lines.valueChanges, { initialValue: this.lines.value });
@@ -198,7 +217,7 @@ export class PurchaseForm implements OnInit, HasUnsavedChanges {
       billDiscountMode: this.billDiscountMode(),
       billDiscountPercent: v.billDiscountPercent ?? null,
       billDiscountAmount: v.billDiscountAmount ?? null,
-      billCharges: v.billCharges ?? 0,
+      charges: chargeRequests(v.charges ?? []),
       lines: (v.lines ?? []).map((l) => ({
         productId: l.productId ?? '', productUnitId: l.productUnitId ?? '', qty: l.qty ?? null, rate: l.rate ?? null,
         otherCharges: l.otherCharges ?? 0, discount: l.discount ?? 0,
@@ -361,6 +380,9 @@ export class PurchaseForm implements OnInit, HasUnsavedChanges {
     this.linesValue().length === 0 ? 'Add at least one item before receiving stock.' : null,
   );
 
+  /** Sum of the complete typed charges, in the supplier's currency. */
+  readonly chargesSum = () => chargesTotal(this.form.getRawValue().charges, this.precision());
+
   readonly saving = signal(false);
   readonly serverError = signal<string | null>(null);
   private saved = false;
@@ -383,6 +405,15 @@ export class PurchaseForm implements OnInit, HasUnsavedChanges {
     this.suppliersService.list().subscribe({ next: (res) => this.suppliers.set(res.items.filter((s) => s.isActive)) });
     this.productsService.list().subscribe({
       next: (res) => this.products.set(res.items.filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name, sku: p.sku }))),
+    });
+    this.chargeTypesService.list().subscribe({
+      next: (types) => {
+        this.chargeTypes.set(types);
+        // Rows added before the types arrived get the default type.
+        const def = defaultChargeTypeId(types);
+        for (const g of this.charges.controls) if (!g.controls.chargeTypeId.value) g.controls.chargeTypeId.setValue(def, { emitEvent: false });
+      },
+      error: () => this.chargeTypes.set([]),
     });
     this.addLine();
 
@@ -512,7 +543,8 @@ export class PurchaseForm implements OnInit, HasUnsavedChanges {
         stockLocationId: this.locationId(),
         ratesIncludeTax: v.ratesIncludeTax,
         ...billDiscountFields(this.billDiscountMode(), v.billDiscountPercent, v.billDiscountAmount),
-        billCharges: v.billCharges ?? 0,
+        // R3c: typed charges; `billCharges` is not sent (the server sums the charges).
+        charges: chargeRequests(v.charges),
         lines: v.lines.map((l) => ({
           productId: l.productId,
           productUnitId: l.productUnitId,

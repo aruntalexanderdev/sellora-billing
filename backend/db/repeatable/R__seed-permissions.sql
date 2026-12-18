@@ -77,7 +77,7 @@ FROM (VALUES
   ('Suppliers.Disable', 'Purchase', 'Disable', 'Activate or deactivate a supplier.'),
   ('Purchase.View', 'Purchase', 'View', 'View purchase orders.'),
   ('Purchase.Create', 'Purchase', 'Create', 'Create new purchase orders.'),
-  ('Purchase.Edit', 'Purchase', 'Edit', 'Edit draft purchase orders.'),
+  ('Purchase.Edit', 'Purchase', 'Edit', 'Edit purchase details and add landed cost after receipt.'),
   ('Purchase.Pay', 'Purchase', 'Pay', 'Record payments against purchase orders.'),
   ('Purchase.Return', 'Purchase', 'Return', 'Return goods to a supplier.'),
   ('Purchase.Refund', 'Purchase', 'Refund', 'Record supplier refunds and reverse purchase payments.'),

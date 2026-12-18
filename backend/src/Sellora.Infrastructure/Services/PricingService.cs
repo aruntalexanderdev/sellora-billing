@@ -6,18 +6,24 @@ using Sellora.Infrastructure.Data;
 
 namespace Sellora.Infrastructure.Services;
 
-public class PricingService(SelloraDbContext db, INotificationPublisher? notifications = null, IEffectivePermissionService? permissions = null) : IPricingService
+public class PricingService(SelloraDbContext db, INotificationPublisher? notifications = null, IEffectivePermissionService? permissions = null, ITaxResolver? taxResolver = null) : IPricingService
 {
     private const string PricePermission = "Inventory.Price";
+    private readonly ITaxResolver resolver = taxResolver ?? new TaxResolver(db);
 
     public Task<SellingPrice> SetPriceAsync(Guid productUnitId, decimal price, Guid userId, CancellationToken ct = default) =>
-        SetCoreAsync(productUnitId, price, PriceLevel.Retail, null, userId, checkPermission: false, ct);
+        SetCoreAsync(productUnitId, price, PriceLevel.Retail, null, PriceChangeSource.Manual, userId, checkPermission: false, ct);
 
     public Task<SellingPrice> SetPriceAsync(Guid productUnitId, decimal price, PriceLevel level, Guid? branchId, Guid userId, CancellationToken ct = default) =>
-        SetCoreAsync(productUnitId, price, level, branchId, userId, checkPermission: true, ct);
+        SetCoreAsync(productUnitId, price, level, branchId, PriceChangeSource.Manual, userId, checkPermission: true, ct);
 
-    private async Task<SellingPrice> SetCoreAsync(Guid productUnitId, decimal price, PriceLevel level, Guid? branchId, Guid userId, bool checkPermission, CancellationToken ct)
+    public Task<SellingPrice> SetPriceAsync(Guid productUnitId, decimal price, PriceLevel level, Guid? branchId, PriceChangeSource source, Guid userId, CancellationToken ct = default) =>
+        SetCoreAsync(productUnitId, price, level, branchId, source, userId, checkPermission: true, ct);
+
+    private async Task<SellingPrice> SetCoreAsync(Guid productUnitId, decimal price, PriceLevel level, Guid? branchId, PriceChangeSource source, Guid userId, bool checkPermission, CancellationToken ct)
     {
+        // DQ8: a client may label a single change Manual or Rule; Bulk is only written by a bulk run.
+        if (source == PriceChangeSource.Bulk || !Enum.IsDefined(source)) throw new DomainValidationException("source", "A single price change is Manual or Rule.");
         if (price < 0)
         {
             throw new DomainValidationException("Price", "Price cannot be negative.");
@@ -51,13 +57,14 @@ public class PricingService(SelloraDbContext db, INotificationPublisher? notific
             BranchId = branchId,
             EffectiveFrom = now,
             EffectiveTo = null,
+            ChangeSource = source,
             CreatedByUserId = userId,
         };
 
         db.SellingPrices.Add(next);
         AuditLog.Append(db, userId, null, PriceAuditActions.Changed, AuditTargets.Product, productId, null,
             current is null ? null : new { productUnitId, level = level.ToString(), branchId, price = current.Price },
-            new { productUnitId, level = level.ToString(), branchId, price });
+            new { productUnitId, level = level.ToString(), branchId, price, source = source.ToString(), batchId = (Guid?)null });
         if (notifications is not null && current?.Price != price)
         {
             await PublishAsync(productId, unit, level, branchId, current?.Price, price, ct);
@@ -89,6 +96,7 @@ public class PricingService(SelloraDbContext db, INotificationPublisher? notific
         }
 
         current.EffectiveTo = DateTimeOffset.UtcNow;
+        current.ClosedByUserId = userId; // R3c: the price history report tells a clear from a replacement by this
         AuditLog.Append(db, userId, null, PriceAuditActions.Cleared, AuditTargets.Product, productId, null,
             new { productUnitId, level = level.ToString(), branchId, price = current.Price }, null);
         if (notifications is not null)
@@ -97,6 +105,122 @@ public class PricingService(SelloraDbContext db, INotificationPublisher? notific
         }
         await db.SaveChangesAsync(ct);
         if (tx is not null) await tx.CommitAsync(ct);
+    }
+
+    // ------------------------------------------------------------------ R3c bulk apply
+
+    public async Task<BulkProductResult> ApplyBulkAsync(Guid batchId, Guid productId, bool acknowledgeBelowCost, Guid userId, CancellationToken ct = default)
+    {
+        try
+        {
+            return await ApplyProductAsync(batchId, productId, acknowledgeBelowCost, userId, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The product's transaction has rolled back (nothing half-written); record the failure on its pending lines.
+            db.ChangeTracker.Clear();
+            var message = ex is DomainValidationException or PriceAccessForbiddenException ? ex.Message : "The price could not be written. Try again.";
+            await using var tx = await StockLocks.BeginAsync(db, ct);
+            var pending = await db.PriceChangeBatchLines.Where(l => l.BatchId == batchId && l.ProductId == productId && l.Status == PriceChangeLineStatus.Pending).ToListAsync(ct);
+            foreach (var line in pending)
+            {
+                line.Status = PriceChangeLineStatus.Failed;
+                line.Reason = PriceSkipReasons.Failed;
+            }
+            await db.SaveChangesAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
+            return new BulkProductResult(0, 0, 0, pending.Select(l => new BulkFailure(l.ProductUnitId, message)).ToList());
+        }
+    }
+
+    private async Task<BulkProductResult> ApplyProductAsync(Guid batchId, Guid productId, bool acknowledgeBelowCost, Guid userId, CancellationToken ct)
+    {
+        await using var tx = await StockLocks.BeginAsync(db, ct);
+        await StockLocks.LockProductForUpdateAsync(db, productId, ct);
+
+        // Read under the product lock: a line applied by a concurrent or earlier call is no longer pending, so applying twice is a no-op.
+        var batch = await db.PriceChangeBatches.AsNoTracking().SingleAsync(b => b.Id == batchId, ct);
+        var lines = await db.PriceChangeBatchLines
+            .Where(l => l.BatchId == batchId && l.ProductId == productId && l.Status == PriceChangeLineStatus.Pending)
+            .OrderBy(l => l.ProductUnitId).ToListAsync(ct);
+        if (lines.Count == 0) return new BulkProductResult(0, 0, 0, []);
+
+        var product = await db.Products.SingleAsync(p => p.Id == productId, ct);
+        var units = await db.ProductUnits.Include(u => u.Unit).Where(u => u.ProductId == productId).ToDictionaryAsync(u => u.Id, ct);
+        var context = await MarginPricingContext.LoadAsync(db, resolver, [productId], ct);
+        int applied = 0, stale = 0, skipped = 0;
+
+        foreach (var line in lines)
+        {
+            var unit = units[line.ProductUnitId];
+            if (!unit.IsActive || !product.IsActive)
+            {
+                line.Status = PriceChangeLineStatus.Skipped;
+                line.Reason = PriceSkipReasons.UnitInactive;
+                skipped++;
+                continue;
+            }
+
+            var current = await OpenRowAsync(unit.Id, batch.PriceLevel, batch.BranchId, ct);
+            if (current?.Price != line.OldPrice)
+            {
+                line.Status = PriceChangeLineStatus.Stale;
+                stale++;
+                continue;
+            }
+
+            // BR12: re-check the MRP cap (it may have dropped since the preview) and the below-cost acknowledgement.
+            var newPrice = line.NewPrice!.Value;
+            if (context.Mrp(unit) is { } mrp)
+            {
+                var inclusive = context.IncludesTax(product) ? newPrice : newPrice * (1m + context.TaxPercent(productId) / 100m);
+                if (inclusive > mrp)
+                {
+                    line.Status = PriceChangeLineStatus.Skipped;
+                    line.Reason = PriceSkipReasons.MrpChanged;
+                    skipped++;
+                    continue;
+                }
+            }
+            if (line.BelowCost && !acknowledgeBelowCost)
+            {
+                line.Status = PriceChangeLineStatus.Skipped;
+                line.Reason = PriceSkipReasons.BelowCostNotAcknowledged;
+                skipped++;
+                continue;
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            if (current is not null)
+            {
+                current.EffectiveTo = now;
+                // One open row per key: persist the close before the insert (see SetCoreAsync).
+                await db.SaveChangesAsync(ct);
+            }
+            var next = new SellingPrice
+            {
+                Id = Guid.NewGuid(),
+                ProductUnitId = unit.Id,
+                Price = newPrice,
+                PriceLevel = batch.PriceLevel,
+                BranchId = batch.BranchId,
+                EffectiveFrom = now,
+                ChangeSource = PriceChangeSource.Bulk,
+                PriceChangeBatchId = batch.Id,
+                CreatedByUserId = userId,
+            };
+            db.SellingPrices.Add(next);
+            AuditLog.Append(db, userId, null, PriceAuditActions.Changed, AuditTargets.Product, productId, batch.Reason,
+                current is null ? null : new { productUnitId = unit.Id, level = batch.PriceLevel.ToString(), branchId = batch.BranchId, price = current.Price },
+                new { productUnitId = unit.Id, level = batch.PriceLevel.ToString(), branchId = batch.BranchId, price = newPrice, source = PriceChangeSource.Bulk.ToString(), batchId = batch.Id });
+            line.Status = PriceChangeLineStatus.Applied;
+            line.SellingPriceId = next.Id;
+            applied++;
+        }
+
+        await db.SaveChangesAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
+        return new BulkProductResult(applied, stale, skipped, []);
     }
 
     private static void EnsureLevel(PriceLevel level)

@@ -121,11 +121,12 @@ internal sealed class TradeReportQueries(SelloraDbContext db)
         var cogs = lineCogs - returnedCost;
         var grossProfit = salesRevenue - cogs;
         var grossMarginPercent = salesRevenue > 0 ? Math.Round(grossProfit / salesRevenue * 100, 2) : (decimal?)null;
+        var costVariance = await (await new MarginReportQueries(db).VarianceQueryAsync(f.DateFrom, f.DateTo, f.BranchId, ct)).SumAsync(v => (decimal?)v.Amount, ct) ?? 0m;
 
         // R1 (D2): the Company view (no single-branch filter) is branch-wise: one line per branch, grouped in SQL. A branch-assigned member
         // gets the lines without a combined figure (IncludesTotal = false); an all-branch member gets both.
         if (!db.BranchContext.IsCompanyScope || f.BranchId is not null)
-            return new ProfitSummaryDto(f.DateFrom, f.DateTo, invoiceCount, salesRevenue, cogs, grossProfit, grossMarginPercent, f.BranchId);
+            return new ProfitSummaryDto(f.DateFrom, f.DateTo, invoiceCount, salesRevenue, cogs, grossProfit, grossMarginPercent, f.BranchId, CostVariance: costVariance);
 
         var counts = await query.GroupBy(i => i.BranchId).Select(g => new { BranchId = g.Key, Count = g.Count() }).ToListAsync(ct);
         var lineSums = await query.SelectMany(i => i.Lines.Select(l => new { i.BranchId, l.TaxableValue, l.CostOfGoodsSold }))
@@ -151,7 +152,7 @@ internal sealed class TradeReportQueries(SelloraDbContext db)
             .ToList();
         var includesTotal = db.BranchContext.AllowedBranchIds is null;
         return includesTotal
-            ? new ProfitSummaryDto(f.DateFrom, f.DateTo, invoiceCount, salesRevenue, cogs, grossProfit, grossMarginPercent, null, branches, true)
+            ? new ProfitSummaryDto(f.DateFrom, f.DateTo, invoiceCount, salesRevenue, cogs, grossProfit, grossMarginPercent, null, branches, true, costVariance)
             : new ProfitSummaryDto(f.DateFrom, f.DateTo, 0, 0m, 0m, 0m, null, null, branches, false);
     }
 

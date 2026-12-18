@@ -1,4 +1,5 @@
 import type { Type } from '@angular/core';
+import { provideChargeStubs } from '../purchases/purchases-testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -49,7 +50,7 @@ describe('P2 print dialogs (AC34)', () => {
       id: 'p1', purchaseNo: 'PUR-1', supplierName: 'Acme', purchaseDate: '2026-11-06', status: 'Completed', paymentStatus: 'Paid', currencyCode: 'INR', currencySymbol: '₹',
       baseCurrencyCode: 'INR', baseCurrencySymbol: '₹', currencyDecimalPrecision: 2, baseCurrencyDecimalPrecision: 2, exchangeRateToBase: 1, lines: [], payments: [], returns: [], ...zeros, ...header,
     };
-    const { el, options, printSpy } = mount(PurchaseDetail, [{ provide: PurchasesService, useValue: { get: () => of(purchase) } }], 'p1');
+    const { el, options, printSpy } = mount(PurchaseDetail, [...provideChargeStubs(), { provide: PurchasesService, useValue: { get: () => of(purchase) } }], 'p1');
     expect(options).toHaveBeenCalledWith('purchase', 'p1');
     expect(Array.from(el.querySelectorAll<HTMLOptionElement>('[data-testid="print-format"] option')).map((o) => o.value)).toEqual(['A4', 'A5']);
     expect(printSpy).not.toHaveBeenCalled();

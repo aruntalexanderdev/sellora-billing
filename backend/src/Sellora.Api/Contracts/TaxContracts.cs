@@ -135,7 +135,9 @@ public record TaxDocumentPreviewRequest(
     decimal? BillDiscountPercent,
     decimal? BillDiscountAmount,
     decimal? BillCharges,
-    [Required, MinLength(1)] TaxPreviewLineRequest[] Lines);
+    [Required, MinLength(1)] TaxPreviewLineRequest[] Lines,
+    // R3c: typed bill charges of a purchase (each spread on its own basis); BillCharges must then be 0 or their sum.
+    [MaxLength(50)] IReadOnlyList<PurchaseChargeRequest>? Charges = null);
 
 /// <summary>For a per-base-unit row <see cref="BaseAmount"/> is the base quantity, not money.</summary>
 public record TaxRowDto(
@@ -156,4 +158,6 @@ public record TaxDocumentPreviewDto(
     TaxDirection Direction, PlaceOfSupply PlaceOfSupply, TaxRegime Regime, Guid CountryId, string CurrencyCode, int Precision,
     decimal Subtotal, decimal DiscountTotal, decimal ChargesTotal, decimal TaxableTotal, decimal TaxTotal, decimal GrandTotal,
     decimal BillDiscountAmount, decimal EffectiveBillDiscountPercent,
-    IReadOnlyList<TaxPreviewLineDto> Lines, IReadOnlyList<TaxPreviewWarningDto> Warnings);
+    IReadOnlyList<TaxPreviewLineDto> Lines, IReadOnlyList<TaxPreviewWarningDto> Warnings,
+    // R3c: [charge][line] share of each typed charge request, in the document currency; null without typed charges.
+    IReadOnlyList<IReadOnlyList<decimal>>? ChargeShares = null);

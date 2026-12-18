@@ -633,6 +633,26 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
                 await StockPosting.RestoreAsync(db, stockItems[(locationId, line.ProductId)], consumption.PurchaseBatch, alloc, ct);
                 costRestored += alloc * consumption.UnitCost;
                 remaining -= alloc;
+
+                // R3c (DQ4): stock goes back at today's batch cost. If a landed-cost adjustment moved that cost after the sale, the gap is the cost the returned units would be
+                // counted twice for (once in inventory value, once in the variance recorded for the units sold before the re-cost): a negative variance of qty x (current - sold cost).
+                var costGap = StockCost.Money(alloc * (consumption.PurchaseBatch.UnitCost - consumption.UnitCost));
+                if (costGap != 0m)
+                {
+                    db.CostVariances.Add(new CostVariance
+                    {
+                        Id = Guid.NewGuid(),
+                        BranchId = returnBranch.Id,
+                        ProductId = line.ProductId,
+                        PurchaseBatchId = consumption.PurchaseBatchId,
+                        SourceType = CostVarianceSourceType.SalesReturn,
+                        SourceId = salesReturn.Id,
+                        SourceNo = salesReturn.ReturnNo,
+                        BaseQty = alloc,
+                        Amount = -costGap,
+                        UserId = userId,
+                    });
+                }
             }
             if (remaining > 0)
             {

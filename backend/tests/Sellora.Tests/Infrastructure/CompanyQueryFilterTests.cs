@@ -38,6 +38,8 @@ public class CompanyQueryFilterTests
         typeof(RolePermission),
         // Tax profiles (D1): the line tax rows are filtered through their line's header.
         typeof(SalesInvoiceLineTax), typeof(PurchaseOrderLineTax), typeof(SalesReturnLineTax), typeof(PurchaseReturnLineTax),
+        // R3c: charge allocations, landed-cost lines and bulk price run lines follow their charge, adjustment or run.
+        typeof(PurchaseChargeAllocation), typeof(PurchaseCostAdjustmentLine), typeof(PriceChangeBatchLine),
     ];
 
     private static SelloraDbContext NewDb(ICompanyContext context, string? name = null) =>
@@ -83,8 +85,8 @@ public class CompanyQueryFilterTests
         var owned = ModelTypes(db).Select(t => t.ClrType).Where(t => typeof(ICompanyOwned).IsAssignableFrom(t)).Select(t => t.Name).Order().ToArray();
         string[] expected =
         [
-            "AiUsageCounter", "Announcement", "AnnouncementTarget", "AuditEvent", "BatchLocationBalance", "Branch", "BusinessSettings", "CompanyAiSettings", "CompanyFeature", "CompanyGovernanceMember", "Consignment", "ConsignmentDisposition", "ConsignmentDispositionLine", "ConsignmentLine", "ConsignmentReceipt", "ConsignmentReceiptLine", "ConsignmentSendBack", "ConsignmentSendBackLine", "Customer", "DocumentSequence", "ExchangeRate", "Expense", "ExpenseCategory", "FinancialAccount",
-            "FinancialTransaction", "GatewayPayment", "GatewayRefund", "GatewayWebhookEvent", "GovernanceMemberPermission", "IdempotencyKey", "Notification", "NotificationAudience", "NotificationRead", "NotificationReadState", "PaymentGatewayConnection", "PaymentLink", "PaymentReferenceClaim", "PriceLevelLabel", "PrintDocumentTypeSettings", "PrintLog", "PrintLogo", "PrintSettings", "Product", "ProductBranchSetting", "ProductCategory", "ProductSubcategory", "ProductUnit", "PurchaseBatch", "PurchaseOrder", "PurchaseReturn", "PushSubscription",
+            "AiUsageCounter", "Announcement", "AnnouncementTarget", "AuditEvent", "BatchLocationBalance", "Branch", "BusinessSettings", "CompanyAiSettings", "CompanyFeature", "CompanyGovernanceMember", "Consignment", "ConsignmentDisposition", "ConsignmentDispositionLine", "ConsignmentLine", "ConsignmentReceipt", "ConsignmentReceiptLine", "ConsignmentSendBack", "ConsignmentSendBackLine", "CostVariance", "Customer", "DocumentSequence", "ExchangeRate", "Expense", "ExpenseCategory", "FinancialAccount",
+            "FinancialTransaction", "GatewayPayment", "GatewayRefund", "GatewayWebhookEvent", "GovernanceMemberPermission", "IdempotencyKey", "MarkupRule", "Notification", "NotificationAudience", "NotificationRead", "NotificationReadState", "PaymentGatewayConnection", "PaymentLink", "PaymentReferenceClaim", "PriceChangeBatch", "PriceLevelLabel", "PrintDocumentTypeSettings", "PrintLog", "PrintLogo", "PrintSettings", "Product", "ProductBranchSetting", "ProductCategory", "ProductSubcategory", "ProductUnit", "PurchaseBatch", "PurchaseCharge", "PurchaseChargeType", "PurchaseCostAdjustment", "PurchaseOrder", "PurchaseReturn", "PushSubscription",
             "Role", "SalesInvoice", "SalesReturn", "Shipment", "ShipmentVehicle", "StockAdjustment", "StockItem", "StockLocation", "StockMovement", "StockReservation", "StockTransfer", "StockTransferLine", "StockTransferLineBatch", "StockTransferReceipt", "StockTransferReceiptLine", "Supplier", "Tax", "TaxAssignment", "TaxComponent", "TaxProfile", "TaxProfileVersion", "TaxProfileVersionComponent", "UpiPaymentAttempt", "UserBranchAssignment", "UserRoleAssignment", "Vehicle", "Warehouse",
         ];
         Assert.Equal(expected, owned);
@@ -113,6 +115,10 @@ public class CompanyQueryFilterTests
         // ProductBranchSetting.BranchId is the mandatory branch of a per-branch product setting, not a document tag; it is NOT branch-filtered (readers pick the branch explicitly).
         string[] priceScope = ["SellingPrice"];
         string[] branchSettings = ["ProductBranchSetting"];
+        // R3c: PurchaseCostAdjustment.BranchId (the purchase's branch) and CostVariance.BranchId (where the cost moved) are mandatory document tags; PriceChangeBatch.BranchId is the optional price scope of a bulk run (NULL = company prices).
+        // None of the three is branch-filtered yet: the services scope their reads (backend-engineer decides whether to add the "Branch" filter, see the branch-filter test below).
+        string[] marginRequired = ["CostVariance", "PurchaseCostAdjustment"];
+        string[] marginOptional = ["PriceChangeBatch"];
 
         var required_ = new List<string>();
         var optional_ = new List<string>();
@@ -125,8 +131,8 @@ public class CompanyQueryFilterTests
         }
         // Phase 5: UserBranchAssignment.BranchId is mandatory (an allocation, not a document tag); it is NOT branch-filtered (the middleware reads it).
         string[] allocations = ["UserBranchAssignment"];
-        Assert.Equal(required.Concat(allocations).Concat(branchSettings).Order(), required_.Order());
-        Assert.Equal(optional.Concat(counterScope).Concat(locations).Concat(roleScope).Concat(notificationLabel).Concat(printScope).Concat(priceScope).Order(), optional_.Order());
+        Assert.Equal(required.Concat(allocations).Concat(branchSettings).Concat(marginRequired).Order(), required_.Order());
+        Assert.Equal(optional.Concat(counterScope).Concat(locations).Concat(roleScope).Concat(notificationLabel).Concat(printScope).Concat(priceScope).Concat(marginOptional).Order(), optional_.Order());
         Assert.Null(db.Model.FindEntityType(typeof(Branch))!.FindProperty("BranchId"));
     }
 

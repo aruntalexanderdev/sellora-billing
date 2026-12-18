@@ -60,6 +60,10 @@ public static class DependencyInjection
         services.AddScoped<IShipmentService, ShipmentService>();
         services.AddScoped<IConsignmentReceivingService, ConsignmentReceivingService>();
         services.AddScoped<IPricingService, PricingService>();
+        services.AddScoped<IPurchaseCostAdjustmentService, PurchaseCostAdjustmentService>();
+        services.AddScoped<IMarkupRuleService, MarkupRuleService>();
+        services.AddScoped<IBulkPriceService, BulkPriceService>();
+        services.AddScoped<IPurchaseChargeTypeService, PurchaseChargeTypeService>();
         services.AddScoped<IProductBranchSettingService, ProductBranchSettingService>();
         services.AddScoped<IBusinessClock, BusinessClock>(); // #80: business dates in the store's time zone
         services.AddScoped<ISalesService, SalesService>();

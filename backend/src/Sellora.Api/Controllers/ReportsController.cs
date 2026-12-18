@@ -95,4 +95,58 @@ public class ReportsController(SelloraDbContext db, IEffectivePermissionService 
         if (await this.DenyUnlessAllowedAsync(db, branchId, ct) is { } denied) return denied;
         return Ok(await new TradeReportQueries(db).ProfitAsync(new ProfitReportFilter(dateFrom, dateTo, branchId), ct));
     }
+
+    /// <summary>R3c: every selling-price change (replacement or clear) in a date range of at most 92 days (DQ7), newest first. Needs Inventory.Price; company rows only with company-level access,
+    /// branch rows only for branches the caller may price (Q11, BR21).</summary>
+    [HttpGet("price-changes")]
+    [Authorize(Policy = "Inventory.Price")]
+    public async Task<ActionResult<PagedResult<PriceChangeRowDto>>> PriceChanges(
+        [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] Guid? productId, [FromQuery] Guid? categoryId, [FromQuery] Guid? subcategoryId,
+        [FromQuery] PriceLevel? level, [FromQuery] Guid? branchId, [FromQuery] string? scope, [FromQuery] Guid? userId, [FromQuery] string? source, [FromQuery] Guid? batchId,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
+    {
+        try
+        {
+            MarginReportQueries.ValidateRange(dateFrom, dateTo);
+        }
+        catch (DomainValidationException ex)
+        {
+            ModelState.AddModelError(ex.Field, ex.Message);
+            return ValidationProblem(ModelState);
+        }
+        if (level is { } l && !Enum.IsDefined(l)) return BadField("level", "Select a valid price level.");
+        if (scope is not null && scope is not ("company" or "branch")) return BadField("scope", "Use company or branch.");
+        if (source is not null && source is not ("Manual" or "Bulk" or "Rule")) return BadField("source", "Use Manual, Bulk or Rule.");
+
+        var set = await effectivePermissions.GetCurrentAsync(ct);
+        if (branchId is { } branch)
+        {
+            if (await this.DenyUnlessAllowedAsync(db, branch, ct) is { } denied) return denied;
+            if (!set.HasAtBranch("Inventory.Price", branch)) return Problem(statusCode: 403, title: "You are not allowed to see prices for this branch.");
+        }
+        var permitted = set.PermittedBranches("Inventory.Price");
+        var allowed = db.BranchContext.AllowedBranchIds;
+        var visible = (permitted is null ? allowed : allowed is null ? permitted : permitted.Intersect(allowed).ToHashSet())?.ToList();
+
+        var filter = new PriceChangeReportFilter(dateFrom!.Value, dateTo!.Value, productId, categoryId, subcategoryId, level, branchId, scope, userId, source, batchId);
+        return Ok(await new MarginReportQueries(db).PriceChangesAsync(filter, set.HasCompanyLevel("Inventory.Price"), visible, Math.Max(page, 1), Math.Clamp(pageSize, 1, 100), ct));
+    }
+
+    /// <summary>R3c: cost variances (landed-cost write-offs and reversals, return gaps) with their total. Same permission and branch scoping as the profit summary.</summary>
+    [HttpGet("cost-variances")]
+    [Authorize(Policy = "Reports.Profit")]
+    public async Task<ActionResult<CostVarianceReportDto>> CostVariances(
+        [FromQuery] DateOnly? dateFrom, [FromQuery] DateOnly? dateTo, [FromQuery] Guid? branchId, [FromQuery] Guid? productId, [FromQuery] CostVarianceSourceType? sourceType,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
+    {
+        if (await this.DenyUnlessAllowedAsync(db, branchId, ct) is { } denied) return denied;
+        return Ok(await new MarginReportQueries(db).CostVariancesAsync(
+            new CostVarianceReportFilter(dateFrom, dateTo, branchId, productId, sourceType), Math.Max(page, 1), Math.Clamp(pageSize, 1, 100), ct));
+    }
+
+    private ActionResult BadField(string field, string message)
+    {
+        ModelState.AddModelError(field, message);
+        return ValidationProblem(ModelState);
+    }
 }

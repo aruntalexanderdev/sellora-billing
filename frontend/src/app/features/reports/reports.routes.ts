@@ -39,6 +39,18 @@ export const REPORTS_ROUTES: Routes = [
     data: { group: 'Reports', page: 'Profit / Margin Summary' },
   },
   {
+    path: 'price-changes',
+    loadComponent: () => import('./price-change-report/price-change-report').then((m) => m.PriceChangeReport),
+    canActivate: [permissionGuard('Inventory.Price')],
+    data: { group: 'Reports', page: 'Price Changes' },
+  },
+  {
+    path: 'cost-variances',
+    loadComponent: () => import('./cost-variance-report/cost-variance-report').then((m) => m.CostVarianceReport),
+    canActivate: [permissionGuard('Reports.Profit')],
+    data: { group: 'Reports', page: 'Cost Variances' },
+  },
+  {
     path: 'tax/gst-summary',
     loadComponent: () => import('./gst-summary-report/gst-summary-report').then((m) => m.GstSummaryReport),
     canActivate: [permissionGuard('Reports.Tax')],

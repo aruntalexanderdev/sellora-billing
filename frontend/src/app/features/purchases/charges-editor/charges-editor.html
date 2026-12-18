@@ -1,0 +1,45 @@
+<div class="charges" data-testid="charges-editor">
+  <div class="charges-head">
+    <span class="charges-title">{{ heading() }}</span>
+    <button type="button" class="charges-add" data-testid="add-charge" [disabled]="!canAdd()" (click)="add()">+ Add charge</button>
+  </div>
+  <p class="charges-hint">{{ hint() }}</p>
+  @for (row of rows(); track row; let i = $index) {
+    <div class="charge-row" [formGroup]="row" data-testid="charge-row">
+      <div class="cell">
+        <select class="field-input" formControlName="chargeTypeId" aria-label="Charge type" data-testid="charge-type">
+          <option value="">Type…</option>
+          @for (t of typeOptions(row); track t.id) {
+            <option [value]="t.id">{{ t.name }}{{ t.isActive ? '' : ' (inactive)' }}</option>
+          }
+        </select>
+        @if (errorOf(row, 'chargeTypeId'); as e) {
+          <div class="field-error" data-testid="charge-type-error">{{ e }}</div>
+        }
+      </div>
+      <div class="cell">
+        <input type="number" [step]="step()" min="0" class="field-input" formControlName="amount" [attr.placeholder]="symbol() + ' amount'" aria-label="Charge amount" data-testid="charge-amount" />
+        @if (errorOf(row, 'amount'); as e) {
+          <div class="field-error" data-testid="charge-amount-error">{{ e }}</div>
+        }
+      </div>
+      <div class="cell">
+        <select class="field-input" formControlName="allocationBasis" aria-label="Allocation basis" data-testid="charge-basis">
+          @for (b of basisOptions; track b.value) {
+            <option [value]="b.value">{{ b.label }}</option>
+          }
+        </select>
+      </div>
+      <div class="cell">
+        <input type="text" class="field-input" [maxlength]="billRefMax" formControlName="supplierBillRef" placeholder="Supplier bill ref (optional)" aria-label="Supplier bill reference" data-testid="charge-ref" />
+        @if (errorOf(row, 'supplierBillRef'); as e) {
+          <div class="field-error">{{ e }}</div>
+        }
+      </div>
+      <button type="button" class="charge-remove" aria-label="Remove charge" data-testid="remove-charge" (click)="remove(i)">×</button>
+    </div>
+  }
+  @if (rows().length > 0) {
+    <div class="charges-total" data-testid="charges-total">Charges total: {{ symbol() }}{{ total().toFixed(places()) }}</div>
+  }
+</div>
