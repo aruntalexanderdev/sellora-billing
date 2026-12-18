@@ -1,0 +1,58 @@
+<div class="page-head">
+  <div>
+    <h1>{{ adjustment()?.adjustmentNo ?? 'Landed-cost adjustment' }}</h1>
+    <p>Re-costs the stock still on hand; the share for stock already sold is a cost variance.</p>
+  </div>
+  <div class="form-actions">
+    @if (canReverse()) {
+      <ui-button variant="destructive" (onClick)="reversing.set(true)" data-testid="reverse-btn">Reverse</ui-button>
+    }
+    <a routerLink="/purchases/cost-adjustments" class="link">All adjustments</a>
+  </div>
+</div>
+<app-load-error [message]="error()" />
+@if (notFound()) {
+  <div class="empty-note">This adjustment no longer exists, or you cannot open it.</div>
+} @else if (adjustment(); as a) {
+  <div class="card" data-testid="adjustment-summary">
+    <div class="form-grid">
+      <div><div class="sub">Purchase</div><a class="link" style="margin-left:0" [routerLink]="['/purchases', a.purchaseOrderId]">{{ a.purchaseNo }}</a></div>
+      <div><div class="sub">Date</div>{{ a.adjustmentDate }}</div>
+      <div><div class="sub">Type</div><ui-badge [text]="a.kind === 'Reversal' ? 'Reversal' : a.reversedAt ? 'Reversed' : 'Charge'" [tone]="a.kind === 'Reversal' || a.reversedAt ? 'mute' : 'info'" /></div>
+      <div><div class="sub">Total</div>{{ money(a.totalAmount) }}</div>
+      <div><div class="sub">Added to stock cost</div>{{ money(a.capitalisedAmount) }}</div>
+      <div><div class="sub">Cost variance</div>{{ money(a.varianceAmount) }}</div>
+    </div>
+    <p><strong>Reason:</strong> {{ a.reason }} · {{ a.createdByName }}</p>
+  </div>
+  <div class="card">
+    <h2 class="card-title">Charges</h2>
+    <table class="mt-table"><tbody>
+      @for (c of a.charges; track c.id) {
+        <tr data-testid="charge-row"><td>{{ c.chargeTypeName }}</td><td>{{ basisLabel(c.allocationBasis) }}</td><td>{{ c.supplierBillRef ?? '' }}</td><td class="num">{{ money(c.amount) }}</td></tr>
+      }
+    </tbody></table>
+  </div>
+  <div class="card">
+    <h2 class="card-title">Batches</h2>
+    <div class="table-scroll">
+      <table class="mt-table" data-testid="lines-table">
+        <thead><tr><th>Item</th><th>Batch</th><th class="num">Allocated</th><th class="num">Qty</th><th class="num">Cost before</th><th class="num">Cost after</th><th class="num">Value change</th></tr></thead>
+        <tbody>
+          @for (l of a.lines; track l.id) {
+            <tr data-testid="line-row">
+              <td>{{ l.productName }}</td><td>{{ l.internalBatchNo ?? '—' }}</td>
+              <td class="num">{{ l.allocatedAmount != null ? money(l.allocatedAmount) : '—' }}</td>
+              <td class="num">{{ qty(l.baseQty) }}</td>
+              <td class="num">{{ unitCost(l.unitCostBefore) }}</td><td class="num">{{ unitCost(l.unitCostAfter) }}</td>
+              <td class="num">{{ money(l.valueChange) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+  @if (reversing()) {
+    <app-reverse-adjustment-dialog [adjustmentId]="a.id" [adjustmentNo]="a.adjustmentNo" (closed)="reversing.set(false)" (reversed)="onReversed($event)" />
+  }
+}

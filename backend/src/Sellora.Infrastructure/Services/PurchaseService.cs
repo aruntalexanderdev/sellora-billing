@@ -151,7 +151,8 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         // ---- 2. the calculator, in the document currency (BR22): its precision is the supplier currency's
         // UPI-D19: a payment amount is never silently rounded (to the purchase currency's decimals; 2 for rupees).
         PaymentReferences.EnsureAmountDecimals(input.PaidAmount, "PaidAmount", transactionCurrency.DecimalPrecision);
-        var calc = Calculate(input, place, rates, prepared, transactionCurrency.DecimalPrecision);
+        var charges = await ResolveChargesAsync(input, ct);
+        var calc = Calculate(input, place, rates, prepared, transactionCurrency.DecimalPrecision, charges);
 
         // ---- 3. convert each part and each row to base and build the lines
         var warnings = place.Warnings.Select(w => new PurchaseWarning("supplierId", w)).ToList();
@@ -179,6 +180,8 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
 
             ApplyPurchaseLineToStock(line, stockItems[(locationId, line.ProductId)], purchaseNo, input.PurchaseDate, prepared[i].SupplierBatchNumber, createdByUserId);
         }
+
+        if (charges.Count > 0) AddCharges(purchase, charges, calc, rateToBase, basePrecision);
 
         purchase.Subtotal = subtotal;
         purchase.TaxTotal = taxTotal;
@@ -681,6 +684,25 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
             purchaseReturn.TaxableTotal += taxable;
             purchaseReturn.TaxTotal += tax;
 
+            // R3c (Q12): the credit is the original line value; what a landed-cost adjustment added to the batch cost of the returned stock is written off as a cost variance.
+            var costGap = returnLine.CostRemoved - StockCost.Money(baseQty * line.UnitCost);
+            if (costGap != 0m)
+            {
+                db.CostVariances.Add(new CostVariance
+                {
+                    Id = Guid.NewGuid(),
+                    BranchId = returnBranch.Id,
+                    ProductId = line.ProductId,
+                    PurchaseBatchId = batch.Id,
+                    SourceType = CostVarianceSourceType.PurchaseReturn,
+                    SourceId = purchaseReturn.Id,
+                    SourceNo = purchaseReturn.ReturnNo,
+                    BaseQty = baseQty,
+                    Amount = costGap,
+                    UserId = userId,
+                });
+            }
+
             // Take the stock out of the batch and off the product's on-hand figures, valuing it at the batch cost.
             await StockPosting.IssueFromBatchAsync(db, stockItems[(locationId, line.ProductId)], batch, baseQty, ct);
 
@@ -768,6 +790,12 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
         if (await db.PurchaseReturns.AnyAsync(r => r.PurchaseOrderId == purchase.Id, ct))
         {
             throw new DomainValidationException("Status", "Cannot cancel — items from this purchase have been returned.");
+        }
+        // R3c (BR30): a late landed-cost document must be reversed first, so the batch costs are back to the receipt's before the receipt is taken out.
+        if (await db.PurchaseCostAdjustments.Where(a => a.PurchaseOrderId == purchase.Id && a.Kind == PurchaseCostAdjustmentKind.Charge && a.ReversedAt == null)
+                .OrderBy(a => a.AdjustmentNo).Select(a => a.AdjustmentNo).FirstOrDefaultAsync(ct) is { } openAdjustment)
+        {
+            throw new DomainValidationException("Status", $"Cannot cancel — reverse landed-cost adjustment {openAdjustment} first.");
         }
 
         foreach (var line in purchase.Lines)
@@ -912,23 +940,123 @@ public class PurchaseService(SelloraDbContext db, IExchangeRateService exchangeR
     // The tax calculator on the document as entered (document currency, precision of the supplier's currency; BR22). Its field names
     // (lines[i].unitPrice) are mapped to the request's (lines[i].rate).
     private static TaxDocumentResult Calculate(
-        CreatePurchaseInput input, PlaceOfSupplyResolution place, IReadOnlyDictionary<Guid, ResolvedLineRates> rates, IReadOnlyList<PreparedLine> lines, int precision)
+        CreatePurchaseInput input, PlaceOfSupplyResolution place, IReadOnlyDictionary<Guid, ResolvedLineRates> rates, IReadOnlyList<PreparedLine> lines, int precision,
+        IReadOnlyList<ResolvedCharge> charges)
     {
         var calcLines = lines.Select(l => new TaxCalcLine(
             l.Input.Qty, l.BaseQty, l.Input.Rate, l.Input.Discount, l.Input.OtherCharges, input.RatesIncludeTax, rates[l.Product.Id].Rates)).ToList();
         try
         {
+            // R3c: no typed charges (and no billCharges) keeps the single by-value spread of today (Charges null).
+            var typed = charges.Count == 0 ? null : charges.Select(c => new TaxCalcCharge(c.Amount, c.Basis)).ToList();
             return TaxCalculator.Calculate(new TaxCalcDocument(
-                precision, place.Place, PartyTaxStatus.Unspecified, input.BillDiscountPercent, input.BillDiscountAmount, input.BillCharges, calcLines));
+                precision, place.Place, PartyTaxStatus.Unspecified, input.BillDiscountPercent, input.BillDiscountAmount, input.BillCharges, calcLines, typed));
         }
         catch (DomainValidationException ex)
         {
             // Request names: the calculator's unitPrice is the line's rate, and its single billDiscount is whichever of percent/amount the caller sent.
+            // A bill-charges-only request became one Other charge: its errors are the billCharges field's.
             var discountField = input.BillDiscountPercent is not null ? "billDiscountPercent" : "billDiscountAmount";
+            var fromBillCharges = input.Charges is not { Count: > 0 };
             throw new DomainValidationException(ex.Errors.Select(e => e with
             {
-                Field = e.Field == "billDiscount" ? discountField : e.Field.Replace(".unitPrice", ".rate", StringComparison.Ordinal),
+                Field = e.Field == "billDiscount" ? discountField
+                    : fromBillCharges && e.Field.StartsWith("charges[", StringComparison.Ordinal) ? "billCharges"
+                    : e.Field.Replace(".unitPrice", ".rate", StringComparison.Ordinal),
             }).ToList());
+        }
+    }
+
+    /// <summary>R3c: a charge with its type resolved (name snapshot) and its position.</summary>
+    private sealed record ResolvedCharge(Guid TypeId, string TypeName, decimal Amount, AllocationBasis Basis, string? SupplierBillRef, short SortOrder);
+
+    // R3c (Q16): typed charges are checked against the company's active types (errors charges[i].chargeTypeId / allocationBasis); a request with only billCharges (> 0) becomes one
+    // "Other" charge allocated by value, so its totals equal the old single spread. Amount rules (negative, decimals, sum) are the calculator's.
+    private async Task<IReadOnlyList<ResolvedCharge>> ResolveChargesAsync(CreatePurchaseInput input, CancellationToken ct)
+    {
+        if (input.Charges is { Count: > 0 } requested)
+        {
+            var ids = requested.Select(c => c.ChargeTypeId).Distinct().ToList();
+            var types = await db.PurchaseChargeTypes.AsNoTracking().Where(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id, ct);
+            var errors = new List<FieldError>();
+            var resolved = new List<ResolvedCharge>(requested.Count);
+            for (var i = 0; i < requested.Count; i++)
+            {
+                if (!types.TryGetValue(requested[i].ChargeTypeId, out var type) || !type.IsActive)
+                {
+                    errors.Add(new FieldError($"charges[{i}].chargeTypeId", "Select a valid, active charge type."));
+                    continue;
+                }
+                var reference = string.IsNullOrWhiteSpace(requested[i].SupplierBillRef) ? null : requested[i].SupplierBillRef!.Trim();
+                if (reference is { Length: > 60 }) errors.Add(new FieldError($"charges[{i}].supplierBillRef", "The supplier bill reference can be at most 60 characters."));
+                resolved.Add(new ResolvedCharge(type.Id, type.Name, requested[i].Amount, requested[i].AllocationBasis, reference, (short)i));
+            }
+            if (errors.Count > 0) throw new DomainValidationException(errors);
+            return resolved;
+        }
+
+        if (input.BillCharges > 0)
+        {
+            // Every company has it (migration, PlatformService, DbSeeder); a company set up outside those paths gets the system type with this purchase.
+            var other = await db.PurchaseChargeTypes.SingleOrDefaultAsync(t => t.Code == "Other", ct);
+            if (other is null)
+            {
+                other = new PurchaseChargeType { Id = Guid.NewGuid(), Code = "Other", Name = "Other", IsSystem = true, SortOrder = 4 };
+                db.PurchaseChargeTypes.Add(other);
+            }
+            return [new ResolvedCharge(other.Id, other.Name, input.BillCharges, AllocationBasis.Value, null, 0)];
+        }
+        return [];
+    }
+
+    // R3c: persists the typed charges and their per-line allocations in the base currency. Each line's allocations add up exactly to its base BillChargeShare (the rounding
+    // difference of converting shares one by one goes to the line's largest share), and a charge's base amount is the sum of its allocations, so the charges sum to the bill charges.
+    private void AddCharges(PurchaseOrder purchase, IReadOnlyList<ResolvedCharge> charges, TaxDocumentResult calc, decimal rateToBase, int basePrecision)
+    {
+        var shares = calc.ChargeShares ?? throw new InvalidOperationException("Typed charges were not allocated by the calculator.");
+        var lines = purchase.Lines.ToList();
+        var allocated = new decimal[charges.Count, lines.Count];
+        for (var l = 0; l < lines.Count; l++)
+        {
+            var sum = 0m;
+            var largest = 0;
+            for (var c = 0; c < charges.Count; c++)
+            {
+                allocated[c, l] = ToBase(shares[c][l], rateToBase, basePrecision);
+                sum += allocated[c, l];
+                if (shares[c][l] >= shares[largest][l]) largest = c;
+            }
+            allocated[largest, l] += lines[l].BillChargeShare - sum;
+        }
+
+        for (var c = 0; c < charges.Count; c++)
+        {
+            var charge = new PurchaseCharge
+            {
+                Id = Guid.NewGuid(),
+                PurchaseOrderId = purchase.Id,
+                ChargeTypeId = charges[c].TypeId,
+                ChargeTypeName = charges[c].TypeName,
+                OriginalAmount = charges[c].Amount,
+                AllocationBasis = charges[c].Basis,
+                SupplierBillRef = charges[c].SupplierBillRef,
+                SortOrder = charges[c].SortOrder,
+            };
+            var total = 0m;
+            for (var l = 0; l < lines.Count; l++)
+            {
+                charge.Allocations.Add(new PurchaseChargeAllocation
+                {
+                    Id = Guid.NewGuid(),
+                    PurchaseChargeId = charge.Id,
+                    PurchaseOrderLineId = lines[l].Id,
+                    Amount = allocated[c, l],
+                    OriginalAmount = shares[c][l],
+                });
+                total += allocated[c, l];
+            }
+            charge.Amount = total;
+            db.PurchaseCharges.Add(charge);
         }
     }
 

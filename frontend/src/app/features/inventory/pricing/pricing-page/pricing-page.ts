@@ -2,7 +2,7 @@ import { formatMrp } from '../../../../shared/units/mrp';
 import { problemMessage, toProblem } from '../../../../core/http/api-errors';
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ContextService } from '../../../../core/context/context.service';
 import { ConfirmDialogService } from '../../../../shared/ui/confirm-dialog/confirm-dialog.service';
 import { PriceLevelsService, canClearPrice, levelName, priceSourceLabel, type PriceLevel, type PriceLevelOption } from '../../../../shared/pricing/price-levels';
@@ -50,7 +50,7 @@ export function startingScopes(o: { workingBranchId: string | null; holdsPriceAt
 @Component({
   selector: 'app-pricing-page',
   standalone: true,
-  imports: [DatePipe],
+  imports: [DatePipe, RouterLink],
   templateUrl: './pricing-page.html',
   styleUrl: './pricing-page.scss',
 })
@@ -196,7 +196,14 @@ export class PricingPage implements OnInit {
     });
   }
 
-  private savePrice(row: PricingRow, value: number | null, input: HTMLInputElement): void {
+  /** R3c: sets the markup rule's suggestion as the price, labelled `source: Rule` (same scope and permission gating as a typed price). */
+  applyRule(row: PricingRow, input: HTMLInputElement): void {
+    if (!this.canEdit() || row.rulePrice == null) return;
+    input.value = row.rulePrice.toString();
+    this.savePrice(row, row.rulePrice, input, 'Rule');
+  }
+
+  private savePrice(row: PricingRow, value: number | null, input: HTMLInputElement, source?: 'Rule'): void {
     if (value === null || Number.isNaN(value) || value < 0) {
       this.toast.show('Enter a price of 0 or more.');
       input.value = row.currentPrice?.toString() ?? '';
@@ -205,10 +212,13 @@ export class PricingPage implements OnInit {
     if (value === row.currentPrice) return;
 
     this.savingUnitId.set(row.productUnitId);
-    this.pricingService.setPrice(row.productUnitId, value, this.level(), this.scopeId() || null).subscribe({
+    const save = source
+      ? this.pricingService.setPrice(row.productUnitId, value, this.level(), this.scopeId() || null, source)
+      : this.pricingService.setPrice(row.productUnitId, value, this.level(), this.scopeId() || null);
+    save.subscribe({
       next: () => {
         this.savingUnitId.set(null);
-        this.toast.show(`${row.productName} · ${row.unitLabel} price updated to ${INR(value)}.`);
+        this.toast.show(`${row.productName} · ${row.unitLabel} price updated to ${INR(value)}${source ? ' (markup rule)' : ''}.`);
         this.justSavedUnitId = row.productUnitId;
         this.load();
       },

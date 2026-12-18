@@ -1,0 +1,85 @@
+<ui-modal [title]="'Add landed cost to ' + purchase().purchaseNo" size="wide" (closed)="closed.emit()">
+  <div class="banner warn" data-testid="expense-warning">
+    <strong>Don't also book this freight as an expense.</strong>
+    This only re-costs the stock still on hand: it is in {{ purchase().baseCurrencyCode }}, adds no tax and does not change what you owe the supplier. The part for stock already sold is recorded as a cost variance; past sales are not changed.
+  </div>
+
+  @if (error()) {
+    <div class="banner bad" role="alert" data-testid="dialog-error">{{ error() }}</div>
+  }
+
+  <form [formGroup]="form" (ngSubmit)="runPreview()" class="lc-form">
+    <div class="lc-grid">
+      <div>
+        <label class="field-label" for="lc-date">Date</label>
+        <input id="lc-date" type="date" class="field-input" formControlName="adjustmentDate" [min]="purchase().purchaseDate" [max]="maxDate" data-testid="lc-date" />
+        @if (form.controls.adjustmentDate.touched && form.controls.adjustmentDate.errors; as e) {
+          <div class="field-error" data-testid="lc-date-error">{{ e['server'] ?? 'Choose the date.' }}</div>
+        }
+      </div>
+      <div>
+        <label class="field-label" for="lc-reason">Reason</label>
+        <input id="lc-reason" type="text" maxlength="300" class="field-input" formControlName="reason" placeholder="For example: freight bill received late" data-testid="lc-reason" />
+        @if (form.controls.reason.touched && form.controls.reason.errors; as e) {
+          <div class="field-error" data-testid="lc-reason-error">{{ e['server'] ?? 'A reason is required.' }}</div>
+        }
+      </div>
+    </div>
+
+    <app-charges-editor [array]="charges" [types]="chargeTypes()" [symbol]="baseSymbol()" [places]="places()" heading="Charges" hint="Amounts are in the base currency. Each charge is spread over the purchase lines on its own basis." />
+
+    <div class="lc-actions">
+      <ui-button type="submit" variant="secondary" [disabled]="working()" data-testid="lc-preview">{{ working() && !previewCurrent() ? 'Working…' : 'Preview' }}</ui-button>
+    </div>
+  </form>
+
+  @if (preview(); as p) {
+    <div class="lc-preview" data-testid="lc-preview-table">
+      @if (!previewCurrent()) {
+        <div class="banner warn" data-testid="lc-stale">The form changed after this preview. Preview again before confirming.</div>
+      }
+      <div class="lc-totals">
+        <span>Total {{ money(p.total, baseSymbol()) }}</span>
+        <span>Added to stock cost {{ money(p.capitalised, baseSymbol()) }}</span>
+        <span data-testid="lc-variance">Cost variance {{ money(p.variance, baseSymbol()) }}</span>
+      </div>
+      <div class="lc-table-wrap">
+        <table class="lc-table">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Batch</th>
+              <th class="num">Allocated</th>
+              <th class="num">Purchased</th>
+              <th class="num">Remaining</th>
+              <th class="num">Cost before</th>
+              <th class="num">Increment</th>
+              <th class="num">Capitalised</th>
+              <th class="num">Variance</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (l of p.lines; track l.purchaseBatchId) {
+              <tr data-testid="lc-line">
+                <td>{{ l.productName }}</td>
+                <td>{{ l.internalBatchNo ?? '—' }}</td>
+                <td class="num">{{ money(l.allocated, baseSymbol()) }}</td>
+                <td class="num">{{ qty(l.purchaseOrderLineId, l.purchasedBaseQty) }}</td>
+                <td class="num">{{ qty(l.purchaseOrderLineId, l.remainingBaseQty) }}</td>
+                <td class="num">{{ unitCost(l.unitCostBefore, baseSymbol()) }}</td>
+                <td class="num">{{ unitCost(l.increment, baseSymbol()) }}</td>
+                <td class="num">{{ money(l.capitalised, baseSymbol()) }}</td>
+                <td class="num">{{ money(l.variance, baseSymbol()) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+
+  <div modal-footer>
+    <ui-button variant="secondary" (onClick)="closed.emit()">Cancel</ui-button>
+    <ui-button variant="primary" [disabled]="working() || !previewCurrent()" (onClick)="confirm()" data-testid="lc-confirm">{{ working() && previewCurrent() ? 'Posting…' : 'Confirm landed cost' }}</ui-button>
+  </div>
+</ui-modal>

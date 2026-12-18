@@ -27,10 +27,15 @@ public sealed record TaxRateSet(Guid ProfileId, Guid VersionId, TaxRegime Regime
 public sealed record TaxCalcLine(
     decimal Qty, decimal BaseQty, decimal UnitPrice, decimal LineDiscount, decimal OtherCharges, bool PriceIncludesTax, TaxRateSet Rates);
 
-/// <summary>A document. <see cref="Precision"/> is the currency's decimals. At most one of the bill discount percent and amount may be set (BR19).</summary>
+/// <summary>R3c: one typed bill charge with its own allocation basis (Value: line gross minus line discount; Quantity: base quantity).</summary>
+public sealed record TaxCalcCharge(decimal Amount, AllocationBasis Basis);
+
+/// <summary>A document. <see cref="Precision"/> is the currency's decimals. At most one of the bill discount percent and amount may be set (BR19).
+/// R3c: <see cref="Charges"/> (optional) are typed bill charges spread each on its own basis; when given, <see cref="BillCharges"/> must be 0 or their sum.
+/// With <see cref="Charges"/> null the calculation is exactly the single by-value spread of <see cref="BillCharges"/>.</summary>
 public sealed record TaxCalcDocument(
     int Precision, PlaceOfSupply PlaceOfSupply, PartyTaxStatus PartyStatus, decimal? BillDiscountPercent, decimal? BillDiscountAmount,
-    decimal BillCharges, IReadOnlyList<TaxCalcLine> Lines);
+    decimal BillCharges, IReadOnlyList<TaxCalcLine> Lines, IReadOnlyList<TaxCalcCharge>? Charges = null);
 
 /// <summary>A tax row of a line (BR23). For per-base-unit components <see cref="BaseAmount"/> is the base quantity, not money (DQ-TP2-6).
 /// Non-taxable treatments give one row with a null component id, the treatment name upper-case as code and a zero amount.</summary>
@@ -48,4 +53,6 @@ public sealed record TaxLineResult(
 /// <see cref="EffectiveBillDiscountPercent"/> is the bill discount over the sum of the line weights (Gross − LineDiscount), for the T15 cap.</summary>
 public sealed record TaxDocumentResult(
     IReadOnlyList<TaxLineResult> Lines, decimal Subtotal, decimal DiscountTotal, decimal ChargesTotal, decimal TaxableTotal, decimal TaxTotal,
-    decimal GrandTotal, decimal BillDiscountAmount, decimal EffectiveBillDiscountPercent);
+    decimal GrandTotal, decimal BillDiscountAmount, decimal EffectiveBillDiscountPercent,
+    // R3c: [charge][line] share of each typed charge (document currency); null when the document had no typed charges.
+    IReadOnlyList<IReadOnlyList<decimal>>? ChargeShares = null);

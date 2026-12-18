@@ -149,6 +149,7 @@ public class ProductService(SelloraDbContext db, INotificationPublisher? notific
         }
 
         var unitIds = product.Units.Select(u => u.Id).ToList();
+        db.PriceChangeBatchLines.RemoveRange(await db.PriceChangeBatchLines.Where(l => l.ProductId == productId).ToListAsync(ct)); // R3c: the product's lines of bulk price runs (previews, skipped rows)
         db.SellingPrices.RemoveRange(await db.SellingPrices.Where(p => unitIds.Contains(p.ProductUnitId)).ToListAsync(ct));
         db.StockItems.RemoveRange(await db.StockItems.Where(s => s.ProductId == productId).ToListAsync(ct)); // all zero (checked)
         db.ProductUnits.RemoveRange(product.Units); // EF orders the self-referencing rows (outer packs before inner ones)

@@ -1,3 +1,4 @@
+import type { PurchaseChargeRequest } from '../../features/purchases/purchase-charges.models';
 import type { TaxCalculationMethod, TaxComponentKind, TaxTreatment } from '../../features/inventory/tax-setup/tax-setup.models';
 
 /** Mirrors backend enums (`TaxEnums.cs`), persisted as strings. */
@@ -43,6 +44,8 @@ export interface TaxDocumentPreviewRequest {
   billDiscountPercent?: number | null;
   billDiscountAmount?: number | null;
   billCharges?: number | null;
+  /** R3c: typed purchase charges (each spread on its own basis); `billCharges` must then be 0 or their sum, so it is omitted. */
+  charges?: PurchaseChargeRequest[];
   lines: TaxPreviewLineRequest[];
 }
 
@@ -99,4 +102,6 @@ export interface TaxDocumentPreview {
   effectiveBillDiscountPercent: number;
   lines: TaxPreviewLine[];
   warnings: TaxPreviewWarning[];
+  /** R3c: [charge][line] share of each typed charge request, in the document currency; null without typed charges. */
+  chargeShares?: number[][] | null;
 }

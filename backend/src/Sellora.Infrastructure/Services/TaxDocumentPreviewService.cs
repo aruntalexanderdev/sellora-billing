@@ -90,8 +90,24 @@ public class TaxDocumentPreviewService(SelloraDbContext db, ITaxResolver resolve
             calcLines.Add(new TaxCalcLine(line.Qty, baseQtys[i], line.UnitPrice, line.Discount, line.OtherCharges, includes, rates[line.ProductId].Rates));
         }
 
+        // R3c: typed charges (purchases only): each charge is checked against the company's active types, then spread on its own basis by the calculator.
+        List<TaxCalcCharge>? typed = null;
+        if (input.Charges is { Count: > 0 } requested)
+        {
+            if (sale) throw new DomainValidationException("charges", "A sale has no bill charges.");
+            var typeIds = requested.Select(c => c.ChargeTypeId).Distinct().ToList();
+            var types = await db.PurchaseChargeTypes.AsNoTracking().Where(t => typeIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, ct);
+            var chargeErrors = new List<FieldError>();
+            for (var i = 0; i < requested.Count; i++)
+            {
+                if (!types.TryGetValue(requested[i].ChargeTypeId, out var type) || !type.IsActive) chargeErrors.Add(new FieldError($"charges[{i}].chargeTypeId", "Select a valid, active charge type."));
+            }
+            if (chargeErrors.Count > 0) throw new DomainValidationException(chargeErrors);
+            typed = requested.Select(c => new TaxCalcCharge(c.Amount, c.AllocationBasis)).ToList();
+        }
+
         var document = new TaxCalcDocument(
-            precision, place.Place, PartyTaxStatus.Unspecified, input.BillDiscountPercent, input.BillDiscountAmount, input.BillCharges ?? 0m, calcLines);
+            precision, place.Place, PartyTaxStatus.Unspecified, input.BillDiscountPercent, input.BillDiscountAmount, input.BillCharges ?? 0m, calcLines, typed);
         var result = TaxCalculator.Calculate(document);
 
         // T15 (BR19a): the bill discount of a sale may not exceed the company cap (purchases are not limited).

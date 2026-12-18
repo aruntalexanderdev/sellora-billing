@@ -43,7 +43,9 @@ public static class ProductUnitUsage
             .Concat(await db.StockTransferReceiptLines.Where(l => ids.Contains(l.ProductUnitId)).Select(l => l.ProductUnitId).Distinct().ToListAsync(ct))
             .Concat(await db.StockMovements.Where(m => productIds.Contains(m.ProductId) && m.EnteredProductUnitId != null && ids.Contains(m.EnteredProductUnitId.Value)).Select(m => m.EnteredProductUnitId!.Value).Distinct().ToListAsync(ct))
             .ToHashSet();
+        // R3c: a bulk price run line names the unit it prices (even a skipped one), so the row cannot be removed or restructured while a run keeps it.
         var priced = (await db.SellingPrices.Where(p => ids.Contains(p.ProductUnitId)).Select(p => p.ProductUnitId).Distinct().ToListAsync(ct))
+            .Concat(await db.PriceChangeBatchLines.Where(l => ids.Contains(l.ProductUnitId)).Select(l => l.ProductUnitId).Distinct().ToListAsync(ct))
             .ToHashSet();
 
         foreach (var id in inTransactions) result[id] = Transactions;

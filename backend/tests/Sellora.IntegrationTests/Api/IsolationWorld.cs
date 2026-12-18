@@ -5,6 +5,7 @@ using Sellora.Domain.Inventory;
 using Sellora.Domain.Purchasing;
 using Sellora.Domain.Sales;
 using Sellora.Domain.Stock;
+using Sellora.Infrastructure.Data;
 using Sellora.Infrastructure.Security;
 using Sellora.Infrastructure.Services;
 using Sellora.IntegrationTests.Infrastructure;
@@ -18,7 +19,7 @@ public sealed record Ids(
     Guid TaxId, Guid CategoryId, Guid AccountId, Guid PurchaseId, Guid PurchaseLineId, Guid PurchaseReturnId, Guid SaleId,
     Guid SaleLineId, Guid SalesReturnId, Guid AdjustmentId, Guid ExpenseId, Guid ExchangeRateId, Guid BatchId, Guid CurrencyId, Guid BranchId, Guid LocationId, Guid WarehouseId, Guid VehicleId, Guid GovernanceMemberId,
     Guid RoleId, Guid StaffUserId, Guid AssignmentId,
-    Guid CountryId, Guid TaxProfileId, Guid TaxComponentId, Guid TaxAssignmentId);
+    Guid CountryId, Guid TaxProfileId, Guid TaxComponentId, Guid TaxAssignmentId, Guid ChargeTypeId = default);
 
 public static class IdsExtensions
 {
@@ -112,6 +113,7 @@ public sealed class IsolationWorld
         // (a source tax with no seeded twin is copied as a plain tax). Product-level assignments of A are copied below.
         var sourceSettings = await source.BusinessSettings.AsNoTracking().SingleAsync();
         await TaxSeeder.SeedCompanyAsync(target, company, sourceSettings.CountryId);
+        PurchaseChargeTypeSeeder.AddFor(target, company); // R3c: the new company's own charge types (a clone has no PlatformService setup)
         await target.SaveChangesAsync();
         var taxes = await source.Taxes.AsNoTracking().ToListAsync();
         var targetTaxes = await target.Taxes.AsNoTracking().ToListAsync();
@@ -222,7 +224,8 @@ public sealed class IsolationWorld
             await db.Branches.Where(b => b.IsDefault).Select(b => b.Id).SingleAsync(),
             await db.StockLocations.Where(l => l.LocationType == Sellora.Domain.Inventory.StockLocationType.BranchStore).Select(l => l.Id).SingleAsync(),
             warehouse.Id, vehicle.Id, await db.CompanyGovernanceMembers.Select(m => m.Id).SingleAsync(),
-            administratorRole, staff.Id, assignment, countryId, taxProfileId, taxComponentId, taxAssignmentId);
+            administratorRole, staff.Id, assignment, countryId, taxProfileId, taxComponentId, taxAssignmentId,
+            await db.PurchaseChargeTypes.Where(t => t.Code == "Other").Select(t => t.Id).SingleAsync());
     }
 
     /// <summary>Every row id (as lower-case text) owned by a company: company tables plus the child tables owned through their parent.</summary>

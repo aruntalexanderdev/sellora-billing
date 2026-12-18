@@ -1581,6 +1581,67 @@ namespace Sellora.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.CostVariance", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("BaseQty")
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PurchaseBatchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SourceNo")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "CompanyId", "BranchId", "OccurredAt" }, "IX_CostVariances_CompanyId_BranchId_OccurredAt");
+
+                    b.HasIndex(new[] { "CompanyId", "ProductId" }, "IX_CostVariances_CompanyId_ProductId");
+
+                    b.HasIndex(new[] { "CompanyId", "PurchaseBatchId" }, "IX_CostVariances_CompanyId_PurchaseBatchId");
+
+                    b.HasIndex(new[] { "SourceType", "SourceId" }, "IX_CostVariances_SourceType_SourceId");
+
+                    b.HasIndex(new[] { "UserId" }, "IX_CostVariances_UserId");
+
+                    b.ToTable("CostVariances", t =>
+                        {
+                            t.HasCheckConstraint("CK_CostVariances_SourceType_Valid", "\"SourceType\" IN ('LandedCost', 'LandedCostReversal', 'PurchaseReturn', 'SalesReturn', 'SaleCancellation')");
+                        });
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.Country", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2602,6 +2663,88 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.ToTable("MaintenanceJobRuns");
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.MarkupRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CostBasis")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasDefaultValue("LatestLandedCost");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("MarkupPercent")
+                        .HasColumnType("numeric(9,4)");
+
+                    b.Property<string>("PriceLevel")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("RoundingDirection")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("RoundingMode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("SubcategoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "CompanyId", "CategoryId", "SubcategoryId" }, "IX_MarkupRules_CompanyId_CategoryId_SubcategoryId");
+
+                    b.HasIndex(new[] { "CreatedByUserId" }, "IX_MarkupRules_CreatedByUserId");
+
+                    b.HasIndex(new[] { "UpdatedByUserId" }, "IX_MarkupRules_UpdatedByUserId");
+
+                    b.HasIndex(new[] { "CompanyId", "CategoryId", "SubcategoryId", "PriceLevel" }, "UX_MarkupRules_ActiveKey")
+                        .IsUnique()
+                        .HasFilter("\"IsActive\"");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex(new[] { "CompanyId", "CategoryId", "SubcategoryId", "PriceLevel" }, "UX_MarkupRules_ActiveKey"), false);
+
+                    b.ToTable("MarkupRules", t =>
+                        {
+                            t.HasCheckConstraint("CK_MarkupRules_CostBasis_Valid", "\"CostBasis\" IN ('LatestLandedCost')");
+
+                            t.HasCheckConstraint("CK_MarkupRules_MarkupPercent_Range", "\"MarkupPercent\" >= 0 AND \"MarkupPercent\" <= 1000");
+
+                            t.HasCheckConstraint("CK_MarkupRules_PriceLevel_Valid", "\"PriceLevel\" IS NULL OR \"PriceLevel\" IN ('Retail', 'Wholesale', 'Special')");
+
+                            t.HasCheckConstraint("CK_MarkupRules_RoundingDirection_Valid", "\"RoundingDirection\" IN ('Nearest', 'Up')");
+
+                            t.HasCheckConstraint("CK_MarkupRules_RoundingMode_Valid", "\"RoundingMode\" IN ('None', 'Nearest005', 'Nearest1', 'EndIn9')");
+                        });
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.Notification", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3314,6 +3457,181 @@ namespace Sellora.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.PriceChangeBatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AcknowledgedBelowCost")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("AppliedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("AppliedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ChangedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("FailedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("FiltersJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<decimal?>("Percent")
+                        .HasColumnType("numeric(9,4)");
+
+                    b.Property<string>("PriceLevel")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("RoundingDirection")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("RoundingMode")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("SkippedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StaleCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("TotalCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("UnchangedCount")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "CompanyId", "BranchId" }, "IX_PriceChangeBatches_CompanyId_BranchId");
+
+                    b.HasIndex(new[] { "CompanyId", "CreatedAt" }, "IX_PriceChangeBatches_CompanyId_CreatedAt");
+
+                    b.HasIndex(new[] { "CreatedByUserId" }, "IX_PriceChangeBatches_CreatedByUserId");
+
+                    b.ToTable("PriceChangeBatches", t =>
+                        {
+                            t.HasCheckConstraint("CK_PriceChangeBatches_Counts_NonNegative", "\"TotalCount\" >= 0 AND \"ChangedCount\" >= 0 AND \"UnchangedCount\" >= 0 AND \"SkippedCount\" >= 0 AND \"AppliedCount\" >= 0 AND \"StaleCount\" >= 0 AND \"FailedCount\" >= 0");
+
+                            t.HasCheckConstraint("CK_PriceChangeBatches_Method_Valid", "\"Method\" IN ('OverCost', 'BelowMrp', 'AdjustPercent', 'MarkupRule')");
+
+                            t.HasCheckConstraint("CK_PriceChangeBatches_PriceLevel_Valid", "\"PriceLevel\" IN ('Retail', 'Wholesale', 'Special')");
+
+                            t.HasCheckConstraint("CK_PriceChangeBatches_RoundingDirection_Valid", "\"RoundingDirection\" IS NULL OR \"RoundingDirection\" IN ('Nearest', 'Up')");
+
+                            t.HasCheckConstraint("CK_PriceChangeBatches_RoundingMode_Valid", "\"RoundingMode\" IS NULL OR \"RoundingMode\" IN ('None', 'Nearest005', 'Nearest1', 'EndIn9')");
+
+                            t.HasCheckConstraint("CK_PriceChangeBatches_Status_Valid", "\"Status\" IN ('Previewed', 'Applying', 'Applied', 'Expired')");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PriceChangeBatchLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("BelowCost")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("CappedAtMrp")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("CostPerUnit")
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<decimal?>("MarginPercent")
+                        .HasColumnType("numeric(9,2)");
+
+                    b.Property<decimal?>("Mrp")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal?>("NewPrice")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal?>("OldPrice")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProductUnitId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid?>("SellingPriceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "BatchId", "Status" }, "IX_PriceChangeBatchLines_BatchId_Status");
+
+                    b.HasIndex(new[] { "ProductId" }, "IX_PriceChangeBatchLines_ProductId");
+
+                    b.HasIndex(new[] { "ProductUnitId" }, "IX_PriceChangeBatchLines_ProductUnitId");
+
+                    b.HasIndex(new[] { "SellingPriceId" }, "IX_PriceChangeBatchLines_SellingPriceId")
+                        .HasFilter("\"SellingPriceId\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "BatchId", "ProductUnitId" }, "UX_PriceChangeBatchLines_Batch_ProductUnit")
+                        .IsUnique();
+
+                    b.ToTable("PriceChangeBatchLines", t =>
+                        {
+                            t.HasCheckConstraint("CK_PriceChangeBatchLines_Status_Valid", "\"Status\" IN ('Pending', 'Unchanged', 'Skipped', 'Applied', 'Stale', 'Failed')");
+                        });
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.PriceLevelLabel", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -4012,6 +4330,268 @@ namespace Sellora.Infrastructure.Data.Migrations
                             t.HasCheckConstraint("CK_PurchaseBatches_Mrp_Positive", "\"Mrp\" IS NULL OR \"Mrp\" > 0");
 
                             t.HasCheckConstraint("CK_PurchaseBatches_RemainingWithinPurchased", "\"RemainingBaseQty\" >= 0 AND \"RemainingBaseQty\" <= \"PurchasedBaseQty\"");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PurchaseCharge", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AllocationBasis")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Value");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<Guid>("ChargeTypeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ChargeTypeName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CostAdjustmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("OriginalAmount")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<Guid>("PurchaseOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<short>("SortOrder")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("SupplierBillRef")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "PurchaseOrderId");
+
+                    b.HasIndex(new[] { "CompanyId", "ChargeTypeId" }, "IX_PurchaseCharges_CompanyId_ChargeTypeId");
+
+                    b.HasIndex(new[] { "CompanyId", "CostAdjustmentId" }, "IX_PurchaseCharges_CompanyId_CostAdjustmentId")
+                        .HasFilter("\"CostAdjustmentId\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "PurchaseOrderId" }, "IX_PurchaseCharges_PurchaseOrderId");
+
+                    b.ToTable("PurchaseCharges", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchaseCharges_AllocationBasis_Valid", "\"AllocationBasis\" IN ('Value', 'Quantity')");
+
+                            t.HasCheckConstraint("CK_PurchaseCharges_Amount_NonNegative", "\"Amount\" >= 0 OR \"CostAdjustmentId\" IS NOT NULL");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PurchaseChargeAllocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal?>("OriginalAmount")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<Guid>("PurchaseChargeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PurchaseOrderLineId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "PurchaseOrderLineId" }, "IX_PurchaseChargeAllocations_PurchaseOrderLineId");
+
+                    b.HasIndex(new[] { "PurchaseChargeId", "PurchaseOrderLineId" }, "UX_PurchaseChargeAllocations_Charge_Line")
+                        .IsUnique();
+
+                    b.ToTable("PurchaseChargeAllocations");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PurchaseChargeType", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsSystem")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<short>("SortOrder")
+                        .HasColumnType("smallint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "CompanyId", "Code" }, "UX_PurchaseChargeTypes_CompanyId_Code")
+                        .IsUnique();
+
+                    b.ToTable("PurchaseChargeTypes");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PurchaseCostAdjustment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("AdjustmentDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("AdjustmentNo")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("CapitalisedAmount")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("PurchaseOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTimeOffset?>("ReversedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReversesAdjustmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("VarianceAmount")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "ReversesAdjustmentId");
+
+                    b.HasIndex(new[] { "CompanyId", "BranchId", "AdjustmentDate" }, "IX_PurchaseCostAdjustments_CompanyId_BranchId_AdjustmentDate");
+
+                    b.HasIndex(new[] { "CompanyId", "PurchaseOrderId" }, "IX_PurchaseCostAdjustments_CompanyId_PurchaseOrderId");
+
+                    b.HasIndex(new[] { "CreatedByUserId" }, "IX_PurchaseCostAdjustments_CreatedByUserId");
+
+                    b.HasIndex(new[] { "CompanyId", "AdjustmentNo" }, "UX_PurchaseCostAdjustments_CompanyId_AdjustmentNo")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "ReversesAdjustmentId" }, "UX_PurchaseCostAdjustments_ReversesAdjustmentId")
+                        .IsUnique()
+                        .HasFilter("\"ReversesAdjustmentId\" IS NOT NULL");
+
+                    b.ToTable("PurchaseCostAdjustments", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchaseCostAdjustments_Kind_Reverses", "(\"Kind\" = 'Reversal') = (\"ReversesAdjustmentId\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_PurchaseCostAdjustments_Kind_Valid", "\"Kind\" IN ('Charge', 'Reversal')");
+
+                            t.HasCheckConstraint("CK_PurchaseCostAdjustments_Total_Split", "\"TotalAmount\" = \"CapitalisedAmount\" + \"VarianceAmount\"");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PurchaseCostAdjustmentLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AdjustmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("AllocatedAmount")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("BaseQty")
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PurchaseBatchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PurchaseOrderLineId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("StockLocationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("UnitCostAfter")
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<decimal>("UnitCostBefore")
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<decimal>("ValueChange")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "AdjustmentId" }, "IX_PurchaseCostAdjustmentLines_AdjustmentId");
+
+                    b.HasIndex(new[] { "ProductId" }, "IX_PurchaseCostAdjustmentLines_ProductId");
+
+                    b.HasIndex(new[] { "PurchaseBatchId" }, "IX_PurchaseCostAdjustmentLines_PurchaseBatchId");
+
+                    b.HasIndex(new[] { "PurchaseOrderLineId" }, "IX_PurchaseCostAdjustmentLines_PurchaseOrderLineId");
+
+                    b.HasIndex(new[] { "StockLocationId" }, "IX_PurchaseCostAdjustmentLines_StockLocationId")
+                        .HasFilter("\"StockLocationId\" IS NOT NULL");
+
+                    b.ToTable("PurchaseCostAdjustmentLines", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchaseCostAdjustmentLines_BaseQty_NonNegative", "\"BaseQty\" >= 0");
                         });
                 });
 
@@ -5717,6 +6297,13 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<Guid?>("BranchId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ChangeSource")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("ClosedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -5731,6 +6318,9 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.Property<decimal>("Price")
                         .HasColumnType("numeric(18,4)");
+
+                    b.Property<Guid?>("PriceChangeBatchId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("PriceLevel")
                         .IsRequired()
@@ -5751,6 +6341,17 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.HasIndex(new[] { "BranchId" }, "IX_SellingPrices_BranchId")
                         .HasFilter("\"BranchId\" IS NOT NULL");
 
+                    b.HasIndex(new[] { "ClosedByUserId" }, "IX_SellingPrices_ClosedByUserId")
+                        .HasFilter("\"ClosedByUserId\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "EffectiveFrom" }, "IX_SellingPrices_EffectiveFrom");
+
+                    b.HasIndex(new[] { "EffectiveTo" }, "IX_SellingPrices_EffectiveTo")
+                        .HasFilter("\"EffectiveTo\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "PriceChangeBatchId" }, "IX_SellingPrices_PriceChangeBatchId")
+                        .HasFilter("\"PriceChangeBatchId\" IS NOT NULL");
+
                     b.HasIndex(new[] { "ProductUnitId", "PriceLevel", "BranchId" }, "UX_SellingPrices_Open_Branch")
                         .IsUnique()
                         .HasFilter("\"EffectiveTo\" IS NULL AND \"BranchId\" IS NOT NULL");
@@ -5761,6 +6362,8 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.ToTable("SellingPrices", t =>
                         {
+                            t.HasCheckConstraint("CK_SellingPrices_ChangeSource_Valid", "\"ChangeSource\" IS NULL OR \"ChangeSource\" IN ('Manual', 'Bulk', 'Rule')");
+
                             t.HasCheckConstraint("CK_SellingPrices_PriceLevel_Valid", "\"PriceLevel\" IN ('Retail', 'Wholesale', 'Special')");
 
                             t.HasCheckConstraint("CK_SellingPrices_Price_NonNegative", "\"Price\" >= 0");
@@ -8505,6 +9108,46 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasConstraintName("FK_ConsignmentSendBackLines_SendBacks");
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.CostVariance", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CostVariances_Users_UserId");
+
+                    b.HasOne("Sellora.Domain.Entities.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "BranchId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CostVariances_Branches_CompanyId_BranchId");
+
+                    b.HasOne("Sellora.Domain.Entities.Product", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ProductId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CostVariances_Products_CompanyId_ProductId");
+
+                    b.HasOne("Sellora.Domain.Entities.PurchaseBatch", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "PurchaseBatchId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CostVariances_PurchaseBatches_CompanyId_PurchaseBatchId");
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.Customer", b =>
                 {
                     b.HasOne("Sellora.Domain.Entities.Company", null)
@@ -8888,6 +9531,44 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.MarkupRule", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_MarkupRules_Users_CreatedByUserId");
+
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_MarkupRules_Users_UpdatedByUserId");
+
+                    b.HasOne("Sellora.Domain.Entities.ProductCategory", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "CategoryId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_MarkupRules_ProductCategories_CompanyId_CategoryId");
+
+                    b.HasOne("Sellora.Domain.Entities.ProductSubcategory", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "CategoryId", "SubcategoryId")
+                        .HasPrincipalKey("CompanyId", "CategoryId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_MarkupRules_ProductSubcategories_CompanyId_CategoryId_SubcategoryId");
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.Notification", b =>
                 {
                     b.HasOne("Sellora.Domain.Entities.Company", null)
@@ -9051,6 +9732,61 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .WithMany()
                         .HasForeignKey("CompanyId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PriceChangeBatch", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PriceChangeBatches_Users_CreatedByUserId");
+
+                    b.HasOne("Sellora.Domain.Entities.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "BranchId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_PriceChangeBatches_Branches_CompanyId_BranchId");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PriceChangeBatchLine", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.PriceChangeBatch", "Batch")
+                        .WithMany("Lines")
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_PriceChangeBatchLines_PriceChangeBatches_BatchId");
+
+                    b.HasOne("Sellora.Domain.Entities.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PriceChangeBatchLines_Products_ProductId");
+
+                    b.HasOne("Sellora.Domain.Entities.ProductUnit", null)
+                        .WithMany()
+                        .HasForeignKey("ProductUnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PriceChangeBatchLines_ProductUnits_ProductUnitId");
+
+                    b.HasOne("Sellora.Domain.Entities.SellingPrice", null)
+                        .WithMany()
+                        .HasForeignKey("SellingPriceId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_PriceChangeBatchLines_SellingPrices_SellingPriceId");
+
+                    b.Navigation("Batch");
                 });
 
             modelBuilder.Entity("Sellora.Domain.Entities.PriceLevelLabel", b =>
@@ -9342,6 +10078,146 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Navigation("PurchaseOrderLine");
 
                     b.Navigation("StockAdjustment");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PurchaseCharge", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.PurchaseChargeType", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ChargeTypeId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchaseCharges_PurchaseChargeTypes_CompanyId_ChargeTypeId");
+
+                    b.HasOne("Sellora.Domain.Entities.PurchaseCostAdjustment", "CostAdjustment")
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "CostAdjustmentId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_PurchaseCharges_PurchaseCostAdjustments_CompanyId_CostAdjustmentId");
+
+                    b.HasOne("Sellora.Domain.Entities.PurchaseOrder", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "PurchaseOrderId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchaseCharges_PurchaseOrders_CompanyId_PurchaseOrderId");
+
+                    b.Navigation("CostAdjustment");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PurchaseChargeAllocation", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.PurchaseCharge", "PurchaseCharge")
+                        .WithMany("Allocations")
+                        .HasForeignKey("PurchaseChargeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchaseChargeAllocations_PurchaseCharges_PurchaseChargeId");
+
+                    b.HasOne("Sellora.Domain.Entities.PurchaseOrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("PurchaseOrderLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchaseChargeAllocations_PurchaseOrderLines_LineId");
+
+                    b.Navigation("PurchaseCharge");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PurchaseChargeType", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PurchaseCostAdjustment", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchaseCostAdjustments_Users_CreatedByUserId");
+
+                    b.HasOne("Sellora.Domain.Entities.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "BranchId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchaseCostAdjustments_Branches_CompanyId_BranchId");
+
+                    b.HasOne("Sellora.Domain.Entities.PurchaseOrder", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "PurchaseOrderId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchaseCostAdjustments_PurchaseOrders_CompanyId_PurchaseOrderId");
+
+                    b.HasOne("Sellora.Domain.Entities.PurchaseCostAdjustment", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ReversesAdjustmentId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_PurchaseCostAdjustments_PurchaseCostAdjustments_Reverses");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PurchaseCostAdjustmentLine", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.PurchaseCostAdjustment", "Adjustment")
+                        .WithMany("Lines")
+                        .HasForeignKey("AdjustmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchaseCostAdjustmentLines_PurchaseCostAdjustments_AdjustmentId");
+
+                    b.HasOne("Sellora.Domain.Entities.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchaseCostAdjustmentLines_Products_ProductId");
+
+                    b.HasOne("Sellora.Domain.Entities.PurchaseBatch", null)
+                        .WithMany()
+                        .HasForeignKey("PurchaseBatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchaseCostAdjustmentLines_PurchaseBatches_BatchId");
+
+                    b.HasOne("Sellora.Domain.Entities.PurchaseOrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("PurchaseOrderLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PurchaseCostAdjustmentLines_PurchaseOrderLines_LineId");
+
+                    b.HasOne("Sellora.Domain.Entities.StockLocation", null)
+                        .WithMany()
+                        .HasForeignKey("StockLocationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_PurchaseCostAdjustmentLines_StockLocations_StockLocationId");
+
+                    b.Navigation("Adjustment");
                 });
 
             modelBuilder.Entity("Sellora.Domain.Entities.PurchaseOrder", b =>
@@ -10050,11 +10926,23 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_SellingPrices_Branches_BranchId");
 
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ClosedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_SellingPrices_Users_ClosedByUserId");
+
                     b.HasOne("Sellora.Domain.Entities.User", "CreatedByUser")
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.PriceChangeBatch", null)
+                        .WithMany()
+                        .HasForeignKey("PriceChangeBatchId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_SellingPrices_PriceChangeBatches_PriceChangeBatchId");
 
                     b.HasOne("Sellora.Domain.Entities.ProductUnit", "ProductUnit")
                         .WithMany()
@@ -11116,6 +12004,11 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Navigation("RolePermissions");
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.PriceChangeBatch", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.PrintSettings", b =>
                 {
                     b.Navigation("DocumentTypes");
@@ -11129,6 +12022,16 @@ namespace Sellora.Infrastructure.Data.Migrations
             modelBuilder.Entity("Sellora.Domain.Entities.ProductCategory", b =>
                 {
                     b.Navigation("Subcategories");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PurchaseCharge", b =>
+                {
+                    b.Navigation("Allocations");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.PurchaseCostAdjustment", b =>
+                {
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("Sellora.Domain.Entities.PurchaseOrder", b =>

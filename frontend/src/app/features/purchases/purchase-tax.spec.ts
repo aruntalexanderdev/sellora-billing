@@ -118,3 +118,17 @@ describe('estimateReturnTax', () => {
     expect(none.tax).toBe(9);
   });
 });
+
+describe('buildPurchasePreview typed charges (R3c)', () => {
+  it('sends the typed charges instead of billCharges', () => {
+    const plan = buildPurchasePreview(input({ charges: [{ chargeTypeId: 'ft', amount: 40, allocationBasis: 'Quantity' }], billCharges: 99 }))!;
+    expect(plan.request.charges).toEqual([{ chargeTypeId: 'ft', amount: 40, allocationBasis: 'Quantity' }]);
+    expect(plan.request).not.toHaveProperty('billCharges');
+  });
+
+  it('keeps the single amount when there are no typed charges', () => {
+    const plan = buildPurchasePreview(input({ charges: [], billCharges: 5 }))!;
+    expect(plan.request.billCharges).toBe(5);
+    expect(plan.request).not.toHaveProperty('charges');
+  });
+});

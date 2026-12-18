@@ -16,7 +16,10 @@ public record PricingRowDto(
     // of the same level; Effective* what the till charges at that branch (first match of branch+level, company+level, branch Retail, company Retail). MarginPercent and
     // AboveMrp are evaluated on the effective price.
     PriceLevel Level = PriceLevel.Retail, Guid? BranchId = null, decimal? CompanyPrice = null,
-    decimal? EffectivePrice = null, PriceLevel? EffectiveLevel = null, PriceScope? EffectiveScope = null
+    decimal? EffectivePrice = null, PriceLevel? EffectiveLevel = null, PriceScope? EffectiveScope = null,
+    // ---- R3c: the newest landed cost per this unit (company-wide, tax-exclusive; null = no cost), and the markup rule's suggestion for the row's level (rules only suggest, BR8).
+    // RuleCappedAtMrp: the suggestion was cut to the MRP; RuleBelowCost: it is below the landed cost. Per-unit cess is ignored in a tax-inclusive suggestion (DQ9).
+    decimal? LatestCostPerUnit = null, decimal? RulePrice = null, Guid? RuleId = null, bool RuleCappedAtMrp = false, bool RuleBelowCost = false
 );
 
 public record SellingPriceHistoryDto(
@@ -31,7 +34,9 @@ public record PriceLevelDto(PriceLevel Code, string Name, short SortOrder);
 public record SetPriceRequest(
     [Range(0, double.MaxValue)] decimal Price,
     PriceLevel Level = PriceLevel.Retail,
-    Guid? BranchId = null
+    Guid? BranchId = null,
+    // R3c-DQ8: Manual (default) or Rule (the client applied a rule's suggestion); Bulk is refused (400 on source).
+    PriceChangeSource? Source = null
 );
 
 /// <summary>R3b: one branch's reorder level of a product. <see cref="ReorderLevel"/> null = inherits the product level; <see cref="EffectiveReorderLevel"/> is what the alerts use

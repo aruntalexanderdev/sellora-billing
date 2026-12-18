@@ -3,6 +3,10 @@
     <h1>Stock &amp; pricing</h1>
     <p>Set the selling price per unit this product can be sold in. Loose and packed sales draw from the same stock.</p>
   </div>
+  <div class="head-links">
+    <a routerLink="/inventory/markup-rules" class="history-btn" data-testid="markup-rules-link">Markup rules</a>
+    <a routerLink="/inventory/pricing/bulk" class="history-btn" data-testid="bulk-link">Bulk price update</a>
+  </div>
 </div>
 
 <div class="table-card">
@@ -57,10 +61,12 @@
             <th>Product</th>
             <th>Unit</th>
             <th class="num">Cost / unit</th>
+            <th class="num">Latest cost</th>
             <th class="num">{{ scopeLabel() }} {{ levelLabel() }} price</th>
             @if (scopeIsBranch()) {
               <th class="num">Company price</th>
             }
+            <th class="num" title="Latest landed cost × (1 + markup rule), rounded and capped at the MRP. Rules only suggest.">Rule price</th>
             <th class="num">Charged at till</th>
             <th class="num">MRP</th>
             <th class="num">Margin</th>
@@ -90,6 +96,7 @@
                   }
                 </td>
                 <td class="num muted">{{ INR(row.costPerUnit) }}</td>
+                <td class="num muted" data-testid="latest-cost-cell">{{ row.latestCostPerUnit != null ? INR(row.latestCostPerUnit) : '—' }}</td>
                 <td class="num">
                   <input
                     #priceInput
@@ -117,6 +124,24 @@
                 @if (scopeIsBranch()) {
                   <td class="num muted" data-testid="company-price-cell">{{ row.companyPrice != null ? INR(row.companyPrice) : '—' }}</td>
                 }
+                <td class="num" data-testid="rule-cell">
+                  @if (row.rulePrice != null) {
+                    {{ INR(row.rulePrice) }}
+                    @if (row.ruleCappedAtMrp) {
+                      <div class="rule-badge" data-testid="rule-capped">Capped at MRP</div>
+                    }
+                    @if (row.ruleBelowCost) {
+                      <div class="rule-badge bad" data-testid="rule-below-cost">Below cost</div>
+                    }
+                    @if (canEdit() && row.rulePrice !== row.currentPrice) {
+                      <div class="suggested-hint">
+                        <button type="button" class="use-suggested-btn" data-testid="apply-rule" [disabled]="savingUnitId() === row.productUnitId" (click)="applyRule(row, priceInput)">Apply</button>
+                      </div>
+                    }
+                  } @else {
+                    —
+                  }
+                </td>
                 <td class="num" data-testid="effective-cell">
                   @if (row.effectivePrice != null) {
                     {{ INR(row.effectivePrice) }}

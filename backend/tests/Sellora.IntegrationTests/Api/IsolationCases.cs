@@ -78,6 +78,14 @@ public static class IsolationCases
         new("PricingController.List", _ => "/api/v1/pricing"),
         new("PricingController.List", _ => "/api/v1/pricing?level=Wholesale"),
         new("PriceLevelsController.List", _ => "/api/v1/price-levels", ShowsRowIds: false),
+        // R3c margin tools: no rule, run, adjustment or variance is seeded, so the own lists are empty (the cross-company leak check still runs); the price-change report reads the seeded price rows.
+        new("MarkupRulesController.List", _ => "/api/v1/markup-rules", ShowsRowIds: false),
+        new("PricingBulkController.List", _ => "/api/v1/pricing/bulk", ShowsRowIds: false),
+        new("PurchaseChargeTypesController.List", _ => "/api/v1/purchase-charge-types?includeInactive=true", ShowsRowIds: false),
+        new("PurchaseCostAdjustmentsController.List", _ => "/api/v1/purchase-cost-adjustments", ShowsRowIds: false),
+        new("PurchaseCostAdjustmentsController.ListForPurchase", i => $"/api/v1/purchases/{i.PurchaseId}/cost-adjustments", Detail: true, ShowsRowIds: false),
+        new("ReportsController.PriceChanges", _ => $"/api/v1/reports/price-changes?dateFrom={Today.AddDays(-30):yyyy-MM-dd}&dateTo={Today.AddDays(1):yyyy-MM-dd}"),
+        new("ReportsController.CostVariances", _ => "/api/v1/reports/cost-variances", ShowsRowIds: false),
         new("ProductBranchSettingsController.List", i => $"/api/v1/products/{i.ProductId}/branch-settings", Detail: true),
         new("PricingController.History", i => $"/api/v1/pricing/{i.ProductUnitId}/history", Detail: true, EmptyIsNotFound: true),
         new("StockController.Overview", _ => "/api/v1/stock/overview"),
@@ -282,6 +290,29 @@ public static class IsolationCases
             ($"/api/v1/purchases/{other.PurchaseId}/payments/{Guid.NewGuid()}/reverse", new ReversePaymentRequest("x"))),
         new("PurchasesController.Cancel", "other company's purchase", Post, (own, other) =>
             ($"/api/v1/purchases/{other.PurchaseId}/cancel", null)),
+        new("PurchasesController.Create", "other company's charge type (R3c)", Post, (own, other) =>
+            ("/api/v1/purchases", new CreatePurchaseRequest(own.SupplierId, Today, null, null, PaymentMethod.Cash, 0m, [PurchaseLine(own)],
+                Charges: [new PurchaseChargeRequest(other.ChargeTypeId, 5m)]))),
+        // R3c margin tools: a foreign purchase, adjustment, rule, run or category is a 404 / 400 and nothing changes.
+        new("PurchaseCostAdjustmentsController.Preview", "other company's purchase", Post, (own, other) =>
+            ($"/api/v1/purchases/{other.PurchaseId}/cost-adjustments/preview", new CostAdjustmentRequest(Today, "x", [new PurchaseChargeRequest(own.ChargeTypeId, 5m)]))),
+        new("PurchaseCostAdjustmentsController.Create", "other company's purchase", Post, (own, other) =>
+            ($"/api/v1/purchases/{other.PurchaseId}/cost-adjustments", new CostAdjustmentRequest(Today, "x", [new PurchaseChargeRequest(own.ChargeTypeId, 5m)]))),
+        new("PurchaseCostAdjustmentsController.Create", "other company's charge type", Post, (own, other) =>
+            ($"/api/v1/purchases/{own.PurchaseId}/cost-adjustments", new CostAdjustmentRequest(Today, "x", [new PurchaseChargeRequest(other.ChargeTypeId, 5m)]))),
+        new("PurchaseCostAdjustmentsController.Reverse", "unknown (other company's) adjustment", Post, (own, other) =>
+            ($"/api/v1/purchase-cost-adjustments/{Guid.NewGuid()}/reverse", new ReverseCostAdjustmentRequest("x"))),
+        new("MarkupRulesController.Create", "other company's category", Post, (own, other) =>
+            ("/api/v1/markup-rules", new SaveMarkupRuleRequest(other.CategoryId, null, null, 10m))),
+        new("MarkupRulesController.Update", "unknown (other company's) rule", Put, (own, other) =>
+            ($"/api/v1/markup-rules/{Guid.NewGuid()}", new SaveMarkupRuleRequest(own.CategoryId, null, null, 10m))),
+        new("MarkupRulesController.Deactivate", "unknown (other company's) rule", HttpMethod.Delete, (own, other) =>
+            ($"/api/v1/markup-rules/{Guid.NewGuid()}", null)),
+        new("PricingBulkController.Preview", "other company's product", Post, (own, other) =>
+            ("/api/v1/pricing/bulk/previews", new BulkPreviewRequest(PriceLevel.Retail, null, PriceChangeMethod.OverCost, 10m, null, null,
+                new BulkFiltersRequest(ProductIds: [other.ProductId]), "isolation check"))),
+        new("PricingBulkController.Apply", "unknown (other company's) run", Post, (own, other) =>
+            ($"/api/v1/pricing/bulk/{Guid.NewGuid()}/apply", new BulkApplyRequest())),
         new("PurchaseReturnsController.Create", "other company's purchase", Post, (own, other) =>
             ("/api/v1/purchase-returns", new CreatePurchaseReturnRequest(other.PurchaseId, Today, null, [new PurchaseReturnLineRequest(other.PurchaseLineId, null, 1m)]))),
         new("PurchaseReturnsController.Create", "other company's stock location (Phase 10)", Post, (own, other) =>
@@ -427,6 +458,8 @@ public static class IsolationCases
     /// whose isolation is the stamping/uniqueness proven by <c>CompanyIsolationApiTests</c> (create under A leaves B unchanged).</summary>
     public static readonly HashSet<string> CoveredElsewhere =
     [
+        // R3c: charge types and bulk runs carry no foreign id in their input; a run, adjustment or rule id of another company is a 404 through the company query filter (MarginToolsApiTests).
+        "PurchaseChargeTypesController.Create", "PurchaseChargeTypesController.Update", "PurchaseCostAdjustmentsController.Get", "PricingBulkController.Lines", "PricingBulkController.Get",
         "UsersController.List", "UsersController.Get", "UsersController.Create", "UsersController.Update", "UsersController.SetStatus", "UsersController.ResetPassword",
         "SettingsController.Update", "BranchesController.Create", "SuppliersController.Create", "CustomersController.Create",
         // TP-1: TaxProfilesController.SeedStandard and TaxAssignmentsController.ClearRedundantOverrides only ever act on the caller's own company and country (no foreign id in their input);

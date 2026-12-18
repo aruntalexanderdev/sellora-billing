@@ -67,6 +67,30 @@ export const INVENTORY_ROUTES: Routes = [
     data: { group: 'Masters', page: 'Tax setup' },
   },
   {
+    path: 'pricing/bulk',
+    loadComponent: () => import('./margin-tools/bulk-price/bulk-price-wizard').then((m) => m.BulkPriceWizard),
+    canActivate: [permissionGuard('Inventory.Price')],
+    data: { group: 'Inventory', page: 'Bulk price update' },
+  },
+  {
+    path: 'pricing/bulk/runs',
+    loadComponent: () => import('./margin-tools/bulk-price/bulk-price-runs').then((m) => m.BulkPriceRuns),
+    canActivate: [permissionGuard('Inventory.Price')],
+    data: { group: 'Inventory', page: 'Bulk price runs' },
+  },
+  {
+    path: 'pricing/bulk/runs/:id',
+    loadComponent: () => import('./margin-tools/bulk-price/bulk-price-run-detail').then((m) => m.BulkPriceRunDetail),
+    canActivate: [permissionGuard('Inventory.Price')],
+    data: { group: 'Inventory', page: 'Bulk price run' },
+  },
+  {
+    path: 'markup-rules',
+    loadComponent: () => import('./margin-tools/markup-rules/markup-rules').then((m) => m.MarkupRules),
+    canActivate: [permissionGuard('Inventory.Price')],
+    data: { group: 'Inventory', page: 'Markup rules' },
+  },
+  {
     path: 'pricing',
     loadComponent: () => import('./pricing/pricing-page/pricing-page').then((m) => m.PricingPage),
     canActivate: [permissionGuard('Inventory.Price')],

@@ -1,7 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { provideChargeStubs } from '../purchases-testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { FormBuilder } from '@angular/forms';
 import { Router, provideRouter } from '@angular/router';
+import { newChargeGroup } from '../purchase-charges';
 import { Subject, of, throwError } from 'rxjs';
 import { PurchaseForm } from './purchase-form';
 import { PurchasesService } from '../purchases.service';
@@ -40,6 +43,7 @@ function setup(opts: { preview?: (r: TaxDocumentPreviewRequest) => unknown; crea
     imports: [PurchaseForm],
     providers: [
       provideRouter([]),
+      ...provideChargeStubs(),
       { provide: PurchasesService, useValue: { create } },
       { provide: SuppliersService, useValue: { list: () => of({ items: [{ id: 's1', name: 'Acme', isActive: true, currencyId: 'c', currencyCode: 'INR', currencySymbol: '₹', currencyDecimalPrecision: 2 }] }) } },
       { provide: ProductsService, useValue: { list: () => of({ items: [{ id: 'pen', name: 'Pen', sku: 'P', isActive: true }] }), get: () => of(product) } },
@@ -69,6 +73,13 @@ function setup(opts: { preview?: (r: TaxDocumentPreviewRequest) => unknown; crea
   return { fixture, c, el: fixture.nativeElement as HTMLElement, preview, create, navigate, fill, settle };
 }
 
+/** Adds a complete Freight charge row of `amount` (R3c typed charges). */
+function addCharge(c: PurchaseForm, amount: number): void {
+  const g = newChargeGroup(new FormBuilder().nonNullable, 'ct-freight');
+  g.controls.amount.setValue(amount);
+  c.charges.push(g);
+}
+
 describe('PurchaseForm tax (TP-3)', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
@@ -76,14 +87,16 @@ describe('PurchaseForm tax (TP-3)', () => {
   it('requests the preview once, debounced, with the purchase request shape', () => {
     const { c, fixture, preview, fill, settle } = setup();
     fill();
-    c.form.patchValue({ ratesIncludeTax: true, billCharges: 7 });
+    c.form.patchValue({ ratesIncludeTax: true });
+    addCharge(c, 7);
     c.lines.at(0).patchValue({ qty: 3 });
     fixture.detectChanges();
     expect(preview).not.toHaveBeenCalled();
     settle();
     expect(preview).toHaveBeenCalledTimes(1);
     expect(preview.mock.calls[0][0]).toEqual({
-      direction: 'Purchase', partyId: 's1', date: c.form.controls.purchaseDate.value, ratesIncludeTax: true, billDiscountPercent: null, billDiscountAmount: null, billCharges: 7,
+      direction: 'Purchase', partyId: 's1', date: c.form.controls.purchaseDate.value, ratesIncludeTax: true, billDiscountPercent: null, billDiscountAmount: null,
+      charges: [{ chargeTypeId: 'ct-freight', amount: 7, allocationBasis: 'Value' }],
       lines: [{ productId: 'pen', productUnitId: 'pu', qty: 3, unitPrice: 50, discount: 0, otherCharges: 0 }],
     });
   });
@@ -178,10 +191,13 @@ describe('PurchaseForm tax (TP-3)', () => {
 
       c.setBillDiscountMode('percent');
       expect(c.form.controls.billDiscountAmount.value).toBeNull();
-      c.form.patchValue({ billDiscountPercent: 5, billCharges: 3, ratesIncludeTax: true });
+      c.form.patchValue({ billDiscountPercent: 5, ratesIncludeTax: true });
+      addCharge(c, 3);
       c.submit();
       body = create.mock.calls[1][0] as Record<string, unknown>;
-      expect(body).toMatchObject({ billDiscountPercent: 5, billDiscountAmount: null, billCharges: 3, ratesIncludeTax: true });
+      expect(body).toMatchObject({ billDiscountPercent: 5, billDiscountAmount: null, ratesIncludeTax: true, charges: [{ chargeTypeId: 'ct-freight', amount: 3, allocationBasis: 'Value' }] });
+      // R3c: typed charges replace the single amount.
+      expect(body).not.toHaveProperty('billCharges');
     });
 
     it('renders only the active input', () => {
@@ -197,16 +213,18 @@ describe('PurchaseForm tax (TP-3)', () => {
 
   describe('save', () => {
     it('maps lines[i].rate and header errors onto the controls', () => {
-      const problem = { title: 'Validation failed', errors: { 'lines[0].rate': ['Rate has more than 4 decimals.'], billDiscount: ['Use a percent or an amount.'], billCharges: ['Too precise.'] } };
+      const problem = { title: 'Validation failed', errors: { 'lines[0].rate': ['Rate has more than 4 decimals.'], billDiscount: ['Use a percent or an amount.'], 'charges[0].amount': ['Too precise.'] } };
       const { c, el, fixture, fill } = setup({ create: () => throwError(() => new HttpErrorResponse({ status: 400, error: problem })) });
       fill();
       c.form.patchValue({ billDiscountPercent: 5 });
+      addCharge(c, 1);
+      fixture.detectChanges();
       c.submit();
       fixture.detectChanges();
       expect(c.lines.at(0).controls.rate.errors?.['server']).toBe('Rate has more than 4 decimals.');
       expect(el.querySelector('[data-testid="rate-error"]')?.textContent).toContain('more than 4 decimals');
       expect(c.form.controls.billDiscountPercent.errors?.['server']).toBe('Use a percent or an amount.');
-      expect(c.form.controls.billCharges.errors?.['server']).toBe('Too precise.');
+      expect(c.charges.at(0).controls.amount.errors?.['server']).toBe('Too precise.');
       expect(c.serverError()).toBeNull();
     });
 

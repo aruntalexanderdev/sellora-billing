@@ -1,0 +1,58 @@
+<div class="page-head">
+  <div>
+    <h1>Bulk price runs</h1>
+    <p>Every bulk price update, with how many rows it changed, skipped or found stale.</p>
+  </div>
+  <a routerLink="/inventory/pricing/bulk" class="link" data-testid="new-run-link">New bulk update</a>
+</div>
+
+<div class="card">
+  <app-load-error [message]="error()" />
+  @if (loading()) {
+    <div class="empty-note">Loading…</div>
+  } @else if (runs().length === 0) {
+    <div class="empty-note" data-testid="empty">No bulk price runs yet.</div>
+  } @else {
+    <div class="table-scroll">
+      <table class="mt-table" data-testid="runs-table">
+        <thead>
+          <tr>
+            <th>Created</th>
+            <th>By</th>
+            <th>Method</th>
+            <th>Level · scope</th>
+            <th>Reason</th>
+            <th class="num">Changed</th>
+            <th class="num">Applied</th>
+            <th class="num">Stale</th>
+            <th class="num">Skipped</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of runs(); track r.batchId) {
+            <tr data-testid="run-row">
+              <td>{{ r.createdAt | date: 'd MMM y, HH:mm' }}</td>
+              <td>{{ r.createdByName }}</td>
+              <td>{{ methodLabel(r.method) }}@if (r.percent !== null) { <span class="sub">{{ r.percent }}%</span> }</td>
+              <td>{{ level(r) }} · {{ scope(r) }}</td>
+              <td>{{ r.reason }}</td>
+              <td class="num">{{ r.counts.changed }}</td>
+              <td class="num">{{ r.counts.applied }}</td>
+              <td class="num">{{ r.counts.stale }}</td>
+              <td class="num">{{ r.counts.skipped }}</td>
+              <td><ui-badge [text]="statusLabel[r.status]" [tone]="statusTone(r.status)" /></td>
+              <td class="row-actions"><a class="link" [routerLink]="['/inventory/pricing/bulk/runs', r.batchId]" data-testid="open-run">Open</a></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="pager">
+      <span>{{ total() }} run{{ total() === 1 ? '' : 's' }} · page {{ page() }}</span>
+      <ui-button variant="secondary" [disabled]="page() <= 1" (onClick)="load(page() - 1)">Previous</ui-button>
+      <ui-button variant="secondary" [disabled]="!hasMore()" (onClick)="load(page() + 1)">Next</ui-button>
+    </div>
+  }
+</div>

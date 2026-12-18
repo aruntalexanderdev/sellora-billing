@@ -256,6 +256,7 @@ public sealed partial class PlatformService(
         await TaxSeeder.SeedCompanyAsync(db, companyId, input.CountryId, null, ct);
 
         PriceLevelSeeder.AddFor(db, companyId); // R3b: Retail / Wholesale / Special labels
+        PurchaseChargeTypeSeeder.AddFor(db, companyId); // R3c: Freight / LoadingUnloading / Packing / Other
 
         var branchId = Guid.NewGuid();
         db.Branches.Add(new Branch

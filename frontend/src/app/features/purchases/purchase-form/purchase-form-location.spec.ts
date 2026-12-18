@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { provideChargeStubs } from '../purchases-testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
@@ -31,6 +32,7 @@ function setup(opts: { view?: boolean; locations?: StockLocation[]; create?: () 
     imports: [PurchaseForm],
     providers: [
       provideRouter([]),
+      ...provideChargeStubs(),
       { provide: PurchasesService, useValue: { create } },
       { provide: SuppliersService, useValue: { list: () => of({ items: [] }) } },
       { provide: ProductsService, useValue: { list: () => of({ items: [] }), get: () => of() } },
