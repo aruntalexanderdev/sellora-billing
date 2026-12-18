@@ -1,6 +1,6 @@
 # R3c: Margin tools (markup rules, bulk price update, price-change history, landed cost)
 
-status: reviewed
+status: done
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
