@@ -8,6 +8,7 @@ import { displayRows } from '../../shared/tax/tax-breakdown';
 import type { PreviewPlan } from '../../shared/tax/tax-preview.service';
 import type { TaxRowView } from '../../shared/tax/tax-preview.models';
 import { proratedCredit } from '../../shared/units/return-units';
+import type { PurchaseChargeRequest } from './purchase-charges.models';
 
 export { billDiscountFields, type BillDiscountMode };
 
@@ -18,7 +19,10 @@ export interface PurchasePreviewInput {
   billDiscountMode: BillDiscountMode;
   billDiscountPercent: number | null;
   billDiscountAmount: number | null;
-  billCharges: number | null;
+  /** Legacy single bill-charges amount; the form now sends typed `charges` instead. */
+  billCharges?: number | null;
+  /** R3c: complete typed charges (see `chargeRequests`); when present they replace `billCharges` in the request. */
+  charges?: PurchaseChargeRequest[];
   lines: {
     productId: string;
     productUnitId: string;
@@ -51,7 +55,8 @@ export function buildPurchasePreview(input: PurchasePreviewInput): PreviewPlan |
       date: input.purchaseDate,
       ratesIncludeTax: input.ratesIncludeTax,
       ...bill,
-      billCharges: input.billCharges ?? 0,
+      // R3c: typed charges replace the single amount (the server needs billCharges to be 0 or their sum, so it is left out).
+      ...(input.charges && input.charges.length > 0 ? { charges: input.charges } : { billCharges: input.billCharges ?? 0 }),
       lines,
     },
   };
@@ -59,7 +64,7 @@ export function buildPurchasePreview(input: PurchasePreviewInput): PreviewPlan |
 
 /**
  * Maps a save/preview ProblemDetails onto the purchase form: `lines[i].rate|qty|productUnitId|productId|supplierBatchNumber`
- * land on the line control, `billDiscount` on the active bill discount control, `billCharges` and `supplierId` on theirs.
+ * land on the line control, `billDiscount` on the active bill discount control, `charges[i].amount|chargeTypeId` on the charge row, `supplierId` on its control.
  * `branchId`, `lines` (rate changed during save) and anything unknown come back as the banner message.
  */
 export function applyPurchaseProblem(form: FormGroup, problem: ApiProblem | null | undefined, mode: BillDiscountMode): string | null {
@@ -67,7 +72,6 @@ export function applyPurchaseProblem(form: FormGroup, problem: ApiProblem | null
   if (errors.length === 0) return applyProblem(form, problem);
   const control: Record<string, string> = {
     billdiscount: mode === 'percent' ? 'billDiscountPercent' : 'billDiscountAmount',
-    billcharges: 'billCharges',
   };
   const banner: string[] = [];
   const forControls: Record<string, string[]> = {};

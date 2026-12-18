@@ -31,12 +31,17 @@ public sealed record CreatePurchaseInput(
     decimal? BillDiscountAmount = null,
     decimal BillCharges = 0m,
     // ---- Card and bank transfer: an optional reference (up to 50) of the initial payment; kept only for those methods (CB-D9).
-    string? Reference = null
+    string? Reference = null,
+    // ---- R3c: typed bill charges. BillCharges stays accepted: 0 or equal to the sum of Charges; only BillCharges becomes one "Other" charge allocated by value (Q16).
+    IReadOnlyList<PurchaseChargeInput>? Charges = null
 )
 {
     /// <summary>AI-assist audit marker (D7); null when absent.</summary>
     public IReadOnlyList<Sellora.Domain.Ai.AiAssistedField>? AiAssistedFields { get; init; }
 }
+
+/// <summary>R3c: one typed bill charge of a purchase (document currency).</summary>
+public sealed record PurchaseChargeInput(Guid ChargeTypeId, decimal Amount, AllocationBasis AllocationBasis = AllocationBasis.Value, string? SupplierBillRef = null);
 
 /// <summary>A soft finding of a purchase save (TP-3): a supplier with no state (<c>supplierId</c>) or a GST line without HSN (<c>lines[i].hsnCode</c>).</summary>
 public sealed record PurchaseWarning(string Field, string Message);

@@ -119,6 +119,8 @@ export interface ProfitSummary {
   branches?: ProfitBranchLine[] | null;
   /** False for a user limited to some branches: show the branch lines without a combined figure. */
   includesTotal?: boolean;
+  /** R3c: landed-cost write-offs and return gaps in the same scope and period, shown beside COGS (which they never change). */
+  costVariance?: number;
 }
 
 export interface ProfitBranchLine {

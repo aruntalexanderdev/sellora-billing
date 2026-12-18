@@ -1,0 +1,143 @@
+@use '../../../shared/styles/page-head';
+@use '../../../shared/styles/form-fields';
+@use '../../../shared/styles/report-filters';
+
+// Shared look of the R3c margin-tool screens (markup rules, bulk wizard, runs, charge types, landed cost, reports).
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  padding: 18px;
+  margin-bottom: 16px;
+}
+
+.card-title {
+  font-size: 14.5px;
+  font-weight: 650;
+  margin: 0 0 12px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.form-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.banner {
+  padding: 10px 14px;
+  border-radius: var(--radius-control);
+  font-size: 13px;
+  margin-bottom: 14px;
+  background: var(--tone-info-bg);
+  color: var(--tone-info-fg);
+
+  &.warn { background: var(--tone-warn-bg); color: var(--tone-warn-fg); }
+  &.bad { background: var(--tone-bad-bg, #fdecea); color: var(--tone-bad-fg, var(--color-danger)); }
+  &.good { background: var(--tone-good-bg); color: var(--tone-good-fg); }
+}
+
+.table-scroll { overflow-x: auto; }
+
+.mt-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+
+  th {
+    text-align: left;
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--color-text-muted);
+    padding: 8px 8px;
+    border-bottom: 1px solid var(--color-border);
+    white-space: nowrap;
+  }
+  td {
+    padding: 9px 8px;
+    border-top: 1px solid var(--color-border);
+    vertical-align: top;
+  }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .muted { color: var(--color-text-muted); }
+  .strong { font-weight: 600; }
+  .row-actions { text-align: right; white-space: nowrap; }
+  tr.inactive td { color: var(--color-text-faint, var(--color-text-muted)); }
+}
+
+.link {
+  margin-left: 14px;
+  font-weight: 600;
+  color: var(--color-primary, #2563eb);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: inherit;
+}
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.chip {
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--tone-mute-bg);
+  color: var(--tone-mute-fg);
+  font-size: 12.5px;
+  font-weight: 600;
+
+  &.warn { background: var(--tone-warn-bg); color: var(--tone-warn-fg); }
+  &.good { background: var(--tone-good-bg); color: var(--tone-good-fg); }
+  &.bad { background: var(--tone-bad-bg); color: var(--tone-bad-fg); }
+}
+
+.flag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 650;
+  background: var(--tone-warn-bg);
+  color: var(--tone-warn-fg);
+
+  &.bad { background: var(--tone-bad-bg); color: var(--tone-bad-fg); }
+}
+
+.steps {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+  font-size: 13px;
+
+  .step {
+    padding: 6px 14px;
+    border-radius: var(--radius-pill);
+    background: var(--tone-mute-bg);
+    color: var(--tone-mute-fg);
+    font-weight: 600;
+  }
+  .step.active { background: var(--color-accent); color: #fff; }
+}
+
+.pager {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; }
+.empty-note { padding: 24px; text-align: center; color: var(--color-text-muted); }
+.muted { color: var(--color-text-muted); }
+.sub { font-size: 12px; color: var(--color-text-muted); }

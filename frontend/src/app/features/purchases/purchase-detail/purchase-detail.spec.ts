@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideChargeStubs } from '../purchases-testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -37,6 +38,7 @@ function setup() {
       provideRouter([]),
       ...provideScopeStubs(),
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'p1' }), queryParamMap: convertToParamMap({}) } } },
+      ...provideChargeStubs(),
       { provide: PurchasesService, useValue: { get } },
       { provide: AuthService, useValue: { hasPermission: () => false } },
     ],
@@ -84,7 +86,8 @@ describe('PurchaseDetail payment reference (CB-D9)', () => {
         provideRouter([]),
         ...provideScopeStubs(),
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'p1' }), queryParamMap: convertToParamMap({}) } } },
-        { provide: PurchasesService, useValue: { get: () => of({ ...purchase, payments }), addPayment: add } },
+        ...provideChargeStubs(),
+      { provide: PurchasesService, useValue: { get: () => of({ ...purchase, payments }), addPayment: add } },
         { provide: CashBankService, useValue: { options: () => of([{ id: 'cash', name: 'Till', kind: 'Cash' }, { id: 'bank', name: 'SBI', kind: 'Bank' }]) } },
         { provide: AuthService, useValue: { hasPermission: (c: string) => c === 'Purchase.Pay' } },
       ],
@@ -162,7 +165,8 @@ describe('PurchaseDetail AI assist payload', () => {
         provideRouter([]),
         ...provideScopeStubs(),
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'p1' }), queryParamMap: convertToParamMap({}) } } },
-        { provide: PurchasesService, useValue: { get: () => of(purchase), reversePayment, updateHeader } },
+        ...provideChargeStubs(),
+      { provide: PurchasesService, useValue: { get: () => of(purchase), reversePayment, updateHeader } },
         { provide: CashBankService, useValue: { options: () => of([]) } },
         { provide: AuthService, useValue: { hasPermission: () => true } },
       ],

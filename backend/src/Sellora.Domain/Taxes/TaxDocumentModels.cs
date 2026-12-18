@@ -30,7 +30,11 @@ public sealed record TaxPreviewLineInput(Guid ProductId, Guid ProductUnitId, dec
 /// (BR15, default exclusive); sales follow the product, then the company price basis (BR14).</summary>
 public sealed record TaxDocumentPreviewInput(
     TaxDirection Direction, Guid? PartyId, DateOnly Date, bool? RatesIncludeTax, decimal? BillDiscountPercent, decimal? BillDiscountAmount,
-    decimal? BillCharges, IReadOnlyList<TaxPreviewLineInput> Lines);
+    decimal? BillCharges, IReadOnlyList<TaxPreviewLineInput> Lines)
+{
+    /// <summary>R3c: typed bill charges of a purchase preview (each on its own basis); null/empty = the single by-value bill charges.</summary>
+    public IReadOnlyList<Sellora.Domain.Purchasing.PurchaseChargeInput>? Charges { get; init; }
+}
 
 public sealed record TaxPreviewWarning(string Field, string Message);
 

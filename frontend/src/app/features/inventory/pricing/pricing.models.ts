@@ -32,6 +32,15 @@ export interface PricingRow {
   effectivePrice?: number | null;
   effectiveLevel?: PriceLevel | null;
   effectiveScope?: PriceScope | null;
+  /** R3c: the newest landed cost per this unit (tax-exclusive, company-wide); null = no cost yet. */
+  latestCostPerUnit?: number | null;
+  /** R3c: the markup rule's suggestion for the row's level (rules only suggest); null = no rule or no cost. */
+  rulePrice?: number | null;
+  ruleId?: string | null;
+  /** The suggestion was cut to the MRP. */
+  ruleCappedAtMrp?: boolean;
+  /** The suggestion is below the landed cost. */
+  ruleBelowCost?: boolean;
 }
 
 export interface SellingPriceHistoryEntry {

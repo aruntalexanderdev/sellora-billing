@@ -1,4 +1,5 @@
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { provideChargeStubs } from '../purchases-testing';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -25,6 +26,7 @@ function setup(fail = false) {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideRouter([]),
+      ...provideChargeStubs(),
       { provide: PurchasesService, useValue: { create } },
       { provide: SuppliersService, useValue: { list: () => of({ items: [] }) } },
       { provide: ProductsService, useValue: { list: () => of({ items: [] }), get: () => of() } },

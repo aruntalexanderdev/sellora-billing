@@ -27,8 +27,9 @@ export class PricingService {
     return this.http.get<SellingPriceHistoryEntry[]>(`${BASE_URL}/${productUnitId}/history`, { params });
   }
 
-  setPrice(productUnitId: string, price: number, level: PriceLevel = 'Retail', branchId: string | null = null): Observable<void> {
-    return this.http.put<void>(`${BASE_URL}/${productUnitId}`, { price, level, branchId });
+  /** R3c-DQ8: `source` is `Rule` when the user applied a markup rule's suggestion; omitted (Manual) otherwise. `Bulk` is refused by the server. */
+  setPrice(productUnitId: string, price: number, level: PriceLevel = 'Retail', branchId: string | null = null, source?: 'Rule'): Observable<void> {
+    return this.http.put<void>(`${BASE_URL}/${productUnitId}`, source ? { price, level, branchId, source } : { price, level, branchId });
   }
 
   /** Removes a branch price or a company Wholesale/Special price (idempotent). The company Retail price cannot be removed. */

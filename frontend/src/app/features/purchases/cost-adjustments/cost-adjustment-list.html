@@ -1,0 +1,63 @@
+<div class="page-head">
+  <div>
+    <h1>Landed-cost adjustments</h1>
+    <p>Freight and other charges added to a purchase after receipt. Add one from the purchase itself.</p>
+  </div>
+</div>
+
+<div class="card">
+  <div class="report-filters">
+    <div class="report-filter-field">
+      <label class="report-filter-label" for="ca-from">From</label>
+      <input id="ca-from" type="date" class="report-filter-input" [value]="dateFrom()" (change)="setFrom($any($event.target).value)" />
+    </div>
+    <div class="report-filter-field">
+      <label class="report-filter-label" for="ca-to">To</label>
+      <input id="ca-to" type="date" class="report-filter-input" [value]="dateTo()" (change)="setTo($any($event.target).value)" />
+    </div>
+    <div class="report-filter-field">
+      <label class="report-filter-label" for="ca-kind">Type</label>
+      <select id="ca-kind" class="report-filter-input" data-testid="kind-filter" [value]="kind()" (change)="setKind($any($event.target).value)">
+        <option value="">All</option>
+        <option value="Charge">Charge</option>
+        <option value="Reversal">Reversal</option>
+      </select>
+    </div>
+  </div>
+  <app-load-error [message]="error()" />
+  @if (loading()) {
+    <div class="empty-note">Loading…</div>
+  } @else if (items().length === 0) {
+    <div class="empty-note" data-testid="empty">No landed-cost adjustments.</div>
+  } @else {
+    <div class="table-scroll">
+      <table class="mt-table" data-testid="adjustments-table">
+        <thead>
+          <tr><th>No.</th><th>Purchase</th><th>Date</th><th>Type</th><th>Reason</th><th class="num">Total</th><th class="num">Capitalised</th><th class="num">Variance</th><th>By</th></tr>
+        </thead>
+        <tbody>
+          @for (a of items(); track a.id) {
+            <tr data-testid="adjustment-row">
+              <td><a class="link" [routerLink]="['/purchases/cost-adjustments', a.id]">{{ a.adjustmentNo }}</a></td>
+              <td><a class="link" [routerLink]="['/purchases', a.purchaseOrderId]">{{ a.purchaseNo }}</a></td>
+              <td>{{ a.adjustmentDate }}</td>
+              <td>
+                <ui-badge [text]="a.kind === 'Reversal' ? 'Reversal' : a.reversedAt ? 'Reversed' : 'Charge'" [tone]="a.kind === 'Reversal' || a.reversedAt ? 'mute' : 'info'" />
+              </td>
+              <td>{{ a.reason }}</td>
+              <td class="num">{{ money(a.totalAmount) }}</td>
+              <td class="num">{{ money(a.capitalisedAmount) }}</td>
+              <td class="num">{{ money(a.varianceAmount) }}</td>
+              <td>{{ a.createdByName }} <span class="sub">{{ a.createdAt | date: 'd MMM y' }}</span></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="pager">
+      <span>{{ total() }} adjustment{{ total() === 1 ? '' : 's' }} · page {{ page() }}</span>
+      <ui-button variant="secondary" [disabled]="page() <= 1" (onClick)="load(page() - 1)">Previous</ui-button>
+      <ui-button variant="secondary" [disabled]="!hasMore()" (onClick)="load(page() + 1)">Next</ui-button>
+    </div>
+  }
+</div>

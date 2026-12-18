@@ -211,6 +211,25 @@ public static class MrpAuditActions
     public const string MrpPolicyChanged = "settings.mrp_policy_changed";
 }
 
+/// <summary>R3c: margin tool audit actions. <c>markup_rule.*</c> target <see cref="MarginAuditTargets.MarkupRule"/>, <c>price_change_batch.applied</c> targets <see cref="MarginAuditTargets.PriceChangeBatch"/>,
+/// <c>purchase_cost_adjustment.*</c> target <see cref="MarginAuditTargets.PurchaseCostAdjustment"/>.</summary>
+public static class MarginAuditActions
+{
+    public const string MarkupRuleCreated = "markup_rule.created";
+    public const string MarkupRuleUpdated = "markup_rule.updated";
+    public const string MarkupRuleDeactivated = "markup_rule.deactivated";
+    public const string PriceChangeBatchApplied = "price_change_batch.applied";
+    public const string CostAdjustmentPosted = "purchase_cost_adjustment.posted";
+    public const string CostAdjustmentReversed = "purchase_cost_adjustment.reversed";
+}
+
+public static class MarginAuditTargets
+{
+    public const string MarkupRule = "MarkupRule";
+    public const string PriceChangeBatch = "PriceChangeBatch";
+    public const string PurchaseCostAdjustment = "PurchaseCostAdjustment";
+}
+
 /// <summary>R3b: price audit actions, all with target <see cref="AuditTargets.Product"/> (payload <c>{productUnitId, level, branchId, price}</c> before/after).</summary>
 public static class PriceAuditActions
 {

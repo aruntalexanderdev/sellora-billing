@@ -1,4 +1,5 @@
 import type { AiAssistedFieldRequest } from '../../shared/ai/ai.models';
+import type { PurchaseCharge, PurchaseChargeRequest } from './purchase-charges.models';
 import type { BranchFields, LocationFields } from '../../shared/scope/scope.models';
 import type { PlaceOfSupply, TaxRowView } from '../../shared/tax/tax-preview.models';
 
@@ -84,6 +85,8 @@ export interface PurchaseLine {
   originalLineTotal?: number | null;
   /** R3a: MRP per purchase unit as entered (receipt record). */
   mrp?: number | null;
+  /** R3c: the batch's cost per base unit now (moves with late landed-cost adjustments); `unitCost` is the cost at receipt. */
+  batchUnitCostNow?: number | null;
 }
 
 /** Mirrors `PurchaseLineLocationBalanceDto`. */
@@ -214,6 +217,8 @@ export interface PurchaseDetail extends BranchFields, LocationFields {
   partyTaxStatus?: PartyTaxStatus;
   /** Create response only; GET returns none. */
   warnings?: PurchaseWarning[] | null;
+  /** R3c: typed bill charges, then late landed-cost charges (`costAdjustmentNo` set; a reversal's carry negative amounts). Empty on purchases made before R3c. */
+  charges?: PurchaseCharge[] | null;
 }
 
 export interface CreatePurchaseLineRequest {
@@ -245,6 +250,8 @@ export interface CreatePurchaseRequest {
   billDiscountPercent?: number | null;
   billDiscountAmount?: number | null;
   billCharges?: number;
+  /** R3c: typed bill charges; `billCharges` is then omitted (the server sums them). */
+  charges?: PurchaseChargeRequest[];
   /** Optional reference of the initial payment (at most 50); only kept for Card / BankTransfer. */
   reference?: string | null;
 }

@@ -91,6 +91,27 @@ public static class TaxCalculator
         else if (document.BillCharges > MaxAmount) errors.Add(new FieldError("billCharges", "Bill charges are too large."));
         else if (TaxMoney.Round(document.BillCharges, precision) != document.BillCharges) errors.Add(new FieldError("billCharges", $"Bill charges can have at most {precision} decimal places."));
 
+        // R3c: typed charges. Each is validated here (charges[i].amount) and the bill-charges figure is their sum.
+        var typed = document.Charges;
+        if (typed is not null)
+        {
+            for (var c = 0; c < typed.Count; c++)
+            {
+                var chargeAmount = typed[c].Amount;
+                if (chargeAmount < 0) errors.Add(new FieldError($"charges[{c}].amount", "A charge cannot be negative."));
+                else if (chargeAmount > MaxAmount) errors.Add(new FieldError($"charges[{c}].amount", "The charge is too large."));
+                else if (TaxMoney.Round(chargeAmount, precision) != chargeAmount) errors.Add(new FieldError($"charges[{c}].amount", $"A charge can have at most {precision} decimal places."));
+                if (!Enum.IsDefined(typed[c].Basis)) errors.Add(new FieldError($"charges[{c}].allocationBasis", "Select a valid allocation basis."));
+            }
+            if (!errors.Any(e => e.Field.StartsWith("charges[", StringComparison.Ordinal)))
+            {
+                if (document.BillCharges != 0m && document.BillCharges != typed.Sum(c => c.Amount))
+                {
+                    errors.Add(new FieldError("billCharges", "Bill charges must be 0 or equal the sum of the charges."));
+                }
+            }
+        }
+
         var totalWeight = weights.Sum();
         var billDiscount = 0m;
         if (!errors.Any(e => e.Field == "billDiscount"))
@@ -103,7 +124,26 @@ public static class TaxCalculator
 
         var discountShares = Spread(billDiscount, weights, precision, capByWeight: true);
         var chargeWeights = totalWeight > 0 ? weights : weights.Select(_ => 1m).ToArray();
-        var chargeShares = Spread(document.BillCharges, chargeWeights, precision, capByWeight: false);
+        decimal[] chargeShares;
+        List<decimal[]>? perCharge = null;
+        if (typed is null)
+        {
+            chargeShares = Spread(document.BillCharges, chargeWeights, precision, capByWeight: false);
+        }
+        else
+        {
+            // Each charge on its own basis; an all-zero basis shares equally. A line's BillChargeShare is the sum of its shares.
+            perCharge = new List<decimal[]>(typed.Count);
+            chargeShares = new decimal[lines.Count];
+            foreach (var charge in typed)
+            {
+                var basis = charge.Basis == AllocationBasis.Quantity ? lines.Select(l => l.BaseQty).ToArray() : weights;
+                if (basis.Sum() <= 0) basis = basis.Select(_ => 1m).ToArray();
+                var shares = Spread(charge.Amount, basis, precision, capByWeight: false);
+                perCharge.Add(shares);
+                for (var i = 0; i < shares.Length; i++) chargeShares[i] += shares[i];
+            }
+        }
 
         // ---- lines
         var results = new List<TaxLineResult>(lines.Count);
@@ -120,7 +160,8 @@ public static class TaxCalculator
         var taxable = results.Sum(l => l.Taxable);
         var tax = results.Sum(l => l.TaxTotal);
         var effective = totalWeight > 0 ? TaxMoney.Round(billDiscount / totalWeight * 100m, 4) : 0m;
-        return new TaxDocumentResult(results, subtotal, discountTotal, chargesTotal, taxable, tax, taxable + tax, billDiscount, effective);
+        return new TaxDocumentResult(results, subtotal, discountTotal, chargesTotal, taxable, tax, taxable + tax, billDiscount, effective,
+            perCharge?.Select(p => (IReadOnlyList<decimal>)p).ToList());
     }
 
     private static bool LineLooksValid(this TaxCalcLine line) => line.Qty >= 0 && line.UnitPrice >= 0 && line.LineDiscount >= 0;
@@ -222,7 +263,7 @@ public static class TaxCalculator
     /// line, ties to the last (DQ-TP2-1), so the shares sum exactly to the total. With <paramref name="capByWeight"/> (discounts) a share never exceeds
     /// its weight and none goes negative; any overflow moves to the next largest line.
     /// </summary>
-    internal static decimal[] Spread(decimal total, decimal[] weights, int precision, bool capByWeight)
+    public static decimal[] Spread(decimal total, decimal[] weights, int precision, bool capByWeight)
     {
         var shares = new decimal[weights.Length];
         var sum = weights.Sum();

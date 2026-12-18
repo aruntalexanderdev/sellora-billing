@@ -29,5 +29,6 @@
       "grossMarginPercent": 40.0
     }
   ],
-  "includesTotal": true
+  "includesTotal": true,
+  "costVariance": 0
 }

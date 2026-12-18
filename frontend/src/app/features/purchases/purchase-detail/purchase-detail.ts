@@ -12,6 +12,11 @@ import { ToastService } from '../../../shared/ui/toast/toast.service';
 import { ConfirmDialogService } from '../../../shared/ui/confirm-dialog/confirm-dialog.service';
 import { AuthService } from '../../../core/auth/auth.service';
 import { PurchasesService } from '../purchases.service';
+import { CostAdjustmentsService } from '../cost-adjustments.service';
+import { LandedCostDialog } from '../landed-cost/landed-cost-dialog';
+import { ReverseAdjustmentDialog } from '../landed-cost/reverse-adjustment-dialog';
+import { allocationFor, basisLabel, billCharges, formatAmount, formatUnitCost, lateCharges } from '../purchase-charges';
+import type { CostAdjustmentListItem } from '../purchase-charges.models';
 import type { PurchaseDetail as PurchaseDetailModel, PurchaseLine, PurchasePayment, PaymentMethod } from '../purchases.models';
 import { DocumentScope, type DocumentScopeItem } from '../../../shared/scope/document-scope';
 import { placeLabel } from '../../../shared/scope/list-scope';
@@ -38,7 +43,7 @@ const FORMAT = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits:
 @Component({
   selector: 'app-purchase-detail',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, UiButton, UiBadge, DocumentScope, LocationSelect, LineTaxBreakdown, PrintDialog, UiAiAssist],
+  imports: [ReactiveFormsModule, RouterLink, UiButton, UiBadge, DocumentScope, LocationSelect, LineTaxBreakdown, PrintDialog, UiAiAssist, LandedCostDialog, ReverseAdjustmentDialog],
   providers: [AiAssistTracker],
   templateUrl: './purchase-detail.html',
   styleUrl: './purchase-detail.scss',
@@ -55,6 +60,7 @@ export class PurchaseDetail implements OnInit {
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
   private readonly cashBank = inject(CashBankService);
+  private readonly costAdjustments = inject(CostAdjustmentsService);
   readonly accountOptions = signal<AccountOption[]>([]);
   /** Account picker label with the balance where the caller may see it (FI-D59). */
   readonly accountLabel = accountOptionLabel;
@@ -117,6 +123,39 @@ export class PurchaseDetail implements OnInit {
   readonly canEdit = computed(() => this.auth.hasPermission('Purchase.Edit'));
   readonly canPayPermission = computed(() => this.auth.hasPermission('Purchase.Pay'));
   readonly canCancel = computed(() => this.auth.hasPermission('Purchase.Cancel'));
+
+  // ---- R3c: typed charges and late landed cost
+  readonly formatAmount = formatAmount;
+  readonly formatUnitCost = formatUnitCost;
+  readonly basisLabel = basisLabel;
+  readonly allocationFor = allocationFor;
+  readonly billChargeRows = computed(() => billCharges(this.purchase()?.charges));
+  readonly lateChargeRows = computed(() => lateCharges(this.purchase()?.charges));
+  readonly adjustments = signal<CostAdjustmentListItem[]>([]);
+  readonly landedOpen = signal(false);
+  readonly reversingAdjustment = signal<CostAdjustmentListItem | null>(null);
+  /** DQ1: Purchase.Edit at the purchase's branch (the server enforces the branch); only a completed purchase takes landed cost. */
+  readonly canAddLandedCost = computed(() => this.canEdit() && this.purchase()?.status === 'Completed');
+  readonly canReverseAdjustment = (a: CostAdjustmentListItem): boolean => this.canCancel() && a.kind === 'Charge' && !a.reversedAt;
+  lineName(lineId: string): string {
+    return this.purchase()?.lines.find((l) => l.id === lineId)?.productName ?? '';
+  }
+
+  private loadAdjustments(id: string): void {
+    this.costAdjustments.listForPurchase(id).subscribe({ next: (a) => this.adjustments.set(a), error: () => this.adjustments.set([]) });
+  }
+
+  onLandedCostCreated(): void {
+    this.landedOpen.set(false);
+    this.toast.show('Landed cost added.');
+    this.load(false);
+  }
+
+  onAdjustmentReversed(): void {
+    this.reversingAdjustment.set(null);
+    this.toast.show('Landed cost reversed.');
+    this.load(false);
+  }
 
   // ---- Pay (an additional payment against the outstanding due) ----
   readonly paying = signal(false);
@@ -322,6 +361,7 @@ export class PurchaseDetail implements OnInit {
     this.purchasesService.get(id, this.returnLocationId()).subscribe({
       next: (p) => {
         this.purchase.set(p);
+        this.loadAdjustments(p.id);
         this.headerForm.patchValue({
           supplierInvoiceNumber: p.supplierInvoiceNumber ?? '',
           notes: p.notes ?? '',

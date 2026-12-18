@@ -41,6 +41,10 @@
       <div class="profit-card-label">Cost of goods sold</div>
       <div class="profit-card-value">{{ INR(s.costOfGoodsSold) }}</div>
     </ui-card>
+    <ui-card class="profit-card" data-testid="cost-variance-card">
+      <div class="profit-card-label">Cost variance</div>
+      <div class="profit-card-value">{{ INR(s.costVariance ?? 0) }}</div>
+    </ui-card>
     <ui-card class="profit-card profit-card-highlight">
       <div class="profit-card-label">Gross profit</div>
       <div class="profit-card-value">{{ INR(s.grossProfit) }}</div>

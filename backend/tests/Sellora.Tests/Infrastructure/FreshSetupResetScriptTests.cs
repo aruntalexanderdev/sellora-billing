@@ -17,7 +17,7 @@ public partial class FreshSetupResetScriptTests
         // AI assist: connections, company AI settings, usage counters and the Data Protection key ring are setup/config, kept.
         "AiProviderConnections", "AiUsageCounters", "AuditEvents", "Branches", "BusinessSettings", "Companies", "CompanyAiSettings", "DataProtectionKeys", "CompanyFeatures", "CompanyGovernanceMembers", "Countries", "Currencies", "DocumentSequences",
         // Payment gateway catalog: platform reference data (which gateways are offered), kept.
-        "ExchangeRates", "GovernanceMemberPermissions", "PaymentGatewayCatalogItems", "GovernancePermissions", "MaintenanceJobRuns", "Permissions", "PlatformAdministrators", "PlatformAuditEvents", "PriceLevels", "PushSubscriptions",
+        "ExchangeRates", "GovernanceMemberPermissions", "PaymentGatewayCatalogItems", "GovernancePermissions", "MaintenanceJobRuns", "Permissions", "PlatformAdministrators", "PlatformAuditEvents", "PriceLevels", "PurchaseChargeTypes", "PushSubscriptions",
         "RefreshTokens", "RolePermissions", "Roles", "States", "StockLocations", "UserBranchAssignments", "UserCompanyMemberships",
         "UserRoleAssignments", "Users", "Vehicles", "Warehouses",
     ];
@@ -74,7 +74,7 @@ public partial class FreshSetupResetScriptTests
     {
         var listed = ResetList().Select(r => r.Table).ToList();
 
-        Assert.Equal(73, listed.Count); // payment gateway: + PaymentGatewayConnections, PaymentLinks, GatewayPayments, GatewayRefunds, GatewayWebhookEvents; UPI QR: + UpiPaymentAttempts, PaymentReferenceClaims; N3: + Announcements, AnnouncementTargets; FI-D58: + ConsignmentSendBacks, ConsignmentSendBackLines; Notifications N1: + 4 notification tables; print documents: + 4 Print tables; R3b: + ProductBranchSettings (PriceLevels is kept setup data)
+        Assert.Equal(81, listed.Count); // payment gateway: + PaymentGatewayConnections, PaymentLinks, GatewayPayments, GatewayRefunds, GatewayWebhookEvents; UPI QR: + UpiPaymentAttempts, PaymentReferenceClaims; N3: + Announcements, AnnouncementTargets; FI-D58: + ConsignmentSendBacks, ConsignmentSendBackLines; Notifications N1: + 4 notification tables; print documents: + 4 Print tables; R3b: + ProductBranchSettings (PriceLevels is kept setup data); R3c: + PurchaseCharges, PurchaseChargeAllocations, PurchaseCostAdjustments, PurchaseCostAdjustmentLines, CostVariances, PriceChangeBatches, PriceChangeBatchLines, MarkupRules (PurchaseChargeTypes is kept setup data)
         Assert.Equal(listed.Count, listed.Distinct(StringComparer.Ordinal).Count());
         Assert.Empty(listed.Intersect(NeverEmptied, StringComparer.Ordinal));
         Assert.Equal(ModelTables(), listed.Concat(NeverEmptied).Order(StringComparer.Ordinal).ToList());
@@ -86,7 +86,7 @@ public partial class FreshSetupResetScriptTests
         var list = ResetList();
 
         Assert.Equal(
-            ["Customers:customers", "ExpenseCategories:expense_categories", "FinancialAccounts:accounts", "ProductCategories:categories",
+            ["Customers:customers", "ExpenseCategories:expense_categories", "FinancialAccounts:accounts", "MarkupRules:categories", "ProductCategories:categories",
              "ProductSubcategories:categories", "Suppliers:suppliers", "TaxComponents:taxes", "TaxProfileVersionComponents:taxes", "TaxProfileVersions:taxes",
              "TaxProfiles:taxes", "Taxes:taxes"],
             list.Where(r => r.KeepToken is not null).Select(r => r.Table + ":" + r.KeepToken).Order(StringComparer.Ordinal).ToList());

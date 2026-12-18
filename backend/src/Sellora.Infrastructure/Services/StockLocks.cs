@@ -91,6 +91,7 @@ public static class StockCost
 internal static class Idempotency
 {
     public const string Purchase = "purchase";
+    public const string PurchaseCostAdjustment = "purchase-cost-adjustment";
     public const string Sale = "sale";
     public const string StockAdjustment = "stock-adjustment";
     public const string Announcement = "announcement";

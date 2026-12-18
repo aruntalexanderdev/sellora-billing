@@ -118,8 +118,19 @@ public class PurchasesController(SelloraDbContext db, IPurchaseService purchaseS
         var stateIds = new[] { purchase.PlaceOfSupplyStateId, purchase.SupplierStateId }.Where(x => x != null).Select(x => x!.Value).Distinct().ToList();
         var stateNames = await db.States.AsNoTracking().Where(st => stateIds.Contains(st.Id)).ToDictionaryAsync(st => st.Id, st => st.Name, ct);
 
+        // R3c: typed bill charges and late landed-cost charges with their per-line allocations (none on purchases made before R3c).
+        var chargeRows = await db.PurchaseCharges.AsNoTracking().Include(c => c.Allocations).Include(c => c.CostAdjustment)
+            .Where(c => c.PurchaseOrderId == id).ToListAsync(ct);
+        var charges = chargeRows
+            .OrderBy(c => c.CostAdjustment?.CreatedAt ?? DateTimeOffset.MinValue).ThenBy(c => c.SortOrder)
+            .Select(c => new PurchaseChargeDto(
+                c.Id, c.ChargeTypeId, c.ChargeTypeName, c.Amount, c.OriginalAmount, c.AllocationBasis, c.SupplierBillRef, c.CostAdjustmentId, c.CostAdjustment?.AdjustmentNo,
+                c.Allocations.Select(a => new PurchaseChargeAllocationDto(a.PurchaseOrderLineId, a.Amount, a.OriginalAmount)).ToList()))
+            .ToList();
+
         return Ok(ToDetail(purchase, baseCurrency, atLocation, byBatch, profileNames) with
         {
+            Charges = charges,
             PlaceOfSupplyStateName = purchase.PlaceOfSupplyStateId is { } ps ? stateNames.GetValueOrDefault(ps) : null,
             SupplierStateName = purchase.SupplierStateId is { } ss ? stateNames.GetValueOrDefault(ss) : null,
             Warnings = purchase.Warnings.Select(w => new PurchaseWarningDto(w.Field, w.Message)).ToList(),
@@ -139,7 +150,8 @@ public class PurchasesController(SelloraDbContext db, IPurchaseService purchaseS
             request.PaymentMethod, request.PaidAmount,
             request.Lines.Select(l => new PurchaseLineInput(l.ProductId!.Value, l.ProductUnitId!.Value, l.Qty, l.Rate, l.OtherCharges, l.Discount, l.SupplierBatchNumber, l.Mrp)).ToList(),
             request.AccountId, key, request.StockLocationId,
-            request.RatesIncludeTax, request.BillDiscountPercent, request.BillDiscountAmount, request.BillCharges, request.Reference)
+            request.RatesIncludeTax, request.BillDiscountPercent, request.BillDiscountAmount, request.BillCharges, request.Reference,
+            request.Charges?.Select(c => new PurchaseChargeInput(c.ChargeTypeId ?? Guid.Empty, c.Amount, c.AllocationBasis, c.SupplierBillRef)).ToList())
         { AiAssistedFields = request.AiAssistedFields.ToDomain() };
 
         try
@@ -303,7 +315,7 @@ public class PurchasesController(SelloraDbContext db, IPurchaseService purchaseS
             l.TaxProfileId, l.TaxProfileId is { } tp ? profileNames.GetValueOrDefault(tp) : null, l.TaxProfileVersionId,
             l.PlaceOfSupply, l.PriceIncludesTax, l.HsnCode, l.BillDiscountShare, l.BillChargeShare,
             l.OriginalRate, l.OriginalDiscount, l.OriginalOtherCharges, l.OriginalBillDiscountShare, l.OriginalBillChargeShare,
-            l.OriginalTaxableValue, l.OriginalTaxAmount, l.OriginalLineTotal, l.Mrp);
+            l.OriginalTaxableValue, l.OriginalTaxAmount, l.OriginalLineTotal, l.Mrp, l.Batch?.UnitCost);
     }
 
     // A legacy row has neither a component nor a treatment (rows written before the calculator, T10).

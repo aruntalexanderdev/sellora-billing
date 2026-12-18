@@ -276,3 +276,44 @@ describe('startingScopes', () => {
     expect(startingScopes({ ...base, holdsPriceAtWorkingBranch: false, canEditCompany: false })).toEqual(['b1', 'b2']);
   });
 });
+
+describe('PricingPage markup rule suggestion (R3c)', () => {
+  const ruled = (extra: Partial<PricingRow> = {}): PricingRow => ({ ...row('pen', 'pc', 0), currentPrice: 90, latestCostPerUnit: 80, rulePrice: 100, ruleId: 'r1', ...extra });
+
+  it('shows the latest cost, the rule price and its capped-at-MRP and below-cost badges', () => {
+    const { el } = setupPage([ruled({ ruleCappedAtMrp: true, ruleBelowCost: true })]);
+    expect(el.querySelector('[data-testid="latest-cost-cell"]')!.textContent).toContain('80.00');
+    const cell = el.querySelector('[data-testid="rule-cell"]')!.textContent!;
+    expect(cell).toContain('100.00');
+    expect(el.querySelector('[data-testid="rule-capped"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="rule-below-cost"]')).not.toBeNull();
+  });
+
+  it('shows a dash and no badges without a rule', () => {
+    const { el } = setupPage([ruled({ rulePrice: null, latestCostPerUnit: null })]);
+    expect(el.querySelector('[data-testid="rule-cell"]')!.textContent!.trim()).toBe('—');
+    expect(el.querySelector('[data-testid="latest-cost-cell"]')!.textContent).toContain('—');
+    expect(el.querySelector('[data-testid="apply-rule"]')).toBeNull();
+  });
+
+  it('applies the suggestion with source Rule in the current level and scope', () => {
+    const { fixture, el, setPrice } = setupPage([ruled()]);
+    (el.querySelector('[data-testid="apply-rule"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(setPrice).toHaveBeenCalledWith('pc', 100, 'Retail', 'b1', 'Rule');
+  });
+
+  it('hides the apply action when the price already matches', () => {
+    const same = setupPage([ruled({ currentPrice: 100 })]);
+    expect(same.el.querySelector('[data-testid="apply-rule"]')).toBeNull();
+  });
+
+  it('hides the apply action when the scope is read only (DQ1)', () => {
+    const readOnly = setupPage([ruled()], { scope: 'AssignedBranches', priceAtWorkingBranch: false, companyPrice: true });
+    const scope = readOnly.el.querySelector('[data-testid="scope-select"]') as HTMLSelectElement;
+    scope.value = '';
+    scope.dispatchEvent(new Event('change'));
+    readOnly.fixture.detectChanges();
+    expect(readOnly.el.querySelector('[data-testid="apply-rule"]')).toBeNull();
+  });
+});

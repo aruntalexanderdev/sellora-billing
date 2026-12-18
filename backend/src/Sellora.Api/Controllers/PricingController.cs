@@ -87,6 +87,10 @@ public class PricingController(SelloraDbContext db, IPricingService pricingServi
             ? await taxResolver.ResolveCurrentSalesPercentsAsync(countryId, await TaxDates.TodayAsync(db, countryId, null, ct), productIds, ct)
             : new Dictionary<Guid, decimal>();
 
+        // R3c: the newest landed cost and the active markup rules (a rule only suggests; nothing is applied here).
+        var marginCtx = await MarginPricingContext.LoadAsync(db, taxResolver, productIds, ct);
+        var rules = await db.MarkupRules.AsNoTracking().Where(r => r.IsActive).ToListAsync(ct);
+
         var rows = units.Select(u =>
         {
             var avgCost = avgCosts.GetValueOrDefault(u.ProductId, 0m);
@@ -103,6 +107,11 @@ public class PricingController(SelloraDbContext db, IPricingService pricingServi
             var inclusive = hasPrice ? (u.Product.PriceIncludesTax ?? settings.SellingPricesIncludeTax ? price : price * (1m + percents.GetValueOrDefault(u.ProductId, 0m) / 100m)) : (decimal?)null;
             var above = mrp is { } m && mrpValue is not null && inclusive is { } incl && incl > m.Exact(1m);
 
+            var latestCost = marginCtx.CostPerBase(u.ProductId) is { } perBase2 ? StockCost.PerBaseUnit(perBase2 * u.ConversionFactorToBase) : (decimal?)null;
+            var rule = MarkupCalculator.PickRule(rules, u.Product.CategoryId, u.Product.SubcategoryId, level);
+            var suggestion = rule is null ? null
+                : MarkupCalculator.Compute(marginCtx.Input(u.Product, u, PriceChangeMethod.MarkupRule, rule.MarkupPercent, rule.RoundingMode, rule.RoundingDirection, null));
+
             return new PricingRowDto(
                 u.ProductId, u.Product.Sku, u.Product.Name,
                 u.Id, u.Unit.ShortCode, u.Label ?? u.Unit.Name,
@@ -110,7 +119,8 @@ public class PricingController(SelloraDbContext db, IPricingService pricingServi
                 costPerUnit, ownPrices.TryGetValue(u.Id, out var own) ? own : null, suggested, margin, SalesTaxLookup.Label(taxes, u.ProductId),
                 mrpValue, mrpValue is not null && u.Mrp is null, above,
                 level, branchId, companyPrices.TryGetValue(u.Id, out var companyPrice) ? companyPrice : null,
-                hasPrice ? effective.Price : null, hasPrice ? effective.LevelUsed : null, hasPrice ? effective.Scope : null);
+                hasPrice ? effective.Price : null, hasPrice ? effective.LevelUsed : null, hasPrice ? effective.Scope : null,
+                latestCost, suggestion?.Price, rule?.Id, suggestion?.CappedAtMrp ?? false, suggestion?.BelowCost ?? false);
         }).ToList();
 
         return Ok(rows);
@@ -165,7 +175,7 @@ public class PricingController(SelloraDbContext db, IPricingService pricingServi
         try
         {
             if (await CheckWriteScopeAsync(request.BranchId, ct) is { } denied) return denied;
-            await pricingService.SetPriceAsync(productUnitId, request.Price, request.Level, request.BranchId, CurrentUserId(), ct);
+            await pricingService.SetPriceAsync(productUnitId, request.Price, request.Level, request.BranchId, request.Source ?? PriceChangeSource.Manual, CurrentUserId(), ct);
             return NoContent();
         }
         catch (DomainValidationException ex)

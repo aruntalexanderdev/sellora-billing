@@ -150,7 +150,7 @@ public static class PermissionCatalog
         // Purchase
         new("Purchase.View", "Purchase", "View", "View purchase orders."),
         new("Purchase.Create", "Purchase", "Create", "Create new purchase orders."),
-        new("Purchase.Edit", "Purchase", "Edit", "Edit draft purchase orders."),
+        new("Purchase.Edit", "Purchase", "Edit", "Edit purchase details and add landed cost after receipt."),
         new("Purchase.Pay", "Purchase", "Pay", "Record payments against purchase orders."),
         new("Purchase.Return", "Purchase", "Return", "Return goods to a supplier."),
         new("Purchase.Refund", "Purchase", "Refund", "Record supplier refunds and reverse purchase payments."),

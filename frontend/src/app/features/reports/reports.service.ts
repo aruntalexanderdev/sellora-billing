@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ContextService } from '../../core/context/context.service';
 import type { PagedResult } from '../../core/api.models';
+import type { CostVarianceQuery, CostVarianceReport, PriceChangeRow, PriceChangesQuery } from '../inventory/margin-tools/margin-tools.models';
 import type {
   CurrentStockReportRow,
   GstSummary,
@@ -97,6 +98,27 @@ export class ReportsService {
     if (query.dateTo) params['dateTo'] = query.dateTo;
     if (query.branchId) params['branchId'] = query.branchId;
     return this.http.get<PagedResult<AboveMrpSalesRow>>(`${BASE_URL}/above-mrp-sales`, { params: this.withScope(params, 'Reports.Sales') });
+  }
+
+  /** R3c: selling-price change history (Inventory.Price). `dateFrom`/`dateTo` are required, at most 92 days apart. `priceScope` is the row scope (company/branch), not the Company view (`scope`). */
+  priceChanges(query: PriceChangesQuery): Observable<PagedResult<PriceChangeRow>> {
+    const params: Record<string, string> = { dateFrom: query.dateFrom, dateTo: query.dateTo, page: String(query.page ?? 1), pageSize: String(query.pageSize ?? 20) };
+    for (const key of ['productId', 'categoryId', 'subcategoryId', 'level', 'branchId', 'priceScope', 'userId', 'source', 'batchId'] as const) {
+      const v = query[key];
+      if (v) params[key] = v;
+    }
+    return this.http.get<PagedResult<PriceChangeRow>>(`${BASE_URL}/price-changes`, { params });
+  }
+
+  /** R3c: cost variances with their total (Reports.Profit). */
+  costVariances(query: CostVarianceQuery): Observable<CostVarianceReport> {
+    const params: Record<string, string> = { page: String(query.page ?? 1), pageSize: String(query.pageSize ?? 20) };
+    if (query.dateFrom) params['dateFrom'] = query.dateFrom;
+    if (query.dateTo) params['dateTo'] = query.dateTo;
+    if (query.branchId) params['branchId'] = query.branchId;
+    if (query.productId) params['productId'] = query.productId;
+    if (query.sourceType) params['sourceType'] = query.sourceType;
+    return this.http.get<CostVarianceReport>(`${BASE_URL}/cost-variances`, { params: this.withScope(params, 'Reports.Profit') });
   }
 
   profitSummary(query: BranchQuery & { dateFrom?: string; dateTo?: string }): Observable<ProfitSummary> {

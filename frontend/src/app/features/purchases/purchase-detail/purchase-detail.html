@@ -18,6 +18,9 @@
       @if (canEdit() && p.status === 'Completed' && !editing()) {
         <ui-button variant="secondary" (onClick)="startEdit()">Edit</ui-button>
       }
+      @if (canAddLandedCost() && !editing()) {
+        <ui-button variant="secondary" (onClick)="landedOpen.set(true)" data-testid="add-landed-cost">Add landed cost</ui-button>
+      }
       @if (canCancel() && p.status === 'Completed') {
         <ui-button variant="destructive" (onClick)="cancelPurchase()">Cancel purchase</ui-button>
       }
@@ -296,6 +299,9 @@
                   <span class="strong">{{ line.internalBatchNo }}</span>
                   <span class="muted"> · {{ line.supplierBatchNumber ?? 'no supplier batch no.' }}</span>
                 }
+                @if (line.batchUnitCostNow != null) {
+                  <div class="muted" data-testid="batch-cost-now">Cost now {{ formatUnitCost(line.batchUnitCostNow, p.baseCurrencySymbol) }} / {{ line.baseUnitLabel }}@if (line.batchUnitCostNow !== line.unitCost) { (at receipt {{ formatUnitCost(line.unitCost, p.baseCurrencySymbol) }}) }</div>
+                }
                 @if (line.mrp != null) {
                   <div class="muted" data-testid="line-mrp">MRP {{ formatMrp(line.mrp) }} / {{ line.unitCode }}</div>
                 }
@@ -380,6 +386,59 @@
           </form>
         }
       </div>
+    </div>
+
+    <div class="payment-history" data-testid="charges-section">
+      <h2>Charges</h2>
+      @if (billChargeRows().length === 0 && lateChargeRows().length === 0) {
+        <p class="muted" data-testid="no-charges">No typed charges on this purchase@if ((p.billCharges ?? 0) > 0) { (bill charges {{ base(p.billCharges!) }} as a single amount) }.</p>
+      } @else {
+        <div class="lines-table-wrap">
+          <table class="lines-table">
+            <thead><tr><th>Charge</th><th>Basis</th><th>Supplier bill</th><th>Landed cost</th><th>Spread over</th><th class="num">Amount</th></tr></thead>
+            <tbody>
+              @for (c of billChargeRows().concat(lateChargeRows()); track c.id) {
+                <tr data-testid="charge-row">
+                  <td class="strong">{{ c.chargeTypeName }}</td>
+                  <td>{{ basisLabel(c.allocationBasis) }}</td>
+                  <td>{{ c.supplierBillRef ?? '—' }}</td>
+                  <td data-testid="charge-adjustment">{{ c.costAdjustmentNo ?? '—' }}</td>
+                  <td>
+                    @for (a of c.allocations; track a.purchaseOrderLineId) {
+                      <div data-testid="charge-allocation">{{ lineName(a.purchaseOrderLineId) }}: {{ formatAmount(a.amount, p.baseCurrencySymbol) }}</div>
+                    }
+                  </td>
+                  <td class="num">{{ formatAmount(c.amount, p.baseCurrencySymbol) }}@if (c.originalAmount != null && p.currencyCode !== p.baseCurrencyCode) { <div class="muted">{{ formatAmount(c.originalAmount, p.currencySymbol) }}</div> }</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      @if (adjustments().length > 0) {
+        <h2>Landed-cost adjustments</h2>
+        <div class="lines-table-wrap">
+          <table class="lines-table" data-testid="adjustments-table">
+            <thead><tr><th>No.</th><th>Date</th><th>Reason</th><th class="num">Total</th><th class="num">Variance</th><th></th></tr></thead>
+            <tbody>
+              @for (a of adjustments(); track a.id) {
+                <tr data-testid="adjustment-row">
+                  <td><a class="link" [routerLink]="['/purchases/cost-adjustments', a.id]">{{ a.adjustmentNo }}</a>@if (a.reversedAt) { <span class="muted"> reversed</span> }@if (a.kind === 'Reversal') { <span class="muted"> reversal</span> }</td>
+                  <td>{{ a.adjustmentDate }}</td>
+                  <td>{{ a.reason }}</td>
+                  <td class="num">{{ formatAmount(a.totalAmount, p.baseCurrencySymbol) }}</td>
+                  <td class="num">{{ formatAmount(a.varianceAmount, p.baseCurrencySymbol) }}</td>
+                  <td class="num">
+                    @if (canReverseAdjustment(a)) {
+                      <a class="link" data-testid="reverse-adjustment" (click)="reversingAdjustment.set(a)">Reverse</a>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
     </div>
 
     <div class="payment-history">
@@ -468,4 +527,12 @@
 
 @if (printOpen() && purchase(); as d) {
   <app-print-dialog docType="purchase" [documentId]="d.id" (closed)="printOpen.set(false)" />
+}
+
+@if (landedOpen() && purchase(); as d) {
+  <app-landed-cost-dialog [purchase]="d" (closed)="landedOpen.set(false)" (created)="onLandedCostCreated()" />
+}
+
+@if (reversingAdjustment(); as a) {
+  <app-reverse-adjustment-dialog [adjustmentId]="a.id" [adjustmentNo]="a.adjustmentNo" (closed)="reversingAdjustment.set(null)" (reversed)="onAdjustmentReversed()" />
 }

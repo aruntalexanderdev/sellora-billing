@@ -1,0 +1,79 @@
+<div class="page-head">
+  <div>
+    <h1>Price changes</h1>
+    <p>Every change of a selling price: who, when, old and new price, and whether it was manual, a markup rule or a bulk update. Up to {{ maxDays }} days at a time.</p>
+  </div>
+</div>
+
+<div class="report-filters">
+  <div class="report-filter-field">
+    <label class="report-filter-label" for="pc-from">From</label>
+    <input id="pc-from" type="date" class="report-filter-input" data-testid="date-from" [value]="dateFrom()" (change)="setFrom($any($event.target).value)" />
+  </div>
+  <div class="report-filter-field">
+    <label class="report-filter-label" for="pc-to">To</label>
+    <input id="pc-to" type="date" class="report-filter-input" data-testid="date-to" [value]="dateTo()" (change)="setTo($any($event.target).value)" />
+  </div>
+  <div class="report-filter-field">
+    <label class="report-filter-label" for="pc-level">Level</label>
+    <select id="pc-level" class="report-filter-input" data-testid="level-filter" [value]="level()" (change)="setLevel($any($event.target).value)">
+      <option value="">All levels</option>
+      @for (l of levels(); track l.code) {
+        <option [value]="l.code">{{ l.name }}</option>
+      }
+    </select>
+  </div>
+  <div class="report-filter-field">
+    <label class="report-filter-label" for="pc-scope">Scope</label>
+    <select id="pc-scope" class="report-filter-input" data-testid="scope-filter" [value]="scope()" (change)="setScope($any($event.target).value)">
+      <option value="">Company and branches</option>
+      <option value="company">Company prices</option>
+      <option value="branch">Branch prices</option>
+    </select>
+  </div>
+  <app-scope-filters [showBranch]="showBranch()" [showLocation]="false" [branchId]="branchId()" (branchIdChange)="onBranch($event)" />
+  <div class="report-filter-field">
+    <label class="report-filter-label" for="pc-source">Source</label>
+    <select id="pc-source" class="report-filter-input" data-testid="source-filter" [value]="source()" (change)="setSource($any($event.target).value)">
+      <option value="">All sources</option>
+      @for (o of sourceOptions; track o.value) {
+        <option [value]="o.value">{{ o.label }}</option>
+      }
+    </select>
+  </div>
+  @if (canFilterUsers()) {
+    <div class="report-filter-field">
+      <label class="report-filter-label" for="pc-user">User</label>
+      <select id="pc-user" class="report-filter-input" data-testid="user-filter" [value]="userId()" (change)="setUser($any($event.target).value)">
+        <option value="">All users</option>
+        @for (u of users(); track u.id) {
+          <option [value]="u.id">{{ u.firstName }} {{ u.lastName }}</option>
+        }
+      </select>
+    </div>
+  }
+  <div class="report-filter-field">
+    <label class="report-filter-label" for="pc-batch">Bulk run id</label>
+    <input id="pc-batch" type="text" class="report-filter-input" data-testid="batch-filter" [value]="batchId()" (change)="setBatch($any($event.target).value)" />
+  </div>
+  <app-category-filter [(categoryId)]="categoryId" [(subcategoryId)]="subcategoryId" (changed)="onCategory()" />
+</div>
+
+@if (rangeHint(); as hint) {
+  <div class="range-hint" role="alert" data-testid="range-hint">{{ hint }}</div>
+}
+<app-load-error [message]="rangeHint() ? null : errorMessage()" />
+
+<ui-data-table
+  mobileLayout="scroll"
+  [cols]="cols()"
+  [rows]="rows()"
+  [state]="state()"
+  emptyTitle="No price changes"
+  emptyBody="No selling price changed for these filters."
+  (retry)="retry()"
+  [footerText]="total() + ' change' + (total() === 1 ? '' : 's')"
+  [page]="page()"
+  [hasMore]="hasMore()"
+  (pageChange)="onPageChange($event)"
+/>
