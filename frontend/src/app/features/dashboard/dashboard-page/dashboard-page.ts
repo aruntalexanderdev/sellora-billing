@@ -25,6 +25,11 @@ import { WIDGET_COMPONENTS, isKnownWidget } from '../widgets/widget-registry';
 
 type MoveAction = 'up' | 'down';
 
+/** Index of the rect containing the point, or -1. Exported for tests. */
+export function dropTargetIndex(rects: ReadonlyArray<{ left: number; right: number; top: number; bottom: number }>, point: { x: number; y: number }): number {
+  return rects.findIndex((r) => point.x >= r.left && point.x <= r.right && point.y >= r.top && point.y <= r.bottom);
+}
+
 /** R4: fixed area (title, quick actions, Refresh, Company view) plus the user's widget area with edit mode. */
 @Component({
   selector: 'app-dashboard-page',
@@ -245,8 +250,15 @@ export class DashboardPage implements OnInit, OnDestroy, HasUnsavedChanges {
   }
 
   drop(event: CdkDragDrop<unknown>): void {
-    if (event.previousIndex === event.currentIndex) return;
-    this.reorder([...this.draft()], event.previousIndex, event.currentIndex, null);
+    // CDK's sorting cannot track a wrapping grid of mixed widths (its currentIndex is unreliable), so the live
+    // re-sort is disabled and the target is the cell under the drop point, resolved in the rendered (= draft) order.
+    const cells = Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>('.widget-cell'));
+    const to = dropTargetIndex(
+      cells.map((c) => c.getBoundingClientRect()),
+      event.dropPoint,
+    );
+    if (to < 0 || to === event.previousIndex || event.previousIndex >= this.draft().length) return;
+    this.reorder([...this.draft()], event.previousIndex, to, null);
   }
 
   setSize(index: number, size: WidgetSize): void {

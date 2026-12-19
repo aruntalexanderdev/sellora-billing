@@ -64,6 +64,19 @@
 .widget-cell[data-size='L'] {
   grid-column: span 12;
 }
+/* Edit mode: the bar plus the widget share the cell, so the widget's 100% height must be the remainder, not the cell. */
+.widget-grid.editing .widget-cell {
+  display: flex;
+  flex-direction: column;
+}
+.widget-grid.editing .widget-cell > ::ng-deep :not(app-widget-edit-bar) {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+.widget-grid.editing .widget-cell > ::ng-deep :not(app-widget-edit-bar) > ui-card {
+  height: 100%;
+}
 .widget-cell.cdk-drag-placeholder {
   opacity: .35;
 }

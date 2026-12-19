@@ -1,6 +1,6 @@
 # R4: Customisable dashboard
 
-status: reviewed
+status: done
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -279,6 +279,40 @@ Owner answers to the design questions (2026-12-18):
 - R4-DQ3: The Above-MRP sales (today) widget counts `Completed` invoices only, the same basis as Today's sales, and links to the R3a report.
 - R4-DQ4: Drag and drop uses **`@angular/cdk`** (owner chose it over the native HTML5 recommendation). Add it pinned to the same major version as `@angular/core`; the move up/down buttons and live-region announcements (R4-OQ16) stay as the keyboard path.
 
+## Completion report (2026-12-19)
+
+Final verification: every acceptance criterion checked against test evidence, plus a real-browser pass (Playwright, local API on Postgres 16 with seeded demo data, `ng serve`).
+
+| AC | Evidence |
+|---|---|
+| AC-1, AC-26 | `DashboardWidgetsApiTests` (fresh user gets 8 default widgets, pending-actions first, no row created); browser: default order and sizes match BR-12 |
+| AC-2 | `DashboardLayoutServiceTests` (permission filtering) and `dashboard-page.spec.ts` |
+| AC-3, AC-4, AC-6, AC-7 | `dashboard-edit.spec.ts`; browser: Customise shows Add widget, Reset, Cancel, Save; Cancel restores; Reset with confirm restores the default and sends DELETE |
+| AC-5 | `DashboardApiTests` plus browser: drag, Save, reload keeps the new order |
+| AC-8, AC-9 | `DashboardWidgetsApiTests` (remove and re-grant `Inventory.View`, widget hidden then restored in place with its size) |
+| AC-10 | `DashboardApiTests`, `DashboardWidgetsApiTests` (403 per widget, no data in the body) |
+| AC-11 | `DashboardLayoutServiceTests` (unknown key, bad size, duplicate, settings, version, too many → 400) |
+| AC-12, AC-13 | `DashboardApiTests` (user isolation); `DashboardWidgetsApiTests` (one user in two companies) |
+| AC-14 | `DashboardWidgetsApiTests` (branch switch keeps layout, figures follow the branch) |
+| AC-15, AC-16, AC-17 | `DashboardWidgetsApiTests` (Company view low-stock rows per product per branch, no total; `company_scope_denied`; branch reorder level equals the stock endpoint) |
+| AC-18, AC-19, AC-20 | `dashboard-page.spec.ts`, `dashboard-edit.spec.ts`; browser: only the 7 placed data widgets plus layout were requested |
+| AC-21 | `dashboard-edit.spec.ts`, `dashboard-focus.spec.ts`; browser: live region announces moves |
+| AC-22 | `dashboard-focus.spec.ts`; browser at 390 px: every widget full width (358 px) in saved order |
+| AC-23, AC-24 | `DashboardLayoutServiceTests`, `dashboard-page.spec.ts` |
+| AC-25 | `dashboard-edit.spec.ts` (unsaved-changes guard) |
+
+Defects found in final verification and fixed:
+- Dragging a widget within its row moved it to the top of the dashboard. Cause: CDK `mixed` orientation sorting cannot follow a wrapping grid with full-width cells. Fix: sorting preview disabled; on drop the target index is the cell under the drop point (`dropTargetIndex()`, `dashboard-drop.spec.ts`). Browser re-check: today-sales→stock-value index 3, stock-value→today-sales index 1, today-sales→recent-sales index 6, recent-purchases→pending-actions index 0, low-stock→today-sales index 1. Trade-off: no live re-sort preview while dragging.
+- In Customise mode each card overflowed under the next row's edit bar. Fix: edit-mode cells are a flex column so the card fills the space under the bar. Browser re-check at 1400 px and 390 px: no overlapping cells.
+
+Final results: unit 4,222 passed; frontend build OK and 2,691 passed; CI on c55a47c green on every job (backend unit, the three integration groups, frontend). The migration is stamped ProductVersion 10.0.12 in `__EFMigrationsHistory`.
+
+Not done in R4 (by decision): date ranges and other widget settings (R4-OQ6), admin-editable default (R4-OQ5), per-role defaults (O6), auto-refresh (R4-OQ7), the roadmap widgets that wait for their modules (R4-OQ1).
+
 ## Deployment notes
 
 - R4 DB (phase 3): migration `20261218095635_AddUserDashboardLayouts` is additive only (one table, 2 indexes, 3 CHECKs, Restrict FKs to Companies and Users). Apply it any time before the R4 app deploy; the old app ignores the table. After applying, run the three validation queries in "Database design" (all return 0). Rollback: `Down()` drops the table, losing only saved layouts.
+- Release order: apply `AddUserDashboardLayouts` (additive, no data change), then deploy API and frontend together. The old API ignores the table; the new frontend needs the new API (layout and widget endpoints).
+- No new permissions, no configuration changes. New frontend dependency `@angular/cdk` 22.x (in `package.json`/lock).
+- `GET /api/v1/dashboard` stays one release with `Deprecation: true`; remove it in the release after R4.
+- Smoke test after deploy: open the dashboard as an admin (8 widgets, Pending actions first), Customise → drag one widget → Save → reload keeps the order → Reset to default.
