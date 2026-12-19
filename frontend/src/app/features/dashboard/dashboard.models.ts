@@ -51,12 +51,55 @@ export interface DashboardRecentPurchase {
   createdAt: string;
 }
 
-export interface Dashboard {
-  todaysSales: DashboardSalesSummary | null;
-  todaysPurchases: DashboardPurchaseSummary | null;
-  currentStockValue: number | null;
-  outstandingCustomerDue: number | null;
-  lowStockItems: DashboardLowStockItem[] | null;
-  recentSales: DashboardRecentSale[] | null;
-  recentPurchases: DashboardRecentPurchase[] | null;
+/** `{ amount }` widgets: stock value and customer due. */
+export interface DashboardAmount {
+  amount: number;
+}
+
+export interface DashboardAboveMrpSummary {
+  lineCount: number;
+  invoiceCount: number;
+  excessAmount: number;
+}
+
+export interface DashboardCostVarianceSummary {
+  amount: number;
+  count: number;
+  /** ISO dates (yyyy-MM-dd). */
+  from: string;
+  to: string;
+}
+
+// ---- R4: customisable dashboard (mirrors DashboardContracts.cs) ----------------------------------------------------
+
+export type WidgetSize = 'S' | 'M' | 'L';
+
+export const WIDGET_SIZE_LABEL: Record<WidgetSize, string> = { S: 'Small', M: 'Medium', L: 'Large' };
+
+/** `settings` is reserved (R4-OQ6): null or `{}`. */
+export interface DashboardWidgetPlacement {
+  key: string;
+  size: WidgetSize;
+  settings?: Record<string, unknown> | null;
+}
+
+export interface DashboardWidgetDefinition {
+  key: string;
+  label: string;
+  allowedSizes: WidgetSize[];
+  defaultSize: WidgetSize;
+  supportsCompanyView: boolean;
+}
+
+export interface DashboardLayout {
+  isDefault: boolean;
+  version: number;
+  widgets: DashboardWidgetPlacement[];
+  /** Only the widgets the caller may use (the server filters by permission). */
+  catalogue: DashboardWidgetDefinition[];
+}
+
+export interface SaveDashboardLayoutRequest {
+  version: number;
+  widgets: DashboardWidgetPlacement[];
 }

@@ -33,3 +33,20 @@ public record DashboardDto(
     IReadOnlyList<DashboardRecentSaleDto>? RecentSales,
     IReadOnlyList<DashboardRecentPurchaseDto>? RecentPurchases
 );
+
+// ---- R4: customisable dashboard ----------------------------------------------------------------------------------------------------
+
+public record DashboardAmountDto(decimal Amount);
+
+public record DashboardAboveMrpSummaryDto(int LineCount, int InvoiceCount, decimal ExcessAmount);
+
+public record DashboardCostVarianceSummaryDto(decimal Amount, int Count, DateOnly From, DateOnly To);
+
+/// <summary><c>Settings</c> is reserved (R4-OQ6): null or <c>{}</c>.</summary>
+public record DashboardWidgetPlacementDto(string Key, string Size, System.Text.Json.JsonElement? Settings = null);
+
+public record DashboardWidgetDefinitionDto(string Key, string Label, IReadOnlyList<string> AllowedSizes, string DefaultSize, bool SupportsCompanyView);
+
+public record DashboardLayoutDto(bool IsDefault, int Version, IReadOnlyList<DashboardWidgetPlacementDto> Widgets, IReadOnlyList<DashboardWidgetDefinitionDto> Catalogue);
+
+public record SaveDashboardLayoutRequest(int Version, IReadOnlyList<DashboardWidgetPlacementDto>? Widgets);

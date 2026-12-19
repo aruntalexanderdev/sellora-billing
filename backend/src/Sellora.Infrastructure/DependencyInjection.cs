@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Sellora.Domain.Abstractions;
+using Sellora.Domain.Dashboard;
 using Sellora.Infrastructure.Ai;
 using Sellora.Infrastructure.Data;
 using Sellora.Infrastructure.Payments;
@@ -33,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<INotificationPublisher, NotificationPublisher>();
         services.AddScoped<IPasswordResetRequestService, PasswordResetRequestService>();
         services.AddScoped<INotificationService, NotificationService>();
+        services.AddScoped<IDashboardLayoutService, DashboardLayoutService>(); // R4
         services.AddScoped<IAnnouncementService, AnnouncementService>();
         // Notifications N2: the commit interceptor (one per scope) posts company ids to the singleton queue after commit; the API's hosted dispatch service reads it.
         services.AddSingleton<NotificationSignalQueue>();

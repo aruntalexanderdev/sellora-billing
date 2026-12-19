@@ -3,6 +3,7 @@ import { Shell } from './layout/shell/shell';
 import { Login } from './features/auth/login/login';
 import { ForgotPassword } from './features/auth/forgot-password/forgot-password';
 import { authGuard, permissionGuard } from './core/auth/auth.guard';
+import { unsavedChangesGuard } from './core/unsaved-changes.guard';
 
 // D8: login / forgot-password / no-branch-access and the shell are eager; every feature area is a lazy `loadChildren`
 // tree in features/<area>/<area>.routes.ts (URL paths are unchanged from before the split).
@@ -35,6 +36,7 @@ export const routes: Routes = [
       {
         path: 'dashboard',
         loadComponent: () => import('./features/dashboard/dashboard-page/dashboard-page').then((m) => m.DashboardPage),
+        canDeactivate: [unsavedChangesGuard], // R4 AC-25: edit mode with unsaved layout changes
         data: { group: 'Dashboard', page: 'Dashboard' },
       },
       {

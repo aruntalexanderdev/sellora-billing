@@ -25,159 +25,83 @@
   cursor: pointer;
 }
 
-.dash-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 14px;
-  margin-bottom: 18px;
-}
-.dash-card {
-  padding: 18px 20px;
-}
-.dash-card-label {
-  font-size: 11.5px;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-  color: var(--color-text-fainter);
-  font-weight: 650;
-  margin-bottom: 8px;
-}
-.dash-card-value {
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -.01em;
-  color: var(--color-text);
-  font-variant-numeric: tabular-nums;
-}
-.dash-card-value-warn {
-  color: var(--color-danger);
-}
-.dash-card-sub {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--color-text-muted);
-}
-
-.dash-section {
-  padding: 18px 20px;
-  margin-bottom: 18px;
-}
-.dash-section-head {
-  font-size: 14.5px;
-  font-weight: 650;
+.widget-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
   margin-bottom: 12px;
 }
-.dash-empty {
-  padding: 16px 0;
+.toolbar-gap {
+  flex: 1;
+}
+.save-error {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  background: var(--color-danger-soft-bg, #fee2e2);
+  color: var(--color-danger);
   font-size: 13px;
-  color: var(--color-text-fainter);
-  text-align: center;
 }
 
-.dash-two-col {
+/* Roadmap grid: 12 columns, S = 1/4, M = 1/2, L = full width. */
+.widget-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 14px;
 }
-.dash-two-col .dash-section {
-  margin-bottom: 0;
+.widget-cell {
+  min-width: 0;
+  grid-column: span 12;
+}
+.widget-cell[data-size='S'] {
+  grid-column: span 3;
+}
+.widget-cell[data-size='M'] {
+  grid-column: span 6;
+}
+.widget-cell[data-size='L'] {
+  grid-column: span 12;
+}
+/* Edit mode: the bar plus the widget share the cell, so the widget's 100% height must be the remainder, not the cell. */
+.widget-grid.editing .widget-cell {
+  display: flex;
+  flex-direction: column;
+}
+.widget-grid.editing .widget-cell > ::ng-deep :not(app-widget-edit-bar) {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+.widget-grid.editing .widget-cell > ::ng-deep :not(app-widget-edit-bar) > ui-card {
+  height: 100%;
+}
+.widget-cell.cdk-drag-placeholder {
+  opacity: .35;
 }
 
-.dash-table-scroll {
-  overflow-x: auto;
-}
-.dash-table {
-  width: 100%;
-  min-width: 480px;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-.dash-table th {
-  text-align: left;
-  padding: 8px 10px;
-  font-size: 10.5px;
-  letter-spacing: .05em;
-  text-transform: uppercase;
-  color: var(--color-text-fainter);
-  font-weight: 650;
-  border-bottom: 1px solid var(--color-border);
-  white-space: nowrap;
-}
-.dash-table td {
-  padding: 10px;
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-.dash-table .num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.dash-table .strong {
-  font-weight: 600;
-}
-.dash-table .muted {
-  color: var(--color-text-fainter);
-  font-size: 12px;
-}
-.dash-row-link {
-  cursor: pointer;
-}
-.dash-row-link:hover {
-  background: var(--color-surface-subtle);
-}
-
+/* Tablet: 6 columns. */
 @include bp.tablet {
-  .dash-two-col {
-    grid-template-columns: 1fr;
+  .widget-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .widget-cell[data-size='S'] {
+    grid-column: span 3;
+  }
+  .widget-cell[data-size='M'],
+  .widget-cell[data-size='L'] {
+    grid-column: span 6;
   }
 }
 
-/* Phone: KPIs two per row; the short dashboard tables (4 columns) fit the width instead of scrolling. */
+/* Phone: one column, saved order. */
 @include bp.phone {
-  .dash-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .widget-grid {
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
-    margin-bottom: 14px;
   }
-  .dash-card {
-    padding: 12px 14px;
-  }
-  .dash-card-label {
-    font-size: 10.5px;
-    margin-bottom: 6px;
-  }
-  .dash-card-value {
-    font-size: 19px;
-    overflow-wrap: break-word;
-  }
-  .dash-section {
-    padding: 14px;
-    margin-bottom: 14px;
-  }
-  .dash-table {
-    min-width: 0;
-    font-size: 12.5px;
-  }
-  .dash-table th {
-    padding: 6px 6px;
-    white-space: normal;
-  }
-  .dash-table td {
-    padding: 8px 6px;
-    overflow-wrap: break-word;
-  }
-  .dash-table th:first-child,
-  .dash-table td:first-child {
-    padding-left: 0;
-  }
-  .dash-table th:last-child,
-  .dash-table td:last-child {
-    padding-right: 0;
-  }
-}
-
-/* Smallest phones: long INR amounts (₹12,34,567.00) stay on one line in the two-per-row KPI cards. */
-@include bp.xs {
-  .dash-card-value {
-    font-size: 16px;
+  .widget-cell[data-size] {
+    grid-column: 1;
   }
 }
