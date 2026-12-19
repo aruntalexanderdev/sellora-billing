@@ -19,7 +19,7 @@ public partial class FreshSetupResetScriptTests
         // Payment gateway catalog: platform reference data (which gateways are offered), kept.
         "ExchangeRates", "GovernanceMemberPermissions", "PaymentGatewayCatalogItems", "GovernancePermissions", "MaintenanceJobRuns", "Permissions", "PlatformAdministrators", "PlatformAuditEvents", "PriceLevels", "PurchaseChargeTypes", "PushSubscriptions",
         "RefreshTokens", "RolePermissions", "Roles", "States", "StockLocations", "UserBranchAssignments", "UserCompanyMemberships",
-        "UserRoleAssignments", "Users", "Vehicles", "Warehouses",
+        "UserDashboardLayouts", "UserRoleAssignments", "Users", "Vehicles", "Warehouses",
     ];
 
     private static string ScriptText()

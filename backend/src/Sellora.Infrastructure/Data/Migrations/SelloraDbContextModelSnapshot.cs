@@ -8326,6 +8326,50 @@ namespace Sellora.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.UserDashboardLayout", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LayoutJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "UserId" }, "IX_UserDashboardLayouts_UserId");
+
+                    b.HasIndex(new[] { "CompanyId", "UserId" }, "UX_UserDashboardLayouts_CompanyId_UserId")
+                        .IsUnique();
+
+                    b.ToTable("UserDashboardLayouts", t =>
+                        {
+                            t.HasCheckConstraint("CK_UserDashboardLayouts_LayoutJson_Shape", "COALESCE(jsonb_typeof(\"LayoutJson\"->'widgets'), '') = 'array'");
+
+                            t.HasCheckConstraint("CK_UserDashboardLayouts_LayoutJson_Size", "octet_length(\"LayoutJson\"::text) <= 16384");
+
+                            t.HasCheckConstraint("CK_UserDashboardLayouts_Version_Positive", "\"Version\" >= 1");
+                        });
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.UserRoleAssignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -11855,6 +11899,22 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Navigation("Company");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.UserDashboardLayout", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_UserDashboardLayouts_Users_UserId");
                 });
 
             modelBuilder.Entity("Sellora.Domain.Entities.UserRoleAssignment", b =>
