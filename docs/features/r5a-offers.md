@@ -298,6 +298,9 @@ Step 1 can be its own PR, so a refactor of the money path is not mixed with new 
   - Changing the type to a flat amount drops picked categories and products without a unit; changing to a bill offer drops all picked items.
   - New Sale shows offers and the manual discount as separate rows. "You save" counts each rupee once: against the MRP where there is one, otherwise the offer, plus the bill offer.
   - If saving works but submitting fails, the offer stays as a draft, so a second try cannot create it twice.
+- R5a-D19 (lead, 2026-12-28, step 6): two defects found by the final review and fixed, each with a test that fails without the fix.
+  - `V__tax-sales-snapshot.sql` left offers out of its discount sums. It is a blocking check, so the first deploy after an offer was used would have been stopped.
+  - A product used by an offer, whatever the offer's status, can no longer be deleted; deactivate it instead. A unit named by an offer keeps its pack size, like a unit with a price.
 
 ## Deployment notes
 - Migrations: `20261228094649_AddOffers`, then `20261228094801_ValidateOfferConstraints`. Never rely on startup auto-migrate (D10).

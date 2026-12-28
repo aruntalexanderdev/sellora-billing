@@ -386,6 +386,23 @@ public class ProductServiceTests
         Assert.Single(await f.Db.Products.ToListAsync());
     }
 
+    [Fact] // R5a
+    public async Task AFlatOfferOnAUnit_BlocksTheDelete_AndLocksThePackSize()
+    {
+        var f = await SeedAsync();
+        f.Db.Offers.Add(new Offer
+        {
+            Id = Guid.NewGuid(), Name = "Bag deal", Kind = OfferKind.LineAmount, Value = 10m, StartsAt = new DateTime(2026, 12, 1), EndsAt = new DateTime(2027, 1, 1), AllBranches = true,
+            Targets = { new OfferTarget { Id = Guid.NewGuid(), TargetType = OfferTargetType.Product, ProductId = f.Product.Id, ProductUnitId = f.Bag.Id } },
+        });
+        await f.Db.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => f.Service.DeleteProductAsync(f.Product.Id, Guid.NewGuid(), null));
+
+        Assert.Contains(ex.Errors, e => e.Field == "Product" && e.Message.Contains("offers"));
+        Assert.Equal(ProductUnitUsage.Prices, (await ProductUnitUsage.GetLockReasonsAsync(f.Db, [f.Bag], CancellationToken.None))[f.Bag.Id]);
+    }
+
     [Fact]
     public async Task DeleteProductAsync_MissingProduct_ReturnsFalse()
     {

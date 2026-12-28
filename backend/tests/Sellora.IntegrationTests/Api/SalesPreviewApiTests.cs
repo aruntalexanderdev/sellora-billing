@@ -91,7 +91,8 @@ public class SalesPreviewApiTests(PostgresFixture postgres, Xunit.Abstractions.I
         var line = sale.GetProperty("lines")[0];
         Assert.Equal((0m, 20m, 5m, 25m), (line.GetProperty("discount").GetDecimal(), line.GetProperty("offer").GetProperty("amount").GetDecimal(), line.GetProperty("billOfferShare").GetDecimal(), sale.GetProperty("discountTotal").GetDecimal()));
         Assert.Equal(("Till offer", 5m, 50m), (sale.GetProperty("billOffer").GetProperty("name").GetString(), sale.GetProperty("billOffer").GetProperty("amount").GetDecimal(), sale.GetProperty("billOfferMinAmount").GetDecimal()));
-        foreach (var (id, sql) in ValidationScripts.Statements("offers-validation.sql"))
+        // The tax snapshot check blocks a deploy, so it must know that offers are part of the discount.
+        foreach (var (id, sql) in ValidationScripts.Statements("offers-validation.sql").Concat(ValidationScripts.Statements("tax-sales-snapshot.sql")))
         {
             Assert.True((await CompanyMigrations.QueryAsync(w.Host.Database, sql, r => r.GetString(0))).Count == 0, id);
         }

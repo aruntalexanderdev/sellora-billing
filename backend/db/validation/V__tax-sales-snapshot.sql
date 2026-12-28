@@ -24,21 +24,21 @@ UNION ALL
 SELECT 'line-total-not-taxable-plus-tax', 'SalesReturnLines', l."Id"
 FROM "SalesReturnLines" l WHERE l."TaxProfileVersionId" IS NOT NULL AND l."LineTotal" <> l."TaxableValue" + l."TaxAmount"
 UNION ALL
--- inclusive exact-price invariant (BR17, T9): without a bill-charge share the customer pays exactly shelf x qty - line discount - bill discount share
+-- inclusive exact-price invariant (BR17, T9): without a bill-charge share the customer pays exactly shelf x qty - line discount - offers (R5a) - bill discount share
 SELECT 'inclusive-line-total-not-exact-price', 'SalesInvoiceLines', l."Id"
 FROM "SalesInvoiceLines" l
 WHERE l."TaxProfileVersionId" IS NOT NULL AND l."PriceIncludesTax" AND l."BillChargeShare" = 0
-  AND l."LineTotal" NOT IN (ROUND(l."Qty" * l."UnitPrice", 0) - l."Discount" - l."BillDiscountShare",
-                            ROUND(l."Qty" * l."UnitPrice", 2) - l."Discount" - l."BillDiscountShare",
-                            ROUND(l."Qty" * l."UnitPrice", 3) - l."Discount" - l."BillDiscountShare")
+  AND l."LineTotal" NOT IN (ROUND(l."Qty" * l."UnitPrice", 0) - l."Discount" - l."OfferDiscount" - l."BillOfferShare" - l."BillDiscountShare",
+                            ROUND(l."Qty" * l."UnitPrice", 2) - l."Discount" - l."OfferDiscount" - l."BillOfferShare" - l."BillDiscountShare",
+                            ROUND(l."Qty" * l."UnitPrice", 3) - l."Discount" - l."OfferDiscount" - l."BillOfferShare" - l."BillDiscountShare")
 UNION ALL
--- exclusive lines (BR16): taxable = gross - line discount - bill discount share + bill charge share
+-- exclusive lines (BR16): taxable = gross - line discount - offers - bill discount share + bill charge share
 SELECT 'exclusive-line-taxable-mismatch', 'SalesInvoiceLines', l."Id"
 FROM "SalesInvoiceLines" l
 WHERE l."TaxProfileVersionId" IS NOT NULL AND NOT l."PriceIncludesTax"
-  AND l."TaxableValue" NOT IN (ROUND(l."Qty" * l."UnitPrice", 0) - l."Discount" - l."BillDiscountShare" + l."BillChargeShare",
-                               ROUND(l."Qty" * l."UnitPrice", 2) - l."Discount" - l."BillDiscountShare" + l."BillChargeShare",
-                               ROUND(l."Qty" * l."UnitPrice", 3) - l."Discount" - l."BillDiscountShare" + l."BillChargeShare")
+  AND l."TaxableValue" NOT IN (ROUND(l."Qty" * l."UnitPrice", 0) - l."Discount" - l."OfferDiscount" - l."BillOfferShare" - l."BillDiscountShare" + l."BillChargeShare",
+                               ROUND(l."Qty" * l."UnitPrice", 2) - l."Discount" - l."OfferDiscount" - l."BillOfferShare" - l."BillDiscountShare" + l."BillChargeShare",
+                               ROUND(l."Qty" * l."UnitPrice", 3) - l."Discount" - l."OfferDiscount" - l."BillOfferShare" - l."BillDiscountShare" + l."BillChargeShare")
 UNION ALL
 -- every row written by the calculator has a Treatment (NULL marks a legacy row only, which has no component either)
 SELECT 'row-without-treatment', 'SalesInvoiceLineTaxes', x."Id"
@@ -95,7 +95,7 @@ FROM "SalesInvoices" i JOIN (SELECT "SalesInvoiceId" AS id, SUM("LineTotal") AS 
 WHERE i."TaxableTotal" IS NOT NULL AND abs(i."GrandTotal" - s.total) > 0.005
 UNION ALL
 SELECT 'header-discount-not-sum-of-lines', 'SalesInvoices', i."Id"
-FROM "SalesInvoices" i JOIN (SELECT "SalesInvoiceId" AS id, SUM("Discount" + "BillDiscountShare") AS discount FROM "SalesInvoiceLines" GROUP BY 1) s ON s.id = i."Id"
+FROM "SalesInvoices" i JOIN (SELECT "SalesInvoiceId" AS id, SUM("Discount" + "OfferDiscount" + "BillOfferShare" + "BillDiscountShare") AS discount FROM "SalesInvoiceLines" GROUP BY 1) s ON s.id = i."Id"
 WHERE i."TaxableTotal" IS NOT NULL AND abs(i."DiscountTotal" - s.discount) > 0.005
 UNION ALL
 SELECT 'header-subtotal-not-sum-of-lines', 'SalesInvoices', i."Id"
