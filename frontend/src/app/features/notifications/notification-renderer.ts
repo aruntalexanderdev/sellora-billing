@@ -116,6 +116,10 @@ const TEMPLATES: Record<string, Template> = {
   'sendback.received': withBy('send-back received', 'Transfer'),
   'sendback.cancelled': withBy('send-back cancelled', 'Transfer'),
 
+  'offer.approval-needed': entity('Offer', 'needs your approval, sent'),
+  'offer.approved': entity('Offer', 'approved'),
+  'offer.rejected': (n, p) => `${entity('Offer', 'rejected')(n, p)}${str(p, 'reason') ? `: ${str(p, 'reason')}` : ''}`,
+
   'purchase.created': purchase('created'),
   'purchase.edited': purchase('edited'),
   'purchase.cancelled': purchase('cancelled'),
@@ -239,6 +243,7 @@ export const ACTION_TYPE_LABELS: Record<string, (count: number) => string> = {
   'receipt.approve': (c) => `${c} ${c === 1 ? 'receipt' : 'receipts'} to approve`,
   'shortage.resolve': (c) => `${c} ${c === 1 ? 'shortage' : 'shortages'} to resolve`,
   'sendback.receive': (c) => `${c} ${c === 1 ? 'send-back' : 'send-backs'} waiting to be received`,
+  'offer.approve': (c) => `${c} ${c === 1 ? 'offer' : 'offers'} waiting for your approval`,
   'user.reset-password': (c) => `${c} password ${c === 1 ? 'reset request' : 'reset requests'} waiting`,
 };
 

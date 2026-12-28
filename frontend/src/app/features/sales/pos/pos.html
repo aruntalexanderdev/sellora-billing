@@ -99,7 +99,9 @@
 
             @for (row of lines.controls; track row; let i = $index) {
               <div class="lines-grid-row" [formGroup]="row" [class.row-error]="previews()[i]?.exceedsStock || !!lineErrors()[i]">
-                <span class="cart-item-name">{{ productName(row.controls.productId.value) }}</span>
+                <span class="cart-item-name">{{ productName(row.controls.productId.value) }}
+                  @if (rowOffers().get(i); as o) { <span class="offer-tag" data-testid="line-offer">{{ o.name }}: <span class="nowrap">−{{ money(o.amount) }}</span></span> }
+                </span>
 
                 <div class="pl pl-flat pl-unit" data-label="Unit">
                   <select formControlName="productUnitId" class="field-input" (change)="onUnitChange(row)">
@@ -246,7 +248,13 @@
           }
 
           <div class="totals-row"><span>Subtotal{{ anyInclusive() ? ' (incl. tax)' : '' }}</span><span data-testid="total-subtotal">{{ money(totals().subtotal) }}</span></div>
-          <div class="totals-row"><span>Discount{{ totals().billDiscount > 0 ? ' (incl. bill ' + money(totals().billDiscount) + ')' : '' }}</span><span>−{{ money(totals().discount) }}</span></div>
+          @if (appliedOffers().length > 0) {
+            <div class="totals-row offers-head"><span>Offers applied</span><span data-testid="offers-total">−{{ money(offersTotal()) }}</span></div>
+            @for (o of appliedOffers(); track $index) {
+              <div class="totals-row sub-row offer-row" data-testid="applied-offer"><span>{{ o.name }}<span class="offer-on">{{ o.on }}</span></span><span>−{{ money(o.amount) }}</span></div>
+            }
+          }
+          <div class="totals-row"><span>Discount{{ totals().billDiscount > 0 ? ' (incl. bill ' + money(totals().billDiscount) + ')' : '' }}</span><span data-testid="total-discount">−{{ money(totals().discount - offersTotal()) }}</span></div>
           @if (totals().charges > 0) {
             <div class="totals-row" data-testid="total-charges"><span>Bill charges</span><span>{{ money(totals().charges) }}</span></div>
           }
@@ -256,9 +264,12 @@
           }
           <div class="totals-row"><span>Tax{{ totals().estimated ? ' (calculated once items are complete)' : '' }}</span><span data-testid="total-tax">{{ money(totals().tax) }}</span></div>
           @if (totalSaved() > 0) {
-            <div class="totals-row sub-row" data-testid="total-saved"><span>You save (vs MRP)</span><span>{{ money(totalSaved()) }}</span></div>
+            <div class="totals-row sub-row" data-testid="total-saved"><span>{{ appliedOffers().length > 0 ? 'You save' : 'You save (vs MRP)' }}</span><span>{{ money(totalSaved()) }}</span></div>
           }
           <div class="totals-row totals-grand"><span>Grand total</span><span data-testid="grand-total">{{ money(totals().grandTotal) }}</span></div>
+          @if (nextBillOffer(); as next) {
+            <div class="offer-hint" data-testid="next-offer">Add {{ money(next.missingAmount) }} more for {{ next.name }}.</div>
+          }
         </div>
 
         <div class="payment-card">

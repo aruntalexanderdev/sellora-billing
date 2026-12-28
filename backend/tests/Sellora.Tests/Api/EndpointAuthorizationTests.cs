@@ -434,6 +434,7 @@ public class EndpointAuthorizationTests
     [Theory]
     [InlineData("List", "GET", null, "Offers.View")]
     [InlineData("Get", "GET", "{id:guid}", "Offers.View")]
+    [InlineData("Items", "GET", "items", "Offers.View", "Offers.Manage")]
     [InlineData("Create", "POST", null, "Offers.View", "Offers.Manage")]
     [InlineData("Update", "PUT", "{id:guid}", "Offers.View", "Offers.Manage")]
     [InlineData("Delete", "DELETE", "{id:guid}", "Offers.View", "Offers.Manage")]

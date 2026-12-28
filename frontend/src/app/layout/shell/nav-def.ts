@@ -53,6 +53,7 @@ export const NAV_DEF: NavGroupDef[] = [
       { label: 'Van Workspace', routerLink: '/sales/van', permission: 'Sales.Create', keywords: ['van sales', 'vehicle', 'route sales', 'mobile sales'] },
       { label: 'Sales', routerLink: '/sales', permission: 'Sales.View', keywords: ['invoices', 'bills', 'sales list', 'reprint'] },
       { label: 'Sales Returns', routerLink: '/sales/returns', permission: 'Sales.View', keywords: ['return', 'refund', 'credit note', 'exchange'] },
+      { label: 'Offers', routerLink: '/sales/offers', permission: 'Offers.View', keywords: ['offer', 'discount', 'promotion', 'scheme', 'sale offer', 'clearance', 'happy hour'] },
       { label: 'Customers', routerLink: '/sales/customers', permission: 'Customers.View', keywords: ['customer', 'buyer', 'party', 'credit customer'] },
     ],
   },

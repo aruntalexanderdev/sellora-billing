@@ -1,0 +1,69 @@
+<app-load-error [message]="loadError()" />
+
+@if (offer(); as o) {
+  <div class="page-head">
+    <div>
+      <a routerLink="/sales/offers" class="back-link">← Offers</a>
+      <h1>{{ o.name }} <ui-badge [text]="status(o.status)" [tone]="tone(o.status)" data-testid="offer-status" /></h1>
+      <p>{{ discount(o) }} on {{ appliesTo(o, 3) }}</p>
+    </div>
+    <div class="header-actions">
+      @if (can('Approve')) { <ui-button variant="primary" [disabled]="busy()" (onClick)="approve()" data-testid="approve">Approve</ui-button> }
+      @if (can('Reject')) { <ui-button variant="destructive" [disabled]="busy()" (onClick)="rejecting.set(true)" data-testid="reject">Reject</ui-button> }
+      @if (can('Submit')) { <ui-button variant="primary" [disabled]="busy()" (onClick)="submit()" data-testid="submit">{{ o.branch ? 'Submit for approval' : 'Publish' }}</ui-button> }
+      @if (can('Resume')) { <ui-button variant="primary" [disabled]="busy()" (onClick)="resume()" data-testid="resume">Resume</ui-button> }
+      @if (can('Edit')) { <a class="button-link" [routerLink]="['/sales/offers', o.id, 'edit']" data-testid="edit">Edit</a> }
+      @if (can('Pause')) { <ui-button [disabled]="busy()" (onClick)="pause()" data-testid="pause">Pause</ui-button> }
+      @if (can('End')) { <ui-button variant="destructive" [disabled]="busy()" (onClick)="end()" data-testid="end">End offer</ui-button> }
+      @if (can('Delete')) { <ui-button variant="destructive" [disabled]="busy()" (onClick)="remove()" data-testid="delete">Delete draft</ui-button> }
+    </div>
+  </div>
+
+  @if (error() && !rejecting()) { <div class="server-error" role="alert" data-testid="offer-error">{{ error() }}</div> }
+
+  @if (rejecting()) {
+    <app-reason-prompt [title]="'Reject ' + o.name" confirmLabel="Reject offer" [destructive]="true" [busy]="busy()" [error]="error()" (confirmed)="reject($event)" (cancelled)="rejecting.set(false)" />
+  }
+
+  @if (readOnlyCompanyOffer()) { <div class="note">This is a company offer. Your branch can see it but not change it.</div> }
+  @if (o.status === 'Pending') { <div class="note warn">{{ can('Approve') || can('Reject') ? 'A branch created this offer. It starts only after you approve it.' : 'Waiting for the company to approve. It does not apply at billing yet.' }}</div> }
+  @if (o.status === 'Rejected') { <div class="note warn" data-testid="rejection">Rejected: {{ detail()!.rejectionReason }} Edit the offer to submit it again.</div> }
+  @if (o.status === 'Paused' && detail()!.pausedByCompany && !can('Resume')) { <div class="note warn">The company paused this offer, so only the company can resume it.</div> }
+
+  <div class="columns">
+    <section class="card" aria-label="Terms">
+      <h2>Terms</h2>
+      <dl>
+        <dt>Type</dt><dd>{{ kind(o.kind) }}</dd>
+        <dt>Discount</dt><dd>{{ discount(o) }}</dd>
+        <dt>Applies to</dt>
+        <dd>
+          @if (line(o.kind)) {
+            <ul>
+              @for (t of o.targets; track $index) {
+                <li>{{ target(t) }}@if (t.productCount !== null) { <span class="muted"> ({{ t.productCount }} {{ t.productCount === 1 ? 'item' : 'items' }})</span> }</li>
+              }
+            </ul>
+          } @else { {{ appliesTo(o) }}, tax included }
+        </dd>
+        <dt>Starts</dt><dd>{{ time(o.startsAt) }}</dd>
+        <dt>Ends</dt><dd>{{ time(o.endsAt) }}</dd>
+        <dt>Days and hours</dt><dd>{{ days(o) }}</dd>
+        <dt>Branches</dt><dd>{{ where(o) }}</dd>
+        <dt>Price levels</dt><dd>{{ levelsOf(o.priceLevels, levels()) }}</dd>
+        <dt>Below cost</dt><dd>{{ detail()!.allowBelowCost ? 'Allowed' : 'Stops at cost' }}</dd>
+        @if (detail()!.description) { <dt>Internal note</dt><dd>{{ detail()!.description }}</dd> }
+      </dl>
+    </section>
+    @if (detail()!.history.length) {
+      <section class="card" aria-label="History">
+        <h2>History</h2>
+        <ol class="history">
+          @for (h of detail()!.history; track h.at) {
+            <li>{{ historyLabel(h.action) }}@if (h.reason) {: {{ h.reason }}}<div class="muted">{{ h.userName }}, {{ h.at | date: 'd MMM y, h:mm a' }}</div></li>
+          }
+        </ol>
+      </section>
+    }
+  </div>
+}

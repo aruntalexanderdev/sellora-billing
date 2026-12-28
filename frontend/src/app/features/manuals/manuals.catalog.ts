@@ -54,6 +54,15 @@ export const MANUALS: ManualDef[] = [
     audience: 'Everyone',
   },
   {
+    slug: 'offers',
+    title: 'Offers and automatic discounts',
+    description: 'Create an offer for items, categories or the whole bill, get it approved, and see how it works at the counter.',
+    file: 'offers.md',
+    topics: ['offer', 'discount', 'promotion', 'scheme', 'percent off', 'flat discount', 'bill offer', 'minimum bill', 'happy hour', 'weekday', 'approve offer', 'reject', 'pause', 'below cost', 'clearance', 'branch offer'],
+    permission: 'Offers.View',
+    audience: 'Everyone',
+  },
+  {
     slug: 'sales-returns',
     title: 'Sales returns, refunds and cancellations',
     description: 'Return items, refund customers, reverse a wrong payment and cancel a sale made by mistake.',
@@ -157,6 +166,7 @@ export const HELP_TARGETS = {
   reportPrint: { manual: 'printing-daily', section: 'reports' },
   stockTransfers: { manual: 'stock-transfers', section: 'overview' },
   paymentSetup: { manual: 'payment-methods-setup', section: 'methods' },
+  offers: { manual: 'offers', section: 'overview' },
   posBilling: { manual: 'pos-billing', section: 'payment' },
   stockAdjustments: { manual: 'stock-adjustments', section: 'types' },
   productUnits: { manual: 'products-units', section: 'packaging' },

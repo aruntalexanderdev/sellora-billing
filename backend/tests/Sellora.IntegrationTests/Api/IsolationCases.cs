@@ -80,6 +80,7 @@ public static class IsolationCases
         new("PriceLevelsController.List", _ => "/api/v1/price-levels", ShowsRowIds: false),
         // R3c margin tools: no rule, run, adjustment or variance is seeded, so the own lists are empty (the cross-company leak check still runs); the price-change report reads the seeded price rows.
         new("OffersController.List", _ => "/api/v1/offers"),
+        new("OffersController.Items", _ => "/api/v1/offers/items?search=pen", ShowsRowIds: true),
         new("OffersController.Get", i => $"/api/v1/offers/{i.OfferId}", Detail: true),
         new("MarkupRulesController.List", _ => "/api/v1/markup-rules", ShowsRowIds: false),
         new("PricingBulkController.List", _ => "/api/v1/pricing/bulk", ShowsRowIds: false),

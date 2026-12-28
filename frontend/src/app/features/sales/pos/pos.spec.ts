@@ -20,7 +20,7 @@ import { GATEWAY_UNAVAILABLE, type GatewayAvailability } from '../../../shared/p
 import type { SalesInvoiceDetail } from '../sales.models';
 import { ToastService } from '../../../shared/ui/toast/toast.service';
 import { PrintLauncher } from '../../print/print-launcher';
-import type { SaleCatalogProduct, SaleCatalogUnit, SalePreviewRequest } from '../sales.models';
+import type { SaleCatalogProduct, SaleCatalogUnit, SalePreview, SalePreviewRequest } from '../sales.models';
 import { PREVIEW_DEBOUNCE_MS } from '../../../shared/tax/tax-preview.service';
 import type { TaxDocumentPreview, TaxPreviewLine, TaxRowView } from '../../../shared/tax/tax-preview.models';
 
@@ -99,7 +99,7 @@ afterEach(() => vi.useRealTimers());
 function setup(opts: {
   permissions?: string[]; lookup?: (code: string) => unknown; create?: () => unknown;
   locations?: StockLocation[]; accounts?: AccountOption[]; confirm?: boolean; query?: Record<string, string>;
-  preview?: (r: SalePreviewRequest) => unknown; rate?: number; printOpen?: () => boolean;
+  preview?: (r: SalePreviewRequest) => unknown; sale?: (tax: TaxDocumentPreview) => Partial<SalePreview>; rate?: number; printOpen?: () => boolean;
   gateway?: Partial<GatewayAvailability>; customers?: unknown[]; products?: SaleCatalogProduct[];
 } = {}) {
   const permissions = opts.permissions ?? [];
@@ -118,7 +118,7 @@ function setup(opts: {
     providers: [
       provideRouter([]),
       { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(opts.query ?? {}) } } },
-      { provide: SalesService, useValue: { catalog, lookupBarcode, create, preview: (r: SalePreviewRequest) => (preview(r) as Observable<TaxDocumentPreview>).pipe(map((tax) => ({ tax, lines: [] }))) } },
+      { provide: SalesService, useValue: { catalog, lookupBarcode, create, preview: (r: SalePreviewRequest) => (preview(r) as Observable<TaxDocumentPreview>).pipe(map((tax) => ({ tax, lines: [], ...opts.sale?.(tax) }))) } },
       { provide: StockLocationsService, useValue: { list: () => of(opts.locations ?? []) } },
       { provide: ContextService, useValue: { contextVersion: signal(0).asReadonly(), workingBranch: signal({ id: 'b1' }) } },
       { provide: ConfirmDialogService, useValue: { ask } },
@@ -1421,5 +1421,54 @@ describe('POS price levels (R3b)', () => {
     pick(s, 'c2');
     expect(s.component.lines.controls[0].controls.unitPrice.value).toBe(50);
     expect(s.el.querySelector('[data-testid="line-level"]')).toBeNull();
+  });
+});
+
+describe('POS offers (R5a)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const offer = (name: string, amount: number, kind: 'LinePercent' | 'BillAmount' = 'LinePercent') => ({ id: name, name, kind, value: 10, amount });
+  /** The server's answer with a 10% line offer on every line and optionally a bill offer: the tax figures already contain them. */
+  const withOffers = (bill = 0) => (r: SalePreviewRequest) => {
+    const p = previewFor({ ...r, lines: r.lines.map((l) => ({ ...l, discount: l.discount + l.qty * l.unitPrice * 0.1 })) });
+    return of({ ...p, discountTotal: p.discountTotal + bill, grandTotal: p.grandTotal - bill } as TaxDocumentPreview);
+  };
+  const lines = (tax: TaxDocumentPreview, mrp: number | null = null) =>
+    tax.lines.map((l) => ({ qty: 1, unitPrice: 90, mrp, aboveMrp: false, stockShort: false, offer: offer('Snack Week', l.gross * 0.1) }));
+
+  it('lists the offers, keeps the manual discount apart, tags the row and pays the offer total', () => {
+    const { component, el, create } = setup({ preview: withOffers(30), sale: (tax) => ({ lines: lines(tax), billOffer: offer('New Year Saver', 30, 'BillAmount') }) });
+    component.addToCart(PEN);
+    component.lines.at(0).controls.qty.setValue(10);
+    settle();
+    const texts = [...el.querySelectorAll('[data-testid="applied-offer"]')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim());
+    expect(texts[0]).toContain('Snack Week');
+    expect(texts[0]).toContain('90.00');
+    expect(texts[1]).toContain('Whole bill');
+    expect(el.querySelector('[data-testid="offers-total"]')!.textContent).toContain('120.00');
+    expect(el.querySelector('[data-testid="total-discount"]')!.textContent).toContain('0.00');
+    expect(el.querySelector('[data-testid="line-offer"]')!.textContent).toContain('Snack Week');
+    expect(el.querySelector('[data-testid="total-saved"]')!.textContent).toContain('120.00');
+    component.submit();
+    expect(create.mock.calls[0][0]).toMatchObject({ expectedGrandTotal: 780 });
+    expect(JSON.stringify(create.mock.calls[0][0])).not.toContain('Snack Week'); // the client never sends an offer (BR13)
+  });
+
+  it('says how much more the next bill offer needs', () => {
+    const { component, el } = setup({ sale: () => ({ nextBillOffer: { name: 'New Year Saver', missingAmount: 43.85 } }) });
+    component.addToCart(PEN);
+    settle();
+    expect(el.querySelector('[data-testid="next-offer"]')!.textContent).toContain('Add ₹43.85 more for New Year Saver.');
+  });
+
+  it('counts an offer against the MRP: no reason is asked when the offer brings the price under it', () => {
+    const above: SaleCatalogProduct = { ...PEN, productId: 'mrp', units: [unit({ productUnitId: 'pu-m', isDefault: true, currentPrice: 100, mrp: 95, suggestedPrice: 100, mrpLayers: [{ baseQty: 50, mrp: 95 }] })] } as SaleCatalogProduct;
+    const { component, el } = setup({ products: [above], preview: withOffers(), sale: (tax) => ({ lines: lines(tax, 95) }) });
+    component.addToCart(above);
+    settle();
+    expect(el.querySelector('[data-testid="above-mrp-badge"]')).toBeNull();
+    expect(component.completeSaleDisabledReason()).toBeNull();
+    expect(component.totalSaved()).toBe(5); // 95 - 90, the offer is not counted twice
   });
 });

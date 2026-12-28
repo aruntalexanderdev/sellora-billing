@@ -202,6 +202,35 @@ public class OffersApiTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task ItemPicker_FindsCategoriesProductsAndBarcodes_ForABranchUserWithoutInventoryRights()
+    {
+        var s = await SetupAsync();
+        var (code, barcode) = (N("PK").ToUpperInvariant(), "890" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999));
+        var category = (await OkAsync(s.W.SendAsync(HttpMethod.Post, "/api/v1/product-categories", new { code, name = code + " Snacks" }))).GetProperty("id").GetGuid();
+        var product = Guid.NewGuid();
+        await using (var db = s.W.Host.Database.CreateDbContext(s.W.CompanyId))
+        {
+            var known = db.ProductUnits.Single(u => u.Id == s.W.ProductUnitId);
+            var source = db.Products.Single(p => p.Id == s.W.ProductId);
+            db.Products.Add(new Product { Id = product, Sku = code + "-1", Name = code + " Chips", BaseUnitId = source.BaseUnitId, TaxId = source.TaxId, CategoryId = category });
+            db.ProductUnits.Add(new ProductUnit { Id = Guid.NewGuid(), ProductId = product, UnitId = known.UnitId, IsBaseUnit = true, IsSellable = true, ConversionFactorToBase = 1m, Barcode = barcode });
+            await db.SaveChangesAsync();
+        }
+        Task<JsonElement> Pick(string query) => OkAsync(s.W.SendAsync(HttpMethod.Get, $"{Route}/items?{query}", branch: s.Kochi, client: s.KochiAdmin.Client));
+
+        var byName = await Pick("search=" + code.ToLowerInvariant());
+        Assert.Equal((category, 1), (byName.GetProperty("categories")[0].GetProperty("id").GetGuid(), byName.GetProperty("categories")[0].GetProperty("productCount").GetInt32()));
+        Assert.Equal((product, JsonValueKind.Null, false), (byName.GetProperty("products")[0].GetProperty("productId").GetGuid(), byName.GetProperty("products")[0].GetProperty("productUnitId").ValueKind, byName.GetProperty("exact").GetBoolean()));
+
+        var scanned = await Pick($"search={barcode}&byUnit=true");
+        Assert.Equal((product, true, JsonValueKind.String), (scanned.GetProperty("products")[0].GetProperty("productId").GetGuid(), scanned.GetProperty("exact").GetBoolean(), scanned.GetProperty("products")[0].GetProperty("productUnitId").ValueKind));
+        Assert.Equal(HttpStatusCode.Forbidden, (await s.W.SendAsync(HttpMethod.Get, "/api/v1/products", branch: s.Kochi, client: s.KochiAdmin.Client)).StatusCode);
+
+        Assert.Contains(category, (await Pick("")).GetProperty("categories").EnumerateArray().Select(c => c.GetProperty("id").GetGuid()));
+        Assert.Equal(1, (await Pick($"categoryId={category}")).GetProperty("products").GetArrayLength());
+    }
+
+    [Fact]
     public async Task List_FiltersAndCounts_AndTranslatesOnPostgres()
     {
         var s = await SetupAsync();

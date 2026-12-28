@@ -1,0 +1,64 @@
+<label class="field-label" for="offer-item-search">Search or scan</label>
+<input
+  id="offer-item-search"
+  type="search"
+  class="field-input"
+  autocomplete="off"
+  [placeholder]="tickable() ? 'Category, sub-category, item, SKU or barcode' : 'Item, SKU or barcode'"
+  [value]="search()"
+  (input)="onSearch($any($event.target).value)"
+  (keydown.enter)="onEnter($event)"
+  data-testid="picker-search"
+/>
+@if (notFound(); as code) { <div class="field-error" role="status">Nothing found for {{ code }}.</div> }
+
+<div class="picked" aria-live="polite">
+  <p class="field-hint">{{ value().length ? 'Picked (' + value().length + ')' : 'Nothing picked yet' }}</p>
+  @for (t of value(); track key(t)) {
+    <button type="button" class="chip" (click)="remove(t)" [attr.aria-label]="'Remove ' + label(t)" data-testid="picked">
+      {{ label(t) }}@if (t.productCount !== null) { <span class="count">{{ t.productCount }} {{ t.productCount === 1 ? 'item' : 'items' }}</span> }<span class="cross" aria-hidden="true">✕</span>
+    </button>
+  }
+</div>
+
+<div class="results" [attr.aria-busy]="loading()">
+  @if (failed()) {
+    <p class="field-error">The items could not be loaded. <button type="button" class="link" (click)="reload()">Try again</button></p>
+  } @else {
+    @if (category() && !search().trim()) {
+      <div class="crumb"><button type="button" class="link" (click)="back()" data-testid="picker-back">← All categories</button> <strong>{{ category()!.name }}</strong></div>
+      @if (tickable()) {
+        <label class="row">
+          <input type="checkbox" [checked]="picked(categoryTarget(category()!))" (change)="toggle(categoryTarget(category()!))" />
+          <span class="name">All of {{ category()!.name }}<span class="sub">{{ category()!.productCount }} items, new ones too</span></span>
+        </label>
+      }
+    } @else if (!search().trim()) {
+      <p class="field-hint">{{ tickable() ? 'Or browse: tick a category, or open it to pick single items.' : 'Or browse: open a category. A flat amount needs a product and its unit.' }}</p>
+    }
+
+    @for (c of result().categories; track c.id) {
+      <div class="row">
+        @if (tickable()) {
+          <label class="grow">
+            <input type="checkbox" [checked]="picked(categoryTarget(c))" (change)="toggle(categoryTarget(c))" data-testid="pick-category" />
+            <span class="name">{{ c.name }}<span class="sub">{{ c.productCount }} {{ c.productCount === 1 ? 'item' : 'items' }}, new ones too</span></span>
+          </label>
+        } @else if (c.targetType === 'Category') {
+          <span class="name fill">{{ c.name }}<span class="sub">{{ c.productCount }} {{ c.productCount === 1 ? 'item' : 'items' }}</span></span>
+        }
+        @if (c.targetType === 'Category' && !search().trim()) {
+          <button type="button" class="link" (click)="open(c)" [attr.aria-label]="'Open ' + c.name" data-testid="open-category">Open</button>
+        }
+      </div>
+    }
+    @for (p of result().products; track p.productId + (p.productUnitId ?? '')) {
+      <label class="row">
+        <input type="checkbox" [checked]="picked(productTarget(p))" (change)="toggle(productTarget(p))" data-testid="pick-product" />
+        <span class="name">{{ label(productTarget(p)) }}<span class="sub">{{ p.sku }}{{ p.categoryName ? ', ' + p.categoryName : '' }}{{ p.barcode ? ', barcode ' + p.barcode : '' }}</span></span>
+      </label>
+    }
+    @if (empty()) { <p class="field-hint">{{ search().trim() ? 'Nothing matches. Check the spelling, or scan the barcode.' : 'Nothing here yet.' }}</p> }
+    @if (result().hasMore) { <button type="button" class="link" [disabled]="loading()" (click)="more()" data-testid="picker-more">Show more items</button> }
+  }
+</div>

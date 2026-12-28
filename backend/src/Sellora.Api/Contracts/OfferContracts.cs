@@ -32,7 +32,16 @@ public record OfferVersionRequest([Required] uint? Version);
 
 public record RejectOfferRequest([Required] uint? Version, [MaxLength(200)] string? Reason);
 
-public record OfferTargetDto(OfferTargetType TargetType, Guid? ProductId, Guid? ProductUnitId, Guid? CategoryId, Guid? SubcategoryId, string Name, string? UnitName);
+public record OfferTargetDto(OfferTargetType TargetType, Guid? ProductId, Guid? ProductUnitId, Guid? CategoryId, Guid? SubcategoryId, string Name, string? UnitName, int? ProductCount = null);
+
+/// <summary>A category or subcategory offered by the item picker, with the number of active products in it (new ones join by themselves).</summary>
+public record OfferPickerCategoryDto(OfferTargetType TargetType, Guid Id, string Name, int ProductCount);
+
+/// <summary><see cref="ProductUnitId"/> is set only when picking by unit (a flat amount needs one).</summary>
+public record OfferPickerProductDto(Guid ProductId, Guid? ProductUnitId, string Name, string? UnitName, string Sku, string? CategoryName, string? Barcode);
+
+/// <summary><see cref="Exact"/> = the search was a barcode: the picker adds that product at once.</summary>
+public record OfferPickerDto(IReadOnlyList<OfferPickerCategoryDto> Categories, IReadOnlyList<OfferPickerProductDto> Products, bool HasMore, bool Exact);
 
 public record OfferBranchDto(Guid Id, string Code, string Name);
 

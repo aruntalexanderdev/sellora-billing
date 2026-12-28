@@ -1,0 +1,156 @@
+<div class="page-head">
+  <div>
+    <a [routerLink]="id ? ['/sales/offers', id] : '/sales/offers'" class="back-link">← {{ id ? 'Back to the offer' : 'Offers' }}</a>
+    <h1>{{ id ? 'Edit offer' : 'New offer' }}</h1>
+    <p>{{ ownerBranch() ? 'For ' + ownerBranch() + '. The company approves it before it applies.' : 'A company offer. It goes live at its start time, with no approval needed.' }}</p>
+  </div>
+</div>
+
+<app-load-error [message]="loadError()" />
+
+@if (!loading() && !loadError()) {
+  <form [formGroup]="form" (ngSubmit)="save(canSubmit())" class="layout">
+    <div class="main">
+      <section class="card" aria-labelledby="what">
+        <h2 id="what">What is the offer?</h2>
+        <fieldset>
+          <legend class="field-label">Type</legend>
+          <div class="options">
+            @for (k of kinds; track k.kind) {
+              <label class="option"><input type="radio" formControlName="kind" [value]="k.kind" (change)="onKind()" [attr.data-testid]="'kind-' + k.kind" />{{ k.label }}</label>
+            }
+          </div>
+        </fieldset>
+        <div class="grid-2">
+          <div>
+            <label class="field-label" for="offer-name">Name (printed on the bill)</label>
+            <input id="offer-name" class="field-input" maxlength="80" formControlName="name" data-testid="offer-name" />
+            @if (errors()['name']; as e) { <div class="field-error">{{ e }}</div> }
+          </div>
+          <div>
+            <label class="field-label" for="offer-value">{{ percent() ? 'Percent off' : line() ? 'Amount off each (₹)' : 'Amount off (₹)' }}</label>
+            <input id="offer-value" type="number" inputmode="decimal" min="0" step="0.01" class="field-input" formControlName="value" data-testid="offer-value" />
+            @if (errors()['value']; as e) { <div class="field-error">{{ e }}</div> }
+          </div>
+          @if (percent()) {
+            <div>
+              <label class="field-label" for="offer-max">Maximum discount (₹, optional)</label>
+              <input id="offer-max" type="number" inputmode="decimal" min="0" step="0.01" class="field-input" formControlName="maxDiscount" />
+              <div class="field-hint">{{ line() ? 'For each line of the bill.' : 'For the whole bill.' }}</div>
+              @if (errors()['maxDiscount']; as e) { <div class="field-error">{{ e }}</div> }
+            </div>
+          }
+          @if (!line()) {
+            <div>
+              <label class="field-label" for="offer-min">Minimum bill, tax included (₹)</label>
+              <input id="offer-min" type="number" inputmode="decimal" min="0" step="0.01" class="field-input" formControlName="minBillAmount" data-testid="offer-min" />
+              @if (errors()['minBillAmount']; as e) { <div class="field-error">{{ e }}</div> }
+            </div>
+          }
+        </div>
+      </section>
+
+      @if (line()) {
+        <section class="card" aria-labelledby="items">
+          <h2 id="items">Which items?</h2>
+          @if (errors()['targets']; as e) { <div class="field-error" data-testid="targets-error">{{ e }}</div> }
+          <!-- Re-created when the type changes: a flat amount picks units, a percent picks products and categories. -->
+          @for (byUnit of [kind() === 'LineAmount']; track byUnit) {
+            <app-offer-item-picker [value]="targets()" (valueChange)="onTargets($event)" [byUnit]="byUnit" />
+          }
+        </section>
+      }
+
+      <section class="card" aria-labelledby="when">
+        <h2 id="when">When?</h2>
+        <div class="grid-2">
+          <div>
+            <label class="field-label" for="offer-start">Starts</label>
+            <input id="offer-start" type="datetime-local" class="field-input" formControlName="startsAt" data-testid="offer-start" />
+            @if (errors()['startsAt']; as e) { <div class="field-error">{{ e }}</div> }
+          </div>
+          <div>
+            <label class="field-label" for="offer-end">Ends</label>
+            <input id="offer-end" type="datetime-local" class="field-input" formControlName="endsAt" data-testid="offer-end" />
+            @if (errors()['endsAt']; as e) { <div class="field-error">{{ e }}</div> }
+          </div>
+          <div>
+            <label class="field-label" for="offer-from">Daily from (optional)</label>
+            <input id="offer-from" type="time" class="field-input" formControlName="windowStart" />
+          </div>
+          <div>
+            <label class="field-label" for="offer-until">Daily until (optional)</label>
+            <input id="offer-until" type="time" class="field-input" formControlName="windowEnd" />
+            @if (errors()['windowEnd']; as e) { <div class="field-error">{{ e }}</div> }
+          </div>
+        </div>
+        <p class="field-hint">Times are the local time of the branch.</p>
+        <fieldset>
+          <legend class="field-label">Days</legend>
+          <div class="options" formArrayName="weekdays">
+            @for (d of weekdays; track d; let i = $index) {
+              <label class="option"><input type="checkbox" [formControlName]="i" />{{ d }}</label>
+            }
+          </div>
+          @if (errors()['weekdays']; as e) { <div class="field-error">{{ e }}</div> }
+        </fieldset>
+      </section>
+
+      <section class="card" aria-labelledby="who">
+        <h2 id="who">Who gets it?</h2>
+        <fieldset>
+          <legend class="field-label">Price levels of the bill</legend>
+          <div class="options" formArrayName="priceLevels">
+            @for (l of levelCodes; track l; let i = $index) {
+              <label class="option"><input type="checkbox" [formControlName]="i" />{{ nameOfLevel(i) }}</label>
+            }
+          </div>
+          @if (errors()['priceLevels']; as e) { <div class="field-error">{{ e }}</div> }
+        </fieldset>
+        @if (!ownerBranch()) {
+          <fieldset>
+            <legend class="field-label">Branches</legend>
+            <div class="options">
+              <label class="option"><input type="checkbox" formControlName="allBranches" data-testid="all-branches" />All branches, new ones too</label>
+              @if (!form.controls.allBranches.value) {
+                @for (b of branches(); track b.id) {
+                  <label class="option"><input type="checkbox" [checked]="branchIds().includes(b.id)" (change)="toggleBranch(b.id)" data-testid="branch" />{{ b.name }}</label>
+                }
+              }
+            </div>
+            @if (errors()['branchIds']; as e) { <div class="field-error">{{ e }}</div> }
+          </fieldset>
+          <fieldset>
+            <legend class="field-label">Price limit</legend>
+            <label class="option"><input type="checkbox" formControlName="allowBelowCost" data-testid="below-cost" />Allow below cost, for clearance</label>
+            <div class="field-hint">Without this, the discount stops when the price reaches the cost.</div>
+          </fieldset>
+        } @else {
+          <p class="field-hint">For {{ ownerBranch() }} only. The discount stops when the price reaches the cost.</p>
+        }
+      </section>
+
+      <section class="card" aria-labelledby="note">
+        <h2 id="note">Internal note</h2>
+        <label class="field-label" for="offer-note">Not printed on the bill (optional)</label>
+        <textarea id="offer-note" class="field-input" rows="2" maxlength="300" formControlName="description"></textarea>
+        @if (errors()['description']; as e) { <div class="field-error">{{ e }}</div> }
+      </section>
+    </div>
+
+    <aside class="card summary" aria-label="Summary">
+      <h2>In plain words</h2>
+      <p data-testid="summary">{{ summary() }}</p>
+      @if (needsApprovalAgain()) { <p class="warn">This offer is approved. If you change its terms, it stops until the company approves it again.</p> }
+      @if (serverError(); as e) { <div class="server-error" role="alert" data-testid="form-error">{{ e }}</div> }
+      <div class="actions">
+        @if (canSubmit()) {
+          <ui-button type="submit" variant="primary" [disabled]="!!saving()" data-testid="save-submit">{{ saving() === 'submit' ? 'Saving…' : ownerBranch() ? 'Submit for approval' : 'Publish' }}</ui-button>
+          <ui-button [disabled]="!!saving()" (onClick)="save(false)" data-testid="save-draft">{{ saving() === 'draft' ? 'Saving…' : 'Save draft' }}</ui-button>
+        } @else {
+          <ui-button type="submit" variant="primary" [disabled]="!!saving()" data-testid="save-changes">{{ saving() ? 'Saving…' : 'Save changes' }}</ui-button>
+        }
+      </div>
+    </aside>
+  </form>
+}

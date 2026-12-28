@@ -21,6 +21,7 @@ This guide is for cashiers. It walks through a sale on the **New Sale** screen: 
 ## Step 2: Customer, discounts and charges {#customer-discounts}
 
 - **Customer**: the walk-in customer, marked *(default)*, is picked for you. Choose the real customer for a credit sale or a GST bill to a business. The customer's state decides whether the bill has CGST + SGST or IGST.
+- **Offers** come off by themselves. They are listed under **Offers applied** in the totals; you cannot add or remove one. See [Offers at the counter](/manuals/offers#counter).
 - **Discount** per line: an amount, or a percentage in the **or %** field.
 - **Bill discount**: a percentage or an amount on the whole bill. Needs the **Sales.BillDiscount** permission.
 - **Bill charges**: packing, delivery or similar charges added to the bill.

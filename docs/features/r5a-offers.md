@@ -1,6 +1,6 @@
 # R5a: Offers (percent / flat off, bill-value, time windows, branch approval)
 
-status: design-approved
+status: frontend-done
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -293,6 +293,11 @@ Step 1 can be its own PR, so a refactor of the money path is not mixed with new 
   - Printed bills show the offer under its item and the bill offer as its own row. The "Disc" column includes the line offer, so rate x quantity - discount still gives the taxable value.
 - R5a-D17 (lead, 2026-12-28): an A5 PDF invoice with the MRP column plus the HSN or discount column could not be created, with or without offers (older bug, found by the step 4 print tests). Those bills now use narrower columns and leave the tax amount to the tax summary. Other layouts are unchanged.
 - AC25 measured 2026-12-28 (PostgreSQL 16, development container, median of 15): 50-line preview 54.5 ms without offers, 66.4 ms with 200 live offers.
+- R5a-D18 (lead, 2026-12-28, step 5): screen details.
+  - The picker reads `GET /api/v1/offers/items` (needs Offers.View and Offers.Manage, no inventory permission): one search over categories, subcategories, products, SKUs and barcodes, 30 products a page. Pasting a SKU list stays for later.
+  - Changing the type to a flat amount drops picked categories and products without a unit; changing to a bill offer drops all picked items.
+  - New Sale shows offers and the manual discount as separate rows. "You save" counts each rupee once: against the MRP where there is one, otherwise the offer, plus the bill offer.
+  - If saving works but submitting fails, the offer stays as a draft, so a second try cannot create it twice.
 
 ## Deployment notes
 - Migrations: `20261228094649_AddOffers`, then `20261228094801_ValidateOfferConstraints`. Never rely on startup auto-migrate (D10).

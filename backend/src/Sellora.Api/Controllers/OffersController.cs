@@ -30,6 +30,59 @@ public class OffersController(SelloraDbContext db, IOfferService service) : Cont
     [HttpGet("{id:guid}")]
     public Task<ActionResult<OfferDetailDto>> Get(Guid id, CancellationToken ct) => RunAsync(() => service.GetAsync(id, ct), ct);
 
+    private const int PickerPageSize = 30;
+
+    /// <summary>
+    /// The item picker of the offer editor (R5a-D12): one search over categories, subcategories, product names, SKUs and barcodes. Without a search: the categories, or with <paramref name="categoryId"/> its
+    /// subcategories and products. Its own endpoint because a branch user may manage offers without any inventory permission; it returns names only, no prices, cost or stock.
+    /// </summary>
+    [HttpGet("items")]
+    [Authorize(Policy = "Offers.Manage")]
+    public async Task<ActionResult<OfferPickerDto>> Items(
+        [FromQuery] string? search = null, [FromQuery] Guid? categoryId = null, [FromQuery] bool byUnit = false, [FromQuery] int page = 1, CancellationToken ct = default)
+    {
+        page = Math.Max(1, page);
+        var term = search?.Trim().ToLower() ?? "";
+        var categories = new List<OfferPickerCategoryDto>();
+        if (page == 1)
+        {
+            if (categoryId is null)
+            {
+                categories.AddRange(await db.ProductCategories.AsNoTracking().Where(c => c.IsActive && (term == "" || c.Name.ToLower().Contains(term)))
+                    .OrderBy(c => c.SortOrder).ThenBy(c => c.Name).Take(term == "" ? 500 : 10)
+                    .Select(c => new OfferPickerCategoryDto(OfferTargetType.Category, c.Id, c.Name, db.Products.Count(p => p.IsActive && p.CategoryId == c.Id))).ToListAsync(ct));
+            }
+            if (categoryId is not null || term != "")
+            {
+                categories.AddRange(await db.ProductSubcategories.AsNoTracking()
+                    .Where(s => s.IsActive && s.Category.IsActive && (categoryId == null || s.CategoryId == categoryId) && (term == "" || s.Name.ToLower().Contains(term)))
+                    .OrderBy(s => s.Category.Name).ThenBy(s => s.SortOrder).ThenBy(s => s.Name).Take(term == "" ? 500 : 10)
+                    .Select(s => new OfferPickerCategoryDto(OfferTargetType.Subcategory, s.Id, s.Category.Name + " › " + s.Name, db.Products.Count(p => p.IsActive && p.SubcategoryId == s.Id))).ToListAsync(ct));
+            }
+        }
+        if (categoryId is null && term == "") return Ok(new OfferPickerDto(categories, [], false, false));
+
+        // A flat amount belongs to a unit that is sold (BR3); a percent covers the whole product, shown once with its base unit's barcode.
+        var units = db.ProductUnits.AsNoTracking().Where(u => u.IsActive && u.Product.IsActive && (byUnit ? u.IsSellable : u.IsBaseUnit));
+        var exact = term != "" && await db.ProductUnits.AsNoTracking().AnyAsync(u => u.IsActive && u.Product.IsActive && u.Barcode != null && u.Barcode.ToLower() == term, ct);
+        if (exact)
+        {
+            units = byUnit
+                ? units.Where(u => u.Barcode != null && u.Barcode.ToLower() == term)
+                : units.Where(u => db.ProductUnits.Any(x => x.ProductId == u.ProductId && x.IsActive && x.Barcode != null && x.Barcode.ToLower() == term));
+        }
+        else
+        {
+            if (categoryId is { } category) units = units.Where(u => u.Product.CategoryId == category);
+            if (term != "") units = units.Where(u => u.Product.Name.ToLower().Contains(term) || u.Product.Sku.ToLower().Contains(term));
+        }
+        var rows = await units.OrderBy(u => u.Product.Name).ThenBy(u => u.ProductId).ThenBy(u => u.SortOrder).ThenBy(u => u.Id)
+            .Skip((page - 1) * PickerPageSize).Take(PickerPageSize + 1)
+            .Select(u => new OfferPickerProductDto(u.ProductId, byUnit ? u.Id : null, u.Product.Name, byUnit ? u.Label ?? u.Unit.Name : null, u.Product.Sku,
+                db.ProductCategories.Where(c => c.Id == u.Product.CategoryId).Select(c => c.Name).FirstOrDefault(), u.Barcode)).ToListAsync(ct);
+        return Ok(new OfferPickerDto(exact ? [] : categories, rows.Take(PickerPageSize).ToList(), rows.Count > PickerPageSize, exact && rows.Count > 0));
+    }
+
     [HttpPost]
     [Authorize(Policy = "Offers.Manage")]
     public async Task<ActionResult<OfferDetailDto>> Create(SaveOfferRequest request, CancellationToken ct)
@@ -156,6 +209,13 @@ public class OffersController(SelloraDbContext db, IOfferService service) : Cont
             .ToDictionaryAsync(s => s.Id, s => s.Name, ct);
         var branches = await db.Branches.AsNoTracking().Where(b => branchIds.Contains(b.Id)).Select(b => new OfferBranchDto(b.Id, b.Code, b.Name)).ToDictionaryAsync(b => b.Id, ct);
 
+        var inCategory = await db.Products.AsNoTracking().Where(p => p.IsActive && p.CategoryId != null && categoryIds.Contains(p.CategoryId.Value))
+            .GroupBy(p => p.CategoryId!.Value).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        var inSubcategory = await db.Products.AsNoTracking().Where(p => p.IsActive && p.SubcategoryId != null && subcategoryIds.Contains(p.SubcategoryId.Value))
+            .GroupBy(p => p.SubcategoryId!.Value).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+
+        int? Covers(OfferTarget t) => t.CategoryId is { } c ? inCategory.GetValueOrDefault(c) : t.SubcategoryId is { } s ? inSubcategory.GetValueOrDefault(s) : null;
+
         string TargetName(OfferTarget t) => t.TargetType switch
         {
             OfferTargetType.Product => products.GetValueOrDefault(t.ProductId!.Value, ""),
@@ -169,7 +229,7 @@ public class OffersController(SelloraDbContext db, IOfferService service) : Cont
             return new OfferListItemDto(
                 o.Id, o.Name, o.Kind, o.Value, o.MaxDiscount, o.MinBillAmount, v.Status, o.BranchId is { } own ? branches.GetValueOrDefault(own) : null, o.AllBranches,
                 o.Branches.Where(b => branches.ContainsKey(b.BranchId)).Select(b => branches[b.BranchId]).OrderBy(b => b.Name, StringComparer.OrdinalIgnoreCase).ToList(),
-                o.Targets.Select(t => new OfferTargetDto(t.TargetType, t.ProductId, t.ProductUnitId, t.CategoryId, t.SubcategoryId, TargetName(t), t.ProductUnitId is { } u ? units.GetValueOrDefault(u) : null))
+                o.Targets.Select(t => new OfferTargetDto(t.TargetType, t.ProductId, t.ProductUnitId, t.CategoryId, t.SubcategoryId, TargetName(t), t.ProductUnitId is { } u ? units.GetValueOrDefault(u) : null, Covers(t)))
                     .OrderBy(t => t.TargetType).ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList(),
                 o.StartsAt, o.EndsAt, o.Weekdays, o.WindowStart, o.WindowEnd, o.PriceLevels.Select(l => l.PriceLevel).Order().ToList(), v.Actions, o.Version);
         }).ToList();

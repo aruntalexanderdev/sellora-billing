@@ -1,0 +1,35 @@
+<div class="page-head">
+  <div>
+    <h1>Offers</h1>
+    <p>Discounts taken off automatically at billing. <app-help-link [target]="help" label="How offers work" /></p>
+  </div>
+  @if (canManage()) {
+    <ui-button variant="primary" (onClick)="create()" data-testid="new-offer">New offer</ui-button>
+  }
+</div>
+
+<div class="tabs" role="group" aria-label="Filter by status">
+  <button type="button" class="tab" [class.on]="status() === null" [attr.aria-pressed]="status() === null" (click)="setStatus(null)">All ({{ allCount() }})</button>
+  @for (t of tabs(); track t.status) {
+    <button type="button" class="tab" [class.on]="status() === t.status" [attr.aria-pressed]="status() === t.status" (click)="setStatus(t.status)" [attr.data-testid]="'tab-' + t.status">{{ t.label }} ({{ t.count }})</button>
+  }
+</div>
+
+<ui-data-table
+  [cols]="cols"
+  [rows]="rows()"
+  [state]="state()"
+  [showSearch]="true"
+  [searchValue]="search()"
+  searchPlaceholder="Search offers…"
+  (searchChange)="onSearch($event)"
+  emptyTitle="No offers"
+  [emptyBody]="emptyBody()"
+  [emptyAction]="canManage() && !search() && !status() ? 'New offer' : null"
+  (emptyActionClick)="create()"
+  (retry)="load()"
+  [page]="page()"
+  [hasMore]="hasMore()"
+  (pageChange)="onPage($event)"
+  [footerText]="total() + (total() === 1 ? ' offer' : ' offers')"
+/>

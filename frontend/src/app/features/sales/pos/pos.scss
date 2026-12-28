@@ -461,3 +461,32 @@
   flex: 1 1 240px;
   max-width: 360px;
 }
+
+// R5a offers: applied by the server; the cashier only reads them.
+.offer-tag {
+  display: block;
+  margin-top: 3px;
+  color: var(--tone-good-fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.offers-head,
+.offer-row {
+  color: var(--tone-good-fg);
+}
+.offer-on {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+}
+.offer-hint {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--color-accent-soft-bg);
+  color: var(--color-accent-soft-fg);
+  font-size: 12.5px;
+}

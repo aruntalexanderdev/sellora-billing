@@ -18,9 +18,9 @@ export interface PreviewPlan<Q = TaxDocumentPreviewRequest> {
 }
 
 /** Outcome of one preview call; a `null` plan = nothing to preview yet. */
-export type PreviewState<Q = TaxDocumentPreviewRequest> =
+export type PreviewState<Q = TaxDocumentPreviewRequest, P = TaxDocumentPreview> =
   | { kind: 'idle' }
-  | { kind: 'ok'; plan: PreviewPlan<Q>; preview: TaxDocumentPreview }
+  | { kind: 'ok'; plan: PreviewPlan<Q>; preview: P }
   | { kind: 'error'; plan: PreviewPlan<Q>; problem: ApiProblem | null };
 
 @Injectable({ providedIn: 'root' })
@@ -38,20 +38,20 @@ export class TaxPreviewService {
  * plan cancels the call still in flight (`switchMap`), so a stale response can never overwrite a fresh one.
  * A `null` plan yields `idle` (after the debounce). Errors never terminate the stream.
  */
-export function previewStates<Q = TaxDocumentPreviewRequest>(
+export function previewStates<Q = TaxDocumentPreviewRequest, P = TaxDocumentPreview>(
   plans: Observable<PreviewPlan<Q> | null>,
-  call: (request: Q) => Observable<TaxDocumentPreview>,
+  call: (request: Q) => Observable<P>,
   debounceMs: number = PREVIEW_DEBOUNCE_MS,
-): Observable<PreviewState<Q>> {
+): Observable<PreviewState<Q, P>> {
   return plans.pipe(
     debounceTime(debounceMs),
     distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-    switchMap((plan): Observable<PreviewState<Q>> =>
+    switchMap((plan): Observable<PreviewState<Q, P>> =>
       plan === null
         ? of({ kind: 'idle' })
         : call(plan.request).pipe(
-            map((preview): PreviewState<Q> => ({ kind: 'ok', plan, preview })),
-            catchError((err: unknown) => of<PreviewState<Q>>({ kind: 'error', plan, problem: toProblem(err) })),
+            map((preview): PreviewState<Q, P> => ({ kind: 'ok', plan, preview })),
+            catchError((err: unknown) => of<PreviewState<Q, P>>({ kind: 'error', plan, problem: toProblem(err) })),
           ),
     ),
   );

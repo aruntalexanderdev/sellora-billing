@@ -19,7 +19,7 @@ import { PrintLauncher } from '../../print/print-launcher';
 import { SalesService } from '../sales.service';
 import { CustomersService } from '../customers/customers.service';
 import type { CustomerItem } from '../customers/customers.models';
-import type { SaleCatalogProduct, SaleCatalogUnit, SalePreviewRequest, SalesInvoiceDetail } from '../sales.models';
+import type { SaleCatalogProduct, SaleCatalogUnit, SalePreview, SalePreviewRequest, SalesInvoiceDetail } from '../sales.models';
 import { UpiQrDialog } from '../upi-qr-dialog/upi-qr-dialog';
 import { GatewayAvailabilityService } from '../../../shared/payments/gateway-availability.service';
 import { withoutJsonPrefix } from '../../../shared/payments/payment-problem';
@@ -39,7 +39,6 @@ import { LineTaxBreakdown } from '../../../shared/tax/line-tax-breakdown/line-ta
 import { billDiscountFields, type BillDiscountMode } from '../../../shared/tax/bill-discount';
 import { hsnLineMessage, problemMessagesLabelled } from '../../../shared/tax/hsn';
 import { taxByComponent, placeOfSupplyLabel } from '../../../shared/tax/tax-breakdown';
-import { map } from 'rxjs';
 import { planKey, previewStates, type PreviewPlan, type PreviewState } from '../../../shared/tax/tax-preview.service';
 import type { TaxPreviewLine, TaxRowView } from '../../../shared/tax/tax-preview.models';
 import { applySaleProblem, buildSalePreview, problemField, totalChangedMessage } from './pos-tax';
@@ -451,14 +450,47 @@ export class Pos implements OnInit, HasUnsavedChanges {
   });
 
   private readonly previewState = toSignal(
-    previewStates(toObservable(this.previewPlan), (request) => this.salesService.preview(request).pipe(map((p) => p.tax))),
-    { initialValue: { kind: 'idle' } as PreviewState<SalePreviewRequest> },
+    previewStates(toObservable(this.previewPlan), (request) => this.salesService.preview(request)),
+    { initialValue: { kind: 'idle' } as PreviewState<SalePreviewRequest, SalePreview> },
   );
 
   /** The latest server breakdown (kept while a newer one is loading; used for the totals only). */
-  readonly preview = computed(() => {
+  private readonly salePreview = computed(() => {
     const s = this.previewState();
     return s.kind === 'ok' ? s.preview : null;
+  });
+  readonly preview = computed(() => this.salePreview()?.tax ?? null);
+
+  /** R5a: what the server took off by itself, one entry per item (a line split by MRP counts once) and then the bill offer. Like the totals, the last answer stays while a newer one loads. */
+  readonly appliedOffers = computed<{ name: string; on: string; amount: number }[]>(() => {
+    const sale = this.salePreview();
+    if (!sale) return [];
+    const list: { key: string; name: string; on: string; amount: number }[] = [];
+    sale.lines.forEach((l, k) => {
+      if (!l.offer) return;
+      const line = sale.tax.lines[k];
+      const key = `${line.index}:${l.offer.id}`;
+      const known = list.find((x) => x.key === key);
+      if (known) known.amount = roundMoney(known.amount + l.offer.amount, this.precision());
+      else list.push({ key, name: l.offer.name, on: line.productName, amount: l.offer.amount });
+    });
+    if (sale.billOffer) list.push({ key: 'bill', name: sale.billOffer.name, on: 'Whole bill', amount: sale.billOffer.amount });
+    return list;
+  });
+  readonly offersTotal = computed(() => roundMoney(this.appliedOffers().reduce((t, o) => t + o.amount, 0), this.precision()));
+  readonly nextBillOffer = computed(() => this.salePreview()?.nextBillOffer ?? null);
+
+  /** The offer on each cart row, only while the shown breakdown belongs to exactly this cart. */
+  readonly rowOffers = computed(() => {
+    const s = this.previewState();
+    const map = new Map<number, { name: string; amount: number }>();
+    if (s.kind !== 'ok' || this.previewPending()) return map;
+    s.preview.lines.forEach((l, k) => {
+      if (!l.offer) return;
+      const row = s.plan.rows[s.preview.tax.lines[k].index];
+      map.set(row, { name: l.offer.name, amount: roundMoney((map.get(row)?.amount ?? 0) + l.offer.amount, this.precision()) });
+    });
+    return map;
   });
   /** The cart changed since the shown breakdown was requested (or none was requested yet). */
   readonly previewPending = computed(() => {
@@ -497,7 +529,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
   readonly previewWarnings = computed<string[]>(() => {
     const s = this.previewState();
     if (s.kind !== 'ok') return [];
-    return s.preview.warnings.map((w) => saleWarningLabel(w.field, w.message, s.plan.rows));
+    return s.preview.tax.warnings.map((w) => saleWarningLabel(w.field, w.message, s.plan.rows));
   });
 
   private readonly previewRows = computed(() => {
@@ -506,7 +538,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
     // While a newer breakdown is pending, the shown one was planned for the old rows (a deleted row would shift the
     // figures onto the wrong lines), so lines fall back to a tax-less estimate until it arrives (TP-3 review).
     // R3a: a split cart row has one preview line per part.
-    if (s.kind === 'ok' && !this.previewPending()) for (const l of s.preview.lines) map.set(s.plan.rows[l.index], [...(map.get(s.plan.rows[l.index]) ?? []), l]);
+    if (s.kind === 'ok' && !this.previewPending()) for (const l of s.preview.tax.lines) map.set(s.plan.rows[l.index], [...(map.get(s.plan.rows[l.index]) ?? []), l]);
     return map;
   });
 
@@ -555,7 +587,9 @@ export class Pos implements OnInit, HasUnsavedChanges {
         if (part.mrp == null) return;
         // Tax-inclusive total after discount: from the price when prices include tax, else from the server preview of that part.
         const price = row.unitPrice ?? 0;
-        const exact = roundMoney(part.qty * price - part.discount, places);
+        // R5a: the server's line discount also holds the offer, which counts against the MRP like a manual discount.
+        const discount = preview?.length === parts.length ? preview[k].lineDiscount : part.discount;
+        const exact = roundMoney(part.qty * price - discount, places);
         // The server checks the unit price after the line discount only (no bill-discount share): scale the part's tax to that net.
         let total: number | null = exact;
         if (!inclusive) {
@@ -592,8 +626,13 @@ export class Pos implements OnInit, HasUnsavedChanges {
     });
   }
 
-  /** R3a: "You saved" over the whole cart (lines with an MRP only). */
-  readonly totalSaved = computed(() => roundMoney(this.lineMrp().reduce((t, m) => t + m.saved, 0), this.precision()));
+  /** R3a: "You saved" over the whole cart: against the MRP, plus the offers (R5a). */
+  readonly totalSaved = computed(() => {
+    // R5a: an offer on an item with an MRP is already inside "saved against the MRP"; the others and the bill offer are added, so each rupee counts once (as on the printed bill).
+    const sale = this.salePreview();
+    const offers = sale ? sale.lines.reduce((t, l) => t + (l.mrp === null && l.offer ? l.offer.amount : 0), 0) + (sale.billOffer?.amount ?? 0) : 0;
+    return roundMoney(this.lineMrp().reduce((t, m) => t + m.saved, 0) + offers, this.precision());
+  });
 
   /** True when more than one cart row is above its MRP (offers "apply to all"). */
   readonly multipleAbove = computed(() => this.lineMrp().filter((m) => m.above).length > 1);
