@@ -22,6 +22,8 @@ internal sealed record PreparedLine(int Index, SaleLineInput Input, Product Prod
     public bool StockShort { get; init; }
     /// <summary>R5a: the line's offer (every part of a split line names it) and this part's share of its amount, apart from the manual discount in <see cref="Input"/>.</summary>
     public Offer? Offer { get; init; }
+    /// <summary>R5a: the entered price is the list price, or the MRP suggestion of a line without one.</summary>
+    public bool AtReferencePrice { get; init; }
     public decimal OfferDiscount { get; init; }
     /// <summary>Preview only: what a short line would cost at the newest batch's cost, so its offers stop about where the save would stop them.</summary>
     public decimal ShortCost { get; init; }
@@ -96,9 +98,9 @@ internal static class SalePricing
             catch (DomainValidationException) when (allowShortage)
             {
                 // Preview only: the POS reports the shortage itself. The line is priced whole, without batches and so without an MRP.
-                var unplanned = line with { StockShort = true, PriceSource = line.ListPrice is null ? SalesLinePriceSource.Manual : line.PriceSource };
+                var unplanned = line with { StockShort = true, AtReferencePrice = line.ListPrice == line.Input.UnitPrice, PriceSource = line.ListPrice is null ? SalesLinePriceSource.Manual : line.PriceSource };
                 if (offers is { HasLineOffers: true }) unplanned = unplanned with { ShortCost = line.BaseQty * await NewestCostAsync(db, line.Product.Id, ct) };
-                parts.AddRange(ApplyLineOffer(unplanned, line.ListPrice is { } shown && shown == line.Input.UnitPrice, offers, precision, errors, l => SplitByMrp(l, [], [], precision)));
+                parts.AddRange(ApplyLineOffer(unplanned, unplanned.AtReferencePrice, offers, precision, errors, l => SplitByMrp(l, [], [], precision)));
                 continue;
             }
             var drawMrps = plan.Select(d => MrpOf(MrpResolver.Resolve(line.Unit, unitsByProduct[line.Product.Id], d.Allocation.Batch.Mrp, d.Allocation.Batch.MrpUnitFactor))).ToList();
@@ -112,8 +114,8 @@ internal static class SalePricing
                 if (!SettleUnlistedPrice(line, drawMrps[0]?.Snapshot, canOverridePrice, precision, errors, out var source)) continue;
                 settled = line with { PriceSource = source };
             }
-            var reference = line.ListPrice ?? drawMrps[0]?.Snapshot;
-            parts.AddRange(ApplyLineOffer(settled, reference == line.Input.UnitPrice, offers, precision, errors, l => SplitByMrp(l, plan, drawMrps, precision)));
+            settled = settled with { AtReferencePrice = (line.ListPrice ?? drawMrps[0]?.Snapshot) == line.Input.UnitPrice };
+            parts.AddRange(ApplyLineOffer(settled, settled.AtReferencePrice, offers, precision, errors, l => SplitByMrp(l, plan, drawMrps, precision)));
         }
         if (errors.Count > 0) throw new DomainValidationException(errors.Distinct().ToList());
         return parts;
@@ -194,7 +196,8 @@ internal static class SalePricing
             var reached = offers.Live.Where(o => o.MinBillAmount is { } min && before.GrandTotal >= min).ToList();
             applied = OfferEvaluator.Best(reached.Select(o => (o, OfferEvaluator.BillDiscount(o, amount, precision))), amount,
                 discount => TryPrice(() => Price(discount, null, null, 0m)) is { } priced && priced.TaxableTotal >= cost, precision);
-            next = offers.Live.Where(o => o.MinBillAmount is { } min && before.GrandTotal < min).OrderBy(o => o.MinBillAmount).ThenBy(o => o.CreatedAt)
+            // Only an offer that would give more than the one already on the bill is worth buying more for.
+            next = offers.Live.Where(o => o.MinBillAmount is { } min && before.GrandTotal < min && OfferEvaluator.BillDiscount(o, min, precision) > (applied?.Amount ?? 0m)).OrderBy(o => o.MinBillAmount).ThenBy(o => o.CreatedAt)
                 .Select(o => ((string, decimal)?)(o.Name, o.MinBillAmount!.Value - before.GrandTotal)).FirstOrDefault();
         }
 

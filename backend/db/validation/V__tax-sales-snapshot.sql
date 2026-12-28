@@ -2,6 +2,8 @@
 -- sellora:on-violation block
 -- docs/features/tax-profiles.md, TP-4 design. Only documents saved by the TP-4 build (line TaxProfileVersionId set, header TaxableTotal set; TP-5a: history lines may carry a backfilled profile with no version) are checked, history is never touched.
 -- Output: check label, table and row id only. Header money columns are numeric(18,2) while lines are numeric(18,4), so header-vs-line comparisons allow half a cent.
+-- Offers (R5a) are part of the discount. This file also runs on a schema from before them: there the unqualified "OfferDiscount" and "BillOfferShare" are not columns of the line table and
+-- resolve to the zeros of no_offers; where the columns exist, the line's own values win.
 -- The calculator rounds the gross (Qty x UnitPrice) to the currency precision (0, 2 or 3 decimals), so the line checks accept any of the three roundings.
 SELECT 'version-not-of-profile-or-company' AS chk, 'SalesInvoiceLines' AS tbl, l."Id" AS "RowId"
 FROM "SalesInvoiceLines" l JOIN "SalesInvoices" i ON i."Id" = l."SalesInvoiceId"
@@ -26,19 +28,21 @@ FROM "SalesReturnLines" l WHERE l."TaxProfileVersionId" IS NOT NULL AND l."LineT
 UNION ALL
 -- inclusive exact-price invariant (BR17, T9): without a bill-charge share the customer pays exactly shelf x qty - line discount - offers (R5a) - bill discount share
 SELECT 'inclusive-line-total-not-exact-price', 'SalesInvoiceLines', l."Id"
-FROM "SalesInvoiceLines" l
+FROM (SELECT 0::numeric AS "OfferDiscount", 0::numeric AS "BillOfferShare") no_offers
+  CROSS JOIN LATERAL (SELECT "OfferDiscount" + "BillOfferShare" AS offers, x.* FROM "SalesInvoiceLines" x) l
 WHERE l."TaxProfileVersionId" IS NOT NULL AND l."PriceIncludesTax" AND l."BillChargeShare" = 0
-  AND l."LineTotal" NOT IN (ROUND(l."Qty" * l."UnitPrice", 0) - l."Discount" - l."OfferDiscount" - l."BillOfferShare" - l."BillDiscountShare",
-                            ROUND(l."Qty" * l."UnitPrice", 2) - l."Discount" - l."OfferDiscount" - l."BillOfferShare" - l."BillDiscountShare",
-                            ROUND(l."Qty" * l."UnitPrice", 3) - l."Discount" - l."OfferDiscount" - l."BillOfferShare" - l."BillDiscountShare")
+  AND l."LineTotal" NOT IN (ROUND(l."Qty" * l."UnitPrice", 0) - l."Discount" - l.offers - l."BillDiscountShare",
+                            ROUND(l."Qty" * l."UnitPrice", 2) - l."Discount" - l.offers - l."BillDiscountShare",
+                            ROUND(l."Qty" * l."UnitPrice", 3) - l."Discount" - l.offers - l."BillDiscountShare")
 UNION ALL
 -- exclusive lines (BR16): taxable = gross - line discount - offers - bill discount share + bill charge share
 SELECT 'exclusive-line-taxable-mismatch', 'SalesInvoiceLines', l."Id"
-FROM "SalesInvoiceLines" l
+FROM (SELECT 0::numeric AS "OfferDiscount", 0::numeric AS "BillOfferShare") no_offers
+  CROSS JOIN LATERAL (SELECT "OfferDiscount" + "BillOfferShare" AS offers, x.* FROM "SalesInvoiceLines" x) l
 WHERE l."TaxProfileVersionId" IS NOT NULL AND NOT l."PriceIncludesTax"
-  AND l."TaxableValue" NOT IN (ROUND(l."Qty" * l."UnitPrice", 0) - l."Discount" - l."OfferDiscount" - l."BillOfferShare" - l."BillDiscountShare" + l."BillChargeShare",
-                               ROUND(l."Qty" * l."UnitPrice", 2) - l."Discount" - l."OfferDiscount" - l."BillOfferShare" - l."BillDiscountShare" + l."BillChargeShare",
-                               ROUND(l."Qty" * l."UnitPrice", 3) - l."Discount" - l."OfferDiscount" - l."BillOfferShare" - l."BillDiscountShare" + l."BillChargeShare")
+  AND l."TaxableValue" NOT IN (ROUND(l."Qty" * l."UnitPrice", 0) - l."Discount" - l.offers - l."BillDiscountShare" + l."BillChargeShare",
+                               ROUND(l."Qty" * l."UnitPrice", 2) - l."Discount" - l.offers - l."BillDiscountShare" + l."BillChargeShare",
+                               ROUND(l."Qty" * l."UnitPrice", 3) - l."Discount" - l.offers - l."BillDiscountShare" + l."BillChargeShare")
 UNION ALL
 -- every row written by the calculator has a Treatment (NULL marks a legacy row only, which has no component either)
 SELECT 'row-without-treatment', 'SalesInvoiceLineTaxes', x."Id"
@@ -95,7 +99,9 @@ FROM "SalesInvoices" i JOIN (SELECT "SalesInvoiceId" AS id, SUM("LineTotal") AS 
 WHERE i."TaxableTotal" IS NOT NULL AND abs(i."GrandTotal" - s.total) > 0.005
 UNION ALL
 SELECT 'header-discount-not-sum-of-lines', 'SalesInvoices', i."Id"
-FROM "SalesInvoices" i JOIN (SELECT "SalesInvoiceId" AS id, SUM("Discount" + "OfferDiscount" + "BillOfferShare" + "BillDiscountShare") AS discount FROM "SalesInvoiceLines" GROUP BY 1) s ON s.id = i."Id"
+FROM "SalesInvoices" i JOIN (SELECT l."SalesInvoiceId" AS id, SUM(l."Discount" + l.offers + l."BillDiscountShare") AS discount
+  FROM (SELECT 0::numeric AS "OfferDiscount", 0::numeric AS "BillOfferShare") no_offers
+  CROSS JOIN LATERAL (SELECT "OfferDiscount" + "BillOfferShare" AS offers, x.* FROM "SalesInvoiceLines" x) l GROUP BY 1) s ON s.id = i."Id"
 WHERE i."TaxableTotal" IS NOT NULL AND abs(i."DiscountTotal" - s.discount) > 0.005
 UNION ALL
 SELECT 'header-subtotal-not-sum-of-lines', 'SalesInvoices', i."Id"

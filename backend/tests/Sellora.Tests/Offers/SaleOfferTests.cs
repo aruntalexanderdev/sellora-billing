@@ -38,7 +38,7 @@ public class SaleOfferTests
         public Clock Clock { get; } = new();
         public ProductCategory Snacks => snacks;
         public SalesService Sales => new(db, new FakeEffectivePermissions("Sales.Create", "Sales.BillDiscount"), null, new BusinessClock(db, Clock));
-        public SalePreviewService Previews => new(db, new TaxResolver(db), new FakeEffectivePermissions("Sales.Create"), new BusinessClock(db, Clock));
+        private SalePreviewService Previews(params string[] codes) => new(db, new TaxResolver(db), new FakeEffectivePermissions(codes), new BusinessClock(db, Clock));
 
         /// <summary>A product in Snacks, sold by piece (and by a bag of 5), with one batch of 100 pieces at <paramref name="cost"/>.</summary>
         public async Task<Item> ItemAsync(decimal price, decimal cost = 1m, decimal? bagPrice = null, bool? includesTax = null, decimal? mrp = null, bool category = true)
@@ -85,7 +85,7 @@ public class SaleOfferTests
         public CreateSaleInput Input(IReadOnlyList<SaleLineInput> lines, decimal? percent = null, decimal? amount = null, decimal charges = 0m, bool canOverride = true, PriceLevel? level = null, DateOnly? date = null, decimal? expected = null) =>
             new(customer.Id, date ?? Today, PaymentMethod.Cash, 0m, lines, CanOverridePrice: canOverride, BillDiscountPercent: percent, BillDiscountAmount: amount, BillCharges: charges, ExpectedGrandTotal: expected, PriceLevel: level);
 
-        public Task<SalePreview> PreviewAsync(CreateSaleInput i) => Previews.PreviewAsync(new SalePreviewInput(
+        public Task<SalePreview> PreviewAsync(CreateSaleInput i) => Previews(i.CanOverridePrice ? ["Sales.Create", "Sales.PriceOverride"] : ["Sales.Create"]).PreviewAsync(new SalePreviewInput(
             i.CustomerId, i.InvoiceDate, i.Lines.Select(l => new SalePreviewLineInput(l.ProductId, l.ProductUnitId, l.Qty, l.UnitPrice, l.Discount)).ToList(), null, i.PriceLevel,
             i.BillDiscountPercent, i.BillDiscountAmount, i.BillCharges));
 
@@ -345,6 +345,37 @@ public class SaleOfferTests
         Assert.DoesNotContain("151", ex.Errors[0].Message);
         Assert.Equal("lines[0].discount", await FieldAsync(() => w.Sales.CreateSaleAsync(cart, w.UserId)));
         await w.SellAsync(World.Line(item.Pc, 1m, 180m, 10.77m)); // exactly at cost
+    }
+
+    [Theory] // BR19: without the price permission a changed price or discount shows no offers and no refusal, so trying values never tells where the cost is
+    [InlineData(180, 11)]
+    [InlineData(180, 1)]
+    [InlineData(155, 0)]
+    public async Task ThePreview_OfACashierWhoMayNotChangePrices_CannotBeUsedToFindTheCost(double price, double discount)
+    {
+        var w = await SeedAsync();
+        var item = await w.ItemAsync(180m, cost: 151.23m);
+        await w.OfferAsync(OfferKind.LinePercent, 10m);
+        await w.OfferAsync(OfferKind.BillPercent, 50m, o => o.MinBillAmount = 1m);
+
+        var preview = await w.PreviewAsync(w.Input([World.Line(item.Pc, 1m, (decimal)price, (decimal)discount)], canOverride: false));
+        Assert.Equal((null, null, (decimal)(price - discount)), (preview.Lines[0].Offer, preview.BillOffer, preview.Tax.Totals.GrandTotal));
+
+        var normal = await w.PreviewAsync(w.Input([World.Line(item.Pc, 1m, 180m)], canOverride: false));
+        Assert.Equal(18m, normal.Lines[0].Offer!.Amount); // the normal cart is unchanged
+    }
+
+    [Fact]
+    public async Task TheNextBillOffer_IsNamedOnlyWhenItGivesMoreThanTheOneOnTheBill()
+    {
+        var w = await SeedAsync();
+        var item = await w.ItemAsync(600m);
+        await w.OfferAsync(OfferKind.BillAmount, 100m, o => o.MinBillAmount = 500m);
+        await w.OfferAsync(OfferKind.BillAmount, 50m, o => o.MinBillAmount = 1000m);
+        Assert.Null((await w.PreviewAsync(w.Input([World.Line(item.Pc, 1m, 600m)]))).NextBillOffer);
+
+        var better = await w.OfferAsync(OfferKind.BillPercent, 10m, o => o.MinBillAmount = 2000m);
+        Assert.Equal(new SalePreviewNextOffer(better.Name, 1400m), (await w.PreviewAsync(w.Input([World.Line(item.Pc, 1m, 600m)]))).NextBillOffer);
     }
 
     [Fact] // AC19b

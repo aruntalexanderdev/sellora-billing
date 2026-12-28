@@ -66,6 +66,20 @@ describe('OfferItemPicker', () => {
     expect(el.querySelector<HTMLInputElement>('[data-testid="picker-search"]')!.value).toBe('');
   });
 
+  it('still adds a scanned item when the server answers slower than the typing delay', () => {
+    const slow = new Subject<OfferPickerResult>();
+    const { fixture, el, items, picked } = setup((q) => (q.search ? slow : of(result())));
+    const input = el.querySelector<HTMLInputElement>('[data-testid="picker-search"]')!;
+    input.value = '8901';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); // a scanner sends Enter at once
+    vi.advanceTimersByTime(PICKER_DEBOUNCE_MS * 2);
+    slow.next(result({ products: [CHIPS], exact: true }));
+    fixture.detectChanges();
+    expect(items.mock.calls.filter(([q]) => q.search === '8901')).toHaveLength(1);
+    expect(picked()).toEqual(['Banana Chips']);
+  });
+
   it('says so when a scanned code is unknown, and adds nothing for a plain search', () => {
     const { el, type, enter, picked } = setup((q) => of(q.search === 'chips' ? result({ products: [CHIPS] }) : result()));
     type('999');

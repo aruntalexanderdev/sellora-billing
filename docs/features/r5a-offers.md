@@ -301,6 +301,11 @@ Step 1 can be its own PR, so a refactor of the money path is not mixed with new 
 - R5a-D19 (lead, 2026-12-28, step 6): two defects found by the final review and fixed, each with a test that fails without the fix.
   - `V__tax-sales-snapshot.sql` left offers out of its discount sums. It is a blocking check, so the first deploy after an offer was used would have been stopped.
   - A product used by an offer, whatever the offer's status, can no longer be deleted; deactivate it instead. A unit named by an offer keeps its pack size, like a unit with a price.
+- R5a-D20 (lead, 2026-12-28, step 6): fixes from the independent code review.
+  - A preview for a user without `Sales.PriceOverride` whose cart has a changed price or a line discount is priced without offers. The save refuses such a cart anyway; before, trying values showed where the cost is (BR19).
+  - The "add X more" hint names only a bill offer that would give more than the one already on the bill.
+  - In the item picker, a scan answered slower than the typing delay is no longer lost.
+  - `V__tax-sales-snapshot.sql` also runs on a schema from before offers, as the migration tests need.
 
 ## Deployment notes
 - Migrations: `20261228094649_AddOffers`, then `20261228094801_ValidateOfferConstraints`. Never rely on startup auto-migrate (D10).

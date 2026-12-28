@@ -56,6 +56,7 @@ export class OfferItemPicker implements OnInit {
   private readonly now = new Subject<Lookup>();
   private readonly pickedKeys = computed(() => new Set(this.value().map(targetKey)));
   private page = 1;
+  private scanned: string | null = null;
 
   readonly label = targetText;
   readonly categoryTarget = categoryTarget;
@@ -68,7 +69,8 @@ export class OfferItemPicker implements OnInit {
   ngOnInit(): void {
     // Typing is debounced; Enter, opening a category and "Show more" go at once. A newer lookup always wins.
     this.lookups.pipe(debounceTime(PICKER_DEBOUNCE_MS), takeUntilDestroyed(this.destroyRef)).subscribe((l) => {
-      if (l.search === this.search()) this.now.next(l);
+      // Enter already asked for this text: asking again would cancel a scan that is still on its way.
+      if (l.search === this.search() && l.search !== this.scanned) this.now.next(l);
     });
     this.now
       .pipe(
@@ -111,12 +113,15 @@ export class OfferItemPicker implements OnInit {
   onSearch(value: string): void {
     this.search.set(value);
     this.notFound.set(null);
+    this.scanned = null;
     this.lookups.next({ ...this.lookup(), search: value });
   }
 
   onEnter(event: Event): void {
     event.preventDefault(); // never submits the form
-    if (this.search().trim()) this.now.next(this.lookup(1, true));
+    if (!this.search().trim()) return;
+    this.scanned = this.search();
+    this.now.next(this.lookup(1, true));
   }
 
   open(c: OfferPickerCategory): void {

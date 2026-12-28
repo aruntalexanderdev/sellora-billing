@@ -12,6 +12,13 @@ public class SalePreviewService(SelloraDbContext db, ITaxResolver resolver, IEff
 {
     private readonly IBusinessClock clock = businessClock ?? new BusinessClock(db);
 
+    private async Task<bool> MayChangePricesAsync(Guid branchId, CancellationToken ct)
+    {
+        if (permissions is null) return false;
+        var set = await permissions.GetCurrentAsync(ct);
+        return set.HasCompanyLevel("Sales.PriceOverride") || set.HasAtBranch("Sales.PriceOverride", branchId);
+    }
+
     public async Task<SalePreview> PreviewAsync(SalePreviewInput input, CancellationToken ct = default)
     {
         if (input.Lines.Count == 0) throw new DomainValidationException("lines", "Add at least one item.");
@@ -45,8 +52,17 @@ public class SalePreviewService(SelloraDbContext db, ITaxResolver resolver, IEff
         var hsnErrors = HsnRules.DocumentErrors(settings.HsnRequiredFrom, input.InvoiceDate, productIds, rates);
         if (hsnErrors.Count > 0) throw new DomainValidationException(hsnErrors);
 
-        var offers = new SaleOffers(await SaleOffers.LoadAsync(db, clock, clock.UtcNow, branch.Id, level, input.InvoiceDate, ct), place, rates, settings, precision);
+        // BR19: offers stop at cost, so a caller free to vary prices and discounts here could work out the cost. Without the price permission such a cart, which the save refuses anyway, is priced
+        // without offers.
+        var mayChangePrices = await MayChangePricesAsync(branch.Id, ct);
+        var changed = !mayChangePrices && prepared.Any(l => l.Input.Discount > 0 || (l.ListPrice is { } list && list != l.Input.UnitPrice));
+        var offers = changed ? null : new SaleOffers(await SaleOffers.LoadAsync(db, clock, clock.UtcNow, branch.Id, level, input.InvoiceDate, ct), place, rates, settings, precision);
         var parts = await SalePricing.PlanAndSplitAsync(db, locationId, prepared, canOverridePrice: true, precision, allowShortage: true, ct, offers);
+        if (offers is not null && !mayChangePrices && parts.Any(p => !p.AtReferencePrice)) // a line without a list price: its MRP is known only now
+        {
+            offers = null;
+            parts = await SalePricing.PlanAndSplitAsync(db, locationId, prepared, canOverridePrice: true, precision, allowShortage: true, ct);
+        }
         parts = SalePricing.CheckMrp(parts, place, rates, settings, precision, canOverridePrice: true, enforce: false);
 
         var discountField = input.BillDiscountPercent is not null ? "billDiscountPercent" : "billDiscountAmount";
