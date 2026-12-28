@@ -1,10 +1,12 @@
 # R5a: Offers (percent / flat off, bill-value, time windows, branch approval)
 
-status: draft
+status: requirements-approved
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
 Sources: `product-roadmap-2027.md` (R5, O5), `r3a-mrp.md`, `r3b-price-levels.md`, `tax-profiles.md` (TP-4), `retail-gaps-roadmap.md` RG-10. Code read: `SalesService` (create, return), `TaxCalculator`, `SalesInvoicePrintBuilder.YouSaved`, `TaxPreviewController`, `BusinessClock`, `PermissionCatalog`, `pos.ts`.
+
+Prototype (sample data, for the design gate): https://claude.ai/artifact/AMJt2ghhKSFfVJhp3gG5Ke
 
 ## Problem
 Every discount today is typed by a cashier holding `Sales.PriceOverride` (line) or `Sales.BillDiscount` (bill). A shop cannot run "10% off biscuits this week" or "₹100 off above ₹2,000" without giving every cashier discount rights, and nothing records why a discount was given.
@@ -115,14 +117,14 @@ Prices are tax-exclusive unless stated.
 - AC21: Given a back-dated bill, When saved, Then no offers apply.
 - AC22: Given a printed invoice (A4/A5 and thermal), Then the offer names and savings are shown, and "You saved" counts each rupee once, with or without an MRP.
 - AC23: Given no offers exist, When any sale is saved, Then totals, tax rows and prints are identical to before R5a.
-- AC24: Given any bill, Then the tax preview and the saved invoice give the same offers, tax and total.
+- AC24: Given any bill, Then the sale preview and the saved invoice give the same offers, tax and total.
 - AC25: Given 200 active offers and a 50-line bill, Then evaluating offers adds at most 50 ms on the server (measured in the integration environment) and does not query per line.
 
 ## Impact
 | Area | Change |
 |---|---|
-| DB | New offer tables (terms, targets, branches, price levels, history); additive nullable snapshot columns on invoice and lines. No backfill: old invoices had no offers |
-| API | New offers endpoints; offer results in tax preview, sale detail and catalog |
+| DB | New offer tables (terms, targets, branches, price levels; history is in the audit log); additive nullable snapshot columns on invoice and lines. No backfill: old invoices had no offers |
+| API | New offers endpoints; `sales/preview`; offer results in sale detail |
 | UI | Offers list, editor and approval queue; POS "Offers applied" panel and line badges; sale detail; manuals |
 | Permissions | `Offers.View`, `Offers.Manage` (branch-eligible); `Offers.Approve` (company-only) |
 | Reports | Sales report discount totals include offers; no new report (R5c) |
@@ -140,13 +142,124 @@ Proposed defaults (stand unless the owner objects):
 - P6. New permissions go to Administrator only; the owner grants them to other roles.
 
 ## Database design
-_After requirements approval._
+<!-- lead, 2026-12-28; awaiting owner approval -->
+Migration **`<ts>_AddOffers`**: new tables plus snapshot columns that are nullable or have a constant default, so no table rewrite and the previous build can still insert. Then **`<ts>_ValidateOfferConstraints`** validates the two checks added to existing tables. No backfill.
+
+**`Offers`** (`ICompanyOwned`)
+
+| Column | Type | Rules |
+|---|---|---|
+| `Id`, `CompanyId` | uuid | |
+| `BranchId` | uuid NULL | Owner branch; NULL = company offer |
+| `AllBranches` | boolean | Company offers only. False = rows in `OfferBranches` |
+| `Name` | varchar(80) | Printed on the bill |
+| `Description` | varchar(300) NULL | Internal |
+| `Kind` | varchar(20) | `LinePercent`, `LineAmount`, `BillPercent`, `BillAmount` |
+| `Value` | numeric(18,4) | > 0; percent kinds ≤ 100 |
+| `MaxDiscount` | numeric(18,4) NULL | Percent kinds only, > 0 |
+| `MinBillAmount` | numeric(18,4) NULL | Required exactly for bill kinds, > 0 |
+| `StartsAt`, `EndsAt` | timestamp without time zone | Branch wall-clock time (BR5); `EndsAt > StartsAt` |
+| `Weekdays` | smallint DEFAULT 127 | 7-bit mask, 1–127 |
+| `WindowStart`, `WindowEnd` | time NULL | Both or neither, and different |
+| `AllowBelowCost` | boolean DEFAULT false | Must be false when `BranchId` is set (R5a-D5) |
+| `Status` | varchar(20) | `Draft`, `Pending`, `Approved`, `Rejected`, `Paused`, `Ended` |
+| `PausedByCompany` | boolean DEFAULT false | BR10 |
+| `SubmittedAt/ByUserId`, `DecidedAt/ByUserId`, `RejectionReason` varchar(200) | NULL | Rejected needs a reason |
+| `CreatedAt/ByUserId`, `UpdatedAt/ByUserId` | | |
+| `Version` | xmin | Optimistic concurrency, as `AiConfigurations` |
+
+Every enum and rule above has a CHECK. Index: `IX_Offers_Live (CompanyId, EndsAt)` WHERE `Status = 'Approved'`.
+
+| Child table | Key | Notes |
+|---|---|---|
+| `OfferBranches` | `(OfferId, BranchId)` | Company offers with chosen branches |
+| `OfferPriceLevels` | `(OfferId, PriceLevel)` | At least one, checked in the service |
+| `OfferTargets` | `Id`; `OfferId`, `TargetType` (`Product`, `Category`, `Subcategory`), `ProductId`, `ProductUnitId`, `CategoryId`, `SubcategoryId` | CHECK: the id columns match the type. `LineAmount` needs `ProductUnitId`; NULL on `LinePercent` = every unit. The product/unit pair uses the existing composite key, so a unit always belongs to its product. Bill kinds have no targets |
+
+Child rows cascade from the offer; links to masters use Restrict. The service checks the company of every referenced id.
+
+**Snapshot columns**
+
+| Table | Columns |
+|---|---|
+| `SalesInvoiceLines` | `OfferId` (FK, Restrict), `OfferName` varchar(80), `OfferKind` varchar(20), `OfferValue` numeric(18,4), all NULL; `OfferDiscount` and `BillOfferShare` numeric(18,4) DEFAULT 0 |
+| `SalesInvoices` | `BillOfferId` (FK, Restrict), `BillOfferName`, `BillOfferKind`, `BillOfferValue`, `BillOfferMinAmount`, all NULL; `BillOfferAmount` numeric(18,4) DEFAULT 0 |
+
+- `Discount` keeps its meaning (manual only). `DiscountTotal` = manual + offer, line and bill, so existing reports stay right.
+- New checks: `OfferDiscount >= 0 AND BillOfferShare >= 0`; `Discount + OfferDiscount <= Qty * UnitPrice`; an amount above 0 needs its offer snapshot. Existing checks stay.
+- Validation on every deploy, `backend/db/validation/V__offers-validation.sql`: header bill offer = sum of line shares; offers and invoices belong to one company; branch offers never allow below cost; used offers still exist.
+- `Down` refuses while any invoice carries an offer.
+
+## Calculation design
+**One pipeline for preview and save.** The POS preview (`/tax/preview`) knows neither the selling location nor the batches, and the browser does the MRP split itself. It therefore cannot apply a cost floor. A new `SalePricingPipeline` is extracted from `CreateSaleAsync` and used by both the save and a new `POST /sales/preview`. `/tax/preview` stays for purchases.
+
+| Step | Work |
+|---|---|
+| 1 | Resolve customer, level, place of supply, tax rates and prices (as today) |
+| 2 | Plan FIFO batches. The save holds the stock locks; the preview reads without locks |
+| 3 | Load live offers once for the branch, level and time. One server timestamp is used for the whole request |
+| 4 | Pick each line's best offer after the floor. A tie goes to the older offer |
+| 5 | Add the manual line discount, then check the floor |
+| 6 | Split by MRP; the offer amount splits like the manual discount |
+| 7 | MRP check, on the price after line offer and manual line discount |
+| 8 | Bill total including tax → best bill offer → manual bill discount → tax calculator |
+| 9 | Compare with `expectedGrandTotal` |
+
+- `TaxCalculator` gets an optional bill-offer amount, spread before the manual bill discount. When it is 0 the result is identical to today (AC23, golden tests).
+- `OfferEvaluator` is a pure class in `Sellora.Domain/Offers`: no database and no clock, so the rules are unit-testable.
+- Line floor: value before tax ≥ planned batch cost. For tax-inclusive prices the calculator confirms the reduced amount.
+- If offers apply and the request has no `expectedGrandTotal`, the save is refused. The POS always sends it.
+- A preview with a stock shortage still returns totals, with a warning, costing the missing quantity at the last batch's cost.
+- "You saved" adds `OfferDiscount` on lines without an MRP and `BillOfferShare` on all lines. The checked price of an MRP line already includes its line offer.
 
 ## API contract
-_After requirements approval._
+All under `api/v1`. Errors are 400 ProblemDetails with field keys; another branch's or company's offer is 404; a stale `version` is 409.
 
 | Method | Route | Permission | Request | Response | Errors |
 |---|---|---|---|---|---|
+| GET | `offers?status&branchId&kind&search&page` | `Offers.View` | | Paged list with derived status (Scheduled, Active, Expired) | |
+| GET | `offers/{id}` | `Offers.View` | | Detail, allowed actions, `version` | 404 |
+| POST | `offers` | `Offers.Manage` | Terms, targets, branches, levels | 201 detail, Draft | 400 |
+| PUT | `offers/{id}` | `Offers.Manage` | Same + `version` | Detail; a branch offer returns to Pending | 400, 404, 409 |
+| DELETE | `offers/{id}` | `Offers.Manage` | | 204; never-submitted drafts only | 404, 409 |
+| POST | `offers/{id}/submit` | `Offers.Manage` | `version` | Company: Approved. Branch: Pending | 400, 409 |
+| POST | `offers/{id}/approve` | `Offers.Approve` | `version` | Approved | 400 if ended, 409 |
+| POST | `offers/{id}/reject` | `Offers.Approve` | `version`, `reason` | Rejected | 400, 409 |
+| POST | `offers/{id}/pause`, `resume`, `end` | `Offers.Manage` | `version` | Detail | 404, 409 |
+| POST | `sales/preview` | `Sales.Create` | The sale's customer, date, location, level, lines and bill discount | Tax breakdown, line offers, bill offer, `nextBillOffer { name, missingAmount }` | 400, 403 |
+
+- `POST /sales`: request unchanged. The sale detail gains the offer snapshots.
+- A company-level edit of a branch offer keeps it approved only when the editor also holds `Offers.Approve`.
+- Responses never contain the cost, or say that a floor reduced an offer.
+- Permissions: `Offers.View` and `Offers.Manage` branch-eligible, `Offers.Approve` company-only; seeded to Administrator only (P6).
+- Notifications: `offer.approval-needed` (action item for approvers), `offer.approved`, `offer.rejected`.
+
+## Screens
+| Screen | Where | Who |
+|---|---|---|
+| Offers list, with a "Pending approval" filter | **Sales & Billing → Offers** (`/sales/offers`) | `Offers.View` |
+| New / edit offer: type, value, targets, dates, days and hours, price levels, branches, plain-language summary | `/sales/offers/new`, `/sales/offers/:id/edit` | `Offers.Manage` |
+| Offer detail: status, history, submit / approve / reject / pause / resume / end | `/sales/offers/:id` | `Offers.View` + the action's permission |
+| "Offers applied" panel, line badges, "Add ₹X more for …" hint | New sale (POS) | `Sales.Create` |
+
+- A branch user does not see the branch picker or "Allow below cost"; the server sets or refuses both.
+- Offers are not placed under Inventory → Pricing: `Inventory.Price` is company-only and branch admins create offers too.
+
+## Delivery steps
+| Step | Content | Check |
+|---|---|---|
+| 1 | Extract `SalePricingPipeline`, add `sales/preview`, move the POS to it. No offers yet | All existing sales tests and goldens unchanged |
+| 2 | Migration, entities, validation SQL | PostgreSQL integration tests in CI |
+| 3 | Offer lifecycle API, permissions, audit, notifications | AC10–AC14 |
+| 4 | Evaluator, sale snapshots, returns, print | AC1–AC9, AC15–AC25 |
+| 5 | Offers screens, POS panel, manuals | Vitest + browser check |
+| 6 | Review and full verification | `/verify all`, code review |
+
+Step 1 can be its own PR, so a refactor of the money path is not mixed with new behaviour.
+
+## Design questions for the owner
+- **R5a-DQ1. Floor for bill-value offers.** (a) Check the whole bill: its value before tax may not go below its total cost. (b) Check every line, as BR19 reads now. *Recommend (a):* with (b), one clearance item already below cost would cancel "₹100 off above ₹2,000" for the entire bill. Line offers keep the per-line floor either way.
+- **R5a-DQ2. The floor can reveal cost.** Stopping exactly at cost (R5a-D5) means the discounted price on the bill equals the item's cost before tax. (a) Keep it. (b) Skip an offer that would go below cost. (c) Stop at cost plus a company margin %. *Recommend (a) for now:* nothing marks the price as cost, and (b) makes advertised offers disappear at the till. (c) can be added later without changing history.
 
 ## Decisions
 - R5a-D1 (O5, owner, 2026-12-15): company users and branch admins both create offers; branch offers need company approval; company offers are self-approved; offers have a validity period; an offer can combine with a manual discount.
@@ -155,5 +268,9 @@ _After requirements approval._
 - R5a-D4 (owner, 2026-12-28, OQ2): best single offer per line, plus the best bill-value offer on top.
 - R5a-D5 (owner, 2026-12-28, OQ3): offers stop at cost; a company user can mark an offer "allow below cost".
 - R5a-D6 (owner, 2026-12-28, OQ4): each offer picks its price levels, Retail only by default.
+- R5a-D7 (owner, 2026-12-28): requirements approved, including defaults P1–P6.
+- R5a-D8 (owner, 2026-12-28): the owner reviews and confirms the prototype before implementation starts.
 
 ## Deployment notes
+- Migrations: `AddOffers`, then `ValidateOfferConstraints`. Never rely on startup auto-migrate (D10).
+- API and frontend ship together. A POS tab still open on the old build shows a total without offers, so its save is refused with the new total until the page is reloaded.
