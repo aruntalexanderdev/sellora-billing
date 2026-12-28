@@ -149,3 +149,13 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Status: ✔ accepted (owner, 2026-12-04)
 
 > 2026-12-07 19:15 IST — owner answered the parked item "PR #97 → claude_dev": deploy #97 together with the global-search categories change (#98). The one-off SQL from the #97 description is run by the owner after the deploy.
+
+### OP-013 — "or %" line discount on an item with an offer  (2026-12-28, feature/r5a-offers-db, R5a step 6)
+- Verdict: DEFER    Category: pricing rule
+- Question: With a line offer, is the "or %" box at New Sale a percent of the full price or of the price after the offer?
+- Choice: Percent of the price after the offer (provisional). ₹100 item, 10% offer, 10% typed: ₹81, not ₹80. Typed amounts are unchanged.
+- Reasoning: store-user: "10% off, then another 10%" gives ₹81, matches the bill percent and never gives away more; developer: BR14 (approved, R5a-D7) works on the result of the step before, screen-only change; risk: medium, reversible: yes (bills saved meanwhile keep their amounts)
+- Rejected: Percent of the full price with clearer wording → departs from BR14 and from how the bill percent works (R5a-D16)
+- Affected files/commits: `frontend/src/app/features/sales/pos/pos.ts`, `pos.html`, `shared/money/money.ts`, `pos-billing.md`; its own commit, so it can be reverted alone
+- Owner review note: Confirm ₹81. BR14 has no percent example, and R5a-D16 is a lead decision, not yours.
+- Status: pending-owner-review

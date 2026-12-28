@@ -1471,4 +1471,82 @@ describe('POS offers (R5a)', () => {
     expect(component.completeSaleDisabledReason()).toBeNull();
     expect(component.totalSaved()).toBe(5); // 95 - 90, the offer is not counted twice
   });
+
+  // ---- "or %" is a percentage of the price after the offer (BR14) ----
+  /** A server with an offer of `offerPct` on every line; it refuses a manual discount larger than what the offer leaves. */
+  const server = (offerPct: number) => ({
+    permissions: OVERRIDE_PERM,
+    preview: (r: SalePreviewRequest) => {
+      const over = r.lines.findIndex((l) => l.discount > l.qty * l.unitPrice * (1 - offerPct / 100));
+      if (over >= 0) return throwError(() => new HttpErrorResponse({ status: 400, error: { errors: { [`lines[${over}].discount`]: ['More than its price after the offer.'] } } }));
+      return of(previewFor({ ...r, lines: r.lines.map((l) => ({ ...l, discount: l.discount + (l.qty * l.unitPrice * offerPct) / 100 })) }) as TaxDocumentPreview);
+    },
+    sale: (tax: TaxDocumentPreview) => ({ lines: offerPct === 0 ? [] : tax.lines.map((l) => ({ qty: 1, unitPrice: 1, mrp: null, aboveMrp: false, stockShort: false, offer: offer('Deal', (l.gross * offerPct) / 100) })) }),
+  });
+  /** One RICE row (60 per kg) with a % typed. */
+  const withPercent = (offerPct: number, qty: number, pct: number) => {
+    const t = setup(server(offerPct));
+    t.component.addToCart(RICE);
+    const row = t.component.lines.at(0);
+    row.controls.qty.setValue(qty);
+    row.controls.discountPercent.setValue(pct);
+    t.component.onPercentInput(row);
+    return { ...t, row, discount: () => row.controls.discount.value };
+  };
+
+  it('takes the % from the price after the offer, and blocks the sale until that amount has its own answer', () => {
+    const { component, create, discount } = withPercent(10, 10, 10); // 600, offer 60
+    expect(discount()).toBe(60); // the offer is not known yet
+    settle();
+    expect(discount()).toBe(54);
+    expect(component.completeSaleDisabledReason()).toBe('Calculating tax…');
+    component.submit();
+    expect(create).not.toHaveBeenCalled();
+    settle();
+    expect(component.completeSaleDisabledReason()).toBeNull();
+    component.submit();
+    expect(create.mock.calls[0][0]).toMatchObject({ expectedGrandTotal: 486, lines: [{ discount: 54 }] });
+  });
+
+  it('still finds the offer when the server refuses the first amount (50% offer, 60% typed)', () => {
+    const { component, discount } = withPercent(50, 10, 60);
+    settle(); // 360 is more than the 300 left: refused, so the offer is asked for without it
+    expect(component.previewError()).toBeNull();
+    settle();
+    expect(discount()).toBe(180);
+    settle();
+    expect(component.completeSaleDisabledReason()).toBeNull();
+  });
+
+  it('asks a fixed number of times when the server keeps refusing', () => {
+    const refuse = () => throwError(() => new HttpErrorResponse({ status: 400, error: { errors: { lines: ['No.'] } } }));
+    const { component, preview } = setup({ permissions: OVERRIDE_PERM, preview: refuse });
+    component.addToCart(RICE);
+    component.lines.at(0).controls.discountPercent.setValue(10);
+    component.onPercentInput(component.lines.at(0));
+    for (let i = 0; i < 6; i++) settle();
+    expect(preview).toHaveBeenCalledTimes(2);
+    expect(component.previewError()).toContain('No.');
+  });
+
+  it('follows the quantity, needs no second request without an offer, and never moves a typed amount', () => {
+    const a = withPercent(10, 10, 10);
+    settle(); settle();
+    a.row.controls.qty.setValue(20);
+    a.component.onGrossInput(a.row);
+    settle();
+    expect(a.discount()).toBe(108); // (1200 - 120) x 10%
+    a.row.controls.discount.setValue(50);
+    a.component.onDiscountAmountInput(a.row);
+    settle(); settle();
+    expect(a.discount()).toBe(50);
+  });
+
+  it('without an offer the % is of the full price and is asked once', () => {
+    const { component, preview, discount } = withPercent(0, 10, 10);
+    settle(); settle();
+    expect(discount()).toBe(60);
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(component.completeSaleDisabledReason()).toBeNull();
+  });
 });

@@ -155,7 +155,7 @@
                 <div class="pl pl-disc" data-label="Discount">
                   <input type="number" inputmode="decimal" step="0.01" formControlName="discount" class="field-input" data-testid="line-discount" (input)="onDiscountAmountInput(row)" [readOnly]="!canOverridePrice()" [attr.aria-label]="'Discount on ' + productName(row.controls.productId.value)" />
                   @if (canOverridePrice()) {
-                    <input type="number" inputmode="decimal" step="0.01" min="0" max="100" formControlName="discountPercent" class="field-input" placeholder="or %" data-testid="line-discount-percent" (input)="onPercentInput(row)" [attr.aria-label]="'Discount percent on ' + productName(row.controls.productId.value)" />
+                    <input type="number" inputmode="decimal" step="0.01" min="0" max="100" formControlName="discountPercent" class="field-input" placeholder="or %" data-testid="line-discount-percent" (input)="onPercentInput(row)" [title]="rowOffers().has(i) ? 'Percent of the price after the offer' : ''" [attr.aria-label]="'Discount percent on ' + productName(row.controls.productId.value) + (rowOffers().has(i) ? ', of the price after the offer' : '')" />
                   }
                 </div>
 

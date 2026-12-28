@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { IdempotentSubmission } from '../../../core/idempotency';
-import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormArray, FormBuilder, FormGroup, FormControl, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -431,6 +431,16 @@ export class Pos implements OnInit, HasUnsavedChanges {
   private readonly previewNonce = signal(0);
 
   readonly previewPlan = computed<(PreviewPlan<SalePreviewRequest> & { nonce: number }) | null>(() => {
+    const plan = this.enteredPlan();
+    if (!plan) return null;
+    const known = this.lineOffers();
+    const probing = known?.key === offerKey(plan) && known.amounts === null;
+    if (!probing) return plan;
+    const percents = this.linesValue().map((l) => l.discountPercent != null);
+    return { ...plan, request: { ...plan.request, lines: plan.request.lines.map((l, k) => (percents[plan.rows[k]] ? { ...l, discount: 0 } : l)) } };
+  });
+
+  private readonly enteredPlan = computed<(PreviewPlan<SalePreviewRequest> & { nonce: number }) | null>(() => {
     const v = this.formValue();
     const plan = buildSalePreview({
       customerId: v.customerId ?? '',
@@ -453,6 +463,36 @@ export class Pos implements OnInit, HasUnsavedChanges {
     previewStates(toObservable(this.previewPlan), (request) => this.salesService.preview(request)),
     { initialValue: { kind: 'idle' } as PreviewState<SalePreviewRequest, SalePreview> },
   );
+
+  /**
+   * R5a (OP-013): a "%" discount is a percentage of what the line's offer leaves (BR14), and only the server knows the offer. Per cart (without its manual discounts, on which offers do not depend):
+   * the offer amount of each row. `amounts` null = the server refused the cart as entered, so it is asked once without the % discounts; without this a refused % would hide the offer for good.
+   */
+  private readonly lineOffers = linkedSignal<PreviewState<SalePreviewRequest, SalePreview>, { key: string; amounts: Map<number, number> | null } | null>({
+    source: () => this.previewState(),
+    computation: (s, previous) => {
+      const last = previous?.value ?? null;
+      if (s.kind === 'idle') return last;
+      const key = offerKey(s.plan);
+      if (s.kind === 'error') return last?.key === key ? last : { key, amounts: null };
+      const amounts = new Map<number, number>();
+      s.preview.lines.forEach((l, k) => {
+        const row = s.plan.rows[s.preview.tax.lines[k].index];
+        if (l.offer) amounts.set(row, (amounts.get(row) ?? 0) + l.offer.amount);
+      });
+      return { key, amounts };
+    },
+  });
+
+  /** Keeps the amount of every "%" row in step with its offer. Until the amount has its own answer the preview is pending, so the sale cannot be completed. */
+  private readonly keepPercentDiscounts = effect(() => {
+    const known = this.lineOffers();
+    const plan = this.enteredPlan();
+    if (!plan || !known?.amounts || known.key !== offerKey(plan)) return;
+    untracked(() => {
+      for (const row of this.lines.controls) this.onPercentInput(row);
+    });
+  });
 
   /** The latest server breakdown (kept while a newer one is loading; used for the totals only). */
   private readonly salePreview = computed(() => {
@@ -672,7 +712,8 @@ export class Pos implements OnInit, HasUnsavedChanges {
     if (this.levelBlock()) return this.levelBlock();
     if (this.hasStockError()) return 'Reduce quantity — not enough stock for one or more items.';
     if (this.mrpReasonMissing()) return 'Give a reason for each item sold above its MRP.';
-    if (this.previewPending()) return 'Calculating tax…';
+    // The second check covers the moment between an offer arriving and the % amount following it.
+    if (this.previewPending() || this.lines.controls.some((l) => l.controls.discountPercent.value != null && l.controls.discount.value !== this.percentDiscount(l))) return 'Calculating tax…';
     if (this.previewError()) return `Tax could not be calculated: ${this.previewError()}`;
     if (!this.preview() || this.previewPlan() === null) return 'Waiting for the tax calculation — check the customer and quantities.';
     return null;
@@ -977,11 +1018,19 @@ export class Pos implements OnInit, HasUnsavedChanges {
     return row.controls.unitPrice.value === 0;
   }
 
-  /** The % box was edited: convert to the discount amount (rounded, never above the gross). */
+  /** The % box was edited: convert to the discount amount, a percentage of the price after the line's offer (rounded, never above it). */
   onPercentInput(row: LineGroup): void {
-    const pct = row.controls.discountPercent.value;
-    if (pct == null) return;
-    row.controls.discount.setValue(discountFromPercent(row.controls.qty.value, row.controls.unitPrice.value, pct));
+    if (row.controls.discountPercent.value == null) return;
+    const discount = this.percentDiscount(row);
+    if (discount !== row.controls.discount.value) row.controls.discount.setValue(discount);
+  }
+
+  private percentDiscount(row: LineGroup): number {
+    const known = this.lineOffers();
+    const plan = this.enteredPlan();
+    // An offer of an earlier quantity or price is not used: the full price stands in until the new one is known.
+    const offer = plan && known?.amounts && known.key === offerKey(plan) ? (known.amounts.get(this.lines.controls.indexOf(row)) ?? 0) : 0;
+    return discountFromPercent(row.controls.qty.value, row.controls.unitPrice.value, row.controls.discountPercent.value, this.precision(), offer);
   }
 
   /** Qty or price changed while a % is entered: keep the amount in step with the percentage. */
@@ -1189,6 +1238,12 @@ export class Pos implements OnInit, HasUnsavedChanges {
       });
   }
 }
+
+/** What the line offers of a cart depend on: everything asked except the manual discounts and charges. */
+const offerKey = (plan: PreviewPlan<SalePreviewRequest> & { nonce?: number }): string => {
+  const { customerId, invoiceDate, stockLocationId, priceLevel, lines } = plan.request;
+  return JSON.stringify([plan.nonce, plan.rows, customerId, invoiceDate, stockLocationId, priceLevel, lines.map((l) => [l.productId, l.productUnitId, l.qty, l.unitPrice])]);
+};
 
 /** Warning text for a `lines[i].hsnCode` field of the create response, prefixed with the item number. */
 export const saleWarningLabel = hsnLineMessage;

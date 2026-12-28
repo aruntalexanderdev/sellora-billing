@@ -58,15 +58,16 @@ export function isValidPercent(percent: number | null | undefined): boolean {
   return typeof percent === 'number' && Number.isFinite(percent) && percent >= 0 && percent <= 100;
 }
 
-/** Discount amount for a percentage of the gross: rounded to the currency precision, never above the gross; 0 for an invalid percent. */
+/** Discount amount for a percentage of the gross, or of what an offer (`alreadyOff`) leaves of it: rounded to the currency precision, never above that; 0 for an invalid percent. */
 export function discountFromPercent(
   qty: number | null | undefined,
   unitPrice: number | null | undefined,
   percent: number | null | undefined,
   decimals: number = BASE_CURRENCY_DECIMALS,
+  alreadyOff = 0,
 ): number {
   if (!isValidPercent(percent)) return 0;
-  const gross = grossAmount(qty, unitPrice, decimals);
+  const gross = Math.max(0, roundMoney(grossAmount(qty, unitPrice, decimals) - alreadyOff, decimals));
   return Math.min(gross, roundMoney((gross * (percent as number)) / 100, decimals));
 }
 

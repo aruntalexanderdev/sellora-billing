@@ -22,7 +22,7 @@ This guide is for cashiers. It walks through a sale on the **New Sale** screen: 
 
 - **Customer**: the walk-in customer, marked *(default)*, is picked for you. Choose the real customer for a credit sale or a GST bill to a business. The customer's state decides whether the bill has CGST + SGST or IGST.
 - **Offers** come off by themselves. They are listed under **Offers applied** in the totals; you cannot add or remove one. See [Offers at the counter](/manuals/offers#counter).
-- **Discount** per line: an amount, or a percentage in the **or %** field.
+- **Discount** per line: an amount, or a percentage in the **or %** field. If the item has an offer, the percentage is taken from the price after the offer.
 - **Bill discount**: a percentage or an amount on the whole bill. Needs the **Sales.BillDiscount** permission.
 - **Bill charges**: packing, delivery or similar charges added to the bill.
 - The totals card shows **Taxable value**, **Tax** and the **Grand total**. Tax is worked out by the app from the product's tax profile.
