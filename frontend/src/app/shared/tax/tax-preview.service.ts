@@ -12,16 +12,16 @@ const URL = `${environment.apiBaseUrl}/tax/preview`;
 export const PREVIEW_DEBOUNCE_MS = 300;
 
 /** A preview request plus the form row of each request line (blank rows are not sent), so `index` can be mapped back. */
-export interface PreviewPlan {
-  request: TaxDocumentPreviewRequest;
+export interface PreviewPlan<Q = TaxDocumentPreviewRequest> {
+  request: Q;
   rows: number[];
 }
 
 /** Outcome of one preview call; a `null` plan = nothing to preview yet. */
-export type PreviewState =
+export type PreviewState<Q = TaxDocumentPreviewRequest> =
   | { kind: 'idle' }
-  | { kind: 'ok'; plan: PreviewPlan; preview: TaxDocumentPreview }
-  | { kind: 'error'; plan: PreviewPlan; problem: ApiProblem | null };
+  | { kind: 'ok'; plan: PreviewPlan<Q>; preview: TaxDocumentPreview }
+  | { kind: 'error'; plan: PreviewPlan<Q>; problem: ApiProblem | null };
 
 @Injectable({ providedIn: 'root' })
 export class TaxPreviewService {
@@ -38,24 +38,24 @@ export class TaxPreviewService {
  * plan cancels the call still in flight (`switchMap`), so a stale response can never overwrite a fresh one.
  * A `null` plan yields `idle` (after the debounce). Errors never terminate the stream.
  */
-export function previewStates(
-  plans: Observable<PreviewPlan | null>,
-  call: (request: TaxDocumentPreviewRequest) => Observable<TaxDocumentPreview>,
+export function previewStates<Q = TaxDocumentPreviewRequest>(
+  plans: Observable<PreviewPlan<Q> | null>,
+  call: (request: Q) => Observable<TaxDocumentPreview>,
   debounceMs: number = PREVIEW_DEBOUNCE_MS,
-): Observable<PreviewState> {
+): Observable<PreviewState<Q>> {
   return plans.pipe(
     debounceTime(debounceMs),
     distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-    switchMap((plan): Observable<PreviewState> =>
+    switchMap((plan): Observable<PreviewState<Q>> =>
       plan === null
         ? of({ kind: 'idle' })
         : call(plan.request).pipe(
-            map((preview): PreviewState => ({ kind: 'ok', plan, preview })),
-            catchError((err: unknown) => of<PreviewState>({ kind: 'error', plan, problem: toProblem(err) })),
+            map((preview): PreviewState<Q> => ({ kind: 'ok', plan, preview })),
+            catchError((err: unknown) => of<PreviewState<Q>>({ kind: 'error', plan, problem: toProblem(err) })),
           ),
     ),
   );
 }
 
 /** Stable identity of a plan, to tell whether a state still matches the current form. */
-export const planKey = (plan: PreviewPlan | null): string => (plan ? JSON.stringify(plan) : '');
+export const planKey = <Q>(plan: PreviewPlan<Q> | null): string => (plan ? JSON.stringify(plan) : '');

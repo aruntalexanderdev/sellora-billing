@@ -1,6 +1,6 @@
 # R5a: Offers (percent / flat off, bill-value, time windows, branch approval)
 
-status: requirements-approved
+status: design-approved
 <!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
 size: L
 
@@ -62,7 +62,7 @@ Every discount today is typed by a cashier holding `Sales.PriceOverride` (line) 
 - BR16. A line whose unit price was overridden or entered manually gets no line offer; it still counts towards a bill-value offer. A list or MRP-suggested price is eligible.
 - BR17. Permissions for manual discounts are unchanged. `MaxBillDiscountPercent` limits the manual bill discount only.
 - BR18. The above-MRP check uses the price after the line offer and manual line discount.
-- BR19. Price floor (R5a-D5): an offer is reduced so that a line stops at its cost, meaning the actual batch cost of the goods sold, before tax. A company user can mark an offer "allow below cost"; a branch user cannot. The floor covers the combined result of offers and manual discounts, on lines that received an offer. Messages never show the cost.
+- BR19. Price floor (R5a-D5): an offer is reduced so that a line stops at its cost, meaning the actual batch cost of the goods sold, before tax. A company user can mark an offer "allow below cost"; a branch user cannot. The floor covers the combined result of offers and manual discounts, on lines that received an offer. A bill-value offer (and a manual bill discount on a bill with offers) is checked on the whole bill: its value before tax may not go below its total cost (R5a-D10). Messages never show the cost.
 - BR20. Offer amounts are rounded per line to the base currency precision. A bill-value amount is spread over lines like today's bill discount.
 - BR21. Offers apply only when the invoice date is today in the branch's time zone. Back-dated and future-dated bills get none.
 - BR22. If the evaluated total differs from the total the cashier saw (an offer started, ended or was paused), the save is refused with the new total, as `ExpectedGrandTotal` does today. No stock or money moves.
@@ -142,7 +142,7 @@ Proposed defaults (stand unless the owner objects):
 - P6. New permissions go to Administrator only; the owner grants them to other roles.
 
 ## Database design
-<!-- lead, 2026-12-28; awaiting owner approval -->
+<!-- lead, 2026-12-28; approved by the owner 2026-12-28 (R5a-D9 to D11) -->
 Migration **`<ts>_AddOffers`**: new tables plus snapshot columns that are nullable or have a constant default, so no table rewrite and the previous build can still insert. Then **`<ts>_ValidateOfferConstraints`** validates the two checks added to existing tables. No backfill.
 
 **`Offers`** (`ICompanyOwned`)
@@ -242,6 +242,7 @@ All under `api/v1`. Errors are 400 ProblemDetails with field keys; another branc
 | Offer detail: status, history, submit / approve / reject / pause / resume / end | `/sales/offers/:id` | `Offers.View` + the action's permission |
 | "Offers applied" panel, line badges, "Add ₹X more for …" hint | New sale (POS) | `Sales.Create` |
 
+- "Which items?" is one search box over categories, sub-categories, products and barcodes; Enter on a scanned barcode adds the product. Below it: the picked list (each removable, categories with their item count) and, with an empty search, browse by category with several ticks at once. Results are paged by the server, so it works for thousands of products. A `LineAmount` offer lists products only.
 - A branch user does not see the branch picker or "Allow below cost"; the server sets or refuses both.
 - Offers are not placed under Inventory → Pricing: `Inventory.Price` is company-only and branch admins create offers too.
 
@@ -257,10 +258,6 @@ All under `api/v1`. Errors are 400 ProblemDetails with field keys; another branc
 
 Step 1 can be its own PR, so a refactor of the money path is not mixed with new behaviour.
 
-## Design questions for the owner
-- **R5a-DQ1. Floor for bill-value offers.** (a) Check the whole bill: its value before tax may not go below its total cost. (b) Check every line, as BR19 reads now. *Recommend (a):* with (b), one clearance item already below cost would cancel "₹100 off above ₹2,000" for the entire bill. Line offers keep the per-line floor either way.
-- **R5a-DQ2. The floor can reveal cost.** Stopping exactly at cost (R5a-D5) means the discounted price on the bill equals the item's cost before tax. (a) Keep it. (b) Skip an offer that would go below cost. (c) Stop at cost plus a company margin %. *Recommend (a) for now:* nothing marks the price as cost, and (b) makes advertised offers disappear at the till. (c) can be added later without changing history.
-
 ## Decisions
 - R5a-D1 (O5, owner, 2026-12-15): company users and branch admins both create offers; branch offers need company approval; company offers are self-approved; offers have a validity period; an offer can combine with a manual discount.
 - R5a-D2 (roadmap): offers are snapshotted on invoice lines; returns reverse them proportionally; tax is on the price after discount.
@@ -270,6 +267,11 @@ Step 1 can be its own PR, so a refactor of the money path is not mixed with new 
 - R5a-D6 (owner, 2026-12-28, OQ4): each offer picks its price levels, Retail only by default.
 - R5a-D7 (owner, 2026-12-28): requirements approved, including defaults P1–P6.
 - R5a-D8 (owner, 2026-12-28): the owner reviews and confirms the prototype before implementation starts.
+- R5a-D9 (owner, 2026-12-28): prototype and design confirmed; implementation may start.
+- R5a-D10 (owner, 2026-12-28, DQ1): the floor of a bill-value offer is checked on the whole bill, not per line. Line offers keep the per-line floor.
+- R5a-D11 (owner, 2026-12-28, DQ2): an offer that would go below cost is reduced to stop at cost, although the discounted price then equals the cost.
+- R5a-D12 (owner, 2026-12-28): items are picked by search over category, sub-category and item, not from a full checkbox list. Barcode scan, picked list and browse by category are the lead's proposal; pasting a list of SKUs is left for later.
+- R5a-D13 (lead, 2026-12-28): `POST /sales/preview` prices the cart as entered. Price permissions, the above-MRP reason and stock shortages are decided by the save, as before; the preview only marks above-MRP and short lines.
 
 ## Deployment notes
 - Migrations: `AddOffers`, then `ValidateOfferConstraints`. Never rely on startup auto-migrate (D10).

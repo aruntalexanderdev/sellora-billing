@@ -4,6 +4,7 @@ import type { ApiProblem } from '../../../core/auth/auth.models';
 import { hsnLineIndex, hsnLineMessage } from '../../../shared/tax/hsn';
 import { billDiscountFields, type BillDiscountMode } from '../../../shared/tax/bill-discount';
 import type { PreviewPlan } from '../../../shared/tax/tax-preview.service';
+import type { SalePreviewRequest } from '../sales.models';
 
 export interface SalePreviewInput {
   customerId: string;
@@ -14,25 +15,22 @@ export interface SalePreviewInput {
   billDiscountPercent: number | null;
   billDiscountAmount: number | null;
   billCharges: number | null;
-  /** `parts` (R3a): the line split by MRP; each part is previewed as its own line so the total mirrors the server's split. */
-  lines: { productId: string; productUnitId: string; qty: number | null; unitPrice: number | null; discount: number | null; parts?: { qty: number; discount: number }[] }[];
+  lines: { productId: string; productUnitId: string; qty: number | null; unitPrice: number | null; discount: number | null }[];
+  stockLocationId: string | null;
+  priceLevel: SalePreviewRequest['priceLevel'];
 }
 
 /**
- * The `/api/v1/tax/preview` request for the POS cart. Only complete rows (product, unit, qty > 0, price) are sent;
+ * The `/api/v1/sales/preview` request for the POS cart; the server splits lines by MRP, so one cart row is one request line. Only complete rows (product, unit, qty > 0, price) are sent;
  * `rows` maps the response `index` back to the cart row. `null` while there is no customer, date or complete row.
- * Sales have no per-line other charges.
  */
-export function buildSalePreview(input: SalePreviewInput): PreviewPlan | null {
+export function buildSalePreview(input: SalePreviewInput): PreviewPlan<SalePreviewRequest> | null {
   if (!input.customerId || !input.invoiceDate) return null;
   const rows: number[] = [];
   const lines = input.lines.flatMap((l, i) => {
     if (!l.productId || !l.productUnitId || !l.qty || l.qty <= 0 || l.unitPrice == null) return [];
-    const parts = l.parts && l.parts.length > 1 ? l.parts : [{ qty: l.qty, discount: l.discount ?? 0 }];
-    return parts.map((part) => {
-      rows.push(i);
-      return { productId: l.productId, productUnitId: l.productUnitId, qty: part.qty, unitPrice: l.unitPrice as number, discount: part.discount };
-    });
+    rows.push(i);
+    return [{ productId: l.productId, productUnitId: l.productUnitId, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount ?? 0 }];
   });
   if (lines.length === 0) return null;
   const bill = input.canBillDiscount
@@ -40,7 +38,10 @@ export function buildSalePreview(input: SalePreviewInput): PreviewPlan | null {
     : { billDiscountPercent: null, billDiscountAmount: null };
   return {
     rows,
-    request: { direction: 'Sale', partyId: input.customerId, date: input.invoiceDate, ...bill, billCharges: input.billCharges ?? 0, lines },
+    request: {
+      customerId: input.customerId, invoiceDate: input.invoiceDate, stockLocationId: input.stockLocationId, priceLevel: input.priceLevel, ...bill,
+      billCharges: input.billCharges ?? 0, lines,
+    },
   };
 }
 

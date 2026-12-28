@@ -19,7 +19,7 @@ import { PrintLauncher } from '../../print/print-launcher';
 import { SalesService } from '../sales.service';
 import { CustomersService } from '../customers/customers.service';
 import type { CustomerItem } from '../customers/customers.models';
-import type { SaleCatalogProduct, SaleCatalogUnit, SalesInvoiceDetail } from '../sales.models';
+import type { SaleCatalogProduct, SaleCatalogUnit, SalePreviewRequest, SalesInvoiceDetail } from '../sales.models';
 import { UpiQrDialog } from '../upi-qr-dialog/upi-qr-dialog';
 import { GatewayAvailabilityService } from '../../../shared/payments/gateway-availability.service';
 import { withoutJsonPrefix } from '../../../shared/payments/payment-problem';
@@ -39,7 +39,8 @@ import { LineTaxBreakdown } from '../../../shared/tax/line-tax-breakdown/line-ta
 import { billDiscountFields, type BillDiscountMode } from '../../../shared/tax/bill-discount';
 import { hsnLineMessage, problemMessagesLabelled } from '../../../shared/tax/hsn';
 import { taxByComponent, placeOfSupplyLabel } from '../../../shared/tax/tax-breakdown';
-import { TaxPreviewService, planKey, previewStates, type PreviewPlan, type PreviewState } from '../../../shared/tax/tax-preview.service';
+import { map } from 'rxjs';
+import { planKey, previewStates, type PreviewPlan, type PreviewState } from '../../../shared/tax/tax-preview.service';
 import type { TaxPreviewLine, TaxRowView } from '../../../shared/tax/tax-preview.models';
 import { applySaleProblem, buildSalePreview, problemField, totalChangedMessage } from './pos-tax';
 import type { ApiProblem } from '../../../core/auth/auth.models';
@@ -127,7 +128,6 @@ export class Pos implements OnInit, HasUnsavedChanges {
   private readonly auth = inject(AuthService);
   private readonly context = inject(ContextService);
   private readonly confirmDialog = inject(ConfirmDialogService);
-  private readonly taxPreview = inject(TaxPreviewService);
 
   /** Only holders of Sales.PriceOverride may change a price or discount; everyone else charges the list price. */
   readonly canOverridePrice = computed(() => this.auth.hasPermission('Sales.PriceOverride'));
@@ -151,7 +151,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
   /** Selling location (null = server default: the working branch's store). Bound to the picker, which is hidden unless O5 holds. */
   readonly locationId = signal<string | null>(null);
   readonly locationError = signal<string | null>(null);
-  private committedLocation: string | null = null;
+  private readonly committedLocation = signal<string | null>(null);
   private catalogSeq = 0;
   readonly paymentMethods: PaymentMethod[] = ['Cash', 'Upi', 'Card', 'Credit', 'BankTransfer'];
   readonly utrMessage = UTR_MESSAGE;
@@ -296,7 +296,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
       const unit = product?.units.find((u) => u.productUnitId === row?.productUnitId);
       if (!product || !unit || !row?.qty || !productId) return EMPTY_PREVIEW;
 
-      // Quantity facts only; tax and totals come from the server breakdown (`/api/v1/tax/preview`).
+      // Quantity facts only; tax and totals come from the server breakdown (`/api/v1/sales/preview`).
       const totalRequested = requestedByProduct.get(productId) ?? 0;
 
       return {
@@ -431,7 +431,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
   /** Bumped to re-request an unchanged preview (after "the total is now X" / "rate changed"). */
   private readonly previewNonce = signal(0);
 
-  readonly previewPlan = computed<(PreviewPlan & { nonce: number }) | null>(() => {
+  readonly previewPlan = computed<(PreviewPlan<SalePreviewRequest> & { nonce: number }) | null>(() => {
     const v = this.formValue();
     const plan = buildSalePreview({
       customerId: v.customerId ?? '',
@@ -441,17 +441,18 @@ export class Pos implements OnInit, HasUnsavedChanges {
       billDiscountPercent: v.billDiscountPercent ?? null,
       billDiscountAmount: v.billDiscountAmount ?? null,
       billCharges: v.billCharges ?? 0,
-      lines: (v.lines ?? []).map((l, i) => ({
+      stockLocationId: this.committedLocation(),
+      priceLevel: this.billLevel(),
+      lines: (v.lines ?? []).map((l) => ({
         productId: l.productId ?? '', productUnitId: l.productUnitId ?? '', qty: l.qty ?? null, unitPrice: l.unitPrice ?? null, discount: l.discount ?? 0,
-        parts: this.lineSplits()[i]?.map((p) => ({ qty: p.qty, discount: p.discount })),
       })),
     });
     return plan ? { ...plan, nonce: this.previewNonce() } : null;
   });
 
   private readonly previewState = toSignal(
-    previewStates(toObservable(this.previewPlan), (request) => this.taxPreview.preview(request)),
-    { initialValue: { kind: 'idle' } as PreviewState },
+    previewStates(toObservable(this.previewPlan), (request) => this.salesService.preview(request).pipe(map((p) => p.tax))),
+    { initialValue: { kind: 'idle' } as PreviewState<SalePreviewRequest> },
   );
 
   /** The latest server breakdown (kept while a newer one is loading; used for the totals only). */
@@ -797,7 +798,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
     this.stockLocations.list().subscribe({
       next: (all) => {
         if (all.some((l) => l.id === wanted && l.isActive && isEligibleLocation(l, 'sale'))) {
-          this.committedLocation = wanted;
+          this.committedLocation.set(wanted);
           this.locationId.set(wanted);
         }
         this.loadCatalog();
@@ -809,7 +810,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
   /** Loads the catalog at the selling location; a stale response (location changed meanwhile) is dropped. */
   private loadCatalog(): void {
     const seq = ++this.catalogSeq;
-    this.salesService.catalog(undefined, this.committedLocation).subscribe({
+    this.salesService.catalog(undefined, this.committedLocation()).subscribe({
       next: (res) => {
         if (seq === this.catalogSeq) this.catalog.set(res);
       },
@@ -822,7 +823,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
    */
   async onLocationChange(next: string | null): Promise<void> {
     this.locationId.set(next);
-    if (next === this.committedLocation) return;
+    if (next === this.committedLocation()) return;
     this.locationError.set(null);
     if (this.lines.length > 0) {
       const ok = await this.confirmDialog.ask({
@@ -832,12 +833,12 @@ export class Pos implements OnInit, HasUnsavedChanges {
         destructive: true,
       });
       if (!ok) {
-        this.locationId.set(this.committedLocation);
+        this.locationId.set(this.committedLocation());
         return;
       }
       this.lines.clear();
     }
-    this.committedLocation = next;
+    this.committedLocation.set(next);
     // The old list belongs to the previous location: nothing may be added from it while the new one loads.
     this.catalog.set([]);
     this.loadCatalog();
@@ -891,7 +892,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
     event?.preventDefault();
     const code = this.productQuery().trim();
     if (!code) return;
-    this.salesService.lookupBarcode(code, this.committedLocation).subscribe({
+    this.salesService.lookupBarcode(code, this.committedLocation()).subscribe({
       next: (match) => {
         this.catalog.update((c) =>
           c.some((p) => p.productId === match.product.productId)
@@ -985,7 +986,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
       this.lines.controls.map((r) => this.catalog().find((p) => p.productId === r.controls.productId.value)?.sku).filter((s): s is string => !!s),
     );
     for (const sku of skus) {
-      this.salesService.catalog(sku, this.committedLocation).subscribe({
+      this.salesService.catalog(sku, this.committedLocation()).subscribe({
         next: (fresh) => {
           for (const product of fresh.filter((p) => p.sku === sku)) {
             for (const row of this.lines.controls.filter((r) => r.controls.productId.value === product.productId)) {
@@ -1072,7 +1073,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
           ? { reference: normalizeAlnumReference(v.reference), cardLast4: v.cardLast4.trim() || null, cardNetwork: v.cardNetwork || null }
           : {}),
         ...(v.paymentMethod === 'BankTransfer' && v.paidAmount > 0 ? { receivedOn: v.receivedOn || null } : {}),
-        stockLocationId: this.committedLocation,
+        stockLocationId: this.committedLocation(),
         ...(this.canBillDiscount()
           ? billDiscountFields(this.billDiscountMode(), v.billDiscountPercent, v.billDiscountAmount)
           : { billDiscountPercent: null, billDiscountAmount: null }),
