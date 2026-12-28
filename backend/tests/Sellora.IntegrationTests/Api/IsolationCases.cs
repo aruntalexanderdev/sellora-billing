@@ -225,6 +225,11 @@ public static class IsolationCases
             ("/api/v1/tax/preview", new TaxDocumentPreviewRequest(TaxDirection.Sale, null, Today, null, null, null, null, [new TaxPreviewLineRequest(other.ProductId, other.ProductUnitId, 1m, 10m)]))),
         new("TaxPreviewController.Preview", "other company's supplier", Post, (own, other) =>
             ("/api/v1/tax/preview", new TaxDocumentPreviewRequest(TaxDirection.Purchase, other.SupplierId, Today, null, null, null, null, [new TaxPreviewLineRequest(own.ProductId, own.ProductUnitId, 1m, 10m)]))),
+        // R5a: the POS cart preview is a read-only POST too
+        new("SalesPreviewController.Preview", "other company's customer", Post, (own, other) =>
+            ("/api/v1/sales/preview", new SalePreviewRequest(other.CustomerId, Today, [new SalePreviewLineRequest(own.ProductId, own.ProductUnitId, 1m, 10m, 0m)]))),
+        new("SalesPreviewController.Preview", "other company's product and unit", Post, (own, other) =>
+            ("/api/v1/sales/preview", new SalePreviewRequest(own.CustomerId, Today, [new SalePreviewLineRequest(other.ProductId, other.ProductUnitId, 1m, 10m, 0m)]))),
         new("ProductsController.Delete", "other company's product", Delete, (own, other) =>
             ($"/api/v1/products/{other.ProductId}", null)),
         new("ProductsController.PreviewUnits", "other company's product", Post, (own, other) =>

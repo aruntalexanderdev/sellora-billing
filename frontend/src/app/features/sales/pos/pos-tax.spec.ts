@@ -3,7 +3,7 @@ import { applySaleProblem, buildSalePreview, problemField, totalChangedMessage, 
 
 const input = (over: Partial<SalePreviewInput> = {}): SalePreviewInput => ({
   customerId: 'c1', invoiceDate: '2026-11-25', canBillDiscount: true, billDiscountMode: 'percent', billDiscountPercent: null, billDiscountAmount: null, billCharges: 0,
-  lines: [{ productId: 'p', productUnitId: 'u', qty: 2, unitPrice: 50, discount: 0 }], ...over,
+  stockLocationId: 'store', priceLevel: 'Retail', lines: [{ productId: 'p', productUnitId: 'u', qty: 2, unitPrice: 50, discount: 0 }], ...over,
 });
 
 describe('buildSalePreview', () => {
@@ -11,18 +11,9 @@ describe('buildSalePreview', () => {
     const plan = buildSalePreview(input({ lines: [{ productId: 'p', productUnitId: 'u', qty: 0, unitPrice: 5, discount: 0 }, { productId: 'p', productUnitId: 'u', qty: 2, unitPrice: 50, discount: 1 }] }))!;
     expect(plan.rows).toEqual([1]);
     expect(plan.request).toEqual({
-      direction: 'Sale', partyId: 'c1', date: '2026-11-25', billDiscountPercent: null, billDiscountAmount: null, billCharges: 0,
+      customerId: 'c1', invoiceDate: '2026-11-25', stockLocationId: 'store', priceLevel: 'Retail', billDiscountPercent: null, billDiscountAmount: null, billCharges: 0,
       lines: [{ productId: 'p', productUnitId: 'u', qty: 2, unitPrice: 50, discount: 1 }],
     });
-  });
-
-  it('emits one request line per MRP part and maps each back to its cart row (R3a)', () => {
-    const plan = buildSalePreview(input({ lines: [
-      { productId: 'p', productUnitId: 'u', qty: 5, unitPrice: 50, discount: 10, parts: [{ qty: 3, discount: 6 }, { qty: 2, discount: 4 }] },
-      { productId: 'q', productUnitId: 'v', qty: 1, unitPrice: 20, discount: 0, parts: [{ qty: 1, discount: 0 }] },
-    ] }))!;
-    expect(plan.rows).toEqual([0, 0, 1]);
-    expect(plan.request.lines.map((l) => [l.qty, l.discount])).toEqual([[3, 6], [2, 4], [1, 0]]);
   });
 
   it('is null without a customer, a date or a complete row', () => {

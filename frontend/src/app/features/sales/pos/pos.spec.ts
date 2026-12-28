@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { Subject, of, throwError } from 'rxjs';
+import { Subject, map, of, throwError, type Observable } from 'rxjs';
 import { Pos } from './pos';
 import { SalesService } from '../sales.service';
 import { CustomersService } from '../customers/customers.service';
@@ -20,9 +20,9 @@ import { GATEWAY_UNAVAILABLE, type GatewayAvailability } from '../../../shared/p
 import type { SalesInvoiceDetail } from '../sales.models';
 import { ToastService } from '../../../shared/ui/toast/toast.service';
 import { PrintLauncher } from '../../print/print-launcher';
-import type { SaleCatalogProduct, SaleCatalogUnit } from '../sales.models';
-import { PREVIEW_DEBOUNCE_MS, TaxPreviewService } from '../../../shared/tax/tax-preview.service';
-import type { TaxDocumentPreview, TaxDocumentPreviewRequest, TaxPreviewLine, TaxRowView } from '../../../shared/tax/tax-preview.models';
+import type { SaleCatalogProduct, SaleCatalogUnit, SalePreviewRequest } from '../sales.models';
+import { PREVIEW_DEBOUNCE_MS } from '../../../shared/tax/tax-preview.service';
+import type { TaxDocumentPreview, TaxPreviewLine, TaxRowView } from '../../../shared/tax/tax-preview.models';
 
 const unit = (over: Partial<SaleCatalogUnit>): SaleCatalogUnit => ({
   productUnitId: 'pu-pc', unitId: 'pc', unitCode: 'pc', displayName: 'Piece', conversionFactorToBase: 1, decimalPlaces: 0,
@@ -50,7 +50,7 @@ const STORE = loc('store', 'BranchStore', 'Main Store');
 const VAN = loc('van', 'Vehicle', 'Van 1');
 
 /** A server preview for a request: no tax (or `rate` percent as one GST-like row), exclusive prices, 2 decimals. */
-export function previewFor(r: TaxDocumentPreviewRequest, opts: { rate?: number; inclusive?: boolean; billDiscount?: number; place?: 'IntraState' | 'InterState' } = {}): TaxDocumentPreview {
+export function previewFor(r: SalePreviewRequest, opts: { rate?: number; inclusive?: boolean; billDiscount?: number; sameRow?: boolean; place?: 'IntraState' | 'InterState' } = {}): TaxDocumentPreview {
   const rate = opts.rate ?? 0;
   const lines = r.lines.map((l, index) => {
     const gross = Math.round((l.qty * l.unitPrice) * 100) / 100;
@@ -62,7 +62,7 @@ export function previewFor(r: TaxDocumentPreviewRequest, opts: { rate?: number; 
          { code: 'SGST', kind: 'Sgst', method: 'Percent', ratePercent: rate / 2, amountPerBaseUnit: null, baseAmount: base, taxAmount: tax / 2 }]
       : [];
     return {
-      index, productId: l.productId, productName: 'x', productUnitId: l.productUnitId, unitCode: 'pc', baseQty: l.qty, profileName: `GST ${rate}%`, hsnCode: '4820',
+      index: opts.sameRow ? 0 : index, productId: l.productId, productName: 'x', productUnitId: l.productUnitId, unitCode: 'pc', baseQty: l.qty, profileName: `GST ${rate}%`, hsnCode: '4820',
       priceIncludesTax: !!opts.inclusive, gross, lineDiscount: l.discount, taxable: base, taxRatePercent: rate, taxTotal: tax, lineTotal: opts.inclusive ? taxable : base + tax, rows,
     } as unknown as TaxPreviewLine;
   });
@@ -99,7 +99,7 @@ afterEach(() => vi.useRealTimers());
 function setup(opts: {
   permissions?: string[]; lookup?: (code: string) => unknown; create?: () => unknown;
   locations?: StockLocation[]; accounts?: AccountOption[]; confirm?: boolean; query?: Record<string, string>;
-  preview?: (r: TaxDocumentPreviewRequest) => unknown; rate?: number; printOpen?: () => boolean;
+  preview?: (r: SalePreviewRequest) => unknown; rate?: number; printOpen?: () => boolean;
   gateway?: Partial<GatewayAvailability>; customers?: unknown[]; products?: SaleCatalogProduct[];
 } = {}) {
   const permissions = opts.permissions ?? [];
@@ -112,13 +112,13 @@ function setup(opts: {
   const reservedTab = { closed: false } as unknown as Window;
   const printReserve = vi.fn(() => reservedTab);
   const printRelease = vi.fn();
-  const preview = vi.fn<(r: TaxDocumentPreviewRequest) => unknown>(opts.preview ?? ((r) => of(previewFor(r, { rate: opts.rate }))));
+  const preview = vi.fn<(r: SalePreviewRequest) => unknown>(opts.preview ?? ((r) => of(previewFor(r, { rate: opts.rate }))));
   TestBed.configureTestingModule({
     imports: [Pos],
     providers: [
       provideRouter([]),
       { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(opts.query ?? {}) } } },
-      { provide: SalesService, useValue: { catalog, lookupBarcode, create } },
+      { provide: SalesService, useValue: { catalog, lookupBarcode, create, preview: (r: SalePreviewRequest) => (preview(r) as Observable<TaxDocumentPreview>).pipe(map((tax) => ({ tax, lines: [] }))) } },
       { provide: StockLocationsService, useValue: { list: () => of(opts.locations ?? []) } },
       { provide: ContextService, useValue: { contextVersion: signal(0).asReadonly(), workingBranch: signal({ id: 'b1' }) } },
       { provide: ConfirmDialogService, useValue: { ask } },
@@ -128,7 +128,6 @@ function setup(opts: {
       { provide: AuthService, useValue: { hasPermission: (c: string) => permissions.includes(c) } },
       { provide: ToastService, useValue: toast },
       { provide: PrintLauncher, useValue: { open: printOpen, reserve: printReserve, release: printRelease } },
-      { provide: TaxPreviewService, useValue: { preview } },
       { provide: GatewayAvailabilityService, useValue: gatewayAvailability(opts.gateway) },
     ],
   });
@@ -471,7 +470,7 @@ describe('POS tax preview (TP-4)', () => {
     settle();
     expect(preview).toHaveBeenCalledTimes(1);
     expect(preview.mock.calls[0][0]).toEqual({
-      direction: 'Sale', partyId: 'c1', date: component.form.controls.invoiceDate.value, billDiscountPercent: null, billDiscountAmount: null, billCharges: 7,
+      customerId: 'c1', invoiceDate: component.form.controls.invoiceDate.value, stockLocationId: null, priceLevel: 'Retail', billDiscountPercent: null, billDiscountAmount: null, billCharges: 7,
       lines: [{ productId: 'pen', productUnitId: 'pu-box', qty: 3, unitPrice: 90, discount: 0 }],
     });
   });
@@ -489,7 +488,7 @@ describe('POS tax preview (TP-4)', () => {
     settle();
     component.lines.at(0).controls.qty.setValue(4);
     settle();
-    first.next(previewFor({ direction: 'Sale', date: 'x', lines: [{ productId: 'pen', productUnitId: 'pu-box', qty: 99, unitPrice: 90, discount: 0 }] }));
+    first.next(previewFor({ customerId: 'c1', invoiceDate: 'x', stockLocationId: null, priceLevel: null, billCharges: 0, lines: [{ productId: 'pen', productUnitId: 'pu-box', qty: 99, unitPrice: 90, discount: 0 }] }));
     fixture.detectChanges();
     expect(component.totals().grandTotal).toBe(360);
   });
@@ -1188,14 +1187,14 @@ describe('POS MRP (R3a)', () => {
     expect(sentLine(create)).not.toHaveProperty('aboveMrpReason');
   });
 
-  it('splits a line drawing two MRP layers into one preview line per MRP (OQ3)', () => {
+  it('splits a line drawing two MRP layers but sends one request line; the parts from the server add up to one cart row (OQ3)', () => {
     const p = MRP_PRODUCT(MRP_UNIT({ currentPrice: 100, mrp: 100, suggestedPrice: 100, mrpLayers: [{ baseQty: 3, mrp: 100 }, { baseQty: 4, mrp: 110 }] }));
-    const { component, preview } = withProduct(p);
+    const { component, preview } = withProduct(p, { preview: (r) => of(previewFor({ ...r, lines: r.lines.flatMap((l) => (l.qty === 5 ? [{ ...l, qty: 3 }, { ...l, qty: 2 }] : [l])) }, { sameRow: true })) });
     component.addToCart(p);
     component.lines.at(0).controls.qty.setValue(5);
     settle();
     const last = preview.mock.calls.at(-1)![0];
-    expect(last.lines.map((l) => l.qty)).toEqual([3, 2]);
+    expect(last.lines.map((l) => l.qty)).toEqual([5]);
     expect(component.mrpLabel(0)).toBe('MRP ₹100.00 / ₹110.00');
     expect(component.splitLabel(0)).toBe('3 × ₹100.00 · 2 × ₹110.00');
     // The cart still shows one row whose total is the sum of the parts.
@@ -1229,7 +1228,7 @@ describe('POS MRP (R3a)', () => {
   it('checks above-MRP before the bill discount for a tax-exclusive line', () => {
     const p = MRP_PRODUCT(MRP_UNIT({ currentPrice: 100, mrp: 110, suggestedPrice: 100 }));
     // 100 + 18% tax = 118 > 110, but after a 20 bill discount the previewed line total is 94.40.
-    const preview = (r: TaxDocumentPreviewRequest) => {
+    const preview = (r: SalePreviewRequest) => {
       const base = previewFor(r, { rate: 18 });
       const l = base.lines[0] as unknown as Record<string, number>;
       Object.assign(l, { taxable: 80, taxTotal: 14.4, lineTotal: 94.4 });

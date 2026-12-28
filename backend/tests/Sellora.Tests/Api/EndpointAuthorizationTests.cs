@@ -355,6 +355,18 @@ public class EndpointAuthorizationTests
         Assert.Equal("api/v1/tax", controller.GetCustomAttribute<RouteAttribute>()!.Template);
     }
 
+    [Fact]
+    public void SalesPreview_RequiresSalesCreate_OnItsRoute()
+    {
+        var controller = typeof(SalesPreviewController);
+        var method = controller.GetMethod("Preview")!;
+        var http = method.GetCustomAttributes<HttpMethodAttribute>().Single();
+
+        Assert.Equal(["Sales.Create"], Policies(controller, method));
+        Assert.Equal(("POST", "preview"), (http.HttpMethods.Single(), http.Template));
+        Assert.Equal("api/v1/sales", controller.GetCustomAttribute<RouteAttribute>()!.Template);
+    }
+
     [Theory]
     [InlineData(typeof(ProductsController), "PreviewUnits", "Inventory.View", "POST", "unit-preview")]
     [InlineData(typeof(ProductsController), "Create", "Inventory.Create", "POST", null)]
