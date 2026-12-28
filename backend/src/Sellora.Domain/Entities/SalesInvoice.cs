@@ -56,6 +56,16 @@ public class SalesInvoice : ICompanyOwned
     public decimal BillDiscountAmount { get; set; }
     public decimal BillCharges { get; set; }
 
+    // ---- R5a: snapshot of the bill-value offer (BR23). All NULL / 0 when none applied; later edits of the offer never change it. ----
+    public Guid? BillOfferId { get; set; }
+    public string? BillOfferName { get; set; }
+    public OfferKind? BillOfferKind { get; set; }
+    public decimal? BillOfferValue { get; set; }
+    public decimal? BillOfferMinAmount { get; set; }
+
+    /// <summary>Σ line <see cref="SalesInvoiceLine.BillOfferShare"/>. Separate from <see cref="BillDiscountAmount"/>, which stays the manual discount.</summary>
+    public decimal BillOfferAmount { get; set; }
+
     /// <summary>Σ line taxable values, numeric(18,4). NULL on history (the DTO falls back to Subtotal - DiscountTotal).</summary>
     public decimal? TaxableTotal { get; set; }
 

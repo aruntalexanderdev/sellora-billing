@@ -142,6 +142,10 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
     public DbSet<MarkupRule> MarkupRules => Set<MarkupRule>();
     public DbSet<PriceChangeBatch> PriceChangeBatches => Set<PriceChangeBatch>();
     public DbSet<PriceChangeBatchLine> PriceChangeBatchLines => Set<PriceChangeBatchLine>();
+    public DbSet<Offer> Offers => Set<Offer>();
+    public DbSet<OfferTarget> OfferTargets => Set<OfferTarget>();
+    public DbSet<OfferBranch> OfferBranches => Set<OfferBranch>();
+    public DbSet<OfferPriceLevel> OfferPriceLevels => Set<OfferPriceLevel>();
 
     public DbSet<PrintSettings> PrintSettings => Set<PrintSettings>();
     public DbSet<PrintDocumentTypeSettings> PrintDocumentTypeSettings => Set<PrintDocumentTypeSettings>();
@@ -185,6 +189,8 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
         modelBuilder.Entity<StockTransfer>().HasQueryFilter(BranchQueryFilter.Name, e => CurrentReadBranchIds == null || CurrentReadBranchIds.Contains(e.BranchId)
             || (e.SourceBranchId != null && CurrentReadBranchIds.Contains(e.SourceBranchId.Value))
             || (e.DestinationBranchId != null && CurrentReadBranchIds.Contains(e.DestinationBranchId.Value)));
+        // R5a (BR10): another branch's offer is not visible; company offers are, and the service narrows them to those that apply to the branch.
+        modelBuilder.Entity<Offer>().HasQueryFilter(BranchQueryFilter.Name, e => e.BranchId == null || CurrentReadBranchIds == null || CurrentReadBranchIds.Contains(e.BranchId.Value));
         // Phase 04 (FI-D32): a shipment is visible at its source branch only (NULL = company-level source: only all-branch members; the controller adds the company-level permission check, FI-D32 amendment). Destination users never read
         // shipments: they read their consignment through the consignment endpoints, which bypass this filter explicitly.
         modelBuilder.Entity<Shipment>().HasQueryFilter(BranchQueryFilter.Name, e => e.BranchId == null ? CurrentIsAllBranchMember : (CurrentReadBranchIds == null || CurrentReadBranchIds.Contains(e.BranchId.Value)));
@@ -227,6 +233,10 @@ public class SelloraDbContext(DbContextOptions<SelloraDbContext> options, ICompa
         modelBuilder.Entity<PurchaseChargeAllocation>().HasQueryFilter(CompanyQueryFilter.Name, e => e.PurchaseCharge.CompanyId == CurrentCompanyId);
         modelBuilder.Entity<PurchaseCostAdjustmentLine>().HasQueryFilter(CompanyQueryFilter.Name, e => e.Adjustment.CompanyId == CurrentCompanyId);
         modelBuilder.Entity<PriceChangeBatchLine>().HasQueryFilter(CompanyQueryFilter.Name, e => e.Batch.CompanyId == CurrentCompanyId);
+        // R5a: the parts of an offer follow it.
+        modelBuilder.Entity<OfferTarget>().HasQueryFilter(CompanyQueryFilter.Name, e => e.Offer.CompanyId == CurrentCompanyId);
+        modelBuilder.Entity<OfferBranch>().HasQueryFilter(CompanyQueryFilter.Name, e => e.Offer.CompanyId == CurrentCompanyId);
+        modelBuilder.Entity<OfferPriceLevel>().HasQueryFilter(CompanyQueryFilter.Name, e => e.Offer.CompanyId == CurrentCompanyId);
         // Tax profiles (D1): line tax rows reach the company through their line's header, like the lines themselves.
         modelBuilder.Entity<SalesInvoiceLineTax>().HasQueryFilter(CompanyQueryFilter.Name, e => e.Line.SalesInvoice.CompanyId == CurrentCompanyId);
         modelBuilder.Entity<SalesReturnLineTax>().HasQueryFilter(CompanyQueryFilter.Name, e => e.Line.SalesReturn.CompanyId == CurrentCompanyId);

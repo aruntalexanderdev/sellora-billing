@@ -272,7 +272,11 @@ Step 1 can be its own PR, so a refactor of the money path is not mixed with new 
 - R5a-D11 (owner, 2026-12-28, DQ2): an offer that would go below cost is reduced to stop at cost, although the discounted price then equals the cost.
 - R5a-D12 (owner, 2026-12-28): items are picked by search over category, sub-category and item, not from a full checkbox list. Barcode scan, picked list and browse by category are the lead's proposal; pasting a list of SKUs is left for later.
 - R5a-D13 (lead, 2026-12-28): `POST /sales/preview` prices the cart as entered. Price permissions, the above-MRP reason and stock shortages are decided by the save, as before; the preview only marks above-MRP and short lines.
+- R5a-D14 (lead, 2026-12-28, step 2): details added to the approved table design. The bill offer FK is `(CompanyId, BillOfferId)`, so an invoice can never point at another company's offer. Company offers cannot be `Pending` or `Rejected` (BR6). A target is unique per offer. `Offers` carries the branch read filter: another branch's offer is hidden, company offers stay visible. In a write request that filter covers every allowed branch, so the sale must select offers by the selling branch itself.
 
 ## Deployment notes
-- Migrations: `AddOffers`, then `ValidateOfferConstraints`. Never rely on startup auto-migrate (D10).
+- Migrations: `20261228094649_AddOffers`, then `20261228094801_ValidateOfferConstraints`. Never rely on startup auto-migrate (D10).
+- `AddOffers` touches the sales tables last, only with catalog changes (constant defaults, `NOT VALID` constraints), under `lock_timeout = 5s`: if it times out, re-run it. `ValidateOfferConstraints` scans both tables while sales continue, then builds two partial indexes, which blocks invoice writes while each is built. On a large database create them first with `CREATE INDEX CONCURRENTLY`; the migration then finds them.
+- Row counts and totals of existing invoices do not change. `V__offers-validation.sql` (O1 to O6) runs on every deploy and must return no rows.
+- Rollback after the first offer is used: restore the pre-deploy snapshot. `Down` refuses.
 - API and frontend ship together. A POS tab still open on the old build shows a total without offers, so its save is refused with the new total until the page is reloaded.

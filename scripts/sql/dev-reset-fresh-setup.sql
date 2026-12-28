@@ -13,7 +13,8 @@
 --                  Inventory  Products, ProductUnits, SellingPrices, ProductBranchSettings, ProductCategories, ProductSubcategories, StockItems,
 --                             PurchaseBatches, BatchLocationBalances, StockMovements, StockAdjustments (incl. opening stock),
 --                             StockReservations, StockTransfers (+ lines, batches, receipts), Shipments (+ vehicles),
---                             Consignments (+ lines, receipts, dispositions), PriceChangeBatches (+ lines; R3c bulk price runs)
+--                             Consignments (+ lines, receipts, dispositions), PriceChangeBatches (+ lines; R3c bulk price runs),
+--                             Offers (+ targets, branches, price levels; R5a)
 --                  Inventory  MarkupRules (R3c; they point at categories, so they stay when categories are kept)
 --                  Purchases  PurchaseOrders (+ lines), PurchaseReturns (+ lines), PurchasePayments,
 --                             PurchaseCharges (+ allocations), PurchaseCostAdjustments (+ lines), CostVariances (R3c landed cost)
@@ -139,6 +140,10 @@ BEGIN
             ('2 Inventory', 'MarkupRules',                       'categories',         'truncate', 'remove all'),
             ('2 Inventory', 'PriceChangeBatches',                NULL,                 'truncate', 'remove all'),
             ('2 Inventory', 'PriceChangeBatchLines',             NULL,                 'truncate', 'remove all'),
+            ('2 Inventory', 'Offers',                            NULL,                 'truncate', 'remove all'),
+            ('2 Inventory', 'OfferTargets',                      NULL,                 'truncate', 'remove all'),
+            ('2 Inventory', 'OfferBranches',                     NULL,                 'truncate', 'remove all'),
+            ('2 Inventory', 'OfferPriceLevels',                  NULL,                 'truncate', 'remove all'),
             ('2 Inventory', 'StockItems',                        NULL,                 'truncate', 'remove all'),
             ('2 Inventory', 'PurchaseBatches',                   NULL,                 'truncate', 'remove all'),
             ('2 Inventory', 'BatchLocationBalances',             NULL,                 'truncate', 'remove all'),

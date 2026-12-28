@@ -98,6 +98,14 @@ public class SalesInvoiceLine
     public decimal BillDiscountShare { get; set; }
     public decimal BillChargeShare { get; set; }
 
+    // ---- R5a: snapshot of the line offer (BR23), and the line's share of the bill-value offer. <see cref="Discount"/> stays the manual discount. ----
+    public Guid? OfferId { get; set; }
+    public string? OfferName { get; set; }
+    public OfferKind? OfferKind { get; set; }
+    public decimal? OfferValue { get; set; }
+    public decimal OfferDiscount { get; set; }
+    public decimal BillOfferShare { get; set; }
+
     public ICollection<SalesInvoiceLineTax> Taxes { get; set; } = new List<SalesInvoiceLineTax>();
 
     public ICollection<SalesInvoiceLineBatchConsumption> BatchConsumptions { get; set; } = new List<SalesInvoiceLineBatchConsumption>();

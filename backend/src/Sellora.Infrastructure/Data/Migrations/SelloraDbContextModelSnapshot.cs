@@ -2966,6 +2966,238 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.ToTable("NotificationReadStates");
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.Offer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AllBranches")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("AllowBelowCost")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DecidedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime>("EndsAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal?>("MaxDiscount")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal?>("MinBillAmount")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<bool>("PausedByCompany")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("StartsAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset?>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("SubmittedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Value")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<short>("Weekdays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)127);
+
+                    b.Property<TimeOnly?>("WindowEnd")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<TimeOnly?>("WindowStart")
+                        .HasColumnType("time without time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("DecidedByUserId");
+
+                    b.HasIndex("SubmittedByUserId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.HasIndex(new[] { "CompanyId", "BranchId" }, "IX_Offers_CompanyId_BranchId");
+
+                    b.HasIndex(new[] { "CompanyId", "EndsAt" }, "IX_Offers_Live")
+                        .HasFilter("\"Status\" = 'Approved'");
+
+                    b.ToTable("Offers", t =>
+                        {
+                            t.HasCheckConstraint("CK_Offers_BranchOffer_Limits", "\"BranchId\" IS NULL OR (NOT \"AllBranches\" AND NOT \"AllowBelowCost\")");
+
+                            t.HasCheckConstraint("CK_Offers_CompanyOffer_NoApproval", "\"BranchId\" IS NOT NULL OR \"Status\" NOT IN ('Pending', 'Rejected')");
+
+                            t.HasCheckConstraint("CK_Offers_Decided_Pair", "(\"DecidedAt\" IS NULL) = (\"DecidedByUserId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_Offers_Kind_Valid", "\"Kind\" IN ('LinePercent', 'LineAmount', 'BillPercent', 'BillAmount')");
+
+                            t.HasCheckConstraint("CK_Offers_MaxDiscount_PercentOnly", "\"MaxDiscount\" IS NULL OR (\"MaxDiscount\" > 0 AND NOT (\"Kind\" IN ('LineAmount', 'BillAmount')))");
+
+                            t.HasCheckConstraint("CK_Offers_MinBillAmount_BillOnly", "(\"MinBillAmount\" IS NOT NULL) = (\"Kind\" IN ('BillPercent', 'BillAmount')) AND (\"MinBillAmount\" IS NULL OR \"MinBillAmount\" > 0)");
+
+                            t.HasCheckConstraint("CK_Offers_Name_NotBlank", "btrim(\"Name\") <> ''");
+
+                            t.HasCheckConstraint("CK_Offers_PausedByCompany_WhenPaused", "NOT \"PausedByCompany\" OR \"Status\" = 'Paused'");
+
+                            t.HasCheckConstraint("CK_Offers_Period", "\"EndsAt\" > \"StartsAt\"");
+
+                            t.HasCheckConstraint("CK_Offers_Rejected_HasReason", "\"Status\" <> 'Rejected' OR btrim(COALESCE(\"RejectionReason\", '')) <> ''");
+
+                            t.HasCheckConstraint("CK_Offers_Status_Valid", "\"Status\" IN ('Draft', 'Pending', 'Approved', 'Rejected', 'Paused', 'Ended')");
+
+                            t.HasCheckConstraint("CK_Offers_Submitted_Pair", "(\"SubmittedAt\" IS NULL) = (\"SubmittedByUserId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_Offers_Value_Range", "\"Value\" > 0 AND (\"Kind\" IN ('LineAmount', 'BillAmount') OR \"Value\" <= 100)");
+
+                            t.HasCheckConstraint("CK_Offers_Weekdays_Range", "\"Weekdays\" BETWEEN 1 AND 127");
+
+                            t.HasCheckConstraint("CK_Offers_Window_Pair", "(\"WindowStart\" IS NULL) = (\"WindowEnd\" IS NULL) AND (\"WindowStart\" IS NULL OR \"WindowStart\" <> \"WindowEnd\")");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.OfferBranch", b =>
+                {
+                    b.Property<Guid>("OfferId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("OfferId", "BranchId");
+
+                    b.HasIndex("BranchId");
+
+                    b.ToTable("OfferBranches");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.OfferPriceLevel", b =>
+                {
+                    b.Property<Guid>("OfferId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PriceLevel")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("OfferId", "PriceLevel");
+
+                    b.ToTable("OfferPriceLevels", t =>
+                        {
+                            t.HasCheckConstraint("CK_OfferPriceLevels_PriceLevel_Valid", "\"PriceLevel\" IN ('Retail', 'Wholesale', 'Special')");
+                        });
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.OfferTarget", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OfferId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ProductUnitId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SubcategoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "CategoryId" }, "IX_OfferTargets_CategoryId");
+
+                    b.HasIndex(new[] { "ProductId", "ProductUnitId" }, "IX_OfferTargets_ProductId_ProductUnitId");
+
+                    b.HasIndex(new[] { "SubcategoryId" }, "IX_OfferTargets_SubcategoryId");
+
+                    b.HasIndex(new[] { "OfferId", "ProductId", "ProductUnitId", "CategoryId", "SubcategoryId" }, "UX_OfferTargets_Offer_Target")
+                        .IsUnique();
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex(new[] { "OfferId", "ProductId", "ProductUnitId", "CategoryId", "SubcategoryId" }, "UX_OfferTargets_Offer_Target"), false);
+
+                    b.ToTable("OfferTargets", t =>
+                        {
+                            t.HasCheckConstraint("CK_OfferTargets_Ids_MatchType", "(\"ProductId\" IS NOT NULL) = (\"TargetType\" = 'Product') AND (\"CategoryId\" IS NOT NULL) = (\"TargetType\" = 'Category') AND (\"SubcategoryId\" IS NOT NULL) = (\"TargetType\" = 'Subcategory') AND (\"ProductUnitId\" IS NULL OR \"ProductId\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_OfferTargets_TargetType_Valid", "\"TargetType\" IN ('Product', 'Category', 'Subcategory')");
+                        });
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.PaymentGatewayCatalogItem", b =>
                 {
                     b.Property<string>("Provider")
@@ -5526,6 +5758,28 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.Property<decimal?>("BillDiscountPercent")
                         .HasColumnType("numeric(9,4)");
 
+                    b.Property<decimal>("BillOfferAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,4)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<Guid?>("BillOfferId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BillOfferKind")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal?>("BillOfferMinAmount")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<string>("BillOfferName")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<decimal?>("BillOfferValue")
+                        .HasColumnType("numeric(18,4)");
+
                     b.Property<Guid>("BranchId")
                         .HasColumnType("uuid");
 
@@ -5640,6 +5894,9 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                     b.HasIndex("CompanyId", "CustomerId");
 
+                    b.HasIndex(new[] { "CompanyId", "BillOfferId" }, "IX_SalesInvoices_CompanyId_BillOfferId")
+                        .HasFilter("\"BillOfferId\" IS NOT NULL");
+
                     b.HasIndex(new[] { "CompanyId", "BranchId", "InvoiceDate" }, "IX_SalesInvoices_CompanyId_BranchId_InvoiceDate");
 
                     b.HasIndex(new[] { "CompanyId", "InvoiceNo" }, "IX_SalesInvoices_CompanyId_InvoiceNo")
@@ -5656,6 +5913,8 @@ namespace Sellora.Infrastructure.Data.Migrations
                             t.HasCheckConstraint("CK_SalesInvoices_BillAmounts_NonNegative", "\"BillDiscountAmount\" >= 0 AND \"BillCharges\" >= 0");
 
                             t.HasCheckConstraint("CK_SalesInvoices_BillDiscountPercent_Range", "\"BillDiscountPercent\" IS NULL OR (\"BillDiscountPercent\" >= 0 AND \"BillDiscountPercent\" <= 100)");
+
+                            t.HasCheckConstraint("CK_SalesInvoices_BillOffer_Snapshot", "(\"BillOfferId\" IS NULL) = (\"BillOfferName\" IS NULL) AND (\"BillOfferId\" IS NULL) = (\"BillOfferKind\" IS NULL) AND (\"BillOfferId\" IS NULL) = (\"BillOfferValue\" IS NULL) AND (\"BillOfferId\" IS NULL) = (\"BillOfferMinAmount\" IS NULL) AND (\"BillOfferKind\" IS NULL OR \"BillOfferKind\" IN ('BillPercent', 'BillAmount')) AND \"BillOfferAmount\" >= 0 AND (\"BillOfferAmount\" = 0 OR \"BillOfferId\" IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_SalesInvoices_PartyTaxStatus", "\"PartyTaxStatus\" IN ('Unspecified')");
 
@@ -5693,6 +5952,11 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasColumnType("numeric(18,4)")
                         .HasDefaultValue(0m);
 
+                    b.Property<decimal>("BillOfferShare")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,4)")
+                        .HasDefaultValue(0m);
+
                     b.Property<decimal>("ConversionFactorToBase")
                         .HasColumnType("numeric(28,10)");
 
@@ -5716,6 +5980,25 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .HasColumnType("numeric(18,4)");
 
                     b.Property<decimal?>("MrpCheckUnitPrice")
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("OfferDiscount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,4)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<Guid?>("OfferId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OfferKind")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("OfferName")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<decimal?>("OfferValue")
                         .HasColumnType("numeric(18,4)");
 
                     b.Property<string>("PlaceOfSupply")
@@ -5808,6 +6091,9 @@ namespace Sellora.Infrastructure.Data.Migrations
                     b.HasIndex(new[] { "SalesInvoiceId" }, "IX_SalesInvoiceLines_AboveMrp")
                         .HasFilter("\"AboveMrp\"");
 
+                    b.HasIndex(new[] { "OfferId" }, "IX_SalesInvoiceLines_OfferId")
+                        .HasFilter("\"OfferId\" IS NOT NULL");
+
                     b.HasIndex(new[] { "SalesInvoiceId" }, "IX_SalesInvoiceLines_SalesInvoiceId");
 
                     b.ToTable("SalesInvoiceLines", t =>
@@ -5822,6 +6108,8 @@ namespace Sellora.Infrastructure.Data.Migrations
 
                             t.HasCheckConstraint("CK_SalesInvoiceLines_Discount_WithinGross", "\"Discount\" >= 0 AND \"Discount\" <= \"Qty\" * \"UnitPrice\"");
 
+                            t.HasCheckConstraint("CK_SalesInvoiceLines_Discounts_WithinGross", "\"Discount\" + \"OfferDiscount\" <= \"Qty\" * \"UnitPrice\"");
+
                             t.HasCheckConstraint("CK_SalesInvoiceLines_Factor_Positive", "\"ConversionFactorToBase\" > 0");
 
                             t.HasCheckConstraint("CK_SalesInvoiceLines_HsnCode_Format", "\"HsnCode\" IS NULL OR \"HsnCode\" ~ '^[0-9]{4}([0-9]{2}){0,2}$'");
@@ -5829,6 +6117,10 @@ namespace Sellora.Infrastructure.Data.Migrations
                             t.HasCheckConstraint("CK_SalesInvoiceLines_MrpCheckUnitPrice_HasMrp", "\"MrpCheckUnitPrice\" IS NULL OR \"Mrp\" IS NOT NULL");
 
                             t.HasCheckConstraint("CK_SalesInvoiceLines_Mrp_Positive", "\"Mrp\" IS NULL OR \"Mrp\" > 0");
+
+                            t.HasCheckConstraint("CK_SalesInvoiceLines_OfferAmounts_NonNegative", "\"OfferDiscount\" >= 0 AND \"BillOfferShare\" >= 0");
+
+                            t.HasCheckConstraint("CK_SalesInvoiceLines_Offer_Snapshot", "(\"OfferId\" IS NULL) = (\"OfferName\" IS NULL) AND (\"OfferId\" IS NULL) = (\"OfferKind\" IS NULL) AND (\"OfferId\" IS NULL) = (\"OfferValue\" IS NULL) AND (\"OfferKind\" IS NULL OR \"OfferKind\" IN ('LinePercent', 'LineAmount')) AND (\"OfferDiscount\" = 0 OR \"OfferId\" IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_SalesInvoiceLines_Override_HasList", "NOT \"PriceOverridden\" OR \"ListUnitPrice\" IS NOT NULL");
 
@@ -9665,6 +9957,113 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Sellora.Domain.Entities.Offer", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_Offers_Users_CreatedByUserId");
+
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_Offers_Users_DecidedByUserId");
+
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("SubmittedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_Offers_Users_SubmittedByUserId");
+
+                    b.HasOne("Sellora.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_Offers_Users_UpdatedByUserId");
+
+                    b.HasOne("Sellora.Domain.Entities.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "BranchId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_Offers_Branches_CompanyId_BranchId");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.OfferBranch", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_OfferBranches_Branches_BranchId");
+
+                    b.HasOne("Sellora.Domain.Entities.Offer", "Offer")
+                        .WithMany("Branches")
+                        .HasForeignKey("OfferId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Offer");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.OfferPriceLevel", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.Offer", "Offer")
+                        .WithMany("PriceLevels")
+                        .HasForeignKey("OfferId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Offer");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.OfferTarget", b =>
+                {
+                    b.HasOne("Sellora.Domain.Entities.ProductCategory", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_OfferTargets_ProductCategories_CategoryId");
+
+                    b.HasOne("Sellora.Domain.Entities.Offer", "Offer")
+                        .WithMany("Targets")
+                        .HasForeignKey("OfferId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Sellora.Domain.Entities.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_OfferTargets_Products_ProductId");
+
+                    b.HasOne("Sellora.Domain.Entities.ProductSubcategory", null)
+                        .WithMany()
+                        .HasForeignKey("SubcategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_OfferTargets_ProductSubcategories_SubcategoryId");
+
+                    b.HasOne("Sellora.Domain.Entities.ProductUnit", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId", "ProductUnitId")
+                        .HasPrincipalKey("ProductId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_OfferTargets_ProductUnits_ProductId_ProductUnitId");
+
+                    b.Navigation("Offer");
+                });
+
             modelBuilder.Entity("Sellora.Domain.Entities.PaymentGatewayConnection", b =>
                 {
                     b.HasOne("Sellora.Domain.Entities.Company", null)
@@ -10681,6 +11080,13 @@ namespace Sellora.Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_SalesInvoices_States_SellerStateId");
 
+                    b.HasOne("Sellora.Domain.Entities.Offer", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "BillOfferId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_SalesInvoices_Offers_CompanyId_BillOfferId");
+
                     b.HasOne("Sellora.Domain.Entities.Branch", null)
                         .WithMany()
                         .HasForeignKey("CompanyId", "BranchId")
@@ -10711,6 +11117,12 @@ namespace Sellora.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("Sellora.Domain.Entities.SalesInvoiceLine", b =>
                 {
+                    b.HasOne("Sellora.Domain.Entities.Offer", null)
+                        .WithMany()
+                        .HasForeignKey("OfferId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_SalesInvoiceLines_Offers_OfferId");
+
                     b.HasOne("Sellora.Domain.Entities.Product", "Product")
                         .WithMany()
                         .HasForeignKey("ProductId")
@@ -12057,6 +12469,15 @@ namespace Sellora.Infrastructure.Data.Migrations
             modelBuilder.Entity("Sellora.Domain.Entities.Notification", b =>
                 {
                     b.Navigation("Audiences");
+                });
+
+            modelBuilder.Entity("Sellora.Domain.Entities.Offer", b =>
+                {
+                    b.Navigation("Branches");
+
+                    b.Navigation("PriceLevels");
+
+                    b.Navigation("Targets");
                 });
 
             modelBuilder.Entity("Sellora.Domain.Entities.Permission", b =>

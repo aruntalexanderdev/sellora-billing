@@ -96,14 +96,14 @@ public class PlatformDataResetApiTests(PostgresFixture postgres)
         Assert.False(report!.Applied);
         Assert.Equal(database, report.Database);
         Assert.Equal(["customers", "suppliers"], report.KeptMasters);
-        Assert.Equal(79, report.Tables.Count);   // 42 + the nine tax profile tables + the two FI-D58 send-back tables + the four notification tables + the two announcement tables + the two UPI tables + the four print tables + the five payment gateway tables + ProductBranchSettings (R3b) + the eight R3c tables (charges, allocations, cost adjustments + lines, cost variances, price-change runs + lines, markup rules)
+        Assert.Equal(83, report.Tables.Count);   // 42 + the four R5a offer tables + the nine tax profile tables + the two FI-D58 send-back tables + the four notification tables + the two announcement tables + the two UPI tables + the four print tables + the five payment gateway tables + ProductBranchSettings (R3b) + the eight R3c tables (charges, allocations, cost adjustments + lines, cost variances, price-change runs + lines, markup rules)
         Assert.DoesNotContain(report.Tables, t => t.Table is "Customers" or "Suppliers");
         Assert.Equal(units, report.Tables.Single(t => t.Table == "Units").RowsBefore);
         Assert.Equal(products, report.Tables.Single(t => t.Table == "Products").RowsBefore);
         Assert.All(report.Tables, t => Assert.Null(t.RowsAfter));
-        Assert.Equal(81, everything!.Tables.Count);   // 44 + the nine tax profile tables + the two FI-D58 send-back tables + the four notification tables + the two announcement tables + the two UPI tables + the four print tables + the five payment gateway tables + ProductBranchSettings (R3b) + the eight R3c tables (charges, allocations, cost adjustments + lines, cost variances, price-change runs + lines, markup rules)
+        Assert.Equal(85, everything!.Tables.Count);   // 44 + the four R5a offer tables + the nine tax profile tables + the two FI-D58 send-back tables + the four notification tables + the two announcement tables + the two UPI tables + the four print tables + the five payment gateway tables + ProductBranchSettings (R3b) + the eight R3c tables (charges, allocations, cost adjustments + lines, cost variances, price-change runs + lines, markup rules)
         Assert.Empty(everything.KeptMasters);
-        Assert.Equal(69, keeping!.Tables.Count);   // 81 listed tables minus customers, suppliers, the five tax masters, two category tables and MarkupRules (all kept with categories), expense categories, accounts
+        Assert.Equal(73, keeping!.Tables.Count);   // 85 listed tables minus customers, suppliers, the five tax masters, two category tables and MarkupRules (all kept with categories), expense categories, accounts
         Assert.DoesNotContain(keeping.Tables, t => t.Table is "Taxes" or "TaxComponents" or "TaxProfiles" or "TaxProfileVersions" or "TaxProfileVersionComponents"
             or "ProductCategories" or "ProductSubcategories" or "MarkupRules" or "ExpenseCategories" or "FinancialAccounts");
         // T23: TaxAssignments is always listed, and reported as a partial action when taxes are kept.
@@ -156,7 +156,7 @@ public class PlatformDataResetApiTests(PostgresFixture postgres)
         var report = (await response.Content.ReadFromJsonAsync<DataResetReportDto>(ApiHost.Json))!;
         Assert.True(report.Applied);
         Assert.Equal(database, report.Database);
-        Assert.Equal(79, report.Tables.Count);   // 42 + the nine tax profile tables + the two FI-D58 send-back tables + the four notification tables + the two announcement tables + the two UPI tables + the four print tables + the five payment gateway tables + ProductBranchSettings (R3b) + the eight R3c tables (charges, allocations, cost adjustments + lines, cost variances, price-change runs + lines, markup rules)
+        Assert.Equal(83, report.Tables.Count);   // 42 + the four R5a offer tables + the nine tax profile tables + the two FI-D58 send-back tables + the four notification tables + the two announcement tables + the two UPI tables + the four print tables + the five payment gateway tables + ProductBranchSettings (R3b) + the eight R3c tables (charges, allocations, cost adjustments + lines, cost variances, price-change runs + lines, markup rules)
         Assert.All(report.Tables, t => Assert.NotNull(t.RowsBefore));
         Assert.All(report.Tables.Where(t => t.Table != "FinancialAccounts"), t => Assert.Equal(0L, t.RowsAfter));
         Assert.Equal(companies, report.Tables.Single(t => t.Table == "FinancialAccounts").RowsAfter);
