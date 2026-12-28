@@ -1,0 +1,159 @@
+# R5a: Offers (percent / flat off, bill-value, time windows, branch approval)
+
+status: draft
+<!-- draft → requirements-approved → design-approved → db-done → backend-done → frontend-done → reviewed → done -->
+size: L
+
+Sources: `product-roadmap-2027.md` (R5, O5), `r3a-mrp.md`, `r3b-price-levels.md`, `tax-profiles.md` (TP-4), `retail-gaps-roadmap.md` RG-10. Code read: `SalesService` (create, return), `TaxCalculator`, `SalesInvoicePrintBuilder.YouSaved`, `TaxPreviewController`, `BusinessClock`, `PermissionCatalog`, `pos.ts`.
+
+## Problem
+Every discount today is typed by a cashier holding `Sales.PriceOverride` (line) or `Sales.BillDiscount` (bill). A shop cannot run "10% off biscuits this week" or "₹100 off above ₹2,000" without giving every cashier discount rights, and nothing records why a discount was given.
+
+## Scope
+**In:**
+- Offer types: percent off or flat amount off on products; percent off on categories / subcategories; bill-value offer (spend X, get Y% or a flat amount off).
+- Validity period (start / end date-time), optional weekdays and a daily time window.
+- Company offers (all or chosen branches) and branch offers with company approval (O5).
+- Automatic application at the POS, an "Offers applied" panel, savings on the printed bill.
+- Price floor, invoice snapshot, returns, audit, notifications.
+
+**Out:**
+- Buy X get Y, combos, quantity slabs (R5b). Coupons, loyalty, offer performance report (R5c).
+- Brand offers: a brand master and product field are a separate feature (R5a-D3).
+- Usage limits (per offer, per customer, per day), fixed special prices, customer-specific offers.
+- Offers on purchases. Offline POS (RG-08).
+
+## Current behaviour that shapes this
+| # | Finding | Consequence |
+|---|---|---|
+| F1 | A line `Discount > 0` needs `Sales.PriceOverride` | An offer amount is kept apart from the manual discount, so a cashier needs no discount permission for it |
+| F2 | Products have category and subcategory, but **no brand** | The roadmap's "brand" offers need a new master; left out (R5a-D3) |
+| F3 | There is no customer group; customers have a price level (R3b) | Eligibility uses price levels (R5a-D6) |
+| F4 | No price floor or minimum price exists; only the bulk price tool flags below cost | The floor is new (R5a-D5) |
+| F5 | One invoice line splits into several when its batches have different MRPs | The offer amount splits the same way as the manual discount |
+| F6 | An invoice stores a date chosen by the client, not a time | Time windows use the server clock in the branch's time zone, never the client's |
+| F7 | Returns credit a share of the stored line value | Proportional reversal works once the offer is inside the line's taxable value |
+| F8 | "You saved" ignores the line discount when a line has no MRP | It must add offer savings without counting them twice on MRP lines |
+| F9 | `POST /tax/preview` and the save calculate separately | Both must use one offer evaluator |
+
+## Business rules
+**Definition**
+- BR1. An offer has a name (shown to the customer), type, value, targets, branches, price levels, validity period, and optional weekdays and daily time window.
+- BR2. Percent: above 0 and at most 100, with an optional maximum discount amount. Flat: above 0, in the base currency's decimals.
+- BR3. A flat product offer is **per sold unit** and names the product unit ("₹10 off per 5 kg bag"). It never converts to another unit. Categories accept percent only.
+- BR4. A bill-value offer has a minimum bill amount. It is compared with the bill including tax, after line offers and manual line discounts, before bill discounts and bill charges.
+- BR5. Start and end are in the selling branch's time zone. Start is inclusive, end is exclusive. A daily window may cross midnight (22:00–02:00) and then belongs to the weekday it started on.
+
+**Ownership and lifecycle (O5)**
+- BR6. A company user with `Offers.Manage` creates offers for all or chosen branches. No approval: the creator is recorded as self-approver.
+- BR7. A branch user with `Offers.Manage` creates offers for their active branch only. The server sets the branch. A company-level `Offers.Approve` holder must approve before it applies.
+- BR8. Stored states: Draft, Pending approval, Approved, Rejected (reason required), Paused, Ended. *Scheduled*, *Active* and *Expired* are derived from the clock, so no job is needed to start or stop an offer.
+- BR9. Editing the terms of an approved branch offer returns it to Pending and it stops applying until approved again. Editing a company offer takes effect at once.
+- BR10. A branch may pause, resume or end its own offers. It sees company offers that apply to it, read-only. Resuming unchanged terms needs no new approval. If the company paused the offer, only the company can resume it.
+- BR11. An offer approved after its start applies from the approval; one whose end has passed cannot be approved.
+- BR12. An offer used on an invoice is never deleted. Only a never-submitted draft can be deleted.
+
+**Application at sale**
+- BR13. The server evaluates offers. The client never sends an offer amount.
+- BR14. Order: resolved price (R3b) → line offer → manual line discount → bill-value offer → manual bill discount → tax. Each step works on the result of the one before (O5: offer first, then manual).
+- BR15. Each line gets its single best offer (largest saving), then the single best bill-value offer applies on top (R5a-D4). A tie goes to the older offer, so the result is always the same.
+- BR16. A line whose unit price was overridden or entered manually gets no line offer; it still counts towards a bill-value offer. A list or MRP-suggested price is eligible.
+- BR17. Permissions for manual discounts are unchanged. `MaxBillDiscountPercent` limits the manual bill discount only.
+- BR18. The above-MRP check uses the price after the line offer and manual line discount.
+- BR19. Price floor (R5a-D5): an offer is reduced so that a line stops at its cost, meaning the actual batch cost of the goods sold, before tax. A company user can mark an offer "allow below cost"; a branch user cannot. The floor covers the combined result of offers and manual discounts, on lines that received an offer. Messages never show the cost.
+- BR20. Offer amounts are rounded per line to the base currency precision. A bill-value amount is spread over lines like today's bill discount.
+- BR21. Offers apply only when the invoice date is today in the branch's time zone. Back-dated and future-dated bills get none.
+- BR22. If the evaluated total differs from the total the cashier saw (an offer started, ended or was paused), the save is refused with the new total, as `ExpectedGrandTotal` does today. No stock or money moves.
+
+**History**
+- BR23. Each invoice line snapshots the line offer (id, name, type, value, amount) and its share of the bill-value offer. The header snapshots the bill-value offer. Later edits never change an invoice.
+- BR24. Returns credit the discounted value proportionally, including the bill-value share. The threshold is not re-tested after a partial return.
+- BR25. Tax is calculated on the value after offers, and the discount is shown on the invoice.
+- BR26. An offer lists the price levels it applies to, Retail only by default (R5a-D6). The level of the bill decides.
+- BR27. Every create, edit and state change is audited with who, when, before and after.
+
+## Edge cases
+- E1. The bill is previewed at 19:59 and saved at 20:01 after the offer ended: BR22.
+- E2. A flat offer larger than the unit price: capped at the line amount, never negative.
+- E3. One product in two units (bag and loose kg): each line is matched on its own unit.
+- E4. A line split by MRP: the parts add up exactly to the offer amount of the whole line.
+- E5. A manual line discount takes the bill under the bill-value minimum: the bill offer drops off, and the panel says how much more is needed.
+- E6. Tax-inclusive and tax-exclusive products in one bill: the minimum compares tax-inclusive amounts. A flat bill amount is applied before tax on tax-exclusive lines, as today's bill discount.
+- E7. A product moves to another category: the category at the time of sale decides.
+- E8. A target product, category or branch is deactivated: the offer stays and matches nothing there.
+- E9. A van sale uses the offers of the branch that owns the sale.
+- E10. A retry with the same idempotency key returns the stored invoice without a new evaluation.
+- E11. A line already priced below the floor gets no offer. The sale itself is not blocked.
+- E12. A price-level change on the bill re-evaluates every line.
+- E13. A branch user crafts a request with another branch's id, or for another branch's offer: ignored or 404.
+- E14. Clock changes (DST) in a non-Indian branch: windows follow local wall-clock time.
+
+## Acceptance criteria
+Prices are tax-exclusive unless stated.
+- AC1: Given an active 10% offer on a category, When a cashier without discount permissions sells 2 × ₹50 from it, Then the line offer is ₹10 and the taxable value is ₹90.
+- AC2: Given a ₹10 flat offer on the 5 kg bag, When 3 bags and 2 loose kg are sold, Then the bag line gets ₹30 off and the loose line nothing.
+- AC3: Given "10% off, maximum ₹50", When the line amount is ₹1,000, Then the offer is ₹50.
+- AC4: Given "₹100 off above ₹2,000", When the bill including tax is ₹1,999.99, Then no bill offer applies; at ₹2,000.00 it does.
+- AC5: Given a 10% offer and a manual ₹5 discount on a ₹100 line, When saved by a `Sales.PriceOverride` holder, Then the offer is ₹10, the manual discount ₹5 and the taxable value ₹85, stored separately.
+- AC6: Given AC5 without the permission, When saved, Then it is refused on `lines[i].discount`.
+- AC7: Given an offer for Mon–Fri 17:00–19:00, When sold at 16:59, 17:00, 18:59 and 19:00 branch time, Then it applies only at 17:00 and 18:59, whatever the client clock says.
+- AC8: Given a 22:00–02:00 Saturday window, When sold on Sunday at 01:00, Then it applies; on Saturday at 01:00 it does not.
+- AC9: Given two offers matching one line, When sold, Then only the one with the larger saving applies to that line, the best bill-value offer applies on top, and preview and save agree.
+- AC10: Given a branch user creates an offer, When it is submitted, Then it is Pending, does not apply, and `Offers.Approve` holders are notified.
+- AC11: Given it is approved or rejected, Then the creator is notified, and a rejection without a reason is refused.
+- AC12: Given an approved branch offer, When its terms are edited, Then it returns to Pending and the next sale does not use it.
+- AC13: Given a user of branch A, When they read, edit, pause or create an offer of branch B, Then they get 404 and nothing changes. The same holds across companies.
+- AC14: Given a branch role, When `Offers.Approve` is added to it, Then it is refused.
+- AC15: Given an offer that ends between preview and save, When saved, Then the save is refused with the new total and no stock, payment or number is used.
+- AC16: Given an invoice with a line offer and a bill offer, When half of a line is returned, Then the credit is half of that line's discounted value; returning the rest credits the exact remainder.
+- AC17: Given a saved invoice, When the offer is edited or ended, Then the invoice, its print and its returns are unchanged.
+- AC18: Given a line split over two MRPs, When an offer applies, Then the part amounts add up to the line's offer amount.
+- AC19: Given an offer without "allow below cost", When it would take a line below its cost, Then the offer is reduced to reach the floor. When a manual discount would, Then the save is refused without showing the cost.
+- AC19b: Given an offer marked "allow below cost" by a company user, When sold, Then it applies in full; When a branch user sets that mark, Then it is refused.
+- AC19c: Given an offer with the default price levels, When a bill is made at Wholesale, Then it does not apply; When Wholesale is added to the offer, Then it does.
+- AC20: Given an overridden price, When sold, Then the line gets no line offer.
+- AC21: Given a back-dated bill, When saved, Then no offers apply.
+- AC22: Given a printed invoice (A4/A5 and thermal), Then the offer names and savings are shown, and "You saved" counts each rupee once, with or without an MRP.
+- AC23: Given no offers exist, When any sale is saved, Then totals, tax rows and prints are identical to before R5a.
+- AC24: Given any bill, Then the tax preview and the saved invoice give the same offers, tax and total.
+- AC25: Given 200 active offers and a 50-line bill, Then evaluating offers adds at most 50 ms on the server (measured in the integration environment) and does not query per line.
+
+## Impact
+| Area | Change |
+|---|---|
+| DB | New offer tables (terms, targets, branches, price levels, history); additive nullable snapshot columns on invoice and lines. No backfill: old invoices had no offers |
+| API | New offers endpoints; offer results in tax preview, sale detail and catalog |
+| UI | Offers list, editor and approval queue; POS "Offers applied" panel and line badges; sale detail; manuals |
+| Permissions | `Offers.View`, `Offers.Manage` (branch-eligible); `Offers.Approve` (company-only) |
+| Reports | Sales report discount totals include offers; no new report (R5c) |
+| Notifications | Approval needed, approved, rejected |
+
+## Open questions
+OQ1–OQ4 were answered by the owner on 2026-12-28 (R5a-D3 to D6).
+
+Proposed defaults (stand unless the owner objects):
+- P1. A cashier cannot remove an automatic offer from a bill.
+- P2. No offers on back-dated or future-dated bills (BR21).
+- P3. No grace period after an offer ends; the cashier reviews the new total (BR22).
+- P4. No offer on a line with an overridden price (BR16).
+- P5. No platform feature switch: a company without offers sees no change.
+- P6. New permissions go to Administrator only; the owner grants them to other roles.
+
+## Database design
+_After requirements approval._
+
+## API contract
+_After requirements approval._
+
+| Method | Route | Permission | Request | Response | Errors |
+|---|---|---|---|---|---|
+
+## Decisions
+- R5a-D1 (O5, owner, 2026-12-15): company users and branch admins both create offers; branch offers need company approval; company offers are self-approved; offers have a validity period; an offer can combine with a manual discount.
+- R5a-D2 (roadmap): offers are snapshotted on invoice lines; returns reverse them proportionally; tax is on the price after discount.
+- R5a-D3 (owner, 2026-12-28, OQ1): brand is left out of R5a; targets are products, categories and subcategories.
+- R5a-D4 (owner, 2026-12-28, OQ2): best single offer per line, plus the best bill-value offer on top.
+- R5a-D5 (owner, 2026-12-28, OQ3): offers stop at cost; a company user can mark an offer "allow below cost".
+- R5a-D6 (owner, 2026-12-28, OQ4): each offer picks its price levels, Retail only by default.
+
+## Deployment notes
