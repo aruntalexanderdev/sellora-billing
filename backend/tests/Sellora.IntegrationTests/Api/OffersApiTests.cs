@@ -44,9 +44,12 @@ public class OffersApiTests(PostgresFixture postgres)
         return (await JsonAsync(response)).GetProperty("id").GetGuid();
     }
 
+    // For the Special level only: the host is shared, and a live offer at Retail would change the totals of other tests' sales.
+    private static readonly string[] Levels = ["Special"];
+
     private static object Body(BranchApiWorld w, decimal value = 10m, uint? version = null, string name = "Evening Deal") => new
     {
-        name, kind = "LinePercent", value, startsAt = "2026-01-01T00:00", endsAt = "2099-01-01T00:00", windowStart = "17:00", windowEnd = "19:00", weekdays = 31, allBranches = true,
+        name, kind = "LinePercent", value, startsAt = "2026-01-01T00:00", endsAt = "2099-01-01T00:00", windowStart = "17:00", windowEnd = "19:00", weekdays = 31, allBranches = true, priceLevels = Levels,
         targets = new[] { new { targetType = "Product", productId = w.ProductId } }, version,
     };
 
@@ -172,7 +175,7 @@ public class OffersApiTests(PostgresFixture postgres)
         var draft = await OkAsync(s.W.SendAsync(HttpMethod.Post, Route, Body(s.W)));
         var changedTargets = new
         {
-            name = "Evening Deal", kind = "LinePercent", value = 10m, startsAt = "2026-01-01T00:00", endsAt = "2099-01-01T00:00", windowStart = "17:00", windowEnd = "19:00", weekdays = 31, allBranches = true,
+            name = "Evening Deal", kind = "LinePercent", value = 10m, startsAt = "2026-01-01T00:00", endsAt = "2099-01-01T00:00", windowStart = "17:00", windowEnd = "19:00", weekdays = 31, allBranches = true, priceLevels = Levels,
             targets = new object[] { new { targetType = "Product", productId = s.W.ProductId }, new { targetType = "Category", categoryId = category } }, version = Version(draft),
         };
         var updated = await OkAsync(s.W.SendAsync(HttpMethod.Put, $"{Route}/{Id(draft)}", changedTargets));

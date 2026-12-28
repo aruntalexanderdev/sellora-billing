@@ -35,7 +35,11 @@ public sealed record TaxCalcCharge(decimal Amount, AllocationBasis Basis);
 /// With <see cref="Charges"/> null the calculation is exactly the single by-value spread of <see cref="BillCharges"/>.</summary>
 public sealed record TaxCalcDocument(
     int Precision, PlaceOfSupply PlaceOfSupply, PartyTaxStatus PartyStatus, decimal? BillDiscountPercent, decimal? BillDiscountAmount,
-    decimal BillCharges, IReadOnlyList<TaxCalcLine> Lines, IReadOnlyList<TaxCalcCharge>? Charges = null);
+    decimal BillCharges, IReadOnlyList<TaxCalcLine> Lines, IReadOnlyList<TaxCalcCharge>? Charges = null)
+{
+    /// <summary>R5a: the bill-value offer of a sale. It is spread like the bill discount, before it: a percent bill discount works on what the offer leaves. 0 = exactly the calculation without offers.</summary>
+    public decimal BillOfferAmount { get; init; }
+}
 
 /// <summary>A tax row of a line (BR23). For per-base-unit components <see cref="BaseAmount"/> is the base quantity, not money (DQ-TP2-6).
 /// Non-taxable treatments give one row with a null component id, the treatment name upper-case as code and a zero amount.</summary>
@@ -47,7 +51,11 @@ public sealed record TaxRowResult(
 /// <see cref="LineTotal"/> = Taxable + TaxTotal. For an inclusive line <see cref="Gross"/> is the tax-inclusive amount (BR21).</summary>
 public sealed record TaxLineResult(
     int Index, bool PriceIncludesTax, decimal Gross, decimal LineDiscount, decimal BillDiscountShare, decimal BillChargeShare, decimal OtherCharges,
-    decimal Taxable, decimal TaxRatePercent, IReadOnlyList<TaxRowResult> Rows, decimal TaxTotal, decimal LineTotal);
+    decimal Taxable, decimal TaxRatePercent, IReadOnlyList<TaxRowResult> Rows, decimal TaxTotal, decimal LineTotal)
+{
+    /// <summary>R5a: the line's share of <see cref="TaxCalcDocument.BillOfferAmount"/>; not part of <see cref="BillDiscountShare"/>.</summary>
+    public decimal BillOfferShare { get; init; }
+}
 
 /// <summary>Header totals are sums of the lines (BR20): GrandTotal = TaxableTotal + TaxTotal = Σ LineTotal.
 /// <see cref="EffectiveBillDiscountPercent"/> is the bill discount over the sum of the line weights (Gross − LineDiscount), for the T15 cap.</summary>

@@ -21,7 +21,7 @@ public static class SalesTaxRules
     public static void EnsureBillDiscountCap(TaxDocumentResult result, decimal? capPercent, int precision, string field)
     {
         if (capPercent is not { } cap || result.BillDiscountAmount <= 0) return;
-        var billAmount = result.Lines.Sum(l => l.Gross - l.LineDiscount);
+        var billAmount = result.Lines.Sum(l => l.Gross - l.LineDiscount - l.BillOfferShare); // R5a: what the bill offer leaves
         if (result.BillDiscountAmount > TaxMoney.Round(billAmount * cap / 100m, precision))
         {
             throw new DomainValidationException(field, $"The bill discount cannot exceed {cap.ToString("0.##", CultureInfo.InvariantCulture)}% of the bill.");

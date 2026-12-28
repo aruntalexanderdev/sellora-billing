@@ -35,7 +35,8 @@ public class SalesPreviewController(ISalePreviewService service, IEffectivePermi
             var preview = await service.PreviewAsync(input, ct);
             return Ok(new SalePreviewDto(
                 TaxPreviewController.ToDto(preview.Tax),
-                preview.Lines.Select(l => new SalePreviewLineDto(l.Qty, l.UnitPrice, l.Mrp, l.AboveMrp, l.StockShort)).ToList()));
+                preview.Lines.Select(l => new SalePreviewLineDto(l.Qty, l.UnitPrice, l.Mrp, l.AboveMrp, l.StockShort, ToDto(l.Offer))).ToList(),
+                ToDto(preview.BillOffer), preview.NextBillOffer is { } next ? new NextBillOfferDto(next.Name, next.MissingAmount) : null));
         }
         catch (DomainValidationException ex)
         {
@@ -43,6 +44,8 @@ public class SalesPreviewController(ISalePreviewService service, IEffectivePermi
             return ValidationProblem(ModelState);
         }
     }
+
+    private static SaleOfferDto? ToDto(SalePreviewOffer? o) => o is null ? null : new SaleOfferDto(o.Id, o.Name, o.Kind, o.Value, o.Amount);
 
     // Same rule as the save (SalesController): company-wide, or at the working branch.
     private async Task<bool> HasAsync(string code, CancellationToken ct)

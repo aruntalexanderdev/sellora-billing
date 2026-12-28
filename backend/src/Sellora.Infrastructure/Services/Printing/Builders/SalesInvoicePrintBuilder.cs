@@ -37,15 +37,23 @@ public sealed class SalesInvoicePrintBuilder(SelloraDbContext db) : IPrintDocume
 
         // ---- lines, taxes and totals as saved ----
         var lines = invoice.Lines.Select((l, i) => new PrintLineDto(i + 1, l.ProductName ?? l.Product.Name, Clean(l.HsnCode), l.Qty, l.UnitCode, l.UnitPrice, l.ListUnitPrice,
-            l.Discount, l.TaxableValue, l.TaxRatePercent, l.TaxAmount, l.LineTotal) { Mrp = l.Mrp }).ToList();
+            l.Discount + l.OfferDiscount, l.TaxableValue, l.TaxRatePercent, l.TaxAmount, l.LineTotal)
+        {
+            Mrp = l.Mrp,
+            Offer = l.OfferDiscount > 0 ? new PrintOfferDto(l.OfferName!, l.OfferDiscount) : null,
+        }).ToList();
 
         var taxSummary = PrintBuilderCommon.BuildTaxSummary(invoice.Lines.SelectMany(l => l.Taxes.Select(t => new PrintTaxRow(t.ComponentCode, t.RatePercent ?? 0m, l.TaxableValue, t.TaxAmount))));
 
         // R3a (OQ6): a line with an MRP saves MRP minus the price it was checked at (tax-inclusive, after line discount); a line without one keeps the list basis.
-        var youSavedValue = invoice.Lines.Sum(l => YouSaved(l.Mrp, l.MrpCheckUnitPrice, l.ListUnitPrice, l.UnitPrice, l.Qty));
+        // R5a: the checked price of an MRP line already includes its line offer, so that offer is added only without an MRP; the bill offer is in neither.
+        var youSavedValue = invoice.Lines.Sum(l => YouSaved(l.Mrp, l.MrpCheckUnitPrice, l.ListUnitPrice, l.UnitPrice, l.Qty) + (l.Mrp is null ? l.OfferDiscount : 0m) + l.BillOfferShare);
         var due = invoice.DueAmount;
         var totals = new PrintTotalsDto(invoice.TaxableTotal ?? invoice.Lines.Sum(l => l.TaxableValue), invoice.TaxTotal, invoice.BillDiscountAmount, invoice.BillCharges, null,
-            invoice.GrandTotal, invoice.PaidAmount, due, s.ShowYouSaved && youSavedValue > 0 ? youSavedValue : null, invoice.ReturnedAmount);
+            invoice.GrandTotal, invoice.PaidAmount, due, s.ShowYouSaved && youSavedValue > 0 ? youSavedValue : null, invoice.ReturnedAmount)
+        {
+            BillOffer = invoice.BillOfferAmount > 0 ? new PrintOfferDto(invoice.BillOfferName!, invoice.BillOfferAmount) : null,
+        };
 
         var currency = ctx.BaseCurrency;
         var words = AmountInWords.Convert(invoice.GrandTotal, CurrencyWords.For(currency.Code));

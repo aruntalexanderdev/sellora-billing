@@ -80,7 +80,9 @@ public record SalesInvoiceLineDto(
     // the unit price came from (List / Mrp / Manual; null on history).
     decimal? Mrp = null, decimal? MrpCheckUnitPrice = null, bool AboveMrp = false, string? AboveMrpReason = null, SalesLinePriceSource? PriceSource = null,
     // ---- R3b: the level whose list price was used and its scope (null for MRP, manual and pre-R3b lines).
-    PriceLevel? PriceLevel = null, PriceScope? PriceScope = null
+    PriceLevel? PriceLevel = null, PriceScope? PriceScope = null,
+    // ---- R5a: the line offer as it was at the sale (Discount stays the manual discount) and the line's share of the bill offer.
+    SaleOfferDto? Offer = null, decimal BillOfferShare = 0m
 );
 
 public record SalesPaymentDto(
@@ -120,7 +122,9 @@ public record SalesInvoiceDetailDto(
     string? SellerName = null, string? SellerAddress = null, string SellerTaxIdLabel = "GSTIN",
     string? SellerStateGstCode = null, string? PlaceOfSupplyStateGstCode = null,
     // ---- R3b: the level the bill was made at (null on invoices from before R3b).
-    PriceLevel? PriceLevel = null
+    PriceLevel? PriceLevel = null,
+    // ---- R5a: the bill offer as it was at the sale. DiscountTotal includes every offer and manual discount.
+    SaleOfferDto? BillOffer = null, decimal? BillOfferMinAmount = null
 );
 
 public record CreateSaleLineRequest(

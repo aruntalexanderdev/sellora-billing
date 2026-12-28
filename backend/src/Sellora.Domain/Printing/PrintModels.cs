@@ -45,12 +45,23 @@ public sealed record PrintLineDto(
 
     /// <summary>R3a: the line's MRP snapshot per printed unit (tax-inclusive); null when the line had none. Sales invoices only.</summary>
     public decimal? Mrp { get; init; }
+
+    /// <summary>R5a: the offer on this line and its amount, printed under the item. The amount is part of <see cref="Discount"/>. Null when none, and then left out of the JSON so documents without offers stay as they were.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PrintOfferDto? Offer { get; init; }
 }
+
+public sealed record PrintOfferDto(string Name, decimal Amount);
 
 public sealed record PrintTaxSummaryDto(string ComponentCode, decimal Rate, decimal Taxable, decimal Tax);
 
 /// <summary><paramref name="Returned"/>: value returned against the document so far (Due = Net − Returned − Paid); printed as its own row when &gt; 0 (PD-D41).</summary>
-public sealed record PrintTotalsDto(decimal Taxable, decimal Tax, decimal BillDiscount, decimal Charges, decimal? RoundOff, decimal Net, decimal Paid, decimal Due, decimal? YouSaved, decimal Returned = 0m);
+public sealed record PrintTotalsDto(decimal Taxable, decimal Tax, decimal BillDiscount, decimal Charges, decimal? RoundOff, decimal Net, decimal Paid, decimal Due, decimal? YouSaved, decimal Returned = 0m)
+{
+    /// <summary>R5a: the bill offer, its own row before the manual bill discount. Null when none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PrintOfferDto? BillOffer { get; init; }
+}
 
 /// <summary><paramref name="Rate"/> is base units per 1 unit of the document currency; <paramref name="Decimals"/> the money decimals of the document currency; <paramref name="BaseCode"/> the business base currency (PD-D39).</summary>
 public sealed record PrintCurrencyDto(string Code, string Symbol, decimal Rate, int Decimals, string BaseCode);

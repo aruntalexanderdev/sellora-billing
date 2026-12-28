@@ -532,7 +532,8 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
                 c.QtyBaseUnits, c.ReturnedQtyBaseUnits, c.UnitCost)).ToList(),
             ToTaxDtos(l.Taxes), l.TaxProfileId, l.TaxProfileId is { } pid ? profileNames.GetValueOrDefault(pid) : null, l.TaxProfileVersionId,
             l.PlaceOfSupply, l.PriceIncludesTax, l.HsnCode, l.BillDiscountShare, l.BillChargeShare,
-            l.Mrp, l.MrpCheckUnitPrice, l.AboveMrp, l.AboveMrpReason, l.PriceSource, l.PriceLevel, l.PriceScope
+            l.Mrp, l.MrpCheckUnitPrice, l.AboveMrp, l.AboveMrpReason, l.PriceSource, l.PriceLevel, l.PriceScope,
+            l.OfferId is { } offerId ? new SaleOfferDto(offerId, l.OfferName!, l.OfferKind!.Value, l.OfferValue!.Value, l.OfferDiscount) : null, l.BillOfferShare
         )).ToList(),
         i.Payments.OrderBy(pay => pay.CreatedAt).Select(pay => ToPaymentDto(pay, reversed)).ToList(),
         i.ReturnedAmount, i.NetTotal, i.RefundableAmount,
@@ -545,7 +546,9 @@ public partial class SalesController(SelloraDbContext db, ISalesService salesSer
         BillDiscountPercent: i.BillDiscountPercent, BillDiscountAmount: i.BillDiscountAmount, BillCharges: i.BillCharges,
         PlaceOfSupply: i.PlaceOfSupply,
         Regime: i.PlaceOfSupply is { } place ? place == PlaceOfSupply.NotApplicable ? TaxRegime.Vat : TaxRegime.Gst : null,
-        PlaceOfSupplyStateId: i.PlaceOfSupplyStateId, SellerStateId: i.SellerStateId, PartyTaxStatus: i.PartyTaxStatus, PriceLevel: i.PriceLevel);
+        PlaceOfSupplyStateId: i.PlaceOfSupplyStateId, SellerStateId: i.SellerStateId, PartyTaxStatus: i.PartyTaxStatus, PriceLevel: i.PriceLevel,
+        BillOffer: i.BillOfferId is { } billOfferId ? new SaleOfferDto(billOfferId, i.BillOfferName!, i.BillOfferKind!.Value, i.BillOfferValue!.Value, i.BillOfferAmount) : null,
+        BillOfferMinAmount: i.BillOfferMinAmount);
 
     private static decimal ReturnableBase(SalesInvoice i, SalesInvoiceLine l, Dictionary<Guid, decimal> returnedByLine) =>
         i.Status == SalesStatus.Cancelled ? 0 : Math.Max(0, l.BaseQty - returnedByLine.GetValueOrDefault(l.Id));

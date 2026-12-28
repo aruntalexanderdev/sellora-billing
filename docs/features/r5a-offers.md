@@ -283,6 +283,16 @@ Step 1 can be its own PR, so a refactor of the money path is not mixed with new 
   - The list returns `counts` per status for the tabs, and each offer lists the `actions` the caller may take, so the screens need no rules of their own.
   - A branch user does not get the history of a company offer.
   - The item search for the picker (R5a-D12) comes with the screens in step 5.
+- R5a-D16 (lead, 2026-12-28, step 4): calculation details.
+  - The line offer is judged on the full price, then the manual discount is added. If the manual discount takes a line that has an offer below cost, preview and save are refused on that discount, without naming the cost.
+  - A manual bill discount on a bill with offers may not take the whole bill below its cost. This check is skipped when an applied offer is marked "allow below cost".
+  - The percent of a manual bill discount, and the company's maximum bill discount, work on the bill after the bill offer.
+  - Bill charges do not count towards a bill offer's minimum.
+  - A bill with offers can only be saved with `expectedGrandTotal`.
+  - In a preview with too little stock, the whole line is costed at the newest batch's cost. The save refuses such a bill anyway.
+  - Printed bills show the offer under its item and the bill offer as its own row. The "Disc" column includes the line offer, so rate x quantity - discount still gives the taxable value.
+- R5a-D17 (lead, 2026-12-28): an A5 PDF invoice with the MRP column plus the HSN or discount column could not be created, with or without offers (older bug, found by the step 4 print tests). Those bills now use narrower columns and leave the tax amount to the tax summary. Other layouts are unchanged.
+- AC25 measured 2026-12-28 (PostgreSQL 16, development container, median of 15): 50-line preview 54.5 ms without offers, 66.4 ms with 200 live offers.
 
 ## Deployment notes
 - Migrations: `20261228094649_AddOffers`, then `20261228094801_ValidateOfferConstraints`. Never rely on startup auto-migrate (D10).

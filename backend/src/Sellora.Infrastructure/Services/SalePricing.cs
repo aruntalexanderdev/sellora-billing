@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Sellora.Domain.Abstractions;
 using Sellora.Domain.Entities;
+using Sellora.Domain.Offers;
 using Sellora.Domain.Sales;
 using Sellora.Domain.Taxes;
 using Sellora.Infrastructure.Data;
@@ -19,6 +20,13 @@ internal sealed record PreparedLine(int Index, SaleLineInput Input, Product Prod
     public IReadOnlyList<BatchAllocator.PlannedDraw> Draws { get; init; } = [];
     /// <summary>R5a: preview only, the location cannot cover the line; it has no draws.</summary>
     public bool StockShort { get; init; }
+    /// <summary>R5a: the line's offer (every part of a split line names it) and this part's share of its amount, apart from the manual discount in <see cref="Input"/>.</summary>
+    public Offer? Offer { get; init; }
+    public decimal OfferDiscount { get; init; }
+    /// <summary>Preview only: what a short line would cost at the newest batch's cost, so its offers stop about where the save would stop them.</summary>
+    public decimal ShortCost { get; init; }
+    /// <summary>What the goods of this part cost, from the batches it draws. Internal: never returned or named in a message.</summary>
+    public decimal Cost => StockShort ? ShortCost : Draws.Sum(d => d.Allocation.QtyBaseUnits * d.Allocation.UnitCost);
     public MrpValue? Mrp { get; init; }
     public decimal? CheckUnitPrice { get; init; }
     public bool AboveMrp { get; init; }
@@ -69,7 +77,7 @@ internal static class SalePricing
     /// <summary>Plans FIFO per line in input order (cumulative, nothing is consumed), settles the price of lines without a list price from the batch MRP, and
     /// splits lines by MRP. <paramref name="allowShortage"/> (preview): a line the location cannot cover is priced whole instead of refused.</summary>
     public static async Task<List<PreparedLine>> PlanAndSplitAsync(
-        SelloraDbContext db, Guid locationId, IReadOnlyList<PreparedLine> prepared, bool canOverridePrice, int precision, bool allowShortage, CancellationToken ct)
+        SelloraDbContext db, Guid locationId, IReadOnlyList<PreparedLine> prepared, bool canOverridePrice, int precision, bool allowShortage, CancellationToken ct, SaleOffers? offers = null)
     {
         var productIds = prepared.Select(l => l.Product.Id).Distinct().ToList();
         var unitsByProduct = (await db.ProductUnits.AsNoTracking().Where(u => productIds.Contains(u.ProductId)).ToListAsync(ct))
@@ -88,7 +96,9 @@ internal static class SalePricing
             catch (DomainValidationException) when (allowShortage)
             {
                 // Preview only: the POS reports the shortage itself. The line is priced whole, without batches and so without an MRP.
-                parts.Add(line with { StockShort = true, PriceSource = line.ListPrice is null ? SalesLinePriceSource.Manual : line.PriceSource });
+                var unplanned = line with { StockShort = true, PriceSource = line.ListPrice is null ? SalesLinePriceSource.Manual : line.PriceSource };
+                if (offers is { HasLineOffers: true }) unplanned = unplanned with { ShortCost = line.BaseQty * await NewestCostAsync(db, line.Product.Id, ct) };
+                parts.AddRange(ApplyLineOffer(unplanned, line.ListPrice is { } shown && shown == line.Input.UnitPrice, offers, precision, errors, l => SplitByMrp(l, [], [], precision)));
                 continue;
             }
             var drawMrps = plan.Select(d => MrpOf(MrpResolver.Resolve(line.Unit, unitsByProduct[line.Product.Id], d.Allocation.Batch.Mrp, d.Allocation.Batch.MrpUnitFactor))).ToList();
@@ -102,10 +112,105 @@ internal static class SalePricing
                 if (!SettleUnlistedPrice(line, drawMrps[0]?.Snapshot, canOverridePrice, precision, errors, out var source)) continue;
                 settled = line with { PriceSource = source };
             }
-            parts.AddRange(SplitByMrp(settled, plan, drawMrps, precision));
+            var reference = line.ListPrice ?? drawMrps[0]?.Snapshot;
+            parts.AddRange(ApplyLineOffer(settled, reference == line.Input.UnitPrice, offers, precision, errors, l => SplitByMrp(l, plan, drawMrps, precision)));
         }
         if (errors.Count > 0) throw new DomainValidationException(errors.Distinct().ToList());
         return parts;
+    }
+
+    /// <summary>R5a: chooses the line's offer, then checks that the manual discount on top keeps the line at cost (BR14, BR15, BR19), and splits the line. Every figure is taken from the
+    /// split parts through the tax calculator, so what is checked is what is saved. Without a matching offer the line is split exactly as before offers existed.</summary>
+    private static IReadOnlyList<PreparedLine> ApplyLineOffer(
+        PreparedLine line, bool priceEligible, SaleOffers? offers, int precision, List<FieldError> errors, Func<PreparedLine, IReadOnlyList<PreparedLine>> split)
+    {
+        if (offers is not { HasLineOffers: true }) return split(line);
+        var target = new OfferLine(line.Product.Id, line.Unit.Id, line.Product.CategoryId, line.Product.SubcategoryId, priceEligible);
+        var matching = offers.Live.Where(o => OfferEvaluator.Matches(o, target)).ToList();
+        if (matching.Count == 0) return split(line);
+
+        // The offer is judged on the full price, before any manual discount.
+        var undiscounted = split(line with { Input = line.Input with { Discount = 0m } });
+        var cap = undiscounted.Sum(p => Capacity(p, precision));
+        var gross = TaxMoney.Round(line.Input.Qty * line.Input.UnitPrice, precision);
+        var cost = undiscounted.Sum(p => p.Cost);
+        bool KeepsCost(IReadOnlyList<PreparedLine> parts) => offers.ValueBeforeTax(parts) is { } value && value >= cost;
+
+        var best = OfferEvaluator.Best(matching.Select(o => (o, OfferEvaluator.LineDiscount(o, gross, line.Input.Qty, precision))), cap,
+            discount => KeepsCost(ShareDiscounts(undiscounted, null, discount, 0m, precision)), precision);
+        if (best is null) return split(line);
+
+        var manual = line.Input.Discount;
+        if (manual > cap - best.Amount)
+        {
+            errors.Add(new FieldError($"lines[{line.Index}].discount", $"The discount on {line.Product.Name} is more than its price after the offer."));
+            return [];
+        }
+        var parts = ShareDiscounts(undiscounted, best.Offer, best.Amount, manual, precision);
+        if (manual > 0 && !best.Offer.AllowBelowCost && !KeepsCost(parts))
+        {
+            errors.Add(new FieldError($"lines[{line.Index}].discount", $"{line.Product.Name} already has an offer, so this discount is not allowed. Reduce or remove it."));
+            return [];
+        }
+        return parts;
+    }
+
+    /// <summary>The most discount a part can carry: its amount rounded down, so discounts never exceed quantity x price in the database.</summary>
+    private static decimal Capacity(PreparedLine part, int precision)
+    {
+        var step = (decimal)Math.Pow(10, precision);
+        return Math.Floor(part.Input.Qty * part.Input.UnitPrice * step) / step;
+    }
+
+    /// <summary>E4: spreads the offer and the manual discount over the parts by amount; the shares add up exactly.</summary>
+    private static IReadOnlyList<PreparedLine> ShareDiscounts(IReadOnlyList<PreparedLine> parts, Offer? offer, decimal offerAmount, decimal manual, int precision)
+    {
+        var room = parts.Select(p => Capacity(p, precision)).ToArray();
+        var offerShares = TaxCalculator.Spread(offerAmount, room, precision, capByWeight: true);
+        var manualShares = TaxCalculator.Spread(manual, room.Select((r, i) => r - offerShares[i]).ToArray(), precision, capByWeight: true);
+        return parts.Select((p, i) => p with { Input = p.Input with { Discount = manualShares[i] }, Offer = offer, OfferDiscount = offerShares[i] }).ToList();
+    }
+
+    private static async Task<decimal> NewestCostAsync(SelloraDbContext db, Guid productId, CancellationToken ct) =>
+        await db.PurchaseBatches.AsNoTracking().Where(b => b.ProductId == productId).OrderByDescending(b => b.CreatedAt).ThenByDescending(b => b.BatchSequence).Select(b => b.UnitCost).FirstOrDefaultAsync(ct);
+
+    /// <summary>
+    /// The bill (R5a): the best bill offer, then the manual bill discount and the charges, through the tax calculator. The minimum is compared with the bill including tax after line discounts
+    /// (BR4), and the floor is the cost of the whole bill (R5a-D10). Without live offers this is one plain calculation, as before offers existed.
+    /// </summary>
+    public static PricedBill CalculateBill(
+        decimal? billDiscountPercent, decimal? billDiscountAmount, decimal billCharges, string discountField, PlaceOfSupplyResolution place,
+        IReadOnlyDictionary<Guid, ResolvedLineRates> rates, IReadOnlyList<PreparedLine> parts, BusinessSettings settings, int precision, SaleOffers? offers)
+    {
+        TaxDocumentResult Price(decimal offer, decimal? percent, decimal? amount, decimal charges) => Calculate(percent, amount, charges, discountField, place, rates, parts, settings, precision, offer);
+
+        AppliedOffer? applied = null;
+        (string Name, decimal Missing)? next = null;
+        var cost = parts.Sum(p => p.Cost);
+        if (offers is { HasBillOffers: true })
+        {
+            var before = Price(0m, null, null, 0m);
+            var amount = before.Lines.Sum(l => l.Gross - l.LineDiscount);
+            var reached = offers.Live.Where(o => o.MinBillAmount is { } min && before.GrandTotal >= min).ToList();
+            applied = OfferEvaluator.Best(reached.Select(o => (o, OfferEvaluator.BillDiscount(o, amount, precision))), amount,
+                discount => TryPrice(() => Price(discount, null, null, 0m)) is { } priced && priced.TaxableTotal >= cost, precision);
+            next = offers.Live.Where(o => o.MinBillAmount is { } min && before.GrandTotal < min).OrderBy(o => o.MinBillAmount).ThenBy(o => o.CreatedAt)
+                .Select(o => ((string, decimal)?)(o.Name, o.MinBillAmount!.Value - before.GrandTotal)).FirstOrDefault();
+        }
+
+        var result = Price(applied?.Amount ?? 0m, billDiscountPercent, billDiscountAmount, billCharges);
+        var used = parts.Where(p => p.OfferDiscount > 0).Select(p => p.Offer!).Concat(applied is null ? [] : [applied.Offer]).ToList();
+        if (result.BillDiscountAmount > 0 && used.Count > 0 && !used.Any(o => o.AllowBelowCost) && result.TaxableTotal - result.ChargesTotal < cost)
+        {
+            throw new DomainValidationException(discountField, "This bill already has offers, so this bill discount is not allowed. Reduce or remove it.");
+        }
+        return new PricedBill(result, applied, next, used.Count > 0);
+    }
+
+    private static TaxDocumentResult? TryPrice(Func<TaxDocumentResult> price)
+    {
+        try { return price(); }
+        catch (DomainValidationException) { return null; } // e.g. a per-unit tax larger than what is left: that discount is not possible
     }
 
     /// <summary>Marks the parts sold above their MRP. <paramref name="enforce"/> false (preview): marks only, so the cashier sees the total before giving a reason.</summary>
@@ -332,14 +437,14 @@ internal static class SalePricing
     // percent/amount the caller sent; lines[i].unitPrice, discount and qty are the request's own names.
     public static TaxDocumentResult Calculate(
         decimal? billDiscountPercent, decimal? billDiscountAmount, decimal billCharges, string discountField, PlaceOfSupplyResolution place,
-        IReadOnlyDictionary<Guid, ResolvedLineRates> rates, IReadOnlyList<PreparedLine> lines, BusinessSettings settings, int precision)
+        IReadOnlyDictionary<Guid, ResolvedLineRates> rates, IReadOnlyList<PreparedLine> lines, BusinessSettings settings, int precision, decimal billOffer = 0m)
     {
         var calcLines = lines.Select(l => new TaxCalcLine(
-            l.Input.Qty, l.BaseQty, l.Input.UnitPrice, l.Input.Discount, 0m, SalesTaxRules.PriceIncludesTax(l.Product, settings), rates[l.Product.Id].Rates)).ToList();
+            l.Input.Qty, l.BaseQty, l.Input.UnitPrice, l.Input.Discount + l.OfferDiscount, 0m, SalesTaxRules.PriceIncludesTax(l.Product, settings), rates[l.Product.Id].Rates)).ToList();
         try
         {
             return TaxCalculator.Calculate(new TaxCalcDocument(
-                precision, place.Place, PartyTaxStatus.Unspecified, billDiscountPercent, billDiscountAmount, billCharges, calcLines));
+                precision, place.Place, PartyTaxStatus.Unspecified, billDiscountPercent, billDiscountAmount, billCharges, calcLines) { BillOfferAmount = billOffer });
         }
         catch (DomainValidationException ex)
         {
@@ -352,5 +457,40 @@ internal static class SalePricing
     {
         var match = System.Text.RegularExpressions.Regex.Match(field, @"^lines\[(\d+)\](.*)$");
         return match.Success && int.Parse(match.Groups[1].Value) is var k && k < lines.Count ? $"lines[{lines[k].Index}]{match.Groups[2].Value}" : field;
+    }
+}
+
+/// <summary>A priced bill (R5a): the tax result, the bill offer that applied, the nearest bill offer not reached yet, and whether any offer (line or bill) applied.</summary>
+internal sealed record PricedBill(TaxDocumentResult Tax, AppliedOffer? BillOffer, (string Name, decimal Missing)? NextBillOffer, bool HasOffers);
+
+/// <summary>The offers that run for one sale, read once (AC25), with what is needed to value a line before tax.</summary>
+internal sealed class SaleOffers(IReadOnlyList<Offer> live, PlaceOfSupplyResolution place, IReadOnlyDictionary<Guid, ResolvedLineRates> rates, BusinessSettings settings, int precision)
+{
+    public IReadOnlyList<Offer> Live { get; } = live;
+    public bool HasLineOffers { get; } = live.Any(o => o.Kind is OfferKind.LinePercent or OfferKind.LineAmount);
+    public bool HasBillOffers { get; } = live.Any(o => o.Kind is OfferKind.BillPercent or OfferKind.BillAmount);
+
+    /// <summary>Null when the discount leaves an amount the calculator cannot tax.</summary>
+    public decimal? ValueBeforeTax(IReadOnlyList<PreparedLine> parts)
+    {
+        try { return SalePricing.Calculate(null, null, 0m, "billDiscount", place, rates, parts, settings, precision).TaxableTotal; }
+        catch (DomainValidationException) { return null; }
+    }
+
+    /// <summary>
+    /// The approved offers of <paramref name="branchId"/> that run now at the bill's level; none for a back-dated or future-dated bill (BR21). The branch is matched here and not left to the Branch
+    /// filter, which in a write request lets every branch of the caller through. <paramref name="utcNow"/> is the server's one timestamp for the whole request.
+    /// </summary>
+    public static async Task<IReadOnlyList<Offer>> LoadAsync(
+        SelloraDbContext db, IBusinessClock clock, DateTimeOffset utcNow, Guid branchId, PriceLevel level, DateOnly invoiceDate, CancellationToken ct)
+    {
+        var now = Sellora.Domain.Time.BusinessTime.ToLocal(utcNow, await clock.GetTimeZoneAsync(branchId, ct));
+        if (DateOnly.FromDateTime(now) != invoiceDate) return [];
+        var offers = await db.Offers.AsNoTracking().Include(o => o.Targets).AsSplitQuery()
+            .Where(o => o.Status == OfferStatus.Approved && o.StartsAt <= now && o.EndsAt > now
+                && (o.BranchId == branchId || (o.BranchId == null && (o.AllBranches || o.Branches.Any(b => b.BranchId == branchId))))
+                && o.PriceLevels.Any(l => l.PriceLevel == level))
+            .ToListAsync(ct);
+        return offers.Where(o => OfferEvaluator.RunsAt(o, now)).ToList();
     }
 }

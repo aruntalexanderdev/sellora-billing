@@ -57,6 +57,16 @@ describe('browser template and PDF data parity', () => {
     expect(exchangeRateLine({ ...usd, rate })).toBe(expected);
   });
 
+  it('prints the line offer under its item and the bill offer as its own row, on A4 and thermal (R5a, AC22)', () => {
+    const base = doc();
+    const withOffers = { lines: [{ ...base.lines[0], discount: 60, offer: { name: 'Snack Week', amount: 60 } }], totals: { ...base.totals, billOffer: { name: 'New Year Saver', amount: 100 } } };
+    for (const text of [a4(doc(withOffers)), thermal(doc({ ...withOffers, format: 'T80' }))]) {
+      expect(text).toContain('Snack Week: -$60.00');
+      expect(text).toMatch(/New Year Saver\s*-\$100\.00/);
+    }
+    expect(a4(base)).not.toContain('Snack Week');
+  });
+
   it('no exchange-rate line when the document currency is the base currency', () => {
     const inr: PrintCurrency = { code: 'INR', symbol: '₹', rate: 1, decimals: 2, baseCode: 'INR' };
     expect(exchangeRateLine(inr)).toBeNull();

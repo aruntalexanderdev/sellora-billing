@@ -50,6 +50,7 @@ import { qrDrawing } from '../../shared/upi/qr-matrix';
                 <span class="line-qty">{{ qty(ln.enteredQty, ln.unitCode) }} x {{ m(ln.rate) }}@if (doc().columns.mrp && ln.mrp != null) { (MRP {{ m(ln.mrp) }}) }</span>
                 <span class="line-amt">{{ m(ln.lineTotal) }}</span>
               </div>
+              @if (ln.offer; as o) { <div class="offer">{{ o.name }}: -{{ m(o.amount) }}</div> }
             </div>
           }
         </div>
@@ -67,6 +68,7 @@ import { qrDrawing } from '../../shared/upi/qr-matrix';
         <div class="totals">
           <div class="row"><span>Taxable</span><span>{{ m(doc().totals.taxable) }}</span></div>
           <div class="row"><span>Tax</span><span>{{ m(doc().totals.tax) }}</span></div>
+          @if (doc().totals.billOffer; as o) { <div class="row"><span>{{ o.name }}</span><span>-{{ m(o.amount) }}</span></div> }
           @if (doc().totals.billDiscount) { <div class="row"><span>Discount</span><span>-{{ m(doc().totals.billDiscount) }}</span></div> }
           @if (doc().totals.charges) { <div class="row"><span>Charges</span><span>{{ m(doc().totals.charges) }}</span></div> }
           @if (doc().totals.roundOff) { <div class="row"><span>Round off</span><span>{{ m(doc().totals.roundOff) }}</span></div> }

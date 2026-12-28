@@ -157,15 +157,19 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
 
         // ---- 3. plan FIFO per line in input order (cumulative, nothing is consumed yet), resolve each draw's MRP, settle the price of lines with no list price, then
         // split every line by MRP (R3a-OQ3 / DQ2).
-        var parts = await SalePricing.PlanAndSplitAsync(db, locationId, prepared, input.CanOverridePrice, precision, allowShortage: false, ct);
+        // R5a: the offers running now, read once; the line offers are chosen with the plan because their floor is the cost of the planned batches.
+        var offers = new SaleOffers(await SaleOffers.LoadAsync(db, clock, clock.UtcNow, branch.Id, billLevel, input.InvoiceDate, ct), place, rates, settings, precision);
+        var parts = await SalePricing.PlanAndSplitAsync(db, locationId, prepared, input.CanOverridePrice, precision, allowShortage: false, ct, offers);
 
         // ---- 4. the MRP check
         parts = SalePricing.CheckMrp(parts, place, rates, settings, precision, input.CanOverridePrice, enforce: true);
 
         // ---- 5. the calculator on the parts (bill discount and charges), then the checks that need its result
-        var calc = SalePricing.Calculate(input.BillDiscountPercent, input.BillDiscountAmount, input.BillCharges, discountField, place, rates, parts, settings, precision);
+        var bill = SalePricing.CalculateBill(input.BillDiscountPercent, input.BillDiscountAmount, input.BillCharges, discountField, place, rates, parts, settings, precision, offers);
+        var calc = bill.Tax;
         SalesTaxRules.EnsureBillDiscountCap(calc, settings.MaxBillDiscountPercent, precision, discountField);
-        if (input.ExpectedGrandTotal is { } expected && expected != calc.GrandTotal)
+        // BR22: the cashier confirms the total. With offers that is required, so a client that knows nothing of them can never take the wrong amount.
+        if (input.ExpectedGrandTotal is { } expected ? expected != calc.GrandTotal : bill.HasOffers)
         {
             throw new DomainValidationException("expectedGrandTotal", $"The total is now {calc.GrandTotal.ToString("F" + precision, System.Globalization.CultureInfo.InvariantCulture)}.");
         }
@@ -207,10 +211,16 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
         // tax-inclusive lines).
         invoice.Subtotal = calc.Subtotal;
         invoice.TaxTotal = invoice.Lines.Sum(l => l.TaxAmount);
-        invoice.DiscountTotal = invoice.Lines.Sum(l => l.Discount + l.BillDiscountShare);
+        invoice.DiscountTotal = invoice.Lines.Sum(l => l.Discount + l.OfferDiscount + l.BillDiscountShare + l.BillOfferShare);
         invoice.TaxableTotal = invoice.Lines.Sum(l => l.TaxableValue);
         invoice.BillDiscountAmount = invoice.Lines.Sum(l => l.BillDiscountShare);
         invoice.BillCharges = invoice.Lines.Sum(l => l.BillChargeShare);
+        if (bill.BillOffer is { Offer: var billOffer })
+        {
+            (invoice.BillOfferId, invoice.BillOfferName, invoice.BillOfferKind, invoice.BillOfferValue, invoice.BillOfferMinAmount) =
+                (billOffer.Id, billOffer.Name, billOffer.Kind, billOffer.Value, billOffer.MinBillAmount);
+            invoice.BillOfferAmount = invoice.Lines.Sum(l => l.BillOfferShare);
+        }
         invoice.GrandTotal = invoice.Lines.Sum(l => l.LineTotal);
         invoice.PlaceOfSupply = place.Place;
         // The buyer's state when the buyer is in the same country, else the seller's own (walk-in, customer without state). A buyer in another country has no GST
@@ -824,7 +834,7 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
             AboveMrpReason = prepared.AboveMrp ? prepared.AboveMrpReasonText : null,
             TaxId = rates.MirrorTaxId, // the sales profile's mirror tax: keeps the older builds and the T25 "used version" check working
             TaxRatePercent = calc.TaxRatePercent,
-            Discount = calc.LineDiscount, // FI-D24: rounded like the invoice DiscountTotal
+            Discount = calc.LineDiscount - prepared.OfferDiscount, // the manual part; FI-D24: rounded like the invoice DiscountTotal
             TaxableValue = calc.Taxable,
             TaxAmount = calc.TaxTotal,
             LineTotal = calc.LineTotal,
@@ -834,6 +844,12 @@ public class SalesService(SelloraDbContext db, IEffectivePermissionService? perm
             HsnCode = rates.HsnCode,
             PriceIncludesTax = calc.PriceIncludesTax,
             BillDiscountShare = calc.BillDiscountShare,
+            OfferId = prepared.Offer?.Id,
+            OfferName = prepared.Offer?.Name,
+            OfferKind = prepared.Offer?.Kind,
+            OfferValue = prepared.Offer?.Value,
+            OfferDiscount = prepared.OfferDiscount,
+            BillOfferShare = calc.BillOfferShare,
             BillChargeShare = calc.BillChargeShare,
         };
         foreach (var r in calc.Rows)

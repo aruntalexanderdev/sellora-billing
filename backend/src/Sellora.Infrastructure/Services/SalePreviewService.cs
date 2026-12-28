@@ -8,8 +8,10 @@ using Sellora.Infrastructure.Data;
 namespace Sellora.Infrastructure.Services;
 
 /// <inheritdoc cref="ISalePreviewService"/>
-public class SalePreviewService(SelloraDbContext db, ITaxResolver resolver, IEffectivePermissionService? permissions = null) : ISalePreviewService
+public class SalePreviewService(SelloraDbContext db, ITaxResolver resolver, IEffectivePermissionService? permissions = null, IBusinessClock? businessClock = null) : ISalePreviewService
 {
+    private readonly IBusinessClock clock = businessClock ?? new BusinessClock(db);
+
     public async Task<SalePreview> PreviewAsync(SalePreviewInput input, CancellationToken ct = default)
     {
         if (input.Lines.Count == 0) throw new DomainValidationException("lines", "Add at least one item.");
@@ -43,11 +45,13 @@ public class SalePreviewService(SelloraDbContext db, ITaxResolver resolver, IEff
         var hsnErrors = HsnRules.DocumentErrors(settings.HsnRequiredFrom, input.InvoiceDate, productIds, rates);
         if (hsnErrors.Count > 0) throw new DomainValidationException(hsnErrors);
 
-        var parts = await SalePricing.PlanAndSplitAsync(db, locationId, prepared, canOverridePrice: true, precision, allowShortage: true, ct);
+        var offers = new SaleOffers(await SaleOffers.LoadAsync(db, clock, clock.UtcNow, branch.Id, level, input.InvoiceDate, ct), place, rates, settings, precision);
+        var parts = await SalePricing.PlanAndSplitAsync(db, locationId, prepared, canOverridePrice: true, precision, allowShortage: true, ct, offers);
         parts = SalePricing.CheckMrp(parts, place, rates, settings, precision, canOverridePrice: true, enforce: false);
 
         var discountField = input.BillDiscountPercent is not null ? "billDiscountPercent" : "billDiscountAmount";
-        var calc = SalePricing.Calculate(input.BillDiscountPercent, input.BillDiscountAmount, input.BillCharges, discountField, place, rates, parts, settings, precision);
+        var bill = SalePricing.CalculateBill(input.BillDiscountPercent, input.BillDiscountAmount, input.BillCharges, discountField, place, rates, parts, settings, precision, offers);
+        var calc = bill.Tax;
         SalesTaxRules.EnsureBillDiscountCap(calc, settings.MaxBillDiscountPercent, precision, discountField);
 
         var taxLines = new List<TaxPreviewLine>();
@@ -65,6 +69,13 @@ public class SalePreviewService(SelloraDbContext db, ITaxResolver resolver, IEff
 
         return new SalePreview(
             new TaxDocumentPreview(TaxDirection.Sale, place.Place, place.Regime, place.CountryId, company.BaseCurrencyCode, precision, calc, taxLines, warnings),
-            parts.Select(p => new SalePreviewLine(p.Input.Qty, p.Input.UnitPrice, p.Mrp?.Snapshot, p.AboveMrp, p.StockShort)).ToList());
+            parts.Select(p => new SalePreviewLine(p.Input.Qty, p.Input.UnitPrice, p.Mrp?.Snapshot, p.AboveMrp, p.StockShort)
+            {
+                Offer = p.OfferDiscount > 0 ? new SalePreviewOffer(p.Offer!.Id, p.Offer.Name, p.Offer.Kind, p.Offer.Value, p.OfferDiscount) : null,
+            }).ToList())
+        {
+            BillOffer = bill.BillOffer is { } b ? new SalePreviewOffer(b.Offer.Id, b.Offer.Name, b.Offer.Kind, b.Offer.Value, b.Amount) : null,
+            NextBillOffer = bill.NextBillOffer is { } n ? new SalePreviewNextOffer(n.Name, n.Missing) : null,
+        };
     }
 }

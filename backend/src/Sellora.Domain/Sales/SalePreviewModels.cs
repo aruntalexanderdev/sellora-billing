@@ -17,7 +17,20 @@ public sealed record SalePreviewInput(
     decimal BillCharges = 0m);
 
 /// <summary>One line as it would be saved. A cart line drawing batches with different MRPs is saved as several lines, so several can share an index.</summary>
-public sealed record SalePreviewLine(decimal Qty, decimal UnitPrice, decimal? Mrp, bool AboveMrp, bool StockShort);
+public sealed record SalePreviewLine(decimal Qty, decimal UnitPrice, decimal? Mrp, bool AboveMrp, bool StockShort)
+{
+    /// <summary>R5a: the line's offer and this line's amount of it (inside the tax line's <c>LineDiscount</c>); null when none.</summary>
+    public SalePreviewOffer? Offer { get; init; }
+}
+
+public sealed record SalePreviewOffer(Guid Id, string Name, OfferKind Kind, decimal Value, decimal Amount);
+
+/// <summary>The nearest bill offer not reached yet: how much more the bill, tax included, needs.</summary>
+public sealed record SalePreviewNextOffer(string Name, decimal MissingAmount);
 
 /// <summary><paramref name="Lines"/> runs parallel to <c>Tax.Lines</c>, whose <c>Index</c> is the position of the cart line in the request.</summary>
-public sealed record SalePreview(TaxDocumentPreview Tax, IReadOnlyList<SalePreviewLine> Lines);
+public sealed record SalePreview(TaxDocumentPreview Tax, IReadOnlyList<SalePreviewLine> Lines)
+{
+    public SalePreviewOffer? BillOffer { get; init; }
+    public SalePreviewNextOffer? NextBillOffer { get; init; }
+}

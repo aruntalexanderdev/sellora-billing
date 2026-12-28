@@ -112,6 +112,11 @@ public static class TaxCalculator
             }
         }
 
+        // R5a: the bill offer comes off first; the bill discount then works on what is left (BR14).
+        var offerShares = Spread(errors.Count == 0 ? Math.Min(document.BillOfferAmount, weights.Sum()) : 0m, weights, precision, capByWeight: true);
+        var chargeBase = weights;
+        weights = weights.Select((w, i) => w - offerShares[i]).ToArray();
+
         var totalWeight = weights.Sum();
         var billDiscount = 0m;
         if (!errors.Any(e => e.Field == "billDiscount"))
@@ -123,7 +128,7 @@ public static class TaxCalculator
         if (errors.Count > 0) throw new DomainValidationException(errors);
 
         var discountShares = Spread(billDiscount, weights, precision, capByWeight: true);
-        var chargeWeights = totalWeight > 0 ? weights : weights.Select(_ => 1m).ToArray();
+        var chargeWeights = chargeBase.Sum() > 0 ? chargeBase : chargeBase.Select(_ => 1m).ToArray();
         decimal[] chargeShares;
         List<decimal[]>? perCharge = null;
         if (typed is null)
@@ -137,7 +142,7 @@ public static class TaxCalculator
             chargeShares = new decimal[lines.Count];
             foreach (var charge in typed)
             {
-                var basis = charge.Basis == AllocationBasis.Quantity ? lines.Select(l => l.BaseQty).ToArray() : weights;
+                var basis = charge.Basis == AllocationBasis.Quantity ? lines.Select(l => l.BaseQty).ToArray() : chargeBase;
                 if (basis.Sum() <= 0) basis = basis.Select(_ => 1m).ToArray();
                 var shares = Spread(charge.Amount, basis, precision, capByWeight: false);
                 perCharge.Add(shares);
@@ -149,13 +154,13 @@ public static class TaxCalculator
         var results = new List<TaxLineResult>(lines.Count);
         for (var i = 0; i < lines.Count; i++)
         {
-            var result = CalculateLine(i, lines[i], document, grosses[i], discounts[i], discountShares[i], chargeShares[i], errors);
+            var result = CalculateLine(i, lines[i], document, grosses[i], discounts[i], discountShares[i], offerShares[i], chargeShares[i], errors);
             results.Add(result);
         }
         if (errors.Count > 0) throw new DomainValidationException(errors);
 
         var subtotal = results.Sum(l => l.Gross);
-        var discountTotal = results.Sum(l => l.LineDiscount + l.BillDiscountShare);
+        var discountTotal = results.Sum(l => l.LineDiscount + l.BillDiscountShare + l.BillOfferShare);
         var chargesTotal = results.Sum(l => l.BillChargeShare + l.OtherCharges);
         var taxable = results.Sum(l => l.Taxable);
         var tax = results.Sum(l => l.TaxTotal);
@@ -167,7 +172,7 @@ public static class TaxCalculator
     private static bool LineLooksValid(this TaxCalcLine line) => line.Qty >= 0 && line.UnitPrice >= 0 && line.LineDiscount >= 0;
 
     private static TaxLineResult CalculateLine(
-        int index, TaxCalcLine line, TaxCalcDocument document, decimal gross, decimal lineDiscount, decimal billDiscountShare, decimal billChargeShare,
+        int index, TaxCalcLine line, TaxCalcDocument document, decimal gross, decimal lineDiscount, decimal billDiscountShare, decimal billOfferShare, decimal billChargeShare,
         List<FieldError> errors)
     {
         var precision = document.Precision;
@@ -178,9 +183,9 @@ public static class TaxCalculator
         // Non-taxable treatments (AC19): one zero row carrying the treatment, never "0% taxable".
         if (set.Treatment != TaxTreatment.Taxable)
         {
-            var taxableNonTax = gross - lineDiscount - billDiscountShare + charges;
+            var taxableNonTax = gross - lineDiscount - billOfferShare - billDiscountShare + charges;
             var row = new TaxRowResult(null, set.Treatment.ToString().ToUpperInvariant(), TaxComponentKind.Other, TaxCalculationMethod.Percent, 0m, null, taxableNonTax, 0m);
-            return new TaxLineResult(index, line.PriceIncludesTax, gross, lineDiscount, billDiscountShare, billChargeShare, line.OtherCharges, taxableNonTax, 0m, [row], 0m, taxableNonTax);
+            return new TaxLineResult(index, line.PriceIncludesTax, gross, lineDiscount, billDiscountShare, billChargeShare, line.OtherCharges, taxableNonTax, 0m, [row], 0m, taxableNonTax) { BillOfferShare = billOfferShare };
         }
 
         var percentSum = components.Where(c => c.Method == TaxCalculationMethod.Percent).Sum(c => (c.RatePercent ?? 0m) / 100m);
@@ -191,7 +196,7 @@ public static class TaxCalculator
         if (!line.PriceIncludesTax)
         {
             // BR16: exclusive.
-            taxable = gross - lineDiscount - billDiscountShare + charges;
+            taxable = gross - lineDiscount - billOfferShare - billDiscountShare + charges;
             foreach (var c in components)
             {
                 rows.Add(c.Method == TaxCalculationMethod.Percent
@@ -202,7 +207,7 @@ public static class TaxCalculator
         else
         {
             // BR17 / T9: inclusive. The customer pays exactly Incl; the rounding difference lives in the taxable value.
-            var incl = gross - lineDiscount - billDiscountShare;
+            var incl = gross - lineDiscount - billOfferShare - billDiscountShare;
             var perUnit = components.Where(c => c.Method == TaxCalculationMethod.AmountPerBaseUnit)
                 .Sum(c => TaxMoney.Round(line.BaseQty * (c.AmountPerBaseUnit ?? 0m), precision));
             if (perUnit > incl)
@@ -242,7 +247,7 @@ public static class TaxCalculator
         }
 
         var taxTotal = rows.Sum(r => r.TaxAmount);
-        return new TaxLineResult(index, line.PriceIncludesTax, gross, lineDiscount, billDiscountShare, billChargeShare, line.OtherCharges, taxable, percentRate, rows, taxTotal, taxable + taxTotal);
+        return new TaxLineResult(index, line.PriceIncludesTax, gross, lineDiscount, billDiscountShare, billChargeShare, line.OtherCharges, taxable, percentRate, rows, taxTotal, taxable + taxTotal) { BillOfferShare = billOfferShare };
     }
 
     private static TaxRowResult Row(TaxRateComponent c, decimal baseAmount, decimal tax) =>

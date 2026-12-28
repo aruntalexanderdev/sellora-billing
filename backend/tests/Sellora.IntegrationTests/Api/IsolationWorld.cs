@@ -225,7 +225,7 @@ public sealed class IsolationWorld
             Id = Guid.NewGuid(), Name = "Snack Week", Kind = OfferKind.LinePercent, Value = 10m, AllBranches = true, Status = OfferStatus.Approved,
             StartsAt = today.ToDateTime(TimeOnly.MinValue), EndsAt = today.AddYears(1).ToDateTime(TimeOnly.MinValue),
             SubmittedAt = DateTimeOffset.UtcNow, SubmittedByUserId = userId, DecidedAt = DateTimeOffset.UtcNow, DecidedByUserId = userId, CreatedByUserId = userId, UpdatedByUserId = userId,
-            Targets = { new OfferTarget { Id = Guid.NewGuid(), TargetType = OfferTargetType.Product, ProductId = product.Id } }, PriceLevels = { new OfferPriceLevel { PriceLevel = PriceLevel.Retail } },
+            Targets = { new OfferTarget { Id = Guid.NewGuid(), TargetType = OfferTargetType.Product, ProductId = product.Id } }, PriceLevels = { new OfferPriceLevel { PriceLevel = PriceLevel.Special } }, // never on the sales these tests make
         };
         db.Offers.Add(offer);
         await db.SaveChangesAsync();
