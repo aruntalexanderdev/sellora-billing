@@ -16,6 +16,7 @@ public static class PermissionCatalog
     private static readonly HashSet<string> BranchEligibleCodes = new(StringComparer.Ordinal)
     {
         "Sales.View", "Sales.Create", "Sales.PriceOverride", "Sales.BillDiscount", "Sales.Edit", "Sales.Receive", "Sales.Return", "Sales.Refund", "Sales.Cancel",
+        "Offers.View", "Offers.Manage", // R5a (Offers.Approve stays company-only, AC14)
         "Purchase.View", "Purchase.Create", "Purchase.Edit", "Purchase.Pay", "Purchase.Return", "Purchase.Refund", "Purchase.Cancel",
         "Inventory.Adjust", "StockLocations.View", "Inventory.View",
         "StockTransfers.View", "StockTransfers.Create", "StockTransfers.Approve", "StockTransfers.ApproveRequest", "StockTransfers.Dispatch", "StockTransfers.Receive", "StockTransfers.ApproveReceipt", "StockTransfers.Cancel",
@@ -172,6 +173,11 @@ public static class PermissionCatalog
         new("Sales.Return", "Sales", "Return", "Take back goods from a customer."),
         new("Sales.Refund", "Sales", "Refund", "Refund customers and reverse sales payments."),
         new("Sales.Cancel", "Sales", "Cancel", "Cancel a completed sales invoice."),
+
+        // Sales & Billing — Offers (R5a)
+        new("Offers.View", "Sales", "View offers", "View offers and their history."),
+        new("Offers.Manage", "Sales", "Manage offers", "Create, edit, submit, pause, resume and end offers. Company-wide holders manage company offers; branch holders manage the offers of their branch, which the company approves."),
+        new("Offers.Approve", "Sales", "Approve offers", "Approve or reject the offers of branches (company-wide only)."),
 
         // Accounts — Expenses
         new("Expenses.View", "Accounts", "View", "View operating expenses."),

@@ -20,6 +20,7 @@ public class PermissionScopeCatalogueTests
         "Branch.Users.View", "Branch.Users.Create", "Branch.Users.Edit", "Branch.Users.Disable", "Branch.Users.ResetPassword",
         "Notifications.Announce", // NT-D30, N3
         "Ai.Assist", // AI assist G-API2
+        "Offers.View", "Offers.Manage", // R5a
     ];
 
     [Fact]
@@ -76,6 +77,7 @@ public class PermissionScopeCatalogueTests
     [InlineData("Inventory.Price")]
     [InlineData("Reports.Profit")]
     [InlineData("Reports.Accounts")]
+    [InlineData("Offers.Approve")] // R5a AC14: a branch role can never approve offers
     public void AdministrationMastersAndStockCodes_AreNeverBranchEligible(string prefix)
     {
         Assert.All(PermissionCatalog.All.Where(p => p.Code.StartsWith(prefix, StringComparison.Ordinal)), p => Assert.Equal(PermissionScope.CompanyOnly, p.Scope));

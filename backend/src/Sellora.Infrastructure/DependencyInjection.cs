@@ -64,6 +64,7 @@ public static class DependencyInjection
         services.AddScoped<IPricingService, PricingService>();
         services.AddScoped<IPurchaseCostAdjustmentService, PurchaseCostAdjustmentService>();
         services.AddScoped<IMarkupRuleService, MarkupRuleService>();
+        services.AddScoped<IOfferService, OfferService>();
         services.AddScoped<IBulkPriceService, BulkPriceService>();
         services.AddScoped<IPurchaseChargeTypeService, PurchaseChargeTypeService>();
         services.AddScoped<IProductBranchSettingService, ProductBranchSettingService>();

@@ -273,10 +273,21 @@ Step 1 can be its own PR, so a refactor of the money path is not mixed with new 
 - R5a-D12 (owner, 2026-12-28): items are picked by search over category, sub-category and item, not from a full checkbox list. Barcode scan, picked list and browse by category are the lead's proposal; pasting a list of SKUs is left for later.
 - R5a-D13 (lead, 2026-12-28): `POST /sales/preview` prices the cart as entered. Price permissions, the above-MRP reason and stock shortages are decided by the save, as before; the preview only marks above-MRP and short lines.
 - R5a-D14 (lead, 2026-12-28, step 2): details added to the approved table design. The bill offer FK is `(CompanyId, BillOfferId)`, so an invoice can never point at another company's offer. Company offers cannot be `Pending` or `Rejected` (BR6). A target is unique per offer. `Offers` carries the branch read filter: another branch's offer is hidden, company offers stay visible. In a write request that filter covers every allowed branch, so the sale must select offers by the selling branch itself.
+- R5a-D15 (lead, 2026-12-28, step 3): lifecycle details.
+  - A "company user" holds the code company-wide **and** works in every branch, as for company prices (R3b-DQ1). A member limited to some branches acts for a branch even with a company role, so they cannot approve their own offers.
+  - Another branch's offer is 404. A company offer a branch can see but tries to change is 403. Company drafts, and company offers that do not apply to the branch, are 404 for it.
+  - An edit counts as a change of terms unless only the internal description changed. A rejected offer that is edited becomes a draft again.
+  - A draft that was submitted once can be ended, not deleted, so its history stays.
+  - Submitting and approving are refused once the end has passed (field `endsAt`).
+  - `startsAt` and `endsAt` are branch wall-clock times; a value with a time zone is refused.
+  - The list returns `counts` per status for the tabs, and each offer lists the `actions` the caller may take, so the screens need no rules of their own.
+  - A branch user does not get the history of a company offer.
+  - The item search for the picker (R5a-D12) comes with the screens in step 5.
 
 ## Deployment notes
 - Migrations: `20261228094649_AddOffers`, then `20261228094801_ValidateOfferConstraints`. Never rely on startup auto-migrate (D10).
 - `AddOffers` touches the sales tables last, only with catalog changes (constant defaults, `NOT VALID` constraints), under `lock_timeout = 5s`: if it times out, re-run it. `ValidateOfferConstraints` scans both tables while sales continue, then builds two partial indexes, which blocks invoice writes while each is built. On a large database create them first with `CREATE INDEX CONCURRENTLY`; the migration then finds them.
+- New permissions `Offers.View`, `Offers.Manage` and `Offers.Approve` are added by `R__seed-permissions.sql`. Only Administrators hold them; grant them to other roles afterwards (P6).
 - Row counts and totals of existing invoices do not change. `V__offers-validation.sql` (O1 to O6) runs on every deploy and must return no rows.
 - Rollback after the first offer is used: restore the pre-deploy snapshot. `Down` refuses.
 - API and frontend ship together. A POS tab still open on the old build shows a total without offers, so its save is refused with the new total until the page is reloaded.

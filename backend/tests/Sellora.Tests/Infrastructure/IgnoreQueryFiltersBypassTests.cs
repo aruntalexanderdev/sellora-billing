@@ -41,6 +41,8 @@ public class IgnoreQueryFiltersBypassTests
         // R3c (DQ5): the markup cost basis is the company-wide newest batch (a branch run prices from the same cost), and a supplier filter reads the latest batch's purchase header of any branch
         // (names only the Branch filter, Company stays on, reads cost and ids only). The adjustment screens show the purchase number and batch label of a document the caller can read.
         "MarginPricing.cs", "BulkPriceService.cs", "PurchaseCostAdjustmentsController.cs",
+        // R5a: a company user (the code company-wide and membership of every branch) approves and manages the offers of all branches, whichever branch they work in. Names only the Branch filter.
+        "OfferService.cs",
     ];
 
     // Phase 5: auth/middleware read assignments/branches before a company context exists; they bypass "Company" with explicit CompanyId predicates.

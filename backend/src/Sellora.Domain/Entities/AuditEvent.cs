@@ -180,6 +180,7 @@ public static class AuditTargets
     public const string ConsignmentReceipt = "ConsignmentReceipt";
     public const string ConsignmentSendBack = "ConsignmentSendBack";
     public const string PrintSettings = "PrintSettings";
+    public const string Offer = "Offer";
     public const string Role = "Role";
     public const string SalesInvoice = "SalesInvoice";
     public const string PurchaseBatch = "PurchaseBatch";
@@ -209,6 +210,20 @@ public static class MrpAuditActions
     public const string SalesAboveMrp = "sales.above_mrp";
     public const string BatchMrpCorrected = "purchase_batch.mrp_corrected";
     public const string MrpPolicyChanged = "settings.mrp_policy_changed";
+}
+
+/// <summary>R5a: offer audit actions, all with target <see cref="AuditTargets.Offer"/> (before / after = status and terms).</summary>
+public static class OfferAuditActions
+{
+    public const string Created = "offer.created";
+    public const string Updated = "offer.updated";
+    public const string Deleted = "offer.deleted";
+    public const string Submitted = "offer.submitted";
+    public const string Approved = "offer.approved";
+    public const string Rejected = "offer.rejected";
+    public const string Paused = "offer.paused";
+    public const string Resumed = "offer.resumed";
+    public const string Ended = "offer.ended";
 }
 
 /// <summary>R3c: margin tool audit actions. <c>markup_rule.*</c> target <see cref="MarginAuditTargets.MarkupRule"/>, <c>price_change_batch.applied</c> targets <see cref="MarginAuditTargets.PriceChangeBatch"/>,
