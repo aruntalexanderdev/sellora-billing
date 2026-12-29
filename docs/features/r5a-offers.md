@@ -306,7 +306,7 @@ Step 1 can be its own PR, so a refactor of the money path is not mixed with new 
   - The "add X more" hint names only a bill offer that would give more than the one already on the bill.
   - In the item picker, a scan answered slower than the typing delay is no longer lost.
   - `V__tax-sales-snapshot.sql` also runs on a schema from before offers, as the migration tests need.
-- R5a-D21 (owner-proxy OP-013, 2026-12-28, **provisional until the owner confirms**): the "or %" box of a New Sale line is a percentage of the price after the line's offer (BR14). The screen learns the offer from the preview, corrects the amount and allows the sale only once that amount has its own answer.
+- R5a-D21 (owner-proxy OP-013, 2026-12-28; confirmed by the owner, 2026-12-29): the "or %" box of a New Sale line is a percentage of the price after the line's offer (BR14). The screen learns the offer from the preview, corrects the amount and allows the sale only once that amount has its own answer.
 
 ## Deployment notes
 - Migrations: `20261228094649_AddOffers`, then `20261228094801_ValidateOfferConstraints`. Never rely on startup auto-migrate (D10).

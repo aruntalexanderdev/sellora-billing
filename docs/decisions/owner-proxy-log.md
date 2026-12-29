@@ -158,4 +158,4 @@ Items escalated (or blocked by a hard limit) while the owner was offline. The ow
 - Rejected: Percent of the full price with clearer wording → departs from BR14 and from how the bill percent works (R5a-D16)
 - Affected files/commits: `frontend/src/app/features/sales/pos/pos.ts`, `pos.html`, `shared/money/money.ts`, `pos-billing.md`; its own commit, so it can be reverted alone
 - Owner review note: Confirm ₹81. BR14 has no percent example, and R5a-D16 is a lead decision, not yours.
-- Status: pending-owner-review
+- Status: ✔ accepted (owner, 2026-12-29)
