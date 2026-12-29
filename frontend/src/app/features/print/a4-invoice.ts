@@ -110,7 +110,7 @@ import { PoweredBy } from './powered-by';
               <tbody>
                 @for (ln of doc().lines; track ln.sn) {
                   <tr>
-                    <td>{{ ln.sn }}</td><td class="left">{{ ln.name }}</td>
+                    <td>{{ ln.sn }}</td><td class="left">{{ ln.name }}@if (ln.offer; as o) { <div class="offer">{{ o.name }}: -{{ m(o.amount) }}</div> }</td>
                     @if (doc().columns.hsn) { <td class="col-hsn">{{ ln.hsn }}</td> }
                     <td>{{ qty(ln.enteredQty, ln.unitCode) }}</td>
                     @if (doc().columns.mrp) { <td class="col-mrp">{{ ln.mrp != null ? m(ln.mrp) : '' }}</td> }
@@ -133,6 +133,7 @@ import { PoweredBy } from './powered-by';
               <div class="totals">
                 <div class="row"><span>Taxable</span><span>{{ m(doc().totals.taxable) }}</span></div>
                 <div class="row"><span>Tax</span><span>{{ m(doc().totals.tax) }}</span></div>
+                @if (doc().totals.billOffer; as o) { <div class="row"><span>{{ o.name }}</span><span>-{{ m(o.amount) }}</span></div> }
                 @if (doc().totals.billDiscount) { <div class="row"><span>Discount</span><span>-{{ m(doc().totals.billDiscount) }}</span></div> }
                 @if (doc().totals.charges) { <div class="row"><span>Charges</span><span>{{ m(doc().totals.charges) }}</span></div> }
                 @if (doc().totals.roundOff) { <div class="row"><span>Round off</span><span>{{ m(doc().totals.roundOff) }}</span></div> }

@@ -55,6 +55,32 @@ export const SALES_ROUTES: Routes = [
     data: { group: 'Sales & Billing', page: 'Return details' },
   },
   {
+    path: 'offers',
+    loadComponent: () => import('./offers/offer-list/offer-list').then((m) => m.OfferList),
+    canActivate: [permissionGuard('Offers.View')],
+    data: { group: 'Sales & Billing', page: 'Offers' },
+  },
+  {
+    path: 'offers/new',
+    loadComponent: () => import('./offers/offer-form/offer-form').then((m) => m.OfferForm),
+    canActivate: [permissionGuard('Offers.Manage')],
+    canDeactivate: [unsavedChangesGuard],
+    data: { group: 'Sales & Billing', page: 'New offer' },
+  },
+  {
+    path: 'offers/:id/edit',
+    loadComponent: () => import('./offers/offer-form/offer-form').then((m) => m.OfferForm),
+    canActivate: [permissionGuard('Offers.Manage')],
+    canDeactivate: [unsavedChangesGuard],
+    data: { group: 'Sales & Billing', page: 'Edit offer' },
+  },
+  {
+    path: 'offers/:id',
+    loadComponent: () => import('./offers/offer-detail/offer-detail').then((m) => m.OfferDetail),
+    canActivate: [permissionGuard('Offers.View')],
+    data: { group: 'Sales & Billing', page: 'Offer details' },
+  },
+  {
     path: ':id/return',
     loadComponent: () => import('./sales-returns/sales-return-form/sales-return-form').then((m) => m.SalesReturnForm),
     canActivate: [permissionGuard('Sales.Return')],

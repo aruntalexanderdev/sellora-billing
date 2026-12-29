@@ -202,7 +202,7 @@ export function rowIndexOfField(field: string): number | null {
 
 const LOCK_REASON_TEXT: Record<ProductUnitLockReason, string> = {
   Transactions: 'Used in purchases, sales or stock adjustments',
-  Prices: 'Has selling prices',
+  Prices: 'Has selling prices or an offer',
   ContainedInLockedUnit: 'Contained in a locked unit',
 };
 

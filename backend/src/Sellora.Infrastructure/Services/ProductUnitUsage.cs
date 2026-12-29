@@ -46,6 +46,8 @@ public static class ProductUnitUsage
         // R3c: a bulk price run line names the unit it prices (even a skipped one), so the row cannot be removed or restructured while a run keeps it.
         var priced = (await db.SellingPrices.Where(p => ids.Contains(p.ProductUnitId)).Select(p => p.ProductUnitId).Distinct().ToListAsync(ct))
             .Concat(await db.PriceChangeBatchLines.Where(l => ids.Contains(l.ProductUnitId)).Select(l => l.ProductUnitId).Distinct().ToListAsync(ct))
+            // R5a: a flat offer is an amount for this pack size ("10 off per 5 kg bag"), so the size cannot change under it. Targets have no Branch filter: offers of every branch count.
+            .Concat(await db.OfferTargets.Where(t => t.ProductUnitId != null && ids.Contains(t.ProductUnitId.Value)).Select(t => t.ProductUnitId!.Value).Distinct().ToListAsync(ct))
             .ToHashSet();
 
         foreach (var id in inTransactions) result[id] = Transactions;
@@ -100,6 +102,7 @@ public static class ProductUnitUsage
             ("stock movements", () => db.StockMovements.Where(m => ids.Contains(m.ProductId)).Select(m => m.ProductId).Distinct().ToListAsync(ct)),
             ("purchase batches", () => db.PurchaseBatches.Where(b => ids.Contains(b.ProductId)).Select(b => b.ProductId).Distinct().ToListAsync(ct)),
             ("stock on hand", () => db.StockItems.Where(s => ids.Contains(s.ProductId) && s.QuantityOnHand != 0).Select(s => s.ProductId).Distinct().ToListAsync(ct)),
+            ("offers", () => db.OfferTargets.Where(t => t.ProductId != null && ids.Contains(t.ProductId.Value)).Select(t => t.ProductId!.Value).Distinct().ToListAsync(ct)),
         };
 
         // Sequential on purpose: one DbContext cannot run queries concurrently.

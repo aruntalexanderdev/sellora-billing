@@ -13,6 +13,7 @@ export function documentRoute(
     case 'Shipment': return documentId ? `/inventory/shipments/${documentId}` : '/inventory/shipments';
     case 'Consignment': return documentId ? `/inventory/consignments/${documentId}` : '/inventory/consignments';
     case 'Purchase': return documentId ? `/purchases/${documentId}` : '/purchases';
+    case 'Offer': return documentId ? `/sales/offers/${documentId}` : '/sales/offers';
     case 'TaxComponent':
     case 'TaxProfile': return '/inventory/tax-setup';
     case 'Product': return documentId && canEditProduct ? `/inventory/products/${documentId}/edit` : '/inventory/products';

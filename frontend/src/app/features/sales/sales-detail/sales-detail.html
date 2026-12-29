@@ -372,7 +372,9 @@
                   <div><ui-badge text="Override" tone="warn" /><span class="muted"> (list {{ line.listUnitPrice === null ? 'not recorded' : INR(line.listUnitPrice) }})</span></div>
                 }
               </td>
-              <td class="num" data-testid="line-discount">{{ INR(line.discount) }}</td>
+              <td class="num" data-testid="line-discount">{{ INR(line.discount + (line.offer?.amount ?? 0)) }}
+                @if (line.offer && line.offer.amount > 0) { <div class="muted" data-testid="line-offer">{{ line.offer.name }} {{ INR(line.offer.amount) }}</div> }
+              </td>
               <td class="num" data-testid="line-taxable">{{ INR(line.taxableValue) }}</td>
               @for (code of taxCols(); track code) {
                 <td class="num" data-testid="tax-cell">
@@ -407,6 +409,12 @@
       <div class="summary-card">
         <div class="totals-row"><span>Subtotal{{ anyInclusive() ? ' (incl. tax)' : '' }}</span><span>{{ INR(i.subtotal) }}</span></div>
         <div class="totals-row"><span>Discount</span><span>−{{ INR(i.discountTotal) }}</span></div>
+        @if (offersTotal() > 0) {
+          <div class="totals-row sub-row" data-testid="offers-total"><span>of which offers</span><span>−{{ INR(offersTotal()) }}</span></div>
+        }
+        @if (i.billOffer) {
+          <div class="totals-row sub-row" data-testid="bill-offer"><span>incl. {{ i.billOffer.name }} (whole bill)</span><span>−{{ INR(i.billOffer.amount) }}</span></div>
+        }
         @if (billDiscount() > 0) {
           <div class="totals-row sub-row" data-testid="bill-discount"><span>of which bill discount{{ i.billDiscountPercent != null ? ' (' + i.billDiscountPercent + '%)' : '' }}</span><span>−{{ INR(billDiscount()) }}</span></div>
         }
@@ -421,7 +429,7 @@
         }
         <div class="totals-row"><span>Tax</span><span>{{ INR(i.taxTotal) }}</span></div>
         @if (youSaved() > 0) {
-          <div class="totals-row sub-row" data-testid="you-saved"><span>You saved (vs MRP)</span><span>{{ INR(youSaved()) }}</span></div>
+          <div class="totals-row sub-row" data-testid="you-saved"><span>{{ offersTotal() > 0 ? 'You saved' : 'You saved (vs MRP)' }}</span><span>{{ INR(youSaved()) }}</span></div>
         }
         <div class="totals-row totals-grand"><span>Grand total</span><span data-testid="grand-total">{{ INR(i.grandTotal) }}</span></div>
         @if (i.returnedAmount > 0) {

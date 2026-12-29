@@ -80,6 +80,11 @@ export interface PrintDetail {
   value: string;
 }
 
+export interface PrintOffer {
+  name: string;
+  amount: number;
+}
+
 export interface PrintLine {
   sn: number;
   name: string;
@@ -95,6 +100,8 @@ export interface PrintLine {
   taxRate: number;
   taxAmount: number;
   lineTotal: number;
+  /** R5a: the offer on this line, printed under the item; its amount is part of `discount`. */
+  offer?: PrintOffer | null;
   /** P3: challan group header ("CN-1 -> Kochi"); a header row renders whenever it changes. */
   group?: string | null;
 }
@@ -110,6 +117,8 @@ export interface PrintTotals {
   taxable: number;
   tax: number;
   billDiscount: number;
+  /** R5a: the bill offer; own row before the manual bill discount. */
+  billOffer?: PrintOffer | null;
   charges: number;
   roundOff?: number | null;
   net: number;

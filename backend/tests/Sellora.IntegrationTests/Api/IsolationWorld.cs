@@ -19,7 +19,7 @@ public sealed record Ids(
     Guid TaxId, Guid CategoryId, Guid AccountId, Guid PurchaseId, Guid PurchaseLineId, Guid PurchaseReturnId, Guid SaleId,
     Guid SaleLineId, Guid SalesReturnId, Guid AdjustmentId, Guid ExpenseId, Guid ExchangeRateId, Guid BatchId, Guid CurrencyId, Guid BranchId, Guid LocationId, Guid WarehouseId, Guid VehicleId, Guid GovernanceMemberId,
     Guid RoleId, Guid StaffUserId, Guid AssignmentId,
-    Guid CountryId, Guid TaxProfileId, Guid TaxComponentId, Guid TaxAssignmentId, Guid ChargeTypeId = default);
+    Guid CountryId, Guid TaxProfileId, Guid TaxComponentId, Guid TaxAssignmentId, Guid ChargeTypeId = default, Guid OfferId = default);
 
 public static class IdsExtensions
 {
@@ -219,13 +219,23 @@ public sealed class IsolationWorld
         db.Users.Add(staff);
         db.UserCompanyMemberships.Add(new UserCompanyMembership { Id = Guid.NewGuid(), UserId = staff.Id, CompanyId = company });
         await db.SaveChangesAsync();
+        // R5a: one submitted company offer per company.
+        var offer = new Offer
+        {
+            Id = Guid.NewGuid(), Name = "Snack Week", Kind = OfferKind.LinePercent, Value = 10m, AllBranches = true, Status = OfferStatus.Approved,
+            StartsAt = today.ToDateTime(TimeOnly.MinValue), EndsAt = today.AddYears(1).ToDateTime(TimeOnly.MinValue),
+            SubmittedAt = DateTimeOffset.UtcNow, SubmittedByUserId = userId, DecidedAt = DateTimeOffset.UtcNow, DecidedByUserId = userId, CreatedByUserId = userId, UpdatedByUserId = userId,
+            Targets = { new OfferTarget { Id = Guid.NewGuid(), TargetType = OfferTargetType.Product, ProductId = product.Id } }, PriceLevels = { new OfferPriceLevel { PriceLevel = PriceLevel.Special } }, // never on the sales these tests make
+        };
+        db.Offers.Add(offer);
+        await db.SaveChangesAsync();
         return new Ids(company, token, userId, product.Id, baseUnit.Id, baseUnit.UnitId, supplier.Id, customer.Id, product.TaxId, category.Id, account.Id,
             purchase.Id, purchase.Lines.Single().Id, purchaseReturn.Id, sale.Id, sale.Lines.Single().Id, salesReturn.Id, adjustment.Id, expense.Id, rate.Id, batch.Id, currencyId,
             await db.Branches.Where(b => b.IsDefault).Select(b => b.Id).SingleAsync(),
             await db.StockLocations.Where(l => l.LocationType == Sellora.Domain.Inventory.StockLocationType.BranchStore).Select(l => l.Id).SingleAsync(),
             warehouse.Id, vehicle.Id, await db.CompanyGovernanceMembers.Select(m => m.Id).SingleAsync(),
             administratorRole, staff.Id, assignment, countryId, taxProfileId, taxComponentId, taxAssignmentId,
-            await db.PurchaseChargeTypes.Where(t => t.Code == "Other").Select(t => t.Id).SingleAsync());
+            await db.PurchaseChargeTypes.Where(t => t.Code == "Other").Select(t => t.Id).SingleAsync(), offer.Id);
     }
 
     /// <summary>Every row id (as lower-case text) owned by a company: company tables plus the child tables owned through their parent.</summary>

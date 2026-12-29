@@ -64,11 +64,13 @@ public static class DependencyInjection
         services.AddScoped<IPricingService, PricingService>();
         services.AddScoped<IPurchaseCostAdjustmentService, PurchaseCostAdjustmentService>();
         services.AddScoped<IMarkupRuleService, MarkupRuleService>();
+        services.AddScoped<IOfferService, OfferService>();
         services.AddScoped<IBulkPriceService, BulkPriceService>();
         services.AddScoped<IPurchaseChargeTypeService, PurchaseChargeTypeService>();
         services.AddScoped<IProductBranchSettingService, ProductBranchSettingService>();
         services.AddScoped<IBusinessClock, BusinessClock>(); // #80: business dates in the store's time zone
         services.AddScoped<ISalesService, SalesService>();
+        services.AddScoped<ISalePreviewService, SalePreviewService>();
         services.AddScoped<Sellora.Domain.Printing.IPrintSettingsResolver, Sellora.Infrastructure.Services.Printing.PrintSettingsResolver>();
         services.AddScoped<Sellora.Domain.Printing.IPrintDocumentBuilder, Sellora.Infrastructure.Services.Printing.Builders.SalesInvoicePrintBuilder>();
         services.AddScoped<Sellora.Domain.Printing.IPrintDocumentBuilder, Sellora.Infrastructure.Services.Printing.Builders.PurchasePrintBuilder>();

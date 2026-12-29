@@ -79,6 +79,9 @@ public static class IsolationCases
         new("PricingController.List", _ => "/api/v1/pricing?level=Wholesale"),
         new("PriceLevelsController.List", _ => "/api/v1/price-levels", ShowsRowIds: false),
         // R3c margin tools: no rule, run, adjustment or variance is seeded, so the own lists are empty (the cross-company leak check still runs); the price-change report reads the seeded price rows.
+        new("OffersController.List", _ => "/api/v1/offers"),
+        new("OffersController.Items", _ => "/api/v1/offers/items?search=pen", ShowsRowIds: true),
+        new("OffersController.Get", i => $"/api/v1/offers/{i.OfferId}", Detail: true),
         new("MarkupRulesController.List", _ => "/api/v1/markup-rules", ShowsRowIds: false),
         new("PricingBulkController.List", _ => "/api/v1/pricing/bulk", ShowsRowIds: false),
         new("PurchaseChargeTypesController.List", _ => "/api/v1/purchase-charge-types?includeInactive=true", ShowsRowIds: false),
@@ -177,6 +180,9 @@ public static class IsolationCases
         new("ExchangeRatesController.Resolve", i => $"/api/v1/exchange-rates/resolve?currencyId={i.CurrencyId}&date={Today:yyyy-MM-dd}", ShowsRowIds: false),
     ];
 
+    private static SaveOfferRequest Offer(OfferTargetRequest target, Guid branch) =>
+        new("Isolation", OfferKind.LinePercent, 10m, new DateTime(2026, 12, 26), new DateTime(2099, 1, 1), [target], BranchIds: [branch], Version: 1);
+
     private static UpsertProductUnitRequest EachUnit(Ids i) =>
         new(null, i.BaseUnitId, null, 1m, "Each", null);
 
@@ -225,6 +231,11 @@ public static class IsolationCases
             ("/api/v1/tax/preview", new TaxDocumentPreviewRequest(TaxDirection.Sale, null, Today, null, null, null, null, [new TaxPreviewLineRequest(other.ProductId, other.ProductUnitId, 1m, 10m)]))),
         new("TaxPreviewController.Preview", "other company's supplier", Post, (own, other) =>
             ("/api/v1/tax/preview", new TaxDocumentPreviewRequest(TaxDirection.Purchase, other.SupplierId, Today, null, null, null, null, [new TaxPreviewLineRequest(own.ProductId, own.ProductUnitId, 1m, 10m)]))),
+        // R5a: the POS cart preview is a read-only POST too
+        new("SalesPreviewController.Preview", "other company's customer", Post, (own, other) =>
+            ("/api/v1/sales/preview", new SalePreviewRequest(other.CustomerId, Today, [new SalePreviewLineRequest(own.ProductId, own.ProductUnitId, 1m, 10m, 0m)]))),
+        new("SalesPreviewController.Preview", "other company's product and unit", Post, (own, other) =>
+            ("/api/v1/sales/preview", new SalePreviewRequest(own.CustomerId, Today, [new SalePreviewLineRequest(other.ProductId, other.ProductUnitId, 1m, 10m, 0m)]))),
         new("ProductsController.Delete", "other company's product", Delete, (own, other) =>
             ($"/api/v1/products/{other.ProductId}", null)),
         new("ProductsController.PreviewUnits", "other company's product", Post, (own, other) =>
@@ -313,6 +324,22 @@ public static class IsolationCases
             ($"/api/v1/purchases/{own.PurchaseId}/cost-adjustments", new CostAdjustmentRequest(Today, "x", [new PurchaseChargeRequest(other.ChargeTypeId, 5m)]))),
         new("PurchaseCostAdjustmentsController.Reverse", "unknown (other company's) adjustment", Post, (own, other) =>
             ($"/api/v1/purchase-cost-adjustments/{Guid.NewGuid()}/reverse", new ReverseCostAdjustmentRequest("x"))),
+        // R5a offers
+        new("OffersController.Create", "other company's product", Post, (own, other) =>
+            ("/api/v1/offers", Offer(new OfferTargetRequest(OfferTargetType.Product, other.ProductId), own.BranchId))),
+        new("OffersController.Create", "other company's category", Post, (own, other) =>
+            ("/api/v1/offers", Offer(new OfferTargetRequest(OfferTargetType.Category, CategoryId: other.CategoryId), own.BranchId))),
+        new("OffersController.Create", "other company's branch", Post, (own, other) =>
+            ("/api/v1/offers", Offer(new OfferTargetRequest(OfferTargetType.Product, own.ProductId), other.BranchId))),
+        new("OffersController.Update", "other company's offer", Put, (own, other) =>
+            ($"/api/v1/offers/{other.OfferId}", Offer(new OfferTargetRequest(OfferTargetType.Product, own.ProductId), own.BranchId))),
+        new("OffersController.Delete", "other company's offer", HttpMethod.Delete, (own, other) => ($"/api/v1/offers/{other.OfferId}", null)),
+        new("OffersController.Submit", "other company's offer", Post, (own, other) => ($"/api/v1/offers/{other.OfferId}/submit", new OfferVersionRequest(1))),
+        new("OffersController.Approve", "other company's offer", Post, (own, other) => ($"/api/v1/offers/{other.OfferId}/approve", new OfferVersionRequest(1))),
+        new("OffersController.Reject", "other company's offer", Post, (own, other) => ($"/api/v1/offers/{other.OfferId}/reject", new RejectOfferRequest(1, "x"))),
+        new("OffersController.Pause", "other company's offer", Post, (own, other) => ($"/api/v1/offers/{other.OfferId}/pause", new OfferVersionRequest(1))),
+        new("OffersController.Resume", "other company's offer", Post, (own, other) => ($"/api/v1/offers/{other.OfferId}/resume", new OfferVersionRequest(1))),
+        new("OffersController.End", "other company's offer", Post, (own, other) => ($"/api/v1/offers/{other.OfferId}/end", new OfferVersionRequest(1))),
         new("MarkupRulesController.Create", "other company's category", Post, (own, other) =>
             ("/api/v1/markup-rules", new SaveMarkupRuleRequest(other.CategoryId, null, null, 10m))),
         new("MarkupRulesController.Update", "unknown (other company's) rule", Put, (own, other) =>

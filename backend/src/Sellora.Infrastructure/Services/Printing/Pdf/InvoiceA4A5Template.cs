@@ -116,21 +116,25 @@ internal sealed class InvoiceA4A5Template(PdfData d)
     private void InvoiceLines(ColumnDescriptor col, bool showHsn, bool showDisc, bool showMrp)
     {
         var doc = d.Doc;
+        // A5 is 372 pt wide inside its margins. With the MRP and the HSN or discount column the normal widths leave the item name under 10 pt and the page cannot be laid out,
+        // so these bills use narrower columns and leave the tax amount to the tax summary below.
+        var tight = IsA5 && showMrp && (showHsn || showDisc);
+        float Width(float a4, float a5, float tightA5) => tight ? tightA5 : IsA5 ? a5 : a4;
         col.Item().Table(table =>
         {
             table.ColumnsDefinition(cd =>
             {
-                cd.ConstantColumn(20);
+                cd.ConstantColumn(Width(20, 20, 16));
                 cd.RelativeColumn(4);
-                if (showHsn) cd.ConstantColumn(IsA5 ? 40 : 50);
-                cd.ConstantColumn(IsA5 ? 44 : 54);
-                cd.ConstantColumn(IsA5 ? 44 : 54);
-                if (showMrp) cd.ConstantColumn(IsA5 ? 44 : 54);
-                if (showDisc) cd.ConstantColumn(IsA5 ? 38 : 46);
-                cd.ConstantColumn(IsA5 ? 50 : 60);
-                cd.ConstantColumn(28);
-                cd.ConstantColumn(IsA5 ? 44 : 54);
-                cd.ConstantColumn(IsA5 ? 52 : 64);
+                if (showHsn) cd.ConstantColumn(Width(50, 40, 42));
+                cd.ConstantColumn(Width(54, 44, 38));
+                cd.ConstantColumn(Width(54, 44, 40));
+                if (showMrp) cd.ConstantColumn(Width(54, 44, 40));
+                if (showDisc) cd.ConstantColumn(Width(46, 38, 36));
+                cd.ConstantColumn(Width(60, 50, 44));
+                cd.ConstantColumn(Width(28, 28, 26));
+                if (!tight) cd.ConstantColumn(IsA5 ? 44 : 54);
+                cd.ConstantColumn(Width(64, 52, 46));
             });
             table.Header(h =>
             {
@@ -143,13 +147,13 @@ internal sealed class InvoiceA4A5Template(PdfData d)
                 if (showDisc) HeadCell(h, "Disc", true);
                 HeadCell(h, "Taxable", true);
                 HeadCell(h, "Tax%", true);
-                HeadCell(h, "Tax", true);
+                if (!tight) HeadCell(h, "Tax", true);
                 HeadCell(h, "Amount", true);
             });
             foreach (var l in doc.Lines)
             {
                 Cell(table, l.Sn.ToString(), false);
-                Cell(table, l.Name, false);
+                Cell(table, l.Offer is { } offer ? $"{l.Name}\n{offer.Name}: -{d.Money(offer.Amount)}" : l.Name, false);
                 if (showHsn) Cell(table, l.Hsn ?? "", false);
                 Cell(table, $"{d.Qty(l.EnteredQty)} {l.UnitCode}", true);
                 Cell(table, d.Money(l.Rate), true);
@@ -157,7 +161,7 @@ internal sealed class InvoiceA4A5Template(PdfData d)
                 if (showDisc) Cell(table, d.Money(l.Discount), true);
                 Cell(table, d.Money(l.TaxableValue), true);
                 Cell(table, $"{l.TaxRate:0.##}", true);
-                Cell(table, d.Money(l.TaxAmount), true);
+                if (!tight) Cell(table, d.Money(l.TaxAmount), true);
                 Cell(table, d.Money(l.LineTotal), true);
             }
         });
@@ -203,6 +207,7 @@ internal sealed class InvoiceA4A5Template(PdfData d)
                 var tot = doc.Totals;
                 Pair(t, "Taxable", tot.Taxable);
                 Pair(t, "Tax", tot.Tax);
+                if (tot.BillOffer is { } billOffer) Pair(t, billOffer.Name, -billOffer.Amount);
                 if (tot.BillDiscount > 0) Pair(t, "Bill discount", tot.BillDiscount);
                 if (tot.Charges > 0) Pair(t, "Charges", tot.Charges);
                 if (tot.RoundOff is { } ro) Pair(t, "Round off", ro);

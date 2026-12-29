@@ -30,6 +30,15 @@ public class SalesInvoiceConfiguration : IEntityTypeConfiguration<SalesInvoice>
         {
             builder.Property(money).HasColumnType("numeric(18,4)").HasDefaultValue(0m);
         }
+        // R5a bill offer snapshot; the DB default keeps the previous build able to insert.
+        builder.Property(i => i.BillOfferName).HasMaxLength(80);
+        builder.Property(i => i.BillOfferKind).HasConversion<string>().HasMaxLength(20);
+        builder.Property(i => i.BillOfferValue).HasColumnType("numeric(18,4)");
+        builder.Property(i => i.BillOfferMinAmount).HasColumnType("numeric(18,4)");
+        builder.Property(i => i.BillOfferAmount).HasColumnType("numeric(18,4)").HasDefaultValue(0m);
+        builder.HasOne<Offer>().WithMany().HasForeignKey(i => new { i.CompanyId, i.BillOfferId }).HasPrincipalKey(o => new { o.CompanyId, o.Id })
+            .IsRequired(false).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesInvoices_Offers_CompanyId_BillOfferId");
+        builder.HasIndex(i => new { i.CompanyId, i.BillOfferId }, "IX_SalesInvoices_CompanyId_BillOfferId").HasFilter("\"BillOfferId\" IS NOT NULL");
         builder.Property(i => i.TaxableTotal).HasColumnType("numeric(18,4)");
         builder.Property(i => i.PlaceOfSupply).HasConversion<string>().HasMaxLength(20);
         builder.Property(i => i.PriceLevel).HasConversion<string>().HasMaxLength(16); // R3b; NULL on pre-R3b invoices
@@ -40,6 +49,7 @@ public class SalesInvoiceConfiguration : IEntityTypeConfiguration<SalesInvoice>
             t.HasCheckConstraint("CK_SalesInvoices_PartyTaxStatus", "\"PartyTaxStatus\" IN ('Unspecified')");
             t.HasCheckConstraint("CK_SalesInvoices_BillDiscountPercent_Range", "\"BillDiscountPercent\" IS NULL OR (\"BillDiscountPercent\" >= 0 AND \"BillDiscountPercent\" <= 100)");
             t.HasCheckConstraint("CK_SalesInvoices_BillAmounts_NonNegative", "\"BillDiscountAmount\" >= 0 AND \"BillCharges\" >= 0");
+            t.HasCheckConstraint("CK_SalesInvoices_BillOffer_Snapshot", OfferCheck.BillSnapshot);
             t.HasCheckConstraint("CK_SalesInvoices_PriceLevel_Valid", PrintCheck.In<PriceLevel>("PriceLevel", nullable: true));
         });
         // States are global masters: simple FKs (the state the supply was placed in = the buyer's, and the seller's own). The migrations add them NOT VALID, then validate.
@@ -241,6 +251,14 @@ public class SalesInvoiceLineConfiguration : IEntityTypeConfiguration<SalesInvoi
         builder.Property(l => l.PriceIncludesTax).HasDefaultValue(false);
         builder.Property(l => l.BillDiscountShare).HasColumnType("numeric(18,4)").HasDefaultValue(0m);
         builder.Property(l => l.BillChargeShare).HasColumnType("numeric(18,4)").HasDefaultValue(0m);
+        // R5a offer snapshot; the DB defaults keep the previous build able to insert.
+        builder.Property(l => l.OfferName).HasMaxLength(80);
+        builder.Property(l => l.OfferKind).HasConversion<string>().HasMaxLength(20);
+        builder.Property(l => l.OfferValue).HasColumnType("numeric(18,4)");
+        builder.Property(l => l.OfferDiscount).HasColumnType("numeric(18,4)").HasDefaultValue(0m);
+        builder.Property(l => l.BillOfferShare).HasColumnType("numeric(18,4)").HasDefaultValue(0m);
+        builder.HasOne<Offer>().WithMany().HasForeignKey(l => l.OfferId).IsRequired(false).OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_SalesInvoiceLines_Offers_OfferId");
+        builder.HasIndex(l => l.OfferId, "IX_SalesInvoiceLines_OfferId").HasFilter("\"OfferId\" IS NOT NULL");
         PurchaseTaxValues.MapProfileLink<SalesInvoiceLine>(builder, "SalesInvoiceLines", partialIndexes: true);
 
         builder.ToTable(t =>
@@ -264,6 +282,9 @@ public class SalesInvoiceLineConfiguration : IEntityTypeConfiguration<SalesInvoi
             t.HasCheckConstraint("CK_SalesInvoiceLines_PriceScope_IsList", "\"PriceScope\" IS NULL OR (\"PriceSource\" = 'List' AND \"ListUnitPrice\" IS NOT NULL)");
             t.HasCheckConstraint("CK_SalesInvoiceLines_Override_HasList", "NOT \"PriceOverridden\" OR \"ListUnitPrice\" IS NOT NULL");
             t.HasCheckConstraint("CK_SalesInvoiceLines_Price_MatchesList", "\"PriceOverridden\" OR \"ListUnitPrice\" IS NULL OR \"UnitPrice\" = \"ListUnitPrice\"");
+            t.HasCheckConstraint("CK_SalesInvoiceLines_OfferAmounts_NonNegative", OfferCheck.LineAmounts);
+            t.HasCheckConstraint("CK_SalesInvoiceLines_Discounts_WithinGross", OfferCheck.LineWithinGross);
+            t.HasCheckConstraint("CK_SalesInvoiceLines_Offer_Snapshot", OfferCheck.LineSnapshot);
             t.HasCheckConstraint("CK_SalesInvoiceLines_Discount_WithinGross", "\"Discount\" >= 0 AND \"Discount\" <= \"Qty\" * \"UnitPrice\"");
         });
 

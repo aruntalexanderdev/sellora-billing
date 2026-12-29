@@ -64,13 +64,16 @@ internal sealed class ThermalTemplate(PdfData d, float widthMm)
                 r.AutoItem().Text(d.Money(l.LineTotal));
             });
             if (doc.Columns.Mrp && l.Mrp is { } lineMrp) col.Item().Text($"MRP {d.Money(lineMrp)}").FontSize(7);
-            if (doc.Columns.Discount && l.Discount > 0) col.Item().Text($"Discount {d.Money(l.Discount)}").FontSize(7);
+            if (l.Offer is { } offer) col.Item().Text($"{offer.Name} -{d.Money(offer.Amount)}").FontSize(7);
+            var manual = l.Discount - (l.Offer?.Amount ?? 0m); // the offer has its own row
+            if (doc.Columns.Discount && manual > 0) col.Item().Text($"Discount {d.Money(manual)}").FontSize(7);
         }
         Rule(col);
 
         var t = doc.Totals;
         Pair(col, "Taxable", t.Taxable);
         foreach (var row in doc.TaxSummary) Pair(col, $"{row.ComponentCode} {row.Rate:0.##}%", row.Tax);
+        if (t.BillOffer is { } billOffer) Pair(col, billOffer.Name, -billOffer.Amount);
         if (t.BillDiscount > 0) Pair(col, "Bill discount", t.BillDiscount);
         if (t.Charges > 0) Pair(col, "Charges", t.Charges);
         if (t.RoundOff is { } ro) Pair(col, "Round off", ro);

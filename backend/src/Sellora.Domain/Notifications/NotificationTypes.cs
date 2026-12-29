@@ -60,6 +60,11 @@ public static class NotificationTypes
     public const string CategoryUpdated = "category.updated";
     public const string CategoryStatusChanged = "category.status-changed";
 
+    // Offers (R5a)
+    public const string OfferApprovalNeeded = "offer.approval-needed";
+    public const string OfferApproved = "offer.approved";
+    public const string OfferRejected = "offer.rejected";
+
     // Announcements (N3)
     public const string Announcement = "announcement";
 
@@ -81,6 +86,7 @@ public static class NotificationActionTypes
     public const string ShortageResolve = "shortage.resolve";
     public const string SendBackReceive = "sendback.receive";
     public const string UserResetPassword = "user.reset-password";
+    public const string OfferApprove = "offer.approve";
 }
 
 /// <summary>Document types a notification deep-links to (<c>Notifications.DocumentType</c>).</summary>
@@ -95,6 +101,7 @@ public static class NotificationDocumentTypes
     public const string Product = "Product";
     public const string ProductCategory = "ProductCategory";
     public const string User = "User";
+    public const string Offer = "Offer";
 }
 
 /// <summary>Permission codes the notification catalogue references; the access service evaluates exactly these.</summary>
@@ -110,5 +117,6 @@ public static class NotificationPermissionCodes
         "Sales.View", "Inventory.Price", "Inventory.View",
         "Users.ResetPassword", "Branch.Users.ResetPassword",
         "Payments.GatewayManage",
+        "Offers.Manage", "Offers.Approve",
     ];
 }

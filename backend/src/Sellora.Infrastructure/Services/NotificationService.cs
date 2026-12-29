@@ -330,6 +330,11 @@ public sealed class NotificationService(SelloraDbContext db, INotificationAccess
                                select new { SourceBranchId = sh.BranchId, x.DestinationBranchId }).SingleOrDefaultAsync(ct);
                 return c is null ? (false, []) : (true, Distinct(c.SourceBranchId, c.DestinationBranchId));
             }
+            case NotificationDocumentTypes.Offer:
+            {
+                var o = await db.Offers.IgnoreQueryFilters([BranchQueryFilter.Name]).AsNoTracking().Where(x => x.Id == id).Select(x => new { x.BranchId }).SingleOrDefaultAsync(ct);
+                return o is null ? (false, []) : (true, Distinct(o.BranchId));
+            }
             case NotificationDocumentTypes.TaxComponent:
                 return (await db.TaxComponents.AsNoTracking().AnyAsync(x => x.Id == id, ct), []);
             case NotificationDocumentTypes.TaxProfile:

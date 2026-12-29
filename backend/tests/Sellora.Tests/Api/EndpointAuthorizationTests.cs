@@ -355,6 +355,18 @@ public class EndpointAuthorizationTests
         Assert.Equal("api/v1/tax", controller.GetCustomAttribute<RouteAttribute>()!.Template);
     }
 
+    [Fact]
+    public void SalesPreview_RequiresSalesCreate_OnItsRoute()
+    {
+        var controller = typeof(SalesPreviewController);
+        var method = controller.GetMethod("Preview")!;
+        var http = method.GetCustomAttributes<HttpMethodAttribute>().Single();
+
+        Assert.Equal(["Sales.Create"], Policies(controller, method));
+        Assert.Equal(("POST", "preview"), (http.HttpMethods.Single(), http.Template));
+        Assert.Equal("api/v1/sales", controller.GetCustomAttribute<RouteAttribute>()!.Template);
+    }
+
     [Theory]
     [InlineData(typeof(ProductsController), "PreviewUnits", "Inventory.View", "POST", "unit-preview")]
     [InlineData(typeof(ProductsController), "Create", "Inventory.Create", "POST", null)]
@@ -419,6 +431,28 @@ public class EndpointAuthorizationTests
     }
 
     // R3c margin tools: every new route names its permission (AC-38); DQ1 is a second, branch-level check inside the action. The service-level DQ1 checks are tested with the services.
+    [Theory]
+    [InlineData("List", "GET", null, "Offers.View")]
+    [InlineData("Get", "GET", "{id:guid}", "Offers.View")]
+    [InlineData("Items", "GET", "items", "Offers.View", "Offers.Manage")]
+    [InlineData("Create", "POST", null, "Offers.View", "Offers.Manage")]
+    [InlineData("Update", "PUT", "{id:guid}", "Offers.View", "Offers.Manage")]
+    [InlineData("Delete", "DELETE", "{id:guid}", "Offers.View", "Offers.Manage")]
+    [InlineData("Submit", "POST", "{id:guid}/submit", "Offers.View", "Offers.Manage")]
+    [InlineData("Approve", "POST", "{id:guid}/approve", "Offers.View", "Offers.Approve")]
+    [InlineData("Reject", "POST", "{id:guid}/reject", "Offers.View", "Offers.Approve")]
+    [InlineData("Pause", "POST", "{id:guid}/pause", "Offers.View", "Offers.Manage")]
+    [InlineData("Resume", "POST", "{id:guid}/resume", "Offers.View", "Offers.Manage")]
+    [InlineData("End", "POST", "{id:guid}/end", "Offers.View", "Offers.Manage")]
+    public void OfferEndpoints_RequireTheirPermissions(string action, string verb, string? template, params string[] policies)
+    {
+        var method = typeof(OffersController).GetMethod(action)!;
+        var http = method.GetCustomAttributes<HttpMethodAttribute>().Single();
+        Assert.Equal(policies, Policies(typeof(OffersController), method).Where(p => p.Length > 0).Distinct().OrderBy(p => p == "Offers.View" ? 0 : 1).ToArray());
+        Assert.Equal((verb, template), (http.HttpMethods.Single(), http.Template));
+        Assert.Equal("api/v1/offers", typeof(OffersController).GetCustomAttribute<RouteAttribute>()!.Template);
+    }
+
     [Theory]
     [InlineData(typeof(MarkupRulesController), "List", "Inventory.Price", "GET")]
     [InlineData(typeof(MarkupRulesController), "Create", "Inventory.Price", "POST")]

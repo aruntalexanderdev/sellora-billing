@@ -15,6 +15,8 @@ import type {
   SalesReturnDetail,
   SalesReturnListItem,
   CreateSaleRequest,
+  SalePreview,
+  SalePreviewRequest,
   SaleBarcodeMatch,
   SaleCatalogProduct,
   SalesInvoiceDetail,
@@ -66,6 +68,11 @@ export class SalesService {
 
   get(id: string): Observable<SalesInvoiceDetail> {
     return this.http.get<SalesInvoiceDetail>(`${BASE_URL}/${id}`, { context: primaryLoad() });
+  }
+
+  /** Prices the cart exactly as the save would (batches, MRP split, tax). Read-only. */
+  preview(request: SalePreviewRequest): Observable<SalePreview> {
+    return this.http.post<SalePreview>(`${BASE_URL}/preview`, request);
   }
 
   create(request: CreateSaleRequest, idempotencyKey?: string): Observable<SalesInvoiceDetail> {

@@ -40,6 +40,8 @@ public class CompanyQueryFilterTests
         typeof(SalesInvoiceLineTax), typeof(PurchaseOrderLineTax), typeof(SalesReturnLineTax), typeof(PurchaseReturnLineTax),
         // R3c: charge allocations, landed-cost lines and bulk price run lines follow their charge, adjustment or run.
         typeof(PurchaseChargeAllocation), typeof(PurchaseCostAdjustmentLine), typeof(PriceChangeBatchLine),
+        // R5a: targets, chosen branches and price levels follow their offer.
+        typeof(OfferTarget), typeof(OfferBranch), typeof(OfferPriceLevel),
     ];
 
     private static SelloraDbContext NewDb(ICompanyContext context, string? name = null) =>
@@ -86,7 +88,7 @@ public class CompanyQueryFilterTests
         string[] expected =
         [
             "AiUsageCounter", "Announcement", "AnnouncementTarget", "AuditEvent", "BatchLocationBalance", "Branch", "BusinessSettings", "CompanyAiSettings", "CompanyFeature", "CompanyGovernanceMember", "Consignment", "ConsignmentDisposition", "ConsignmentDispositionLine", "ConsignmentLine", "ConsignmentReceipt", "ConsignmentReceiptLine", "ConsignmentSendBack", "ConsignmentSendBackLine", "CostVariance", "Customer", "DocumentSequence", "ExchangeRate", "Expense", "ExpenseCategory", "FinancialAccount",
-            "FinancialTransaction", "GatewayPayment", "GatewayRefund", "GatewayWebhookEvent", "GovernanceMemberPermission", "IdempotencyKey", "MarkupRule", "Notification", "NotificationAudience", "NotificationRead", "NotificationReadState", "PaymentGatewayConnection", "PaymentLink", "PaymentReferenceClaim", "PriceChangeBatch", "PriceLevelLabel", "PrintDocumentTypeSettings", "PrintLog", "PrintLogo", "PrintSettings", "Product", "ProductBranchSetting", "ProductCategory", "ProductSubcategory", "ProductUnit", "PurchaseBatch", "PurchaseCharge", "PurchaseChargeType", "PurchaseCostAdjustment", "PurchaseOrder", "PurchaseReturn", "PushSubscription",
+            "FinancialTransaction", "GatewayPayment", "GatewayRefund", "GatewayWebhookEvent", "GovernanceMemberPermission", "IdempotencyKey", "MarkupRule", "Notification", "NotificationAudience", "NotificationRead", "NotificationReadState", "Offer", "PaymentGatewayConnection", "PaymentLink", "PaymentReferenceClaim", "PriceChangeBatch", "PriceLevelLabel", "PrintDocumentTypeSettings", "PrintLog", "PrintLogo", "PrintSettings", "Product", "ProductBranchSetting", "ProductCategory", "ProductSubcategory", "ProductUnit", "PurchaseBatch", "PurchaseCharge", "PurchaseChargeType", "PurchaseCostAdjustment", "PurchaseOrder", "PurchaseReturn", "PushSubscription",
             "Role", "SalesInvoice", "SalesReturn", "Shipment", "ShipmentVehicle", "StockAdjustment", "StockItem", "StockLocation", "StockMovement", "StockReservation", "StockTransfer", "StockTransferLine", "StockTransferLineBatch", "StockTransferReceipt", "StockTransferReceiptLine", "Supplier", "Tax", "TaxAssignment", "TaxComponent", "TaxProfile", "TaxProfileVersion", "TaxProfileVersionComponent", "UpiPaymentAttempt", "UserBranchAssignment", "UserDashboardLayout", "UserRoleAssignment", "Vehicle", "Warehouse",
         ];
         Assert.Equal(expected, owned);
@@ -119,6 +121,10 @@ public class CompanyQueryFilterTests
         // None of the three is branch-filtered yet: the services scope their reads (backend-engineer decides whether to add the "Branch" filter, see the branch-filter test below).
         string[] marginRequired = ["CostVariance", "PurchaseCostAdjustment"];
         string[] marginOptional = ["PriceChangeBatch"];
+        // R5a: Offer.BranchId is the owner branch (NULL = company offer, visible to every branch). OfferBranch.BranchId is a branch a company offer was chosen for: a child of the offer without its own CompanyId
+        // (its company filter goes through Offer; the service and V__offers-validation.sql O4 check the branch's company).
+        string[] offerScope = ["Offer"];
+        string[] offerChosenBranch = ["OfferBranch"];
 
         var required_ = new List<string>();
         var optional_ = new List<string>();
@@ -127,12 +133,12 @@ public class CompanyQueryFilterTests
             var property = type.FindProperty("BranchId");
             if (property is null) continue;
             (property.IsNullable ? optional_ : required_).Add(type.ClrType.Name);
-            Assert.True(typeof(ICompanyOwned).IsAssignableFrom(type.ClrType) || priceScope.Contains(type.ClrType.Name), $"{type.ClrType.Name} carries a BranchId so it must be company-owned.");
+            Assert.True(typeof(ICompanyOwned).IsAssignableFrom(type.ClrType) || priceScope.Contains(type.ClrType.Name) || offerChosenBranch.Contains(type.ClrType.Name), $"{type.ClrType.Name} carries a BranchId so it must be company-owned.");
         }
         // Phase 5: UserBranchAssignment.BranchId is mandatory (an allocation, not a document tag); it is NOT branch-filtered (the middleware reads it).
         string[] allocations = ["UserBranchAssignment"];
-        Assert.Equal(required.Concat(allocations).Concat(branchSettings).Concat(marginRequired).Order(), required_.Order());
-        Assert.Equal(optional.Concat(counterScope).Concat(locations).Concat(roleScope).Concat(notificationLabel).Concat(printScope).Concat(priceScope).Concat(marginOptional).Order(), optional_.Order());
+        Assert.Equal(required.Concat(allocations).Concat(branchSettings).Concat(marginRequired).Concat(offerChosenBranch).Order(), required_.Order());
+        Assert.Equal(optional.Concat(counterScope).Concat(locations).Concat(roleScope).Concat(notificationLabel).Concat(printScope).Concat(priceScope).Concat(marginOptional).Concat(offerScope).Order(), optional_.Order());
         Assert.Null(db.Model.FindEntityType(typeof(Branch))!.FindProperty("BranchId"));
     }
 
@@ -158,7 +164,8 @@ public class CompanyQueryFilterTests
     {
         // Phase 5 T2: the named "Branch" filter narrows the five documents (mandatory BranchId) and Expenses/FinancialAccounts (NULL stays visible).
         using var db = NewDb(TestCompany.Context);
-        string[] expected = ["Expense", "FinancialAccount", "PurchaseOrder", "PurchaseReturn", "SalesInvoice", "SalesReturn", "Shipment", "StockAdjustment", "StockTransfer"];
+        // R5a: a branch offer is hidden from other branches; company offers (NULL) stay visible.
+        string[] expected = ["Expense", "FinancialAccount", "Offer", "PurchaseOrder", "PurchaseReturn", "SalesInvoice", "SalesReturn", "Shipment", "StockAdjustment", "StockTransfer"];
         var actual = ModelTypes(db)
             .Where(t => t.GetDeclaredQueryFilters().Any(f => f.Key == BranchQueryFilter.Name))
             .Select(t => t.ClrType.Name).Order().ToArray();

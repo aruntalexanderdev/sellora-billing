@@ -73,7 +73,12 @@ export class SalesDetail implements OnInit {
   readonly INR = INR;
   readonly formatMrp = formatMrp;
   /** R3a: Σ max(0, MRP − price after discount) × qty over lines with an MRP (the server prints the same figure). */
-  readonly youSaved = computed(() => (this.invoice()?.lines ?? []).reduce((t, l) => t + savedAmount(l.mrp, l.mrpCheckUnitPrice ?? l.unitPrice, l.qty), 0));
+  readonly youSaved = computed(() =>
+    // R5a: the MRP check already includes the line offer, so that offer is added only without an MRP; the bill offer is in neither.
+    (this.invoice()?.lines ?? []).reduce((t, l) => t + savedAmount(l.mrp, l.mrpCheckUnitPrice ?? l.unitPrice, l.qty) + (l.mrp == null ? (l.offer?.amount ?? 0) : 0) + (l.billOfferShare ?? 0), 0),
+  );
+  /** R5a: every offer on the bill, line offers and the bill offer. */
+  readonly offersTotal = computed(() => (this.invoice()?.lines ?? []).reduce((t, l) => t + (l.offer?.amount ?? 0), 0) + (this.invoice()?.billOffer?.amount ?? 0));
 
   readonly invoice = signal<SalesInvoiceDetailModel | null>(null);
   readonly loading = signal(true);

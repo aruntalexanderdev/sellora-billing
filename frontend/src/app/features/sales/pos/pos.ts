@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { IdempotentSubmission } from '../../../core/idempotency';
-import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormArray, FormBuilder, FormGroup, FormControl, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -19,7 +19,7 @@ import { PrintLauncher } from '../../print/print-launcher';
 import { SalesService } from '../sales.service';
 import { CustomersService } from '../customers/customers.service';
 import type { CustomerItem } from '../customers/customers.models';
-import type { SaleCatalogProduct, SaleCatalogUnit, SalesInvoiceDetail } from '../sales.models';
+import type { SaleCatalogProduct, SaleCatalogUnit, SalePreview, SalePreviewRequest, SalesInvoiceDetail } from '../sales.models';
 import { UpiQrDialog } from '../upi-qr-dialog/upi-qr-dialog';
 import { GatewayAvailabilityService } from '../../../shared/payments/gateway-availability.service';
 import { withoutJsonPrefix } from '../../../shared/payments/payment-problem';
@@ -39,7 +39,7 @@ import { LineTaxBreakdown } from '../../../shared/tax/line-tax-breakdown/line-ta
 import { billDiscountFields, type BillDiscountMode } from '../../../shared/tax/bill-discount';
 import { hsnLineMessage, problemMessagesLabelled } from '../../../shared/tax/hsn';
 import { taxByComponent, placeOfSupplyLabel } from '../../../shared/tax/tax-breakdown';
-import { TaxPreviewService, planKey, previewStates, type PreviewPlan, type PreviewState } from '../../../shared/tax/tax-preview.service';
+import { planKey, previewStates, type PreviewPlan, type PreviewState } from '../../../shared/tax/tax-preview.service';
 import type { TaxPreviewLine, TaxRowView } from '../../../shared/tax/tax-preview.models';
 import { applySaleProblem, buildSalePreview, problemField, totalChangedMessage } from './pos-tax';
 import type { ApiProblem } from '../../../core/auth/auth.models';
@@ -127,7 +127,6 @@ export class Pos implements OnInit, HasUnsavedChanges {
   private readonly auth = inject(AuthService);
   private readonly context = inject(ContextService);
   private readonly confirmDialog = inject(ConfirmDialogService);
-  private readonly taxPreview = inject(TaxPreviewService);
 
   /** Only holders of Sales.PriceOverride may change a price or discount; everyone else charges the list price. */
   readonly canOverridePrice = computed(() => this.auth.hasPermission('Sales.PriceOverride'));
@@ -151,7 +150,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
   /** Selling location (null = server default: the working branch's store). Bound to the picker, which is hidden unless O5 holds. */
   readonly locationId = signal<string | null>(null);
   readonly locationError = signal<string | null>(null);
-  private committedLocation: string | null = null;
+  private readonly committedLocation = signal<string | null>(null);
   private catalogSeq = 0;
   readonly paymentMethods: PaymentMethod[] = ['Cash', 'Upi', 'Card', 'Credit', 'BankTransfer'];
   readonly utrMessage = UTR_MESSAGE;
@@ -296,7 +295,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
       const unit = product?.units.find((u) => u.productUnitId === row?.productUnitId);
       if (!product || !unit || !row?.qty || !productId) return EMPTY_PREVIEW;
 
-      // Quantity facts only; tax and totals come from the server breakdown (`/api/v1/tax/preview`).
+      // Quantity facts only; tax and totals come from the server breakdown (`/api/v1/sales/preview`).
       const totalRequested = requestedByProduct.get(productId) ?? 0;
 
       return {
@@ -431,7 +430,17 @@ export class Pos implements OnInit, HasUnsavedChanges {
   /** Bumped to re-request an unchanged preview (after "the total is now X" / "rate changed"). */
   private readonly previewNonce = signal(0);
 
-  readonly previewPlan = computed<(PreviewPlan & { nonce: number }) | null>(() => {
+  readonly previewPlan = computed<(PreviewPlan<SalePreviewRequest> & { nonce: number }) | null>(() => {
+    const plan = this.enteredPlan();
+    if (!plan) return null;
+    const known = this.lineOffers();
+    const probing = known?.key === offerKey(plan) && known.amounts === null;
+    if (!probing) return plan;
+    const percents = this.linesValue().map((l) => l.discountPercent != null);
+    return { ...plan, request: { ...plan.request, lines: plan.request.lines.map((l, k) => (percents[plan.rows[k]] ? { ...l, discount: 0 } : l)) } };
+  });
+
+  private readonly enteredPlan = computed<(PreviewPlan<SalePreviewRequest> & { nonce: number }) | null>(() => {
     const v = this.formValue();
     const plan = buildSalePreview({
       customerId: v.customerId ?? '',
@@ -441,23 +450,87 @@ export class Pos implements OnInit, HasUnsavedChanges {
       billDiscountPercent: v.billDiscountPercent ?? null,
       billDiscountAmount: v.billDiscountAmount ?? null,
       billCharges: v.billCharges ?? 0,
-      lines: (v.lines ?? []).map((l, i) => ({
+      stockLocationId: this.committedLocation(),
+      priceLevel: this.billLevel(),
+      lines: (v.lines ?? []).map((l) => ({
         productId: l.productId ?? '', productUnitId: l.productUnitId ?? '', qty: l.qty ?? null, unitPrice: l.unitPrice ?? null, discount: l.discount ?? 0,
-        parts: this.lineSplits()[i]?.map((p) => ({ qty: p.qty, discount: p.discount })),
       })),
     });
     return plan ? { ...plan, nonce: this.previewNonce() } : null;
   });
 
   private readonly previewState = toSignal(
-    previewStates(toObservable(this.previewPlan), (request) => this.taxPreview.preview(request)),
-    { initialValue: { kind: 'idle' } as PreviewState },
+    previewStates(toObservable(this.previewPlan), (request) => this.salesService.preview(request)),
+    { initialValue: { kind: 'idle' } as PreviewState<SalePreviewRequest, SalePreview> },
   );
 
+  /**
+   * R5a (OP-013): a "%" discount is a percentage of what the line's offer leaves (BR14), and only the server knows the offer. Per cart (without its manual discounts, on which offers do not depend):
+   * the offer amount of each row. `amounts` null = the server refused the cart as entered, so it is asked once without the % discounts; without this a refused % would hide the offer for good.
+   */
+  private readonly lineOffers = linkedSignal<PreviewState<SalePreviewRequest, SalePreview>, { key: string; amounts: Map<number, number> | null } | null>({
+    source: () => this.previewState(),
+    computation: (s, previous) => {
+      const last = previous?.value ?? null;
+      if (s.kind === 'idle') return last;
+      const key = offerKey(s.plan);
+      if (s.kind === 'error') return last?.key === key ? last : { key, amounts: null };
+      const amounts = new Map<number, number>();
+      s.preview.lines.forEach((l, k) => {
+        const row = s.plan.rows[s.preview.tax.lines[k].index];
+        if (l.offer) amounts.set(row, (amounts.get(row) ?? 0) + l.offer.amount);
+      });
+      return { key, amounts };
+    },
+  });
+
+  /** Keeps the amount of every "%" row in step with its offer. Until the amount has its own answer the preview is pending, so the sale cannot be completed. */
+  private readonly keepPercentDiscounts = effect(() => {
+    const known = this.lineOffers();
+    const plan = this.enteredPlan();
+    if (!plan || !known?.amounts || known.key !== offerKey(plan)) return;
+    untracked(() => {
+      for (const row of this.lines.controls) this.onPercentInput(row);
+    });
+  });
+
   /** The latest server breakdown (kept while a newer one is loading; used for the totals only). */
-  readonly preview = computed(() => {
+  private readonly salePreview = computed(() => {
     const s = this.previewState();
     return s.kind === 'ok' ? s.preview : null;
+  });
+  readonly preview = computed(() => this.salePreview()?.tax ?? null);
+
+  /** R5a: what the server took off by itself, one entry per item (a line split by MRP counts once) and then the bill offer. Like the totals, the last answer stays while a newer one loads. */
+  readonly appliedOffers = computed<{ name: string; on: string; amount: number }[]>(() => {
+    const sale = this.salePreview();
+    if (!sale) return [];
+    const list: { key: string; name: string; on: string; amount: number }[] = [];
+    sale.lines.forEach((l, k) => {
+      if (!l.offer) return;
+      const line = sale.tax.lines[k];
+      const key = `${line.index}:${l.offer.id}`;
+      const known = list.find((x) => x.key === key);
+      if (known) known.amount = roundMoney(known.amount + l.offer.amount, this.precision());
+      else list.push({ key, name: l.offer.name, on: line.productName, amount: l.offer.amount });
+    });
+    if (sale.billOffer) list.push({ key: 'bill', name: sale.billOffer.name, on: 'Whole bill', amount: sale.billOffer.amount });
+    return list;
+  });
+  readonly offersTotal = computed(() => roundMoney(this.appliedOffers().reduce((t, o) => t + o.amount, 0), this.precision()));
+  readonly nextBillOffer = computed(() => this.salePreview()?.nextBillOffer ?? null);
+
+  /** The offer on each cart row, only while the shown breakdown belongs to exactly this cart. */
+  readonly rowOffers = computed(() => {
+    const s = this.previewState();
+    const map = new Map<number, { name: string; amount: number }>();
+    if (s.kind !== 'ok' || this.previewPending()) return map;
+    s.preview.lines.forEach((l, k) => {
+      if (!l.offer) return;
+      const row = s.plan.rows[s.preview.tax.lines[k].index];
+      map.set(row, { name: l.offer.name, amount: roundMoney((map.get(row)?.amount ?? 0) + l.offer.amount, this.precision()) });
+    });
+    return map;
   });
   /** The cart changed since the shown breakdown was requested (or none was requested yet). */
   readonly previewPending = computed(() => {
@@ -496,7 +569,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
   readonly previewWarnings = computed<string[]>(() => {
     const s = this.previewState();
     if (s.kind !== 'ok') return [];
-    return s.preview.warnings.map((w) => saleWarningLabel(w.field, w.message, s.plan.rows));
+    return s.preview.tax.warnings.map((w) => saleWarningLabel(w.field, w.message, s.plan.rows));
   });
 
   private readonly previewRows = computed(() => {
@@ -505,7 +578,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
     // While a newer breakdown is pending, the shown one was planned for the old rows (a deleted row would shift the
     // figures onto the wrong lines), so lines fall back to a tax-less estimate until it arrives (TP-3 review).
     // R3a: a split cart row has one preview line per part.
-    if (s.kind === 'ok' && !this.previewPending()) for (const l of s.preview.lines) map.set(s.plan.rows[l.index], [...(map.get(s.plan.rows[l.index]) ?? []), l]);
+    if (s.kind === 'ok' && !this.previewPending()) for (const l of s.preview.tax.lines) map.set(s.plan.rows[l.index], [...(map.get(s.plan.rows[l.index]) ?? []), l]);
     return map;
   });
 
@@ -554,7 +627,9 @@ export class Pos implements OnInit, HasUnsavedChanges {
         if (part.mrp == null) return;
         // Tax-inclusive total after discount: from the price when prices include tax, else from the server preview of that part.
         const price = row.unitPrice ?? 0;
-        const exact = roundMoney(part.qty * price - part.discount, places);
+        // R5a: the server's line discount also holds the offer, which counts against the MRP like a manual discount.
+        const discount = preview?.length === parts.length ? preview[k].lineDiscount : part.discount;
+        const exact = roundMoney(part.qty * price - discount, places);
         // The server checks the unit price after the line discount only (no bill-discount share): scale the part's tax to that net.
         let total: number | null = exact;
         if (!inclusive) {
@@ -591,8 +666,13 @@ export class Pos implements OnInit, HasUnsavedChanges {
     });
   }
 
-  /** R3a: "You saved" over the whole cart (lines with an MRP only). */
-  readonly totalSaved = computed(() => roundMoney(this.lineMrp().reduce((t, m) => t + m.saved, 0), this.precision()));
+  /** R3a: "You saved" over the whole cart: against the MRP, plus the offers (R5a). */
+  readonly totalSaved = computed(() => {
+    // R5a: an offer on an item with an MRP is already inside "saved against the MRP"; the others and the bill offer are added, so each rupee counts once (as on the printed bill).
+    const sale = this.salePreview();
+    const offers = sale ? sale.lines.reduce((t, l) => t + (l.mrp === null && l.offer ? l.offer.amount : 0), 0) + (sale.billOffer?.amount ?? 0) : 0;
+    return roundMoney(this.lineMrp().reduce((t, m) => t + m.saved, 0) + offers, this.precision());
+  });
 
   /** True when more than one cart row is above its MRP (offers "apply to all"). */
   readonly multipleAbove = computed(() => this.lineMrp().filter((m) => m.above).length > 1);
@@ -632,7 +712,8 @@ export class Pos implements OnInit, HasUnsavedChanges {
     if (this.levelBlock()) return this.levelBlock();
     if (this.hasStockError()) return 'Reduce quantity — not enough stock for one or more items.';
     if (this.mrpReasonMissing()) return 'Give a reason for each item sold above its MRP.';
-    if (this.previewPending()) return 'Calculating tax…';
+    // The second check covers the moment between an offer arriving and the % amount following it.
+    if (this.previewPending() || this.lines.controls.some((l) => l.controls.discountPercent.value != null && l.controls.discount.value !== this.percentDiscount(l))) return 'Calculating tax…';
     if (this.previewError()) return `Tax could not be calculated: ${this.previewError()}`;
     if (!this.preview() || this.previewPlan() === null) return 'Waiting for the tax calculation — check the customer and quantities.';
     return null;
@@ -797,7 +878,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
     this.stockLocations.list().subscribe({
       next: (all) => {
         if (all.some((l) => l.id === wanted && l.isActive && isEligibleLocation(l, 'sale'))) {
-          this.committedLocation = wanted;
+          this.committedLocation.set(wanted);
           this.locationId.set(wanted);
         }
         this.loadCatalog();
@@ -809,7 +890,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
   /** Loads the catalog at the selling location; a stale response (location changed meanwhile) is dropped. */
   private loadCatalog(): void {
     const seq = ++this.catalogSeq;
-    this.salesService.catalog(undefined, this.committedLocation).subscribe({
+    this.salesService.catalog(undefined, this.committedLocation()).subscribe({
       next: (res) => {
         if (seq === this.catalogSeq) this.catalog.set(res);
       },
@@ -822,7 +903,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
    */
   async onLocationChange(next: string | null): Promise<void> {
     this.locationId.set(next);
-    if (next === this.committedLocation) return;
+    if (next === this.committedLocation()) return;
     this.locationError.set(null);
     if (this.lines.length > 0) {
       const ok = await this.confirmDialog.ask({
@@ -832,12 +913,12 @@ export class Pos implements OnInit, HasUnsavedChanges {
         destructive: true,
       });
       if (!ok) {
-        this.locationId.set(this.committedLocation);
+        this.locationId.set(this.committedLocation());
         return;
       }
       this.lines.clear();
     }
-    this.committedLocation = next;
+    this.committedLocation.set(next);
     // The old list belongs to the previous location: nothing may be added from it while the new one loads.
     this.catalog.set([]);
     this.loadCatalog();
@@ -891,7 +972,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
     event?.preventDefault();
     const code = this.productQuery().trim();
     if (!code) return;
-    this.salesService.lookupBarcode(code, this.committedLocation).subscribe({
+    this.salesService.lookupBarcode(code, this.committedLocation()).subscribe({
       next: (match) => {
         this.catalog.update((c) =>
           c.some((p) => p.productId === match.product.productId)
@@ -937,11 +1018,19 @@ export class Pos implements OnInit, HasUnsavedChanges {
     return row.controls.unitPrice.value === 0;
   }
 
-  /** The % box was edited: convert to the discount amount (rounded, never above the gross). */
+  /** The % box was edited: convert to the discount amount, a percentage of the price after the line's offer (rounded, never above it). */
   onPercentInput(row: LineGroup): void {
-    const pct = row.controls.discountPercent.value;
-    if (pct == null) return;
-    row.controls.discount.setValue(discountFromPercent(row.controls.qty.value, row.controls.unitPrice.value, pct));
+    if (row.controls.discountPercent.value == null) return;
+    const discount = this.percentDiscount(row);
+    if (discount !== row.controls.discount.value) row.controls.discount.setValue(discount);
+  }
+
+  private percentDiscount(row: LineGroup): number {
+    const known = this.lineOffers();
+    const plan = this.enteredPlan();
+    // An offer of an earlier quantity or price is not used: the full price stands in until the new one is known.
+    const offer = plan && known?.amounts && known.key === offerKey(plan) ? (known.amounts.get(this.lines.controls.indexOf(row)) ?? 0) : 0;
+    return discountFromPercent(row.controls.qty.value, row.controls.unitPrice.value, row.controls.discountPercent.value, this.precision(), offer);
   }
 
   /** Qty or price changed while a % is entered: keep the amount in step with the percentage. */
@@ -985,7 +1074,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
       this.lines.controls.map((r) => this.catalog().find((p) => p.productId === r.controls.productId.value)?.sku).filter((s): s is string => !!s),
     );
     for (const sku of skus) {
-      this.salesService.catalog(sku, this.committedLocation).subscribe({
+      this.salesService.catalog(sku, this.committedLocation()).subscribe({
         next: (fresh) => {
           for (const product of fresh.filter((p) => p.sku === sku)) {
             for (const row of this.lines.controls.filter((r) => r.controls.productId.value === product.productId)) {
@@ -1072,7 +1161,7 @@ export class Pos implements OnInit, HasUnsavedChanges {
           ? { reference: normalizeAlnumReference(v.reference), cardLast4: v.cardLast4.trim() || null, cardNetwork: v.cardNetwork || null }
           : {}),
         ...(v.paymentMethod === 'BankTransfer' && v.paidAmount > 0 ? { receivedOn: v.receivedOn || null } : {}),
-        stockLocationId: this.committedLocation,
+        stockLocationId: this.committedLocation(),
         ...(this.canBillDiscount()
           ? billDiscountFields(this.billDiscountMode(), v.billDiscountPercent, v.billDiscountAmount)
           : { billDiscountPercent: null, billDiscountAmount: null }),
@@ -1149,6 +1238,12 @@ export class Pos implements OnInit, HasUnsavedChanges {
       });
   }
 }
+
+/** What the line offers of a cart depend on: everything asked except the manual discounts and charges. */
+const offerKey = (plan: PreviewPlan<SalePreviewRequest> & { nonce?: number }): string => {
+  const { customerId, invoiceDate, stockLocationId, priceLevel, lines } = plan.request;
+  return JSON.stringify([plan.nonce, plan.rows, customerId, invoiceDate, stockLocationId, priceLevel, lines.map((l) => [l.productId, l.productUnitId, l.qty, l.unitPrice])]);
+};
 
 /** Warning text for a `lines[i].hsnCode` field of the create response, prefixed with the item number. */
 export const saleWarningLabel = hsnLineMessage;

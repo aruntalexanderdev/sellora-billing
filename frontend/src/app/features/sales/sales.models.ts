@@ -3,7 +3,7 @@ import type { AiAssistedFieldRequest } from '../../shared/ai/ai.models';
 import type { BranchFields, LocationFields } from '../../shared/scope/scope.models';
 import type { CardNetwork } from '../../shared/payments/payment-references';
 import type { GatewayCheckState, GatewayProvider, GatewayRefund } from '../../shared/payments/gateway.models';
-import type { PlaceOfSupply, TaxRegime, TaxRowView } from '../../shared/tax/tax-preview.models';
+import type { PlaceOfSupply, TaxDocumentPreview, TaxRegime, TaxRowView } from '../../shared/tax/tax-preview.models';
 
 export type { CardNetwork };
 export type SalesStatus = 'Completed' | 'Cancelled';
@@ -155,6 +155,18 @@ export interface SalesInvoiceLine {
   /** R3b: the level whose list price was used and its scope (null for MRP, manual and pre-R3b lines). */
   priceLevel?: PriceLevel | null;
   priceScope?: PriceScope | null;
+  /** R5a: the line offer as it was at the sale (`discount` is the manual discount) and the line's share of the bill offer. */
+  offer?: SaleOffer | null;
+  billOfferShare?: number;
+}
+
+/** Mirrors `SaleOfferDto`: an offer applied to a line or a bill. */
+export interface SaleOffer {
+  id: string;
+  name: string;
+  kind: 'LinePercent' | 'LineAmount' | 'BillPercent' | 'BillAmount';
+  value: number;
+  amount: number;
 }
 
 export type SalesLinePriceSource = 'List' | 'Mrp' | 'Manual';
@@ -241,6 +253,8 @@ export interface SalesReturnSummary {
 }
 
 export interface SalesInvoiceDetail extends BranchFields, LocationFields {
+  /** R5a: the bill offer as it was at the sale; `discountTotal` includes every offer and manual discount. */
+  billOffer?: SaleOffer | null;
   id: string;
   invoiceNo: string;
   customerId: string;
@@ -326,6 +340,38 @@ export interface CreateSaleRequest {
   receivedOn?: string | null;
   /** R3b: the level the bill is made at; omitted/null = the customer's default. Cheaper than the default needs Sales.PriceOverride. */
   priceLevel?: PriceLevel | null;
+}
+
+/** Mirrors `SalePreviewRequest`: the cart of a `CreateSaleRequest` without the payment. */
+export interface SalePreviewRequest {
+  customerId: string;
+  invoiceDate: string;
+  stockLocationId: string | null;
+  priceLevel: PriceLevel | null;
+  billDiscountPercent?: number | null;
+  billDiscountAmount?: number | null;
+  billCharges: number;
+  lines: { productId: string; productUnitId: string; qty: number; unitPrice: number; discount: number }[];
+}
+
+/** Mirrors `SalePreviewLineDto`: one line as it would be saved (a cart row split by MRP has several). */
+export interface SalePreviewLine {
+  qty: number;
+  unitPrice: number;
+  mrp: number | null;
+  aboveMrp: boolean;
+  stockShort: boolean;
+  /** R5a: the line's offer; its amount is part of the tax line's `lineDiscount`. */
+  offer?: SaleOffer | null;
+}
+
+/** Mirrors `SalePreviewDto`. `lines` runs parallel to `tax.lines`, whose `index` is the cart line in the request. */
+export interface SalePreview {
+  tax: TaxDocumentPreview;
+  lines: SalePreviewLine[];
+  billOffer?: SaleOffer | null;
+  /** The nearest bill offer not reached yet and what the bill, tax included, still needs. */
+  nextBillOffer?: { name: string; missingAmount: number } | null;
 }
 
 export interface AddSalePaymentRequest {
